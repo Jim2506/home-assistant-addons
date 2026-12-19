@@ -1,7 +1,7 @@
 // Recipe dialogs: detail view, planning, editor (decision 0009) and import.
 import { api } from '../api.js';
 import { $, ask, closeDialog, on, openDialog, render, state, toast } from '../core.js';
-import { addDays, fmt, html, iso, monday, num, parseAmount, placeholder } from '../format.js';
+import { addDays, fmt, html, iso, minutes, monday, num, parseAmount, placeholder, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { importEvents, trackImport } from '../imports.js';
 import { checkDialog } from './check.js';
@@ -51,6 +51,7 @@ export async function showRecipe(id, servings, view = servings) {
       ${source}
     </div>
     ${stars(r, servings)}
+    ${factsBlock(r)}
     ${r.notes ? html`
       <button class="notes" data-act="editNotes" title="Notiz ändern">${icon('note')}<span>${r.notes}</span></button>`
       : html`<button class="chip" data-act="editNotes">${icon('note')}Notiz hinzufügen</button>`}
@@ -92,6 +93,40 @@ on('rateRecipe', async (el) => {
   await api(`recipes/${el.dataset.id}/rating`, 'PUT', { rating });
   await showRecipe(+el.dataset.id, +el.dataset.servings || null, shown?.servings);
   return render(); // cards show the rating
+});
+
+// Working/cooking time and nutrition per serving (decision 0033): from the source or estimated by
+// the model; "Zeiten und Nährwerte ermitteln" / the refresh button asks the model for them.
+const NUTRIENTS = [['protein', 'Eiweiß'], ['carbs', 'Kohlenhydrate'], ['fat', 'Fett']];
+const estimated = (yes) => (yes ? html` <small class="mut">geschätzt</small>` : '');
+function factsBlock(r) {
+  const f = r.facts;
+  if (!f) return html`<button class="chip" data-act="fillFacts" data-id="${r.id}">${icon('nutrition')}Zeiten und Nährwerte ermitteln</button>`;
+  const total = totalMinutes(f);
+  const n = f.nutrition;
+  const values = n ? [n.kcal != null ? `${n.kcal} kcal` : '', ...NUTRIENTS.filter(([k]) => n[k] != null).map(([k, label]) => `${n[k]} g ${label}`)].filter(Boolean) : [];
+  return html`<div class="facts">
+    <div>
+      ${total == null ? '' : html`<p>${icon('timer')}<span>${f.prep_minutes != null && f.cook_minutes
+        ? `${minutes(f.prep_minutes)} Arbeitszeit · ${minutes(total)} gesamt` : `${minutes(total)} gesamt`}${estimated(f.times_estimated)}</span></p>`}
+      ${values.length ? html`<p>${icon('nutrition')}<span>${values.join(' · ')} pro Portion${estimated(f.nutrition_estimated)}</span></p>` : ''}
+    </div>
+    <button class="icon-btn" data-act="fillFacts" data-id="${r.id}" title="Neu ermitteln" aria-label="Zeiten und Nährwerte neu ermitteln">${icon('refresh')}</button>
+  </div>`;
+}
+const FACTS_TIMEOUT_MS = 90000; // one model request
+on('fillFacts', async (el) => {
+  const { servings, planned } = shown;
+  el.disabled = true;
+  el.innerHTML = String(html`${icon('pending')}${el.classList.contains('chip') ? 'Wird ermittelt …' : ''}`);
+  try {
+    await api(`recipes/${el.dataset.id}/facts`, 'POST', {}, { timeout: FACTS_TIMEOUT_MS });
+  } catch (e) {
+    if (e.offline) throw e;
+    toast(e.message);
+  }
+  await showRecipe(+el.dataset.id, planned, servings);
+  return render(); // cards show the time
 });
 
 // The household's own notes, e.g. "nächstes Mal weniger Salz" (decision 0030).
@@ -271,6 +306,10 @@ async function editRecipe(id) {
   const [, collections, r] = await Promise.all([loadMeta(), api('collections'), id ? api('recipes/' + id) : null]);
   const v = r || { title: '', servings: 2, collection: currentCollection(), source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null };
   photoChange = null;
+  editFacts = v.facts || null;
+  const f = v.facts || {};
+  const n = f.nutrition || {};
+  const numberField = (fid, label, value) => html`<label>${label}<input id="${fid}" type="number" min="0" inputmode="numeric" value="${value ?? ''}"></label>`;
   openDialog(html`
     <h3>${id ? 'Rezept bearbeiten' : 'Neues Rezept'}</h3>
     <div class="photo">
@@ -293,6 +332,11 @@ async function editRecipe(id) {
     <div id="ei"></div>
     <button class="btn secondary add-ing" data-act="addIngredient">${icon('plus')}Zutat hinzufügen</button>
     <h4>Zubereitung</h4><textarea id="ez" rows="6" placeholder="Ein Schritt pro Zeile">${v.steps.join('\n')}</textarea>
+    <h4>Zeiten und Nährwerte</h4>
+    <p class="mut small-print">Nährwerte pro Portion; leer lassen, was unbekannt ist.</p>
+    <div class="two">${numberField('eft', 'Arbeitszeit (Min.)', f.prep_minutes)}${numberField('efc', 'Koch-/Backzeit (Min.)', f.cook_minutes)}</div>
+    <div class="two">${numberField('efk', 'kcal', n.kcal)}${numberField('efp', 'Eiweiß (g)', n.protein)}</div>
+    <div class="two">${numberField('efh', 'Kohlenhydrate (g)', n.carbs)}${numberField('eff', 'Fett (g)', n.fat)}</div>
     <p id="em" class="err"></p>
     ${id ? html`<button class="btn danger" data-act="deleteRecipe" data-id="${id}" data-title="${v.title}">${icon('delete')}Rezept löschen</button>` : ''}
     <div class="actions sticky">
@@ -302,6 +346,24 @@ async function editRecipe(id) {
   (v.ingredients.length ? v.ingredients : [{}]).forEach(ingredientRow);
 }
 on('editRecipe', (el) => editRecipe(el.dataset.id ? +el.dataset.id : null));
+
+// Times and nutrition as opened in the editor; a value still the same keeps "geschätzt".
+let editFacts = null;
+function readFacts() {
+  const whole = (fid) => {
+    const v = $('#' + fid).value.trim().replace(',', '.');
+    if (!v) return null;
+    const x = Number(v);
+    return Number.isFinite(x) && x >= 0 ? Math.round(x) : NaN;
+  };
+  const times = { prep_minutes: whole('eft'), cook_minutes: whole('efc') };
+  const nutrition = { kcal: whole('efk'), protein: whole('efp'), carbs: whole('efh'), fat: whole('eff') };
+  if ([...Object.values(times), ...Object.values(nutrition)].some(Number.isNaN)) return null;
+  const old = editFacts || {};
+  const same = (now, before) => Object.keys(now).every((k) => now[k] === (before?.[k] ?? null));
+  return { ...times, times_estimated: !!old.times_estimated && same(times, old),
+    nutrition, nutrition_estimated: !!old.nutrition_estimated && same(nutrition, old.nutrition) };
+}
 
 // Reads the form; returns the request body or a German error message.
 function readEditor() {
@@ -323,7 +385,9 @@ function readEditor() {
     ingredients,
     steps: $('#ez').value.split('\n').map((s) => s.trim()).filter(Boolean),
     tags: $('#etg').value.split(/[,;]/).map((s) => s.trim()).filter(Boolean),
+    facts: readFacts(),
   };
+  if (!body.facts) return { error: 'Zeiten und Nährwerte müssen Zahlen sein.' };
   if (!body.title) return { error: 'Bitte einen Titel eingeben.' };
   if (!body.collection) return { error: NEW_COLLECTION_MISSING };
   if (!(body.servings >= 1)) return { error: 'Portionen müssen mindestens 1 sein.' };

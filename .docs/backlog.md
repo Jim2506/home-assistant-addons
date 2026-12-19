@@ -45,7 +45,7 @@ Import and engineering:
 11. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
 12. **Lock transitive dependencies** with hashes (lock file), not only the direct ones ([0024](decisions/0024-pinned-dependencies.md)).
 
-Considered and dropped: offering matching recipes when an item is added to the list by hand (too clever for its use), nutrition values (LLM estimates are unreliable), a full offline app (the app can't open without a connection to HA anyway), per-store aisle layouts (stores differ, [0030](decisions/0030-kitchen-batch-2.md)).
+Considered and dropped: offering matching recipes when an item is added to the list by hand (too clever for its use), a full offline app (the app can't open without a connection to HA anyway), per-store aisle layouts (stores differ, [0030](decisions/0030-kitchen-batch-2.md)).
 
 ## Known limitations
 
@@ -60,6 +60,7 @@ Roughly by priority.
 
 - A recipe belongs to exactly one collection (tags add cross-cutting groups).
 - Cooking timers are per device: one started on the phone doesn't show on the tablet.
+- Times and nutrition are often estimates by the model (marked "geschätzt"); the nutrition of recipes from Instagram is rarely in the caption.
 
 ## Shopping list
 

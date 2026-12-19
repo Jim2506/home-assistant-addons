@@ -185,6 +185,8 @@ MIGRATIONS = (
     # Derived item that also has a recipe asking for "n.B." in the same unit ("1 Bund + n.B.").
     # Filled by the next rebuild of the list (decision 0032).
     ("shopping.to_taste", lambda c: ensure_column(c, "shopping", "to_taste", "to_taste INTEGER DEFAULT 0")),
+    # Working/cooking time and nutrition per serving as JSON, NULL = not determined yet (decision 0033).
+    ("recipes.facts", lambda c: ensure_column(c, "recipes", "facts", "facts TEXT")),
 )
 
 
@@ -294,6 +296,35 @@ class IngredientIn(BaseModel):
         return v or None
 
 
+class NutritionIn(BaseModel):
+    """Per serving."""
+    kcal: int | None = Field(None, ge=0, le=10000)
+    protein: int | None = Field(None, ge=0, le=1000)
+    carbs: int | None = Field(None, ge=0, le=1000)
+    fat: int | None = Field(None, ge=0, le=1000)
+
+
+class FactsIn(BaseModel):
+    """Times and nutrition (decision 0033); *_estimated: guessed by the model, not from the source."""
+    prep_minutes: int | None = Field(None, ge=0, le=10000)
+    cook_minutes: int | None = Field(None, ge=0, le=10000)
+    times_estimated: bool = False
+    nutrition: NutritionIn | None = None
+    nutrition_estimated: bool = False
+
+
+def facts_json(f):
+    """FactsIn or the importer's dict -> stored JSON; None when there is no value at all."""
+    if f is None:
+        return None
+    d = f.model_dump() if isinstance(f, BaseModel) else dict(f)
+    if d.get("nutrition") and not any(v is not None for v in d["nutrition"].values()):
+        d["nutrition"] = None
+    if d.get("prep_minutes") is None and d.get("cook_minutes") is None and not d.get("nutrition"):
+        return None
+    return json.dumps(d, ensure_ascii=False)
+
+
 class RecipeIn(BaseModel):
     """Manual creation and full edit of a recipe (thumbnail is kept as is)."""
     title: RequiredText
@@ -303,6 +334,7 @@ class RecipeIn(BaseModel):
     ingredients: list[IngredientIn] = Field(default_factory=list, max_length=200)
     steps: list[str] = Field(default_factory=list, max_length=100)
     tags: list[TagName] | None = Field(None, max_length=20)  # None keeps the stored tags
+    facts: FactsIn | None = None  # omitted: kept; null or no values: removed
 
     @field_validator("tags")
     @classmethod
@@ -509,7 +541,8 @@ FIELD_LABELS = {
     "start": "Start", "end": "Ende", "days": "Tage", "checked": "Abgehakt", "url": "Link", "caption": "Text",
     "names": "Zutaten", "target": "Neuer Name", "rating": "Bewertung", "prep": "Zubereitungshinweis",
     "tags": "Schlagwörter", "force": "Trotzdem importieren", "meal_prep": "Meal Prep",
-    "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen", "excluded": "Weggelassene Zutaten", "have": "Vorrat", "recipes": "Rezepte",
+    "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen", "facts": "Zeiten und Nährwerte", "prep_minutes": "Arbeitszeit",
+    "cook_minutes": "Koch-/Backzeit", "kcal": "kcal", "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett", "excluded": "Weggelassene Zutaten", "have": "Vorrat", "recipes": "Rezepte",
     "format": "Format",
 }
 
@@ -536,6 +569,7 @@ def parse_recipe(r):
     r["ingredients"] = json.loads(r["ingredients"])
     r["steps"] = json.loads(r["steps"])
     r["tags"] = json.loads(r.get("tags") or "[]")
+    r["facts"] = json.loads(r.get("facts") or "null")
     return r
 
 
@@ -556,8 +590,9 @@ def recipe_values(b: RecipeIn, collection):
 @app.post("/api/recipes")
 def create_recipe(b: RecipeIn):
     with tx() as c:
-        rid = run(c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags) VALUES(?,?,?,?,?,?,?)",
-                  *recipe_values(b, ensure_collection(c, b.collection)), json.dumps(b.tags or [], ensure_ascii=False))
+        rid = run(c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags,facts) VALUES(?,?,?,?,?,?,?,?)",
+                  *recipe_values(b, ensure_collection(c, b.collection)), json.dumps(b.tags or [], ensure_ascii=False),
+                  facts_json(b.facts))
     return recipe(rid)
 
 
@@ -570,6 +605,8 @@ def update_recipe(rid: int, b: RecipeIn):
             raise HTTPException(404, "Rezept nicht gefunden")
         if b.tags is not None:
             run(c, "UPDATE recipes SET tags=? WHERE id=?", json.dumps(b.tags, ensure_ascii=False), rid)
+        if "facts" in b.model_fields_set:
+            run(c, "UPDATE recipes SET facts=? WHERE id=?", facts_json(b.facts), rid)
         rebuild_list(c)  # ingredients or servings may have changed for recipes on the list
     return recipe(rid)
 
@@ -608,10 +645,11 @@ def import_and_store(url, caption=None, collection=DEFAULT_COLLECTION, images=No
         raise RecipeImportError(str(e)) from e
     with tx() as c:
         rid = run(
-            c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,servings_guessed) VALUES(?,?,?,?,?,?,?)",
+            c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,servings_guessed,facts) "
+               "VALUES(?,?,?,?,?,?,?,?)",
             r["title"], r["servings"] or DEFAULT_SERVINGS, ensure_collection(c, collection), r.get("source_url") or url,
             json.dumps(r["ingredients"], ensure_ascii=False), json.dumps(r["steps"], ensure_ascii=False),
-            int(not r["servings"]),
+            int(not r["servings"]), facts_json(importer.facts_of(r)),
         )
     if r.get("thumbnail"):  # Instagram image URLs expire, so store a local copy
         try:
@@ -710,6 +748,102 @@ class ImportJobs:
 
 
 import_jobs = ImportJobs()
+
+
+# --- Times and nutrition for saved recipes (decision 0033) ------------------------------------
+
+def determine_facts(r):
+    """Ask the model for a saved recipe's times and nutrition. For a recipe web page its recipe data
+    (often with times and nutrition) goes along; Instagram isn't fetched again (slow, often blocked)."""
+    page = None
+    url = r.get("source_url")
+    if url and not importer.is_instagram(url):
+        try:
+            web = importer.fetch_web(url)
+            page = web["caption"] if web.get("method") == "schema.org" else None
+        except Exception:  # page gone or blocked: estimate from the recipe alone
+            pass
+    facts = importer.facts_of(importer.estimate_facts(r, page))
+    if not facts:
+        raise RuntimeError("Das Modell hat keine Werte geliefert.")
+    q("UPDATE recipes SET facts=? WHERE id=?", facts_json(facts), r["id"])
+    return facts
+
+
+@app.post("/api/recipes/{rid}/facts")
+def fill_recipe_facts(rid: int):
+    """Determine (again) the times and nutrition of one recipe; takes a few seconds."""
+    r = recipe(rid)
+    try:
+        return {"id": rid, "facts": determine_facts(r)}
+    except Exception as e:
+        raise HTTPException(502, f"Zeiten und Nährwerte konnten nicht ermittelt werden: {e}") from e
+
+
+class FactsFiller:
+    """Fills in times and nutrition for all recipes without, one after the other, in a thread."""
+    STOP_AFTER = 3  # failures in a row (no API key, no credit): stop instead of trying every recipe
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.state = {"running": False, "done": 0, "failed": 0, "total": 0, "error": None}
+        self.thread = None
+
+    def status(self):
+        missing = q("SELECT COUNT(*) n FROM recipes WHERE facts IS NULL")[0]["n"]
+        with self.lock:
+            return {**self.state, "missing": missing}
+
+    def start(self):
+        with self.lock:
+            if self.state["running"]:
+                return
+            ids = [r["id"] for r in q("SELECT id FROM recipes WHERE facts IS NULL ORDER BY id DESC")]
+            self.state = {"running": bool(ids), "done": 0, "failed": 0, "total": len(ids), "error": None}
+            if ids:
+                self.thread = threading.Thread(target=self.run, args=(ids,), daemon=True)
+                self.thread.start()
+
+    def run(self, ids):
+        in_a_row = 0
+        for rid in ids:
+            rows = q("SELECT * FROM recipes WHERE id=? AND facts IS NULL", rid)  # deleted or filled meanwhile
+            try:
+                if rows:
+                    determine_facts(parse_recipe(rows[0]))
+                in_a_row = 0
+                with self.lock:
+                    self.state["done"] += 1
+            except Exception as e:
+                in_a_row += 1
+                logging.getLogger("meal_planner.facts").warning("times/nutrition for recipe %s failed: %s", rid, e)
+                with self.lock:
+                    self.state["failed"] += 1
+                    self.state["error"] = str(e)
+                if in_a_row >= self.STOP_AFTER:
+                    break
+        with self.lock:
+            self.state["running"] = False
+
+    def join(self):
+        """Wait for the run (tests)."""
+        if self.thread:
+            self.thread.join(30)
+
+
+facts_filler = FactsFiller()
+
+
+@app.get("/api/facts")
+def facts_status():
+    """{missing, running, done, failed, total, error}: recipes without times/nutrition and the fill run."""
+    return facts_filler.status()
+
+
+@app.post("/api/facts")
+def fill_all_facts():
+    facts_filler.start()
+    return facts_filler.status()
 
 
 @app.post("/api/imports")
@@ -1352,7 +1486,7 @@ def export_backup():
             with open(path, "rb") as f:
                 photo = base64.b64encode(f.read()).decode()
         recipes_out.append({k: r[k] for k in ("title", "servings", "collection", "source_url", "ingredients",
-                                               "steps", "tags", "rating", "notes")} | {"photo": photo})
+                                               "steps", "tags", "rating", "notes", "facts")} | {"photo": photo})
     data = {"format": BACKUP_FORMAT, "version": 1, "exported": date.today().isoformat(),
             "collections": [c["name"] for c in q("SELECT name FROM collections ORDER BY id")],
             "pantry": pantry(), "recipes": recipes_out}
@@ -1380,9 +1514,9 @@ def import_backup(b: BackupIn):
                 skipped += 1
                 continue
             existing.add(key)
-            rid = run(c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags,rating,notes) "
-                         "VALUES(?,?,?,?,?,?,?,?,?)", *recipe_values(r, ensure_collection(c, r.collection)),
-                      json.dumps(r.tags or [], ensure_ascii=False), r.rating, r.notes or None)
+            rid = run(c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags,rating,notes,facts) "
+                         "VALUES(?,?,?,?,?,?,?,?,?,?)", *recipe_values(r, ensure_collection(c, r.collection)),
+                      json.dumps(r.tags or [], ensure_ascii=False), r.rating, r.notes or None, facts_json(r.facts))
             if r.photo:
                 photos.append((rid, r.photo))
             added += 1

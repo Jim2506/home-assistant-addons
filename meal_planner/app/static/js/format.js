@@ -48,6 +48,14 @@ export const parseAmount = (v) => {
   return f ? f[1] / f[2] : Number(v);
 };
 
+// Minutes: 75 -> "1 Std. 15 Min." (decision 0033)
+export const minutes = (m) => {
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  return [h ? `${h} Std.` : '', rest || !h ? `${rest} Min.` : ''].filter(Boolean).join(' ');
+};
+// Working plus cooking time of a recipe's facts, null if neither is known.
+export const totalMinutes = (f) => (f && (f.prep_minutes != null || f.cook_minutes != null) ? (f.prep_minutes || 0) + (f.cook_minutes || 0) : null);
 export const recipeCount = (n) => `${n} ${n === 1 ? 'Rezept' : 'Rezepte'}`;
 // Recipe picture, or a placeholder in a color derived from the title with its first letter.
 const hue = (s) => [...s].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 7);

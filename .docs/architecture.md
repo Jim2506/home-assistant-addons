@@ -33,7 +33,7 @@ One container, one process. The add-on is reachable only through HA ingress (no 
 
 | Table | Columns | Notes |
 |---|---|---|
-| `recipes` | `id, title, servings, collection, source_url, thumbnail, ingredients, steps, rating, servings_guessed, tags` | `ingredients`/`steps` are JSON text. `servings_guessed=1`: the import found no servings and assumed 2; cleared by saving in the editor. `collection` is the canonical collection name. `thumbnail` is a relative path `thumbs/<id>.jpg` or NULL. Unknown servings default to 2. `rating` 1–5 or NULL ([0017](decisions/0017-recipe-rating.md)). `tags`: JSON list of names or NULL (= none). `notes`: own remarks or NULL ([0030](decisions/0030-kitchen-batch-2.md)). |
+| `recipes` | `id, title, servings, collection, source_url, thumbnail, ingredients, steps, rating, servings_guessed, tags, notes, facts` | `ingredients`/`steps` are JSON text. `servings_guessed=1`: the import found no servings and assumed 2; cleared by saving in the editor. `collection` is the canonical collection name. `thumbnail` is a relative path `thumbs/<id>.jpg` or NULL. Unknown servings default to 2. `rating` 1–5 or NULL ([0017](decisions/0017-recipe-rating.md)). `tags`: JSON list of names or NULL (= none). `notes`: own remarks or NULL ([0030](decisions/0030-kitchen-batch-2.md)). `facts`: JSON `{prep_minutes, cook_minutes, times_estimated, nutrition: {kcal, protein, carbs, fat}, nutrition_estimated}` (per serving) or NULL = not determined ([0033](decisions/0033-times-nutrition-cooking-fixes.md)). |
 | `collections` | `id, name` | Registry of collection names, `UNIQUE COLLATE NOCASE`; "Unsortiert" always exists ([0011](decisions/0011-collections.md)). |
 | `plan` | `id, day, recipe_id, servings, leftover_of, meal` | `day` is ISO `YYYY-MM-DD`. Deleted with its recipe. `leftover_of`: id of the cook day whose leftovers this entry eats (meal prep, [0028](decisions/0028-multi-day-planning.md)); such entries aren't shopped for. `meal`: "Frühstück", "Mittag", "Abend" or NULL ([0030](decisions/0030-kitchen-batch-2.md)). |
 | `shopping_recipes` | `id, plan_id, recipe_id, servings, excluded` | Recipes on the shopping list. `plan_id` UNIQUE, NULL when added from the collections. Deleted with its plan entry or recipe. `excluded`: JSON list of casefolded ingredient names left off for this entry ([0027](decisions/0027-check-dialog-pantry.md)). |
@@ -56,8 +56,8 @@ All under the ingress root; JSON in/out; error `detail` strings are German (show
 | GET | `api/recipes` | All recipes incl. ingredients/steps, newest first; each with `last_cooked` (latest planned day up to today, or null) |
 | GET | `api/meta` | `{units, categories}` for the recipe editor |
 | GET | `api/recipes/{id}` | One recipe |
-| POST | `api/recipes` | Create a recipe manually (`title, servings, collection, source_url, ingredients, steps, tags?`) |
-| PUT | `api/recipes/{id}` | Replace a recipe's fields (thumbnail kept; `tags` omitted = kept); rebuilds the shopping list |
+| POST | `api/recipes` | Create a recipe manually (`title, servings, collection, source_url, ingredients, steps, tags?, facts?`) |
+| PUT | `api/recipes/{id}` | Replace a recipe's fields (thumbnail kept; `tags`/`facts` omitted = kept, `facts` null or empty = removed); rebuilds the shopping list |
 | POST | `api/recipes/import` | `{url?, caption?, collection, force?}`: run importer synchronously, store recipe, download thumbnail → `{id, title, warnings}`; 409 if the link is already saved (unless `force`) |
 | POST | `api/imports` | Same input plus `images?` (≤ 4 base64 JPEGs, read by the model), but starts a background job and returns it at once: `{id, url, status, recipe_id, title, error, warnings}` ([0026](decisions/0026-background-import.md)) |
 | GET | `api/imports` | Jobs from all devices and shared links, newest first (`status` running / done / failed, `source`) |
@@ -66,6 +66,9 @@ All under the ingress root; JSON in/out; error `detail` strings are German (show
 | PUT | `api/recipes/{id}/rating` | `{rating: 1..5 \| null}`: set or remove the rating; the editor's PUT leaves it alone |
 | PUT | `api/recipes/{id}/photo` | Raw JPEG body (≤ 5 MB; the frontend scales to 1600 px and converts): own photo, stored as `thumbs/{id}.jpg`, `thumbnail` gets `?v=<ms>` so caches load the new file → `{thumbnail}` |
 | PUT | `api/recipes/{id}/notes` | `{notes}` (≤ 2000 characters; empty = none) |
+| POST | `api/recipes/{id}/facts` | Determine times and nutrition with the model (plus the source page's schema.org data for web recipes) → `{id, facts}`; 502 with a German message on failure |
+| GET | `api/facts` | `{missing, running, done, failed, total, error}`: recipes without facts and the background fill run |
+| POST | `api/facts` | Start filling in all recipes without facts in the background (stops after 3 failures in a row) |
 | DELETE | `api/recipes/{id}/photo` | Remove the photo → `{thumbnail: null}` |
 | GET | `api/collections` | `[{id, name, count, thumbs}]`; "Unsortiert" first (hidden while empty), then creation order |
 | POST | `api/collections` | `{name}`: create (409 if it exists, case-insensitive) |
@@ -130,7 +133,7 @@ Markup declares behaviour with `data-act` (click), `data-change`, `data-input`, 
 
 ## Import pipeline
 
-`importer.import_one()` routes: pasted text → directly to the LLM; Instagram URL → caption fetch ([0004](decisions/0004-import-pipeline.md)); other URL → schema.org via `recipe-scrapers`, else visible page text ([0008](decisions/0008-web-page-import.md)). The model gets the ingredient names already used in the app and reuses them for the same ingredient; variants (light, Bio, …) go into the note, preparation hints (gewürfelt, …) into `prep` ([0015](decisions/0015-ingredient-names.md)). Photos (`images`) go to the model as image blocks before the text. Fewer than 3 ingredients or a redirect to another page are kept with a warning; the final URL is stored ([0026](decisions/0026-background-import.md)). Instagram fetches use the configured login, and failed ones name an expired or missing login ([0013](decisions/0013-instagram-login.md)). All paths end in `extract_recipe()` (one `save_recipe` tool call, asked for, not forced: [0014](decisions/0014-tool-call-not-forced.md)) so every recipe has the same German, structured shape.
+`importer.import_one()` routes: pasted text → directly to the LLM; Instagram URL → caption fetch ([0004](decisions/0004-import-pipeline.md)); other URL → schema.org via `recipe-scrapers`, else visible page text ([0008](decisions/0008-web-page-import.md)). The model gets the ingredient names already used in the app and reuses them for the same ingredient; variants (light, Bio, …) go into the note, preparation hints (gewürfelt, …) into `prep` ([0015](decisions/0015-ingredient-names.md)). Photos (`images`) go to the model as image blocks before the text. The tool also asks for working/cooking time and nutrition per serving, from the text or estimated (`importer.facts_of()`, [0033](decisions/0033-times-nutrition-cooking-fixes.md)); schema.org times and nutrients are passed on. Fewer than 3 ingredients or a redirect to another page are kept with a warning; the final URL is stored ([0026](decisions/0026-background-import.md)). Instagram fetches use the configured login, and failed ones name an expired or missing login ([0013](decisions/0013-instagram-login.md)). All paths end in `extract_recipe()` (one `save_recipe` tool call, asked for, not forced: [0014](decisions/0014-tool-call-not-forced.md)) so every recipe has the same German, structured shape.
 
 ## Tests
 

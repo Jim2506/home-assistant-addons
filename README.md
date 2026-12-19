@@ -46,9 +46,10 @@ The UI is German. Code and developer docs are English. The user guide is [meal_p
 - **Organizing:** collections shown as tiles, plus tags ("schnell", "vegetarisch") that cut across collections. Search covers titles, tags and ingredients.
 - **Sorting and filtering:** sort by newest, A–Z, rating or last cooked; filter to 4+ stars.
 - **Per recipe:** a 1–5 star rating, your own notes, and your own photo.
+- **Times and nutrition:** working and total time, and kcal, protein, carbs and fat per serving. Taken from the source when it has them, otherwise estimated (marked as such). Older recipes can be filled in with one tap.
 - **Servings:** a stepper scales all amounts.
 - **Editing:** an editor with ingredient suggestions.
-- **Cooking mode:** one step at a time in large type, and the screen stays on. A time mentioned in a step ("20 Minuten köcheln") gets a timer button. Timers keep running across steps and after a reload, and ring and vibrate at the end.
+- **Cooking mode:** one step at a time in large type, and the screen stays on. A time mentioned in a step ("20 Minuten köcheln") gets a timer button. Timers can be extended or shortened, keep running across steps and after a reload, and ring and vibrate at the end.
 - **Ingredients page:** merge near-duplicate ingredient names (it suggests them, including synonyms like Möhre / Karotte), and mark pantry staples.
 - **Backup:** download all recipes with photos as one file and restore them on another installation.
 

@@ -1,7 +1,7 @@
 // Collections tab (decision 0011): grid overview, one collection, search across all recipes.
 import { api } from '../api.js';
 import { $, ask, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
-import { html, placeholder, recipeCount, thumb } from '../format.js';
+import { html, minutes, placeholder, recipeCount, thumb, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { checkImports, importEvents, runningImports } from '../imports.js';
 
@@ -36,12 +36,14 @@ export const NEW_COLLECTION_MISSING = 'Bitte einen Namen für die neue Sammlung 
 registerView('rec', async () => {
   [recipes, collections] = await Promise.all([api('recipes'), api('collections')]);
   checkImports();
+  if (!factsPoll) refreshFacts().catch(() => {}); // only a hint: offline it just stays away
   if (state.coll && state.coll !== '*' && !collections.some((c) => c.name === state.coll)) state.coll = null;
   if (state.coll) return collectionView();
   return html`
     <h2>Sammlungen</h2>
     <div class="search">${icon('search')}<input id="q" type="search" placeholder="Rezepte durchsuchen …" value="${state.search}" data-input="search"></div>
     <div id="imports">${importBanner()}</div>
+    <div id="factsfill">${factsBanner()}</div>
     <div id="rv">${overview()}</div>
     ${addRecipeButton()}
     <button class="btn secondary block" data-act="tab" data-tab="ing">${icon('merge')}Zutaten und Vorrat</button>
@@ -56,6 +58,43 @@ const importBanner = () => {
 importEvents.addEventListener('changed', () => {
   const banner = $('#imports');
   if (banner) banner.innerHTML = String(importBanner());
+});
+
+// Recipes without times and nutrition (decision 0033): offered once, filled in the background.
+let facts = { missing: 0, running: false };
+let factsPoll = null;
+const FACTS_POLL_MS = 3000;
+const FACTS_HIDDEN = 'factsBannerHidden'; // number of recipes missing when the hint was closed
+const factsBanner = () => {
+  if (facts.running) {
+    return html`<p class="notice">${icon('pending')}<span>Zeiten und Nährwerte werden ermittelt … ${facts.done + facts.failed} von ${facts.total}</span></p>`;
+  }
+  if (!facts.missing || +(localStorage.getItem(FACTS_HIDDEN) || 0) >= facts.missing) return '';
+  return html`<div class="notice">${icon('nutrition')}<span>${recipeCount(facts.missing)} ohne Zeiten und Nährwerte</span>
+    <button class="chip" data-act="fillAllFacts">Ermitteln</button>
+    <button class="icon-btn" data-act="hideFactsHint" title="Ausblenden" aria-label="Hinweis ausblenden">${icon('close')}</button></div>`;
+};
+async function refreshFacts(start = false) {
+  factsPoll = null;
+  const wasRunning = facts.running;
+  facts = await api('facts', start ? 'POST' : 'GET', start ? {} : undefined);
+  const box = $('#factsfill');
+  if (box) box.innerHTML = String(factsBanner());
+  if (facts.running) factsPoll = setTimeout(() => refreshFacts().catch(() => {}), FACTS_POLL_MS);
+  else if (wasRunning) {
+    toast(`Zeiten und Nährwerte für ${recipeCount(facts.done)} ermittelt.`
+      + (facts.failed ? ` ${facts.failed} nicht möglich: ${facts.error}` : ''), { ms: facts.failed ? 15000 : 5000 });
+    await render(); // the cards show the times
+  }
+}
+on('fillAllFacts', async () => {
+  const n = facts.missing;
+  const ok = await ask(`Für ${recipeCount(n)} Zeiten und Nährwerte ermitteln? Das sind ${n === 1 ? 'eine Anfrage' : `${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund.`, { ok: 'Ermitteln' });
+  if (ok) await refreshFacts(true);
+});
+on('hideFactsHint', () => {
+  localStorage.setItem(FACTS_HIDDEN, String(facts.missing));
+  $('#factsfill').innerHTML = '';
 });
 
 // Only the results are redrawn while typing, so the search field keeps focus.
@@ -134,7 +173,7 @@ export const cookedText = (r) => {
 const recipeCard = (r, showCollection) => html`
   <div class="card" data-act="showRecipe" data-id="${r.id}">
     ${thumb(r.thumbnail, r.title)}<b>${r.title}<small>${r.rating ? html`${ratingStars(r.rating)} · ` : ''}${
-      sort === 'cooked' || sort === 'long' ? cookedText(r) : `${r.servings} Portionen · ${r.ingredients.length} Zutaten`}${showCollection ? ' · ' + r.collection : ''}</small></b>
+      sort === 'cooked' || sort === 'long' ? cookedText(r) : `${r.servings} Portionen · ${r.ingredients.length} Zutaten${totalMinutes(r.facts) ? ` · ${minutes(totalMinutes(r.facts))}` : ''}`}${showCollection ? ' · ' + r.collection : ''}</small></b>
   </div>`;
 
 const tile = (c) => html`

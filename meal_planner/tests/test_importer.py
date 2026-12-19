@@ -11,6 +11,7 @@ LD_JSON_PAGE = """<html><head><title>Linsensuppe</title>
 <script type="application/ld+json">
 {"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "name": "Seite"},
  {"@type": "Recipe", "name": "Linsensuppe", "recipeYield": "4 Portionen", "image": "/img/suppe.jpg",
+  "prepTime": "PT15M", "cookTime": "PT30M", "nutrition": {"@type": "NutritionInformation", "calories": "320 kcal"},
   "recipeIngredient": ["200 g rote Linsen", "1 Zwiebel", "1 l Gemüsebrühe"],
   "recipeInstructions": [{"@type": "HowToStep", "text": "Zwiebel würfeln."}, {"@type": "HowToStep", "text": "Alles kochen."}]}]}
 </script></head><body><nav>Menü</nav><p>Blog</p></body></html>"""
@@ -60,6 +61,8 @@ def test_web_page_with_schema_org(monkeypatch):
     assert "Titel: Linsensuppe" in res["caption"]
     assert "- 200 g rote Linsen" in res["caption"]
     assert "2. Alles kochen." in res["caption"]
+    assert "Arbeitszeit: 15 Min." in res["caption"] and "Koch-/Backzeit: 30 Min." in res["caption"]
+    assert "calories: 320 kcal" in res["caption"]  # times and nutrition from the page (decision 0033)
     assert res["thumbnail"] == "https://rezepte.example.org/img/suppe.jpg"  # relative URL resolved
 
 
@@ -334,6 +337,7 @@ def real_extract(monkeypatch):
 
 
 ORIGINAL_EXTRACT = importer.extract_recipe
+ORIGINAL_ESTIMATE = importer.estimate_facts
 
 
 def test_extract_returns_tool_input(monkeypatch, real_extract):
@@ -408,3 +412,34 @@ def test_categories_follow_the_store_walk():
     order = importer.CATEGORIES
     assert order[0] == "Obst & Gemüse" and order[-2:] == ["Tiefkühl", "Sonstiges"]
     assert order.index("Nudeln, Reis & Getreide") < order.index("Milch, Käse & Eier")
+
+
+# --- Times and nutrition (decision 0033) ---------------------------------------------------------
+
+def test_facts_of_normalizes_the_models_answer():
+    assert importer.facts_of({"prep_minutes": 15.4, "cook_minutes": 30, "times_from_text": True,
+                              "nutrition": {"kcal": 512.6, "protein": 31.2, "carbs": None, "fat": -3},
+                              "nutrition_from_text": False}) == {
+        "prep_minutes": 15, "cook_minutes": 30, "times_estimated": False,
+        "nutrition": {"kcal": 513, "protein": 31, "carbs": None, "fat": None}, "nutrition_estimated": True}
+    assert importer.facts_of({}) is None  # old answers, stubs: nothing to store
+    assert importer.facts_of({"prep_minutes": "zehn", "nutrition": {"kcal": True}}) is None
+    assert importer.facts_of({"cook_minutes": 0})["prep_minutes"] is None
+
+
+def test_recipe_tool_asks_for_times_and_nutrition():
+    schema = importer.RECIPE_TOOL["input_schema"]
+    assert {"prep_minutes", "cook_minutes", "nutrition", "times_from_text", "nutrition_from_text"} <= set(schema["required"])
+    assert "Nährwerte immer pro Portion" in importer.SYSTEM
+
+
+def test_estimate_facts_sends_the_recipe_and_the_page(monkeypatch):
+    monkeypatch.setattr(importer, "estimate_facts", ORIGINAL_ESTIMATE)  # undo the conftest stub
+    request = fake_anthropic(monkeypatch, blocks=[types.SimpleNamespace(type="tool_use", input={"prep_minutes": 10})])
+    recipe = {"title": "Linsensuppe", "servings": 4, "steps": ["Kochen"],
+              "ingredients": [{"name": "Linsen", "amount": 200, "unit": "g", "prep": "gewaschen"}, {"name": "Salz", "amount": None}]}
+    assert importer.estimate_facts(recipe, page="Arbeitszeit: 15 Min.") == {"prep_minutes": 10}
+    assert request["tools"] == [importer.FACTS_TOOL]
+    text = request["messages"][0]["content"][0]["text"]
+    assert "Portionen: 4" in text and "- 200 g Linsen (gewaschen)" in text and "- Salz" in text
+    assert text.endswith("Angaben der Webseite:\nArbeitszeit: 15 Min.")

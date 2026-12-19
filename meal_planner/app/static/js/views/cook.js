@@ -12,7 +12,8 @@ let cook = null; // { r, servings, step }
 let lock = null;
 
 // --- Timers: keep running when the step or the dialog changes; ring and vibrate at the end ---
-// "20 Minuten", "1 Std.", "10-12 Min." (the lower number: check then), "30 Sekunden".
+// "20 Minuten", "1 Std.", "30 Sekunden"; a range "10–15 Min." offers both ends. A running timer
+// can be shortened or extended (decision 0033).
 const DURATION = /(\d+(?:[,.]\d+)?)(?:\s*(?:-|–|bis)\s*(\d+(?:[,.]\d+)?))?\s*(Stunden|Stunde|Std\.?|Minuten|Minute|Min\.?|Sekunden|Sek\.?)(?![a-zäöü])/gi;
 const UNIT_S = { s: 1, m: 60, h: 3600 };
 const UNIT_LABEL = { s: 'Sek.', m: 'Min.', h: 'Std.' };
@@ -21,9 +22,10 @@ const unitOf = (word) => {
   return w.startsWith('s') && !w.startsWith('st') ? 's' : w.startsWith('st') ? 'h' : 'm';
 };
 export function durations(text) {
-  return [...text.matchAll(DURATION)].map(([, from, to, word]) => {
+  return [...text.matchAll(DURATION)].flatMap(([, from, to, word]) => {
     const unit = unitOf(word);
-    return { seconds: Math.round(parseFloat(from.replace(',', '.')) * UNIT_S[unit]), label: `${from}${to ? `–${to}` : ''} ${UNIT_LABEL[unit]}` };
+    const one = (n) => ({ seconds: Math.round(parseFloat(n.replace(',', '.')) * UNIT_S[unit]), label: `${n} ${UNIT_LABEL[unit]}` });
+    return to ? [one(from), one(to)] : [one(from)];
   }).filter((d) => d.seconds > 0);
 }
 
@@ -49,9 +51,18 @@ let nextTimer = Math.max(0, ...timers.map((t) => t.id)) + 1;
 let ticker = null;
 const left = (t) => Math.max(0, Math.ceil((t.end - Date.now()) / 1000));
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+// The clocks are updated in place every second (data-clock); the buttons are only redrawn when
+// timers start or stop, so a tap never lands on a button that is being replaced.
 const timerChips = () => html`${timers.map((t) => html`
   <button class="chip on timer" data-act="stopTimer" data-id="${t.id}" title="Timer beenden" aria-label="Timer ${t.label} beenden">
-    ${icon('timer')}${clock(left(t))}</button>`)}`;
+    ${icon('timer')}<span data-clock="${t.id}">${clock(left(t))}</span></button>`)}`;
+const ADJUST = [[-60, '−1 Min.', 'Eine Minute weniger'], [60, '+1 Min.', 'Eine Minute mehr'], [300, '+5 Min.', 'Fünf Minuten mehr']];
+const timerRows = () => html`${timers.map((t) => html`
+  <div class="timer-row">
+    ${icon('timer')}<b data-clock="${t.id}">${clock(left(t))}</b>
+    ${ADJUST.map(([delta, text, label]) => html`<button class="chip" data-act="adjustTimer" data-id="${t.id}" data-delta="${delta}" aria-label="${label}">${text}</button>`)}
+    <button class="icon-btn" data-act="stopTimer" data-id="${t.id}" title="Timer beenden" aria-label="Timer ${t.label} beenden">${icon('close')}</button>
+  </div>`)}`;
 
 function ring() {
   navigator.vibrate?.([300, 150, 300, 150, 300]);
@@ -81,8 +92,8 @@ function timerBar() {
   return bar;
 }
 function renderTimers() {
-  const box = $('#timers');
-  if (box) box.innerHTML = String(timerChips());
+  const box = $('#timerctl');
+  if (box) box.innerHTML = String(timerRows());
   const bar = timerBar();
   bar.hidden = !timers.length || !!cook;
   bar.innerHTML = bar.hidden ? '' : String(timerChips());
@@ -95,8 +106,11 @@ function tick() {
     toast(`Timer „${t.label}“ ist abgelaufen.`, { ms: 15000 });
   }
   timers = timers.filter((t) => left(t));
-  if (ended.length) saveTimers();
-  renderTimers();
+  if (ended.length) {
+    saveTimers();
+    renderTimers();
+  }
+  for (const t of timers) document.querySelectorAll(`[data-clock="${t.id}"]`).forEach((el) => { el.textContent = clock(left(t)); });
   if (!timers.length) ticker = clearInterval(ticker);
 }
 const runTimers = () => {
@@ -106,15 +120,29 @@ const runTimers = () => {
 on('startTimer', (el) => {
   timers.push({ id: nextTimer++, label: el.dataset.label, end: Date.now() + el.dataset.seconds * 1000 });
   saveTimers();
+  renderTimers();
   runTimers();
 });
 on('stopTimer', (el) => {
   timers = timers.filter((t) => t.id !== +el.dataset.id);
   saveTimers();
+  renderTimers();
+  tick();
+});
+// Shorter or longer, e.g. "10–15 Minuten" started at 10 and not done yet; never below a few seconds.
+const MIN_LEFT_MS = 5000;
+on('adjustTimer', (el) => {
+  const t = timers.find((x) => x.id === +el.dataset.id);
+  if (!t) return;
+  t.end = Math.max(t.end + +el.dataset.delta * 1000, Date.now() + MIN_LEFT_MS);
+  saveTimers();
   tick();
 });
 // Timers from before a reload; also when the add-on page was in the background meanwhile.
-if (timers.length) runTimers();
+if (timers.length) {
+  renderTimers();
+  runTimers();
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden && timers.length) runTimers(); });
 
 async function keepAwake() {
@@ -143,14 +171,14 @@ function show() {
     <div class="cook-hd">
       <button class="icon-btn" data-act="stopCooking" data-id="${r.id}" title="Kochmodus beenden" aria-label="Kochmodus beenden">${icon('close')}</button>
       <span>Schritt ${step + 1} von ${r.steps.length}</span>
-      <span id="timers" class="timers">${timerChips()}</span>
     </div>
     <h3>${r.title}</h3>
     ${r.notes ? html`<p class="notice">${icon('note')}<span>${r.notes}</span></p>` : ''}
     <p class="cook-step" aria-live="polite">${r.steps[step]}</p>
     <div class="chips">${durations(r.steps[step]).map((d) => html`
       <button class="chip" data-act="startTimer" data-seconds="${d.seconds}" data-label="${d.label}">${icon('timer')}Timer ${d.label}</button>`)}</div>
-    <details class="cook-ing"><summary>Zutaten für ${servings} Portionen</summary>
+    <div id="timerctl" class="timer-ctl">${timerRows()}</div>
+    <details class="cook-ing" ${cook.ingredientsOpen ? html`open` : ''}><summary>Zutaten für ${servings} Portionen</summary>
       <ul class="ingredients">${r.ingredients.map((i) => html`
         <li><span class="amt">${i.amount == null ? '' : fmt(i.amount * factor, i.unit)}</span> <span>${i.name}${i.prep ? html` <small>${i.prep}</small>` : ''}</span></li>`)}</ul>
     </details>
@@ -173,6 +201,7 @@ on('cook', async (el) => {
   $('#dlg').addEventListener('close', letSleep, { once: true });
 });
 on('cookStep', (el) => {
+  cook.ingredientsOpen = !!$('.cook-ing')?.open; // stays open on the next step
   cook.step = Math.min(cook.r.steps.length - 1, Math.max(0, cook.step + +el.dataset.delta));
   show();
 });

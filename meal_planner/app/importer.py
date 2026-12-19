@@ -45,6 +45,30 @@ UNITS = ["g", "kg", "ml", "l", "EL", "TL", "Stk.", "Prise", "Bund", "Dose", "Pac
 
 # Tool schema and system prompt are intentionally German: it steers the model
 # towards German output. See .docs/decisions/0002-language.md.
+
+# Working/cooking time and nutrition per serving (decision 0033): taken from the text when it has
+# them, estimated otherwise; *_from_text says which.
+NUTRIENTS = ("kcal", "protein", "carbs", "fat")
+FACTS_PROPERTIES = {
+    "prep_minutes": {"type": ["integer", "null"], "description": "Arbeitszeit in Minuten: aktive Zeit (Schneiden, Rühren, Anbraten)."},
+    "cook_minutes": {"type": ["integer", "null"], "description": "Koch-, Back- und Ruhezeit in Minuten, in der man nichts tun muss; 0, wenn es keine gibt."},
+    "times_from_text": {"type": "boolean", "description": "true, wenn die Zeiten im Text stehen; false, wenn geschätzt."},
+    "nutrition": {
+        "type": ["object", "null"],
+        "description": "Nährwerte pro Portion.",
+        "properties": {
+            "kcal": {"type": ["number", "null"], "description": "Kilokalorien"},
+            "protein": {"type": ["number", "null"], "description": "Eiweiß in g"},
+            "carbs": {"type": ["number", "null"], "description": "Kohlenhydrate in g"},
+            "fat": {"type": ["number", "null"], "description": "Fett in g"},
+        },
+    },
+    "nutrition_from_text": {"type": "boolean", "description": "true, wenn die Nährwerte im Text stehen; false, wenn geschätzt."},
+}
+FACTS_RULE = ("- Zeiten und Nährwerte: Stehen sie im Text, übernimm sie (times_from_text bzw. nutrition_from_text true; "
+              "Nährwerte für das ganze Rezept durch die Portionen teilen). Sonst schätze sie realistisch aus Zutaten, Mengen, "
+              "Portionen und Schritten (false). Nährwerte immer pro Portion.")
+
 RECIPE_TOOL = {
     "name": "save_recipe",
     "description": "Speichert das aus dem Text extrahierte Rezept. Immer genau einmal aufrufen, auch wenn kein Rezept gefunden wurde.",
@@ -77,8 +101,9 @@ RECIPE_TOOL = {
                 },
             },
             "steps": {"type": "array", "items": {"type": "string"}},
+            **FACTS_PROPERTIES,
         },
-        "required": ["recipe_found", "title", "servings", "ingredients", "steps"],
+        "required": ["recipe_found", "title", "servings", "ingredients", "steps", *FACTS_PROPERTIES],
     },
 }
 
@@ -95,7 +120,8 @@ Regeln:
 - Zutatennamen sind das Grundprodukt im Singular oder in der üblichen Einkaufsform (z. B. 'Zwiebel', 'Knoblauch', 'Haferflocken').
 - Produktvarianten wie light, fettarm, laktosefrei, Bio oder Markennamen gehören in note, nicht in den Namen (z. B. Name 'Schmelzkäse', note 'light'). Zubereitungshinweise wie gewürfelt, gehackt, zimmerwarm oder nach Belieben gehören in prep, nicht in note.
 - Steht eine Liste bereits verwendeter Zutatennamen dabei und ist eine Zutat dieselbe wie dort, übernimm diesen Namen exakt (z. B. 'Knoblauch' statt 'Knoblauchzehen', 'Frühlingszwiebel' statt 'Lauchzwiebeln'). Bei Stückangaben wie Zehen gilt dann Stk. mit diesem Namen.
-- Kategorie je Zutat aus: {', '.join(CATEGORIES)}."""
+- Kategorie je Zutat aus: {', '.join(CATEGORIES)}.
+{FACTS_RULE}"""
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
@@ -266,8 +292,13 @@ def via_schema(html_text, url):
     ingredients = get("ingredients") or []
     if not ingredients:
         raise RuntimeError("keine Zutaten in den Rezeptdaten")
-    lines = [f"Titel: {get('title') or ''}", f"Portionen: {get('yields') or 'unbekannt'}", "", "Zutaten:"]
-    lines += [f"- {i}" for i in ingredients]
+    lines = [f"Titel: {get('title') or ''}", f"Portionen: {get('yields') or 'unbekannt'}"]
+    lines += [f"{label}: {minutes} Min." for label, field in (("Arbeitszeit", "prep_time"), ("Koch-/Backzeit", "cook_time"),
+                                                               ("Gesamtzeit", "total_time")) if (minutes := get(field))]
+    nutrients = get("nutrients") or {}
+    if nutrients:
+        lines += ["Nährwerte (laut Seite): " + ", ".join(f"{k}: {v}" for k, v in nutrients.items())]
+    lines += ["", "Zutaten:"] + [f"- {i}" for i in ingredients]
     lines += ["", "Zubereitung:"] + [f"{n}. {x}" for n, x in enumerate(get("instructions_list") or [], 1)]
     image = get("image")
     return {"caption": "\n".join(lines), "author": get("site_name") or urlparse(url).hostname or "",
@@ -308,25 +339,81 @@ KNOWN_NAMES_LIMIT = 500  # most frequent names sent along; keeps the prompt smal
 def extract_recipe(caption, author="", known_names=(), images=()):
     """known_names: ingredient names already used in the app; the model reuses them for the same ingredient.
     images: base64 JPEGs (photo of a cookbook page, screenshot), read together with the text."""
-    import anthropic
     content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}} for data in images]
     content.append({"type": "text", "text": prompt_text(caption, author, known_names, bool(images))})
+    return call_tool(SYSTEM, RECIPE_TOOL, content, "Modell hat kein Rezept geliefert")
+
+
+def call_tool(system, tool, content, missing):
+    """One request that should end in one call of tool; returns its input."""
+    import anthropic
     msg = anthropic.Anthropic().messages.create(
         model=MODEL,
         max_tokens=16000,  # room for thinking, which newer models do by default
-        system=SYSTEM,
-        tools=[RECIPE_TOOL],
+        system=system,
+        tools=[tool],
         # Forcing the tool ({"type": "tool"}) is rejected by models that think; the prompt asks for the call instead.
         tool_choice={"type": "auto", "disable_parallel_tool_use": True},
         messages=[{"role": "user", "content": content}],
     )
     if msg.stop_reason == "max_tokens":
         raise RuntimeError("Antwort des Modells abgeschnitten (Rezept zu lang)")
-    tool = next((b for b in msg.content if b.type == "tool_use"), None)
-    if tool is None:
+    block = next((b for b in msg.content if b.type == "tool_use"), None)
+    if block is None:
         text = " ".join(getattr(b, "text", "") for b in msg.content if b.type == "text").strip()
-        raise RuntimeError("Modell hat kein Rezept geliefert" + (f": {text[:200]}" if text else ""))
-    return tool.input
+        raise RuntimeError(missing + (f": {text[:200]}" if text else ""))
+    return block.input
+
+
+# --- Times and nutrition for a saved recipe (decision 0033) -----------------------------------
+
+FACTS_TOOL = {
+    "name": "save_facts",
+    "description": "Speichert Zeiten und Nährwerte des Rezepts. Immer genau einmal aufrufen.",
+    "input_schema": {"type": "object", "properties": FACTS_PROPERTIES, "required": list(FACTS_PROPERTIES)},
+}
+FACTS_SYSTEM = f"""Du ermittelst für ein Kochrezept die Arbeitszeit, die Koch-/Backzeit und die Nährwerte pro Portion.
+Antworte ausschließlich mit genau einem Aufruf des Werkzeugs save_facts, ohne weiteren Text.
+Regeln:
+{FACTS_RULE}
+- Als Text gelten nur die "Angaben der Webseite"; das Rezept selbst nennt keine Zeiten oder Nährwerte."""
+
+
+def facts_prompt(recipe, page=None):
+    """recipe: {title, servings, ingredients, steps}; page: text of the source page's recipe data, if any."""
+    def ingredient(i):
+        amount = f"{i['amount']:g} " if isinstance(i.get("amount"), (int, float)) else ""
+        unit = f"{i['unit']} " if i.get("unit") and amount else ""
+        hint = ", ".join(x for x in (i.get("note"), i.get("prep")) if x)
+        return f"- {amount}{unit}{i['name']}" + (f" ({hint})" if hint else "")
+    text = "\n".join([f"Rezept: {recipe['title']}", f"Portionen: {recipe['servings']}", "", "Zutaten:",
+                      *map(ingredient, recipe["ingredients"]), "", "Zubereitung:",
+                      *(f"{n}. {s}" for n, s in enumerate(recipe["steps"], 1))])
+    if page:
+        text += "\n\nAngaben der Webseite:\n" + page
+    return text
+
+
+def estimate_facts(recipe, page=None):
+    """Times and nutrition of a saved recipe: from page (the source's recipe data) if it has them, else estimated."""
+    return call_tool(FACTS_SYSTEM, FACTS_TOOL, [{"type": "text", "text": facts_prompt(recipe, page)}],
+                     "Modell hat keine Werte geliefert")
+
+
+def facts_of(d):
+    """The model's answer (recipe or save_facts input) -> what is stored, or None if it has nothing:
+    {prep_minutes, cook_minutes, times_estimated, nutrition: {kcal, protein, carbs, fat} | None, nutrition_estimated}."""
+    def number(v, limit):
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= limit
+        return round(v) if ok else None
+    n = d.get("nutrition") if isinstance(d.get("nutrition"), dict) else {}
+    nutrition = {k: number(n.get(k), 10000 if k == "kcal" else 1000) for k in NUTRIENTS}
+    facts = {"prep_minutes": number(d.get("prep_minutes"), 10000), "cook_minutes": number(d.get("cook_minutes"), 10000),
+             "times_estimated": not d.get("times_from_text"),
+             "nutrition": nutrition if any(v is not None for v in nutrition.values()) else None,
+             "nutrition_estimated": not d.get("nutrition_from_text")}
+    has_times = facts["prep_minutes"] is not None or facts["cook_minutes"] is not None
+    return facts if has_times or facts["nutrition"] else None
 
 
 def prompt_text(caption, author, known_names, with_images=False):

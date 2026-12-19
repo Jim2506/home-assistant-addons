@@ -942,6 +942,9 @@ def test_backup_and_restore(open_page, client, tmp_path):
     pg = open_page()
     pg.click("text=Sichern und wiederherstellen")
     expect(pg.locator("dialog a.btn")).to_have_attribute("href", "api/backup")
+    restore = pg.locator("dialog label.btn", has_text="Aus Datei wiederherstellen")
+    colors = restore.evaluate("el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]")
+    assert colors[0] != colors[1], f"text invisible on the button: {colors}"
     pg.set_input_files("#bf", str(bad))
     expect(pg.locator("#bm")).to_have_text("Die Datei ist keine Essensplaner-Sicherung.")
     pg.set_input_files("#bf", str(path))
@@ -1018,12 +1021,12 @@ def test_cooking_timer(open_page, client):
     pg.locator(".card").click()
     pg.click("dialog >> text=Kochmodus")
     pg.click("dialog >> text=Timer 1 Sek.")
-    expect(pg.locator("#timers .timer")).to_have_count(1)
+    expect(pg.locator("#timerctl .timer-row")).to_have_count(1)
     expect(pg.locator("#toast")).to_contain_text("Timer „1 Sek.“ ist abgelaufen.", timeout=5000)
-    expect(pg.locator("#timers .timer")).to_have_count(0)
+    expect(pg.locator("#timerctl .timer-row")).to_have_count(0)
     pg.click("dialog >> text=Timer 1 Sek.")
-    pg.click("#timers .timer")  # stopped by hand
-    expect(pg.locator("#timers .timer")).to_have_count(0)
+    pg.click("#timerctl [aria-label='Timer 1 Sek. beenden']")  # stopped by hand
+    expect(pg.locator("#timerctl .timer-row")).to_have_count(0)
 
 
 def test_import_from_a_photo(open_page, client, monkeypatch):
@@ -1076,7 +1079,7 @@ def test_timer_survives_a_reload(open_page, client):
     pg.locator(".card").click()
     pg.click("dialog >> text=Kochmodus")
     pg.click("dialog >> text=Timer 20 Min.")
-    expect(pg.locator("#timers .timer")).to_contain_text(re.compile(r"^\s*(20:00|19:5\d)"))
+    expect(pg.locator("#timerctl .timer-row b")).to_have_text(re.compile(r"^(20:00|19:5\d)$"))
     expect(pg.locator("#timerbar")).to_be_hidden()  # the cooking mode shows it in its header
     pg.reload()
     expect(pg.locator("#timerbar .timer")).to_contain_text(re.compile(r"19:\d\d"))
@@ -1102,3 +1105,86 @@ def test_to_taste_next_to_an_amount(open_page, client):
     pg = open_page()
     pg.click("nav >> text=Einkaufsliste")
     expect(row(pg, "Petersilie").locator(".q")).to_have_text("1 Bund + n.B.")
+
+
+
+# --- Batch 4: cooking mode details, times and nutrition (decision 0033) ---------------------------
+
+def test_cooking_mode_keeps_ingredients_open_and_adjusts_timers(open_page, client):
+    client.post("/api/recipes", json={"title": "Nudeln", "servings": 2,
+                                      "steps": ["Nudeln 10 bis 15 Minuten kochen", "Abgießen", "Servieren"],
+                                      "ingredients": [{"name": "Nudeln", "amount": 250, "unit": "g"}]})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    expect(pg.locator("dialog .chips [data-act=startTimer]")).to_have_text(["Timer 10 Min.", "Timer 15 Min."])
+    pg.click("dialog >> text=Timer 10 Min.")
+    clock = pg.locator("#timerctl .timer-row b")
+    expect(clock).to_have_text(re.compile(r"^(10:00|9:5\d)$"))
+    pg.click("#timerctl [aria-label='Fünf Minuten mehr']")
+    expect(clock).to_have_text(re.compile(r"^(15:00|14:5\d)$"))
+    pg.click("#timerctl [aria-label='Eine Minute weniger']")
+    expect(clock).to_have_text(re.compile(r"^(14:00|13:5\d)$"))
+    stored = pg.evaluate("JSON.parse(localStorage.getItem('cookTimers'))[0].end - Date.now()")
+    assert 13 * 60_000 < stored <= 14 * 60_000  # the change is kept for a reload
+
+    pg.click(".cook-ing summary")
+    pg.click("dialog >> text=Weiter")
+    expect(pg.locator(".cook-step")).to_have_text("Abgießen")
+    expect(pg.locator(".cook-ing")).to_have_attribute("open", "")  # still open on the next step
+    expect(clock).to_have_count(1)  # the timer stays visible across steps
+    pg.click(".cook-ing summary")
+    pg.click("dialog >> text=Zurück")
+    expect(pg.locator(".cook-ing")).not_to_have_attribute("open", "")
+
+
+def test_times_and_nutrition_in_the_recipe(open_page, client, monkeypatch):
+    from app import importer
+    rid = seed_recipe(client, "Linsensuppe")
+    monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {
+        "prep_minutes": 15, "cook_minutes": 30, "times_from_text": False,
+        "nutrition": {"kcal": 420, "protein": 21, "carbs": 50, "fat": 12}, "nutrition_from_text": False})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Zeiten und Nährwerte ermitteln")
+    facts = pg.locator("dialog .facts")
+    expect(facts).to_contain_text("15 Min. Arbeitszeit · 45 Min. gesamt geschätzt")
+    expect(facts).to_contain_text("420 kcal · 21 g Eiweiß · 50 g Kohlenhydrate · 12 g Fett pro Portion geschätzt")
+    pg.click("dialog [aria-label=Schließen]")
+    expect(pg.locator(".card small")).to_contain_text("45 Min.")
+
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    expect(pg.locator("#eft")).to_have_value("15")
+    pg.fill("#efc", "40")  # own value: the times are no longer an estimate, the nutrition still is
+    pg.click("dialog >> text=Speichern")
+    expect(facts).to_contain_text("15 Min. Arbeitszeit · 55 Min. gesamt")
+    expect(facts.locator("p").first).not_to_contain_text("geschätzt")
+    expect(facts.locator("p").nth(1)).to_contain_text("geschätzt")
+    stored = client.get(f"/api/recipes/{rid}").json()["facts"]
+    assert (stored["cook_minutes"], stored["times_estimated"], stored["nutrition_estimated"]) == (40, False, True)
+
+
+def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch):
+    from app import importer
+    for title in ("Suppe", "Salat"):
+        seed_recipe(client, title)
+    monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {"prep_minutes": 10, "cook_minutes": 0})
+    pg = open_page()
+    hint = pg.locator("#factsfill")
+    expect(hint).to_contain_text("2 Rezepte ohne Zeiten und Nährwerte")
+    pg.click("#factsfill >> text=Ermitteln")
+    pg.click("#ask button[value=ok]")
+    expect(pg.locator("#toast")).to_contain_text("Zeiten und Nährwerte für 2 Rezepte ermittelt.", timeout=10000)
+    expect(hint).to_be_empty()
+    assert all(r["facts"]["prep_minutes"] == 10 for r in client.get("/api/recipes").json())
+
+    seed_recipe(client, "Neu")
+    pg.reload()
+    expect(hint).to_contain_text("1 Rezept ohne Zeiten und Nährwerte")
+    pg.click("#factsfill [aria-label='Hinweis ausblenden']")
+    pg.reload()
+    pg.wait_for_timeout(500)
+    expect(hint).to_be_empty()  # closed: comes back only when more recipes are missing

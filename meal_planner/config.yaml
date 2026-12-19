@@ -1,5 +1,5 @@
 name: Essensplaner
-version: "0.22.0"
+version: "0.23.0"
 slug: meal_planner
 description: Rezepte aus Instagram importieren, Wochenplaner und Einkaufsliste
 arch: [amd64, aarch64]
