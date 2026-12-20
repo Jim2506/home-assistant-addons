@@ -19,3 +19,8 @@ configuration:
       At most this many requests to Claude (reading a package or a barcode,
       estimating a food) per person and day; 0 = no limit. Independent of it, at
       most 10 a minute.
+  log_level:
+    name: Log level
+    description: >-
+      How detailed the add-on's log is. Only debug also lists every single
+      request.

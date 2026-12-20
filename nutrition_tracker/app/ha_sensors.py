@@ -15,7 +15,7 @@ import logging
 import re
 import threading
 import time
-from datetime import date
+from datetime import date, datetime
 
 import requests
 
@@ -32,6 +32,7 @@ SENSORS = (
     ("fett_heute", "Fett heute", "g", "mdi:water"),
     ("gewicht", "Gewicht", "kg", "mdi:scale-bathroom"),
 )
+DAILY_SUMS = {"kcal_heute", "eiweiss_heute", "kohlenhydrate_heute", "fett_heute"}
 log = logging.getLogger("nutrition_tracker.sensors")
 
 
@@ -69,11 +70,14 @@ def sensor_states(key, name, d):
         "fett_heute": (round(t["fat"]), {"goal": d["goals"].get("fat")}),
         "gewicht": (weight and weight["value"], {"measured": weight and weight["day"], "bmi": weight and weight["bmi"]}),
     }
+    day_start = datetime.fromisoformat(d["day"]).astimezone().isoformat()  # local midnight, with offset
     out = {}
     for suffix, label, unit, icon in SENSORS:
         state, extra = values[suffix]
         attributes = {"friendly_name": f"Ernährung {name} {label}", "unit_of_measurement": unit, "icon": icon,
                       "state_class": "measurement", "date": d["day"], "person": name, **extra}
+        if suffix in DAILY_SUMS:  # sums that start again each day: total since last_reset (review HA-4)
+            attributes |= {"state_class": "total", "last_reset": day_start}
         if suffix == "gewicht":
             attributes["device_class"] = "weight"
         out[f"{PREFIX}{key}_{suffix}"] = {"state": "unknown" if state is None else state, "attributes": attributes}

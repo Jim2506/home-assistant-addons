@@ -41,3 +41,17 @@ db.DB = f"{BASE}/nutrition_tracker.db"
 THUMBS = f"{BASE}/thumbs"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 PHOTO_MAX_BYTES = 5 * 1024 * 1024
+
+
+LOG_LEVELS = ("debug", "info", "warning", "error")
+
+
+def setup_logging(opts=None):
+    """The add-on option log_level (default info). Uvicorn's line per request only at debug: it fills the
+    add-on log otherwise (review HA-6). Called when the app is imported, after uvicorn set up its loggers."""
+    level = str((OPTS if opts is None else opts).get("log_level") or "info").lower()
+    level = getattr(logging, (level if level in LOG_LEVELS else "info").upper())
+    logging.basicConfig(level=level, format="%(levelname)s %(name)s: %(message)s")
+    logging.getLogger().setLevel(level)
+    logging.getLogger("uvicorn.access").setLevel(logging.DEBUG if level == logging.DEBUG else logging.WARNING)
+    return level

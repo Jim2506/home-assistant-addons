@@ -14,6 +14,7 @@ Das Add-on funktioniert allein. Ist auch der Essensplaner installiert, arbeiten 
 | `model` | Claude-Modell zum Auslesen der Packungsfotos. Standard: `claude-sonnet-5-5`. |
 | `model_simple` | Günstigeres Claude-Modell für einfache Aufgaben: Schätzungen allgemeiner Lebensmittel, Strichcodes auf Fotos. Standard: `claude-haiku-5-5` (etwa ein Zwanzigstel des Preises). Leer lassen, um dafür auch `model` zu nehmen. |
 | `claude_daily_limit` | Höchstens so viele Anfragen an Claude pro Person und Tag (Packung oder Strichcode lesen, Lebensmittel schätzen). Standard: 50, 0 = keine Grenze. Unabhängig davon sind es höchstens 10 pro Minute. |
+| `log_level` | Wie ausführlich das Protokoll des Add-ons ist: `debug`, `info`, `warning` oder `error`. Standard: `info`. Jede einzelne Anfrage steht erst bei `debug` im Protokoll. |
 
 ## Personen und Privatsphäre
 

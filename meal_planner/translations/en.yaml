@@ -47,3 +47,8 @@ configuration:
       Provides today's and tomorrow's meals as sensors in Home Assistant
       (sensor.essensplaner_heute, sensor.essensplaner_morgen), e.g. for a
       dashboard card or a morning announcement.
+  log_level:
+    name: Log level
+    description: >-
+      How detailed the add-on's log is. Only debug also lists every single
+      request.

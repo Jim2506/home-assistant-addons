@@ -1,7 +1,7 @@
 """The day of a person as HA sensors, for persons who switched them on (decision 0043)."""
 import asyncio
 import uuid
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -62,6 +62,21 @@ def test_states_of_a_day():
     empty = sensor_states("jona", "Jona", {**d, "goals": {}, "weight": None})
     assert empty["sensor.ernaehrung_jona_kcal_uebrig"]["state"] == "unknown"
     assert empty["sensor.ernaehrung_jona_gewicht"]["state"] == "unknown"
+
+
+def test_daily_sums_keep_statistics_per_day():
+    """Review HA-4: the sums of a day are totals since local midnight, so HA's statistics don't see a fall
+    (an entry deleted) as a new day. Remaining kcal and weight stay measurements."""
+    d = {"day": "2026-12-21", "totals": {"kcal": 1234, "protein": 80, "carbs": 120, "fat": 40}, "goals": {"kcal": 2000},
+         "entries": 5, "weight": None}
+    s = sensor_states("jona", "Jona", d)
+    start = datetime.fromisoformat(s["sensor.ernaehrung_jona_kcal_heute"]["attributes"]["last_reset"])
+    assert (start.date().isoformat(), start.hour, start.minute, start.tzinfo is not None) == ("2026-12-21", 0, 0, True)
+    for x in ("kcal_heute", "eiweiss_heute", "kohlenhydrate_heute", "fett_heute"):
+        assert s[f"sensor.ernaehrung_jona_{x}"]["attributes"]["state_class"] == "total"
+    for x in ("kcal_uebrig", "gewicht"):
+        attributes = s[f"sensor.ernaehrung_jona_{x}"]["attributes"]
+        assert attributes["state_class"] == "measurement" and "last_reset" not in attributes
 
 
 def test_sensors_are_off_until_switched_on(client, ha):

@@ -8,7 +8,6 @@ models (request bodies), persons (who asks), state (the Essensplaner, the sensor
 (catalog, diary, recipes, nutrition, profiles, planner, sensor_feed) and the routers in routes/.
 """
 import asyncio
-import logging
 import mimetypes
 import os
 from contextlib import asynccontextmanager
@@ -25,7 +24,7 @@ from app.models import FIELD_LABELS
 from app.routes import body, diary, favorites, link, planner, products, profile, recipes, sensors, usage
 from app.schema import init_db
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+config.setup_logging()
 mimetypes.add_type("text/javascript", ".js")  # some platforms (Windows registry) map .js to text/plain
 mimetypes.add_type("text/css", ".css")
 

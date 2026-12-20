@@ -57,6 +57,7 @@
   - [0051: Log the tokens of every Claude call; a cheaper model for the simple calls](decisions/0051-claude-call-log-and-simple-model.md)
   - [0052: Effort per purpose, no thinking before the answer (strict tools tried and dropped)](decisions/0052-effort-no-thinking.md)
   - [0053: No waiting behind the other add-on; backend robustness fixes](decisions/0053-no-waiting-behind-the-partner.md)
+  - [0054: Log level option, cookie file in the add-on's config folder, sensor statistics, store presentation](decisions/0054-log-level-addon-config-statistics.md)
 
 ## Origin
 

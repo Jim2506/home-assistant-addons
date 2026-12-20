@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.2
+
+- New option "Protokoll-Stufe" (log level). By default the add-on log no longer lists every single request; with `debug` it does again.
+- The Instagram cookie file can live in the add-on's own config folder (`/addon_configs/…_meal_planner/instagram_cookies.txt`) and is then used without setting a path. Paths under `/share` keep working.
+
 ## 0.27.1
 
 More robust in the background:

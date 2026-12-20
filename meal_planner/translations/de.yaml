@@ -47,3 +47,8 @@ configuration:
       Stellt die Gerichte von heute und morgen als Sensoren in Home Assistant
       bereit (sensor.essensplaner_heute, sensor.essensplaner_morgen), z. B. für
       eine Dashboard-Karte oder eine Ansage am Morgen.
+  log_level:
+    name: Protokoll-Stufe
+    description: >-
+      Wie ausführlich das Protokoll des Add-ons ist. Erst bei debug steht dort
+      auch jede einzelne Anfrage.

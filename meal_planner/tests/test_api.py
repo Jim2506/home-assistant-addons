@@ -1,4 +1,5 @@
 """API tests: FastAPI TestClient against a temporary SQLite database, importer stubbed."""
+import logging
 import os
 import sqlite3
 from datetime import date, timedelta
@@ -1181,6 +1182,36 @@ def test_startup_logs_the_instagram_login(monkeypatch, caplog):
     monkeypatch.setattr(config, "OPTS", {"instagram_cookies": "/nicht/da.txt"})
     config.log_instagram_login()
     assert "Instagram login: none" in caplog.text and "not usable: Cookie-Datei /nicht/da.txt nicht gefunden" in caplog.text
+
+
+def test_a_cookie_file_in_the_add_on_config_folder_is_used(monkeypatch, tmp_path):
+    """Review HA-7: without the instagram_cookies option, /config/instagram_cookies.txt (addon_config)."""
+    assert config.instagram_login({}) == (None, None)
+    cookies = tmp_path / "instagram_cookies.txt"
+    cookies.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
+    monkeypatch.setattr(config, "ADDON_CONFIG_COOKIES", str(cookies))
+    assert config.instagram_login({}) == (str(cookies), None)
+    assert config.instagram_login({"instagram_cookies": "/nicht/da.txt"})[1] == "Cookie-Datei /nicht/da.txt nicht gefunden"
+
+
+
+@pytest.fixture
+def logging_restored():
+    root, access = logging.getLogger(), logging.getLogger("uvicorn.access")
+    levels = root.level, access.level
+    yield
+    root.setLevel(levels[0])
+    access.setLevel(levels[1])
+
+
+def test_log_level_option(logging_restored):
+    """Review HA-6: the option sets the level; uvicorn's line per request only at debug."""
+    access = logging.getLogger("uvicorn.access")
+    assert config.setup_logging({}) == logging.INFO and access.level == logging.WARNING
+    assert config.setup_logging({"log_level": "debug"}) == logging.DEBUG and access.level == logging.DEBUG
+    assert config.setup_logging({"log_level": "warning"}) == logging.WARNING
+    assert logging.getLogger().level == logging.WARNING and access.level == logging.WARNING
+    assert config.setup_logging({"log_level": "laut"}) == logging.INFO
 
 
 # --- Times and nutrition (decision 0033) ---------------------------------------------------------

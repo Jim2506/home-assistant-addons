@@ -1,6 +1,5 @@
 """The FastAPI app: middlewares, routers, static files, and what runs while the add-on runs."""
 import asyncio
-import logging
 import mimetypes
 import os
 import threading
@@ -23,7 +22,7 @@ from app.routes import backup, collections, imports, link, plan, products, recip
 from app.schema import init_db
 from app.shopping import TodoStore
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+config.setup_logging()
 
 # Frontend ES modules must be served as JavaScript; some platforms (Windows registry) map .js to text/plain.
 mimetypes.add_type("text/javascript", ".js")
