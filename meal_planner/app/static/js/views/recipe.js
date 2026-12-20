@@ -213,7 +213,7 @@ export function planForm({ recipeId, servings, recipes, start = new Date(), day 
       <option value="${r.id}" data-servings="${r.servings}" ${r.id === recipeId ? html`selected` : ''}>${r.title}</option>`)}</select></label>
     <label class="for-free" ${free ? '' : html`hidden`}>Was gibt es?<input id="pt" maxlength="100" placeholder="z. B. Essen bei Oma, Pizza bestellen"></label>` : ''}
     <div class="two">
-      <label class="for-recipe" ${free ? html`hidden` : ''}>Portionen pro Tag<input id="ps" type="number" min="1" max="100" value="${servings ?? ''}"></label>
+      <label class="for-recipe" ${free ? html`hidden` : ''}>Portionen pro Tag<input id="ps" inputmode="numeric" value="${servings ?? ''}"></label>
       <label>Mahlzeit${mealSelect('pml')}</label>
     </div>
     <fieldset class="daypick" id="pd"><legend>An welchen Tagen?</legend>${days.map((d) => html`
@@ -345,7 +345,7 @@ async function editRecipe(id) {
   editFacts = v.facts || null;
   const f = v.facts || {};
   const n = f.nutrition || {};
-  const numberField = (fid, label, value) => html`<label>${label}<input id="${fid}" type="number" min="0" inputmode="numeric" value="${value ?? ''}"></label>`;
+  const numberField = (fid, label, value) => html`<label>${label}<input id="${fid}" inputmode="decimal" value="${value ?? ''}"></label>`;
   openDialog(html`
     <h3>${id ? 'Rezept bearbeiten' : 'Neues Rezept'}</h3>
     <div class="photo">
@@ -357,7 +357,7 @@ async function editRecipe(id) {
     </div>
     <label>Titel<input id="et" value="${v.title}"></label>
     <div class="two">
-      <label>Portionen<input id="es" type="number" min="1" max="100" value="${v.servings}">${v.servings_guessed
+      <label>Portionen<input id="es" inputmode="numeric" value="${v.servings}">${v.servings_guessed
         ? html`<span class="hint">Nicht im Rezept angegeben, bitte prüfen.</span>` : ''}</label>
       <label>Sammlung${collectionPicker('ec', collections.map((c) => c.name), v.collection)}</label>
     </div>
@@ -469,8 +469,8 @@ async function importDialog(url = '') {
   importImages = [];
   openDialog(html`
     <h3>Rezept hinzufügen</h3>
-    <input id="u" placeholder="Link (Instagram oder Rezeptseite)" value="${url}">
-    <textarea id="c" rows="4" placeholder="Optional: Beschreibungstext einfügen, falls der Link nicht klappt"></textarea>
+    <input id="u" type="url" inputmode="url" aria-label="Link" placeholder="Link (Instagram oder Rezeptseite)" value="${url}">
+    <textarea id="c" rows="4" aria-label="Beschreibungstext" placeholder="Optional: Beschreibungstext einfügen, falls der Link nicht klappt"></textarea>
     <div class="photo-import">
       <label class="btn secondary">${icon('camera')}Foto oder Screenshot<input id="ii" type="file" accept="image/*" multiple data-change="importImagesPicked" hidden></label>
       <span id="iin" class="mut">z. B. eine Kochbuchseite</span>

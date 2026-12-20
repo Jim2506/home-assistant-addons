@@ -42,7 +42,7 @@ registerView('ing', async () => {
             title="Vorschlag ausblenden" aria-label="Vorschlag ausblenden">${icon('close')}</button>
         </div>`)}</div>
       <h4>Alle Zutaten</h4>` : ''}
-    <div class="search">${icon('search')}<input id="iq" type="search" placeholder="Zutaten filtern …" value="${filter}" data-input="filterIngredients"></div>
+    <div class="search">${icon('search')}<input id="iq" type="search" aria-label="Zutaten filtern" placeholder="Zutaten filtern …" value="${filter}" data-input="filterIngredients"></div>
     <div id="il">${rows()}</div>
     <div id="ia" class="bar">${actionBar()}</div>`;
 }, 'rec');

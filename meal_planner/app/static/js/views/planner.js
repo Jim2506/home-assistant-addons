@@ -1,7 +1,7 @@
 // Planner tab: one week, meals per day, cart toggle per meal.
 import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
-import { addDays, dayShort, html, iso, monday, thumb } from '../format.js';
+import { addDays, dayShort, html, iso, monday, recipeCount, thumb } from '../format.js';
 import { eatenChip, toggleEaten } from '../eaten.js';
 import { icon } from '../icons.js';
 import { checkDialog, fold } from './check.js';
@@ -143,7 +143,7 @@ on('mealMenu', async (el) => {
     <div class="two">
       <label>Tag<select id="md">${days.map((d) => html`<option value="${iso(d)}" ${iso(d) === p.day ? html`selected` : ''}>${long(d)}</option>`)}</select></label>
       ${p.recipe_id == null ? html`<label>Was gibt es?<input id="mt" maxlength="100" value="${p.title}"></label>`
-        : html`<label>Portionen<input id="mp" type="number" min="1" max="100" value="${p.servings}"></label>`}
+        : html`<label>Portionen<input id="mp" inputmode="numeric" enterkeyhint="done" value="${p.servings}"></label>`}
     </div>
     <label>Mahlzeit${mealSelect('mm', p.meal || '')}</label>
     ${recipe ? freezerPicker(p, recipe) : ''}
@@ -193,7 +193,10 @@ on('deletePlan', async (el) => {
 on('toggleCart', async (el) => {
   const listId = el.dataset.list;
   if (listId) {
-    await api('shopping/recipes/' + listId, 'DELETE');
+    const removed = await api('shopping/recipes/' + listId, 'DELETE');
+    toast('Von der Einkaufsliste genommen', {
+      action: 'Rückgängig', run: async () => { await api('shopping/restore', 'POST', removed); return render(); },
+    });
     return render();
   }
   const p = byId(el.dataset.plan);
@@ -215,9 +218,17 @@ on('weekToList', async () => {
   const start = iso(state.week);
   const end = iso(addDays(state.week, 7));
   const today = iso(new Date());
-  await api('shopping/recipes/range', 'POST', { start: today > start && today < end ? today : start, end });
+  const { added, ids } = await api('shopping/recipes/range', 'POST', { start: today > start && today < end ? today : start, end });
   state.tab = 'shop';
-  return render();
+  await render();
+  if (!added) return toast('Alle Rezepte der Woche stehen schon auf der Liste.');
+  toast(`${recipeCount(added)} auf die Liste`, {
+    action: 'Rückgängig',
+    run: async () => {
+      for (const id of ids) await api('shopping/recipes/' + id, 'DELETE');
+      return render();
+    },
+  });
 });
 
 on('copyWeek', async () => {

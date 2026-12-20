@@ -65,7 +65,7 @@ a { color: var(--primary-color); }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 20px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 8px 20px;
   border-radius: 20px; background: var(--primary-color); color: var(--text-primary-color); font-weight: 500; letter-spacing: .01em;
 }
 .btn.secondary { background: var(--tint); color: var(--primary-color); }
@@ -415,3 +415,19 @@ button.row.measure { width: 100%; text-align: left; }
 .switch-row span { flex: 1; }
 .switch-row small { display: block; font-size: 13px; color: var(--secondary-text-color); }
 .switch-row input { flex: none; }
+
+/* Loading and error state of a page (decision 0048) */
+.loading { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 48px 16px; color: var(--secondary-text-color); }
+.spinner { width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--divider-color); border-top-color: var(--primary-color); animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+.error-state { margin: 32px 16px; text-align: center; }
+.error-state p { color: var(--secondary-text-color); overflow-wrap: anywhere; }
+
+/* Touch targets of at least 44 px (decision 0048): small controls keep their look, an invisible
+   area around them takes the tap. Not on chips that hold buttons of their own. */
+:is(button.chip, label.chip.toggle, .stepper .icon-btn, h4 .icon-btn, .timer-row .icon-btn, .suggestion .btn) { position: relative; }
+:is(button.chip, label.chip.toggle, .stepper .icon-btn, h4 .icon-btn, .timer-row .icon-btn, .suggestion .btn)::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--tap)); height: max(100%, var(--tap));
+  transform: translate(-50%, -50%);
+}

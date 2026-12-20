@@ -126,7 +126,7 @@ Für längere Rezepte geht es oft schneller, den Text in das Textfeld beim Impor
 - Was du oft von Hand hinzufügst (z. B. Klopapier), steht unten als Vorschlag; antippen setzt es auf die Liste.
 - Die Liste ist grob wie ein Supermarkt sortiert: Obst und Gemüse zuerst, dann Brot, Trockenes und Konserven, Gewürze, Getränke, und am Ende Fleisch, Kühlregal und Tiefkühl.
 
-Mengen werden auf die Portionen umgerechnet und gleiche Zutaten zusammengefasst. Dieselbe Zutat in verschiedenen Einheiten steht in einer Zeile; Löffel werden dabei wenn möglich umgerechnet (Milch 100 ml + 2 EL = 130 ml, Butter 50 g + 2 EL = 80 g), sonst steht z. B. „50 g + 2 EL“ da. Ein Haken hakt alles ab. Braucht ein Rezept eine Menge und ein anderes dieselbe Zutat „nach Belieben“, steht beides da, z. B. „1 Bund + n.B.“. Abgehakte Einträge bleiben abgehakt, außer ein neu hinzugefügtes Rezept braucht mehr davon. Der Papierkorb bei **Erledigt** räumt abgehakte Einträge weg, **Liste leeren** entfernt alles. Von Hand hinzugefügte Artikel bleiben erhalten, bis sie abgehakt und weggeräumt werden.
+Mengen werden auf die Portionen umgerechnet und gleiche Zutaten zusammengefasst. Dieselbe Zutat in verschiedenen Einheiten steht in einer Zeile; Löffel werden dabei wenn möglich umgerechnet (Milch 100 ml + 2 EL = 130 ml, Butter 50 g + 2 EL = 80 g), sonst steht z. B. „50 g + 2 EL“ da. Ein Haken hakt alles ab. Braucht ein Rezept eine Menge und ein anderes dieselbe Zutat „nach Belieben“, steht beides da, z. B. „1 Bund + n.B.“. Abgehakte Einträge bleiben abgehakt, außer ein neu hinzugefügtes Rezept braucht mehr davon. Der Papierkorb bei **Erledigt** räumt abgehakte Einträge weg, **Liste leeren** entfernt alles; beides lässt sich mit **Rückgängig** im Hinweis unten zurückholen, ebenso ein Rezept, das von der Liste genommen wurde. Von Hand hinzugefügte Artikel bleiben erhalten, bis sie abgehakt und weggeräumt werden.
 
 ## Einkaufsliste in Home Assistant
 
@@ -169,7 +169,7 @@ Ist das Ernährungstagebuch nicht installiert oder gestoppt, gibt es kein „Geg
 
 ## Einkaufen ohne Empfang
 
-Ist die Einkaufsliste einmal geöffnet, funktioniert sie auch in Funklöchern weiter. Abhaken, Artikel hinzufügen und Erledigtes wegräumen werden sofort angezeigt und automatisch übertragen, sobald wieder Verbindung besteht. Ein orangefarbener Hinweis zeigt, wie viele Änderungen noch warten; offline hinzugefügte Artikel sind mit einer Uhr markiert. Die wartenden Änderungen bleiben auch erhalten, wenn die App zwischendurch geschlossen wird.
+Ist die Einkaufsliste einmal geöffnet, funktioniert sie auch in Funklöchern weiter. Abhaken, Artikel hinzufügen und Erledigtes wegräumen (auch dessen **Rückgängig**) werden sofort angezeigt und automatisch übertragen, sobald wieder Verbindung besteht. Ein orangefarbener Hinweis zeigt, wie viele Änderungen noch warten; offline hinzugefügte Artikel sind mit einer Uhr markiert. Die wartenden Änderungen bleiben auch erhalten, wenn die App zwischendurch geschlossen wird.
 
 Ohne Verbindung nicht möglich: die App neu öffnen (sie läuft über Home Assistant), Rezepte von der Liste nehmen und die ganze Liste leeren.
 

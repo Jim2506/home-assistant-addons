@@ -46,7 +46,7 @@ registerView('prod', async () => {
       <button class="btn" data-act="scanProduct">${icon('barcode')}Produkt scannen</button>
       <button class="btn secondary" data-act="newProduct">${icon('plus')}Von Hand</button>
     </div>
-    ${products.length > 6 ? html`<div class="search">${icon('search')}<input id="pq" type="search" placeholder="Produkte filtern …" value="${filter}" data-input="filterProducts"></div>` : ''}
+    ${products.length > 6 ? html`<div class="search">${icon('search')}<input id="pq" type="search" aria-label="Produkte filtern" placeholder="Produkte filtern …" value="${filter}" data-input="filterProducts"></div>` : ''}
     <div id="pl">${productRows()}</div>`;
 }, 'profile');
 

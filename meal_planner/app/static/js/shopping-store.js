@@ -1,7 +1,7 @@
 // Shopping list data with offline support (decision 0010). No DOM code here.
 //
-// The last server state is cached in localStorage. Check-offs, added items and "clear checked"
-// go into a persistent queue: they are applied to the displayed list immediately and replayed
+// The last server state is cached in localStorage. Check-offs, added items, "clear checked" and its
+// undo go into a persistent queue: they are applied to the displayed list immediately and replayed
 // in order once Home Assistant is reachable. Check-offs are addressed by (name, unit) because
 // item ids change on every server-side list rebuild.
 import { api } from './api.js';
@@ -40,18 +40,22 @@ export function current() {
       data.items.push({ id: null, name: op.name, amount: null, unit: null, category: 'Sonstiges', checked: 0, manual: 1, pending: 1 });
     } else if (op.k === 'clear') {
       data.items = data.items.filter((i) => !i.checked);
+    } else if (op.k === 'restore') {
+      data.items.push(...op.items.filter((r) => !data.items.some((i) => sameItem(i, r))).map((r) => ({ ...r, pending: 1 })));
     }
   }
   return { data, sig: JSON.stringify([data, online, queue().length]) };
 }
 
 // Queue a change: { k: 'check', name, unit, checked } | { k: 'add', name } | { k: 'clear' }
+// | { k: 'restore', items } (undo of 'clear': the items it removed, decision 0048)
 export const enqueue = (op) => store.set('queue', [...queue(), op]);
 
 const send = (op) =>
   op.k === 'check' ? api('shopping/check', 'POST', { name: op.name, unit: op.unit, checked: op.checked })
     : op.k === 'add' ? api('shopping', 'POST', { name: op.name })
-      : api('shopping/checked', 'DELETE');
+      : op.k === 'restore' ? api('shopping/restore', 'POST', { items: op.items })
+        : api('shopping/checked', 'DELETE');
 
 // Replay the queue in order; stop at the first connection problem, drop ops the server rejects.
 export function flush() {

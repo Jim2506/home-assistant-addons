@@ -1409,3 +1409,91 @@ def test_without_the_ernaehrungstagebuch_there_is_no_gegessen(open_page, client)
     pg.click("dialog >> text=Kochmodus")
     expect(pg.locator("dialog button", has_text="Fertig")).to_be_visible()
     expect(pg.locator("dialog button", has_text="Gegessen")).to_have_count(0)
+
+
+# --- UX quick wins (decision 0048) -------------------------------------------------------------------
+
+def test_the_keyboard_stays_open_for_the_next_item(open_page):
+    pg = open_page()
+    pg.click("nav >> text=Einkaufsliste")
+    for name in ("Milch", "Eier"):
+        pg.locator("#n").fill(name)
+        pg.press("#n", "Enter")
+        expect(row(pg, name)).to_have_count(1)
+        expect(pg.locator("#n")).to_be_focused()
+        expect(pg.locator("#n")).to_have_value("")
+
+
+def test_removals_from_the_list_can_be_undone(open_page, client):
+    rid = seed_recipe(client)
+    pid = client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid}).json()["id"]
+    client.post("/api/shopping/recipes", json={"plan_id": pid, "servings": 4})
+    client.post("/api/shopping", json={"name": "Kaffee"})
+    pg = open_page()
+    pg.click("nav >> text=Einkaufsliste")
+    row(pg, "Kaffee").locator("input").check()
+    row(pg, "Sahne").locator("input").check()
+
+    pg.click("[aria-label='Erledigte entfernen']")  # offline-capable, so its undo too
+    expect(row(pg, "Kaffee")).to_have_count(0)
+    pg.click("#toast >> text=Rückgängig")
+    expect(row(pg, "Kaffee")).to_have_class(re.compile(r"\bdone\b"))
+    expect(row(pg, "Sahne")).to_have_class(re.compile(r"\bdone\b"))
+
+    pg.locator("details summary").click()
+    pg.locator("details [data-act=unlistRecipe]").click()
+    expect(pg.locator("details")).to_have_count(0)
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator("details summary")).to_have_text("Für 1 Rezept")
+    assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == [4]
+
+    pg.click("text=Liste leeren")  # no question: undo instead
+    expect(pg.locator("label.row")).to_have_count(0)
+    pg.click("#toast >> text=Rückgängig")
+    expect(row(pg, "Kaffee")).to_have_class(re.compile(r"\bdone\b"))
+    expect(row(pg, "Kartoffeln")).to_contain_text("1 kg")
+
+
+def test_week_on_the_list_says_so_and_can_be_undone(open_page, client):
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client)})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("text=Woche auf die Einkaufsliste")
+    expect(pg.locator("#toast")).to_contain_text("1 Rezept auf die Liste")
+    expect(pg.locator("details summary")).to_have_text("Für 1 Rezept")
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator("details")).to_have_count(0)
+    assert client.get("/api/shopping").json()["recipes"] == []
+
+
+def test_an_error_shows_a_way_to_load_again(open_page):
+    pg = open_page()
+    pg.route("**/api/plan*", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    pg.click("nav >> text=Planer")
+    expect(pg.locator(".error-state")).to_contain_text("Kaputt")
+    pg.unroute("**/api/plan*")
+    pg.click("text=Neu laden")
+    expect(pg.locator(".error-state")).to_have_count(0)
+    expect(pg.locator(".day").first).to_be_visible()
+
+
+def test_a_slow_page_shows_that_it_loads_and_starts_at_the_top(open_page):
+    pg = open_page()
+    pg.evaluate("document.body.style.minHeight = '4000px'; window.scrollTo(0, 2000)")
+    pg.route("**/api/plan*", lambda route: (time.sleep(1), route.continue_()))
+    pg.click("nav >> text=Planer")
+    expect(pg.locator(".loading")).to_have_text("Lädt …")
+    expect(pg.locator(".day").first).to_be_visible()
+    assert pg.evaluate("window.scrollY") == 0
+
+
+def test_taking_a_meal_off_the_list_in_the_planner_can_be_undone(open_page, client):
+    pid = client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client)}).json()["id"]
+    client.post("/api/shopping/recipes", json={"plan_id": pid, "servings": 5})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.locator(".cart.on").click()
+    expect(pg.locator(".cart.on")).to_have_count(0)
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".cart.on")).to_have_count(1)
+    assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == [5]

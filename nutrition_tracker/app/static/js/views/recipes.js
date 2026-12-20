@@ -20,7 +20,7 @@ registerView('recipes', async () => {
     <div class="hd"><h2>Rezepte</h2></div>
     <p class="row mut">Eigene Rezepte aus Produkten, mit Nährwerten pro Portion. Nur für dich, bis du sie teilst.</p>
     <div class="pad-actions"><button class="btn" data-act="newRecipe">${icon('plus')}Neues Rezept</button></div>
-    ${recipes.length + planner.length > 6 ? html`<div class="search">${icon('search')}<input id="rq" type="search" placeholder="Rezepte filtern …" value="${filter}" data-input="filterRecipes"></div>` : ''}
+    ${recipes.length + planner.length > 6 ? html`<div class="search">${icon('search')}<input id="rq" type="search" aria-label="Rezepte filtern" placeholder="Rezepte filtern …" value="${filter}" data-input="filterRecipes"></div>` : ''}
     <div id="rl">${recipeRows()}</div>`;
 });
 

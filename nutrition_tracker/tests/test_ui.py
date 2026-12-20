@@ -111,7 +111,7 @@ def test_portions_in_the_amount_form(page, local):
     expect(page.locator("#fv")).to_contain_text("200 kcal")
     page.locator("#fs").select_option("noon")
     page.get_by_role("button", name="Eintragen", exact=True).click()
-    expect(page.locator(".slot", has_text="Mittags").locator(".row.entry")).to_contain_text("2 Scheibe (80 g)")
+    expect(page.locator(".slot", has_text="Mittags").locator(".row.entry")).to_contain_text("2 × Scheibe (80 g)")
 
 
 def test_quick_entry_edit_and_delete_with_undo(page):
@@ -310,7 +310,7 @@ def test_create_share_and_enter_a_recipe(page, local):
     expect(page.locator("#fu")).to_have_value("portion:Portion")
     page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True).click()
     page.get_by_role("button", name="Tagebuch").click()
-    expect(page.locator(".row.entry")).to_contain_text("1 Portion (330 g)")
+    expect(page.locator(".row.entry")).to_contain_text("1 × Portion (330 g)")
 
 
 def test_recipe_from_the_add_dialog_and_again_from_recent(page, local):
@@ -344,7 +344,7 @@ def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
     expect(page.locator("#fv")).to_contain_text("975 kcal")
     page.get_by_role("button", name="Eintragen", exact=True).click()
     entry = page.locator(".row.entry", has_text="Lasagne")
-    expect(entry).to_contain_text("1,5 Portion")
+    expect(entry).to_contain_text("1,5 × Portion")
     expect(entry).not_to_contain_text(" g)")  # the weight of a portion isn't known
     expect(page.locator(".summary")).to_contain_text("975 kcal gegessen")
     # On the Rezepte page, and the profile tells about the link.
@@ -534,3 +534,46 @@ def test_no_sensor_switch_outside_home_assistant(page):
     page.get_by_role("button", name="Profil").click()
     expect(page.get_by_role("button", name="Speichern")).to_be_visible()
     expect(page.locator("#sensors")).to_have_count(0)
+
+
+# --- UX quick wins (decision 0048) -------------------------------------------------------------------
+
+def test_a_new_entry_can_be_undone(page, local):
+    seed_product(local)
+    page.reload()
+    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").click()
+    page.locator("#fa").fill("60")
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".row.entry")).to_have_count(1)
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(".row.entry")).to_have_count(0)
+
+
+def test_fresh_data_doesnt_take_the_filter_away_while_typing(page, local):
+    for n in range(7):
+        seed_product(local, name=f"Produkt {n}")
+    page.reload()
+    open_products(page)
+    page.get_by_role("searchbox", name="Produkte filtern").fill("Produkt 3")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")  # syncs and wants to redraw
+    page.wait_for_timeout(600)
+    expect(page.locator("#pq")).to_be_focused()
+    expect(page.locator("#pq")).to_have_value("Produkt 3")
+
+
+def test_an_error_shows_a_way_to_load_again(page):
+    page.route("**/api/report*", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".error-state")).to_contain_text("Kaputt")
+    page.unroute("**/api/report*")
+    page.get_by_role("button", name="Neu laden").click()
+    expect(page.locator(".error-state")).to_have_count(0)
+
+
+def test_a_new_tab_starts_at_the_top(page):
+    page.evaluate("document.body.style.minHeight = '4000px'; window.scrollTo(0, 2000)")
+    page.get_by_role("button", name="Profil").click()
+    expect(page.get_by_role("heading", name="Profil")).to_be_visible()
+    assert page.evaluate("window.scrollY") == 0

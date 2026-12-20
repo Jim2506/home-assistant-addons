@@ -51,6 +51,7 @@
   - [0045: Data integrity: no doubles, no reused ids, stale offline changes refused](decisions/0045-data-integrity.md)
   - [0046: HA fit: sensors back after a restart, watchdog, cold backups, store metadata](decisions/0046-ha-fit.md)
   - [0047: Lock all Python dependencies with hashes; weekly vulnerability audit](decisions/0047-locked-dependencies.md)
+  - [0048: UX quick wins: undo instead of asking, loading and error states, 44 px targets](decisions/0048-ux-quick-wins.md)
 
 ## Origin
 

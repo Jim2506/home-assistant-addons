@@ -234,8 +234,9 @@ def test_range_adds_only_missing_plan_entries(client, make_recipe):
     plan(client, rid, TODAY + timedelta(days=10))
     client.post("/api/shopping/recipes", json={"plan_id": p1})
     body = {"start": TODAY.isoformat(), "end": (TODAY + timedelta(days=7)).isoformat()}
-    assert client.post("/api/shopping/recipes/range", json=body).json() == {"added": 1}
-    assert client.post("/api/shopping/recipes/range", json=body).json() == {"added": 0}
+    added = client.post("/api/shopping/recipes/range", json=body).json()
+    assert added["added"] == 1 and len(added["ids"]) == 1  # the ids, to take them off again (undo)
+    assert client.post("/api/shopping/recipes/range", json=body).json() == {"added": 0, "ids": []}
     assert items(client)["Zwiebel"] == (2, "Stk.", 0)
 
 
@@ -270,6 +271,70 @@ def test_clear_all(client, make_recipe):
     client.post("/api/shopping", json={"name": "Kaffee"})
     client.delete("/api/shopping")
     assert client.get("/api/shopping").json() == {"recipes": [], "items": [], "pantry": [], "frequent": []}
+
+
+# --- Undo of removals (decision 0048) ----------------------------------------------
+
+def shopping_state(client):
+    data = client.get("/api/shopping").json()
+    return ([(r["plan_id"], r["recipe_id"], r["servings"], r["excluded"]) for r in data["recipes"]],
+            sorted((i["name"], i["amount"], i["unit"], i["checked"], i["manual"]) for i in data["items"]))
+
+
+def test_emptying_the_list_can_be_undone(client, make_recipe):
+    a = make_recipe("A", 2, [ONION, FLOUR])
+    client.post("/api/shopping/recipes", json={"plan_id": plan(client, a), "servings": 4, "excluded": ["Mehl"]})
+    client.post("/api/shopping/recipes", json={"recipe_id": make_recipe("B", 2, [ONION, MILK])})
+    client.post("/api/shopping", json={"name": "Kaffee"})
+    check(client, "Kaffee")
+    check(client, "Milch")
+    client.delete("/api/shopping/checked")  # Milch hidden, Kaffee gone
+    client.post("/api/shopping", json={"name": "Brot"})
+    check(client, "Zwiebel")
+    before = shopping_state(client)
+    removed = client.delete("/api/shopping").json()
+    assert shopping_state(client) == ([], [])
+    assert client.post("/api/shopping/restore", json=removed).json() == {"ok": True}
+    assert shopping_state(client) == before
+    assert "Milch" not in items(client)  # still cleared
+
+
+def test_taking_a_recipe_off_can_be_undone(client, make_recipe):
+    a, b = make_recipe("A", 2, [ONION]), make_recipe("B", 2, [ONION, FLOUR])
+    client.post("/api/shopping/recipes", json={"plan_id": plan(client, a)})
+    lb = client.post("/api/shopping/recipes", json={"plan_id": plan(client, b), "servings": 3}).json()["id"]
+    check(client, "Mehl")
+    before = shopping_state(client)
+    removed = client.delete(f"/api/shopping/recipes/{lb}").json()
+    assert [r["servings"] for r in removed["recipes"]] == [3]
+    client.post("/api/shopping/restore", json=removed)
+    assert shopping_state(client) == before  # Mehl checked again
+    client.post("/api/shopping/restore", json=removed)  # twice (a retry): still once on the list
+    assert shopping_state(client) == before
+
+
+def test_clearing_checked_items_can_be_undone(client, make_recipe):
+    """The app sends back what it removed (also offline): manual items again, derived ones visible."""
+    client.post("/api/shopping/recipes", json={"plan_id": plan(client, make_recipe(ings=[ONION, FLOUR]))})
+    client.post("/api/shopping", json={"name": "Brot"})
+    check(client, "Mehl")
+    check(client, "Brot")
+    removed = [i for i in client.get("/api/shopping").json()["items"] if i["checked"]]
+    before = shopping_state(client)
+    client.delete("/api/shopping/checked")
+    client.post("/api/shopping/restore", json={"items": removed})
+    assert shopping_state(client) == before
+
+
+def test_restore_skips_what_is_gone(client, make_recipe):
+    pid = plan(client, make_recipe(ings=[ONION]))
+    client.post("/api/shopping/recipes", json={"plan_id": pid})
+    removed = client.delete("/api/shopping").json()
+    client.delete(f"/api/plan/{pid}")
+    client.post("/api/shopping/restore", json=removed)
+    assert shopping_state(client) == ([], [])
+    r = client.post("/api/shopping/restore", json={"items": [{"name": ""}]})
+    assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: Artikel 1. Name"
 
 
 # --- Schema migration --------------------------------------------------------------
@@ -787,7 +852,7 @@ def test_meal_prep_cooks_once_and_shops_once(client, make_recipe):
     assert (cook["id"], cook["servings"], cook["leftover_of"]) == (ids[0], 6, None)
     assert [(e["leftover_of"], e["leftover_day"], e["servings"]) for e in rest] == [(ids[0], days[0], 2)] * 2
 
-    assert client.post("/api/shopping/recipes/range", json={"start": days[0], "end": (TODAY + timedelta(days=7)).isoformat()}).json() == {"added": 1}
+    assert client.post("/api/shopping/recipes/range", json={"start": days[0], "end": (TODAY + timedelta(days=7)).isoformat()}).json()["added"] == 1
     assert items(client) == {"Zwiebel": (3, "Stk.", 0)}  # 6 servings of a 2-servings recipe with 1 onion
     r = client.post("/api/shopping/recipes", json={"plan_id": ids[1]})
     assert r.status_code == 400 and "Reste" in r.json()["detail"]
@@ -1156,7 +1221,7 @@ def test_plan_entry_without_recipe_is_not_shopped(client, make_recipe):
     assert r.status_code == 400 and "ohne Rezept" in r.json()["detail"]
     plan(client, make_recipe("Curry", ings=[ONION]))
     end = (TODAY + timedelta(days=1)).isoformat()
-    assert client.post("/api/shopping/recipes/range", json={"start": TODAY.isoformat(), "end": end}).json() == {"added": 1}
+    assert client.post("/api/shopping/recipes/range", json={"start": TODAY.isoformat(), "end": end}).json()["added"] == 1
 
 
 def test_plan_entry_without_recipe_edit_copy_delete(client):
