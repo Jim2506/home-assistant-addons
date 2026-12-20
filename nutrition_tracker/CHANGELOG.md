@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.6
+
+- Fixes 0.7.4: the app again sees what Home Assistant passes to it (its access token and the time zone). Without them it didn't find the Essensplaner, didn't publish its sensors, ignored the ingress-only check, and counted days in UTC.
+- The phone's back gesture closes an open sheet or question instead of leaving the app, and leaves Produkte or KI-Nutzung for the tab it belongs to.
+- A page left open during an add-on update says "Das Add-on wurde aktualisiert" and offers "Neu laden".
+- The barcode scanner turns the camera off while the app is in the background and back on when you return.
+- Dialogs are named after their heading for screen readers and start there instead of on their first button.
+- The tabs Suche, Favoriten and Rezepte in the add dialog tell screen readers which one is selected.
+
+## 0.7.5
+
+- When a product's piece, package or portion weight changes, the recipes using it are weighed anew. If a portion they used is removed, those recipe items keep their grams as an amount in g.
+- An Essensplaner recipe can only be entered in portions; another unit is refused instead of being counted as portions.
+- Photos reach Claude with their real picture type (JPEG, PNG, GIF or WebP) instead of always as JPEG; anything else is refused in German. Errors from Claude (wrong API key, quota used up, unknown model) are shown in German.
+- Odd data from Open Food Facts, from Claude's answers and from the Essensplaner is repaired where possible (overlong names cut, numbers out of range dropped) or refused with a German message instead of an error.
+
+## 0.7.4
+
+- Built on Home Assistant's own Python base image (Python 3.14) instead of a plain Python image, with an AppArmor profile that confines the add-on. The store shows a better security rating. Nothing changes in the app.
+- If the add-on doesn't start after this update, its log names what AppArmor denied; please report it.
+
 ## 0.7.3
 
 - With the Mosquitto add-on installed, each person's sensors are real entities of a device "Ernährung <name>": they can be renamed, put in an area or hidden, and are there right after Home Assistant restarts. Their entity ids stay, so automations and the blueprint keep working. Without Mosquitto nothing changes.

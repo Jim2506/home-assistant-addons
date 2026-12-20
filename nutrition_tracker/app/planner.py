@@ -18,12 +18,21 @@ def planner_image(thumbnail):
     return "planner/" + thumbnail if (thumbnail or "").startswith("thumbs/") else None
 
 
+PORTION_LIMITS = {"kcal": 10000}  # per portion; everything else is grams, at most 1000
+
+
 def planner_out(r):
-    """An Essensplaner recipe as the tracker lists it: values per portion and a basis for the diary."""
-    n = r["nutrition"]
-    per = {k: n.get(k) for k in products.MACROS}
-    return {"id": r["id"], "planner": True, "name": r["title"], "brand": None, "image": planner_image(r.get("thumbnail")),
-            "servings": r["servings"], "collection": r.get("collection"), "estimated": n.get("basis") == "estimate",
+    """An Essensplaner recipe as the tracker lists it: values per portion and a basis for the diary.
+    Checked like any outside input (review ARCH-4); None without an id or title."""
+    if not isinstance(r, dict) or type(r.get("id")) is not int or not products.text(r.get("title")):
+        return None
+    n = r.get("nutrition") if isinstance(r.get("nutrition"), dict) else {}
+    per = {k: products.number(n.get(k), PORTION_LIMITS.get(k, 1000)) for k in products.MACROS}
+    servings = r.get("servings")
+    return {"id": r["id"], "planner": True, "name": products.text(r["title"]), "brand": None,
+            "image": planner_image(products.text(r.get("thumbnail"), 500)),
+            "servings": servings if type(servings) is int and servings > 0 else None,
+            "collection": products.text(r.get("collection")) or None, "estimated": n.get("basis") == "estimate",
             "per_portion": {**dict.fromkeys(products.NUTRIENTS), **per}, "basis": portion_basis(per)}
 
 
@@ -51,4 +60,6 @@ def planner_json(method, path, **kwargs):
 
 
 def planner_recipe(rid):
-    return planner_out(planner_json("GET", f"/api/link/recipes/{rid}"))
+    if not (r := planner_out(planner_json("GET", f"/api/link/recipes/{rid}"))):
+        raise HTTPException(502, "Der Essensplaner hat ein unbrauchbares Rezept geschickt.")
+    return r

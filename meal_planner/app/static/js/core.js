@@ -1,7 +1,7 @@
 // App state and rendering; dialogs, toast and actions come from ui.js (shared with the other add-on).
 import { html, monday } from './format.js';
 import { icon } from './icons.js';
-import { $, on } from './ui.js';
+import { $, on, pageShown } from './ui.js';
 
 // Views import all of it from here.
 export { $, ask, closeDialog, installActions, on, openDialog, toast } from './ui.js';
@@ -32,11 +32,24 @@ const LOADING = () => html`<div class="loading" role="status"><span class="spinn
 const ERROR_STATE = (e) => html`<div class="error-state" role="alert"><h2>Das hat nicht geklappt</h2><p>${e.message}</p>
   <button class="btn" data-act="reload">${icon('refresh')}Neu laden</button></div>`;
 
+// The back gesture on a subpage returns to the tab it belongs to (its navTab), else to the tab of the
+// navigation last shown (review UX-4).
+const inNav = (tab) => !!document.querySelector(`nav [data-tab="${tab}"]`);
+let rootTab = state.tab;
+
 export async function render() {
   const seq = ++renderSeq;
   const view = views[state.tab];
   const page = pageOf();
   const newPage = page !== shownPage;
+  const root = inNav(state.tab) && !(state.tab === 'rec' && state.coll); // a collection is a subpage of Sammlungen
+  if (root) rootTab = state.tab;
+  pageShown(root, () => {
+    const home = views[state.tab].navTab;
+    state.tab = inNav(home) ? home : rootTab;
+    state.coll = null;
+    render();
+  });
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === view.navTab));
   const loading = newPage && setTimeout(() => { if (seq === renderSeq) setApp(LOADING()); }, LOADING_MS);
   let markup;

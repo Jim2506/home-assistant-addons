@@ -24,6 +24,7 @@ SHARED = (
     "tests/test_db.py",
     "tests/test_ha_states.py",
     "tests/test_link.py",
+    "tests/test_off.py",
     "tests/test_shared.py",
 )
 

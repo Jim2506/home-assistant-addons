@@ -1,11 +1,12 @@
 name: Ernährungstagebuch
-version: "0.7.3"
+version: "0.7.6"
 slug: nutrition_tracker
 description: Ernährungstagebuch mit Kalorien, Makros und Produkt-Scanner, privat pro Person
 url: https://github.com/Jim2506/home-assistant-addons
 arch: [amd64, aarch64]
 ingress: true
 watchdog: "http://[HOST]:[PORT:8100]/api/health"  # restarted if it stops answering (decision 0046)
+init: false  # the base image's s6-overlay is the init (decision 0056)
 backup: cold  # stopped while HA backs up /data, so the SQLite file is copied whole (decision 0046)
 ingress_port: 8100
 services:

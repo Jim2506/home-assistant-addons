@@ -401,3 +401,11 @@ def test_log_level_option(logging_restored):
     assert logging.getLogger().level == logging.WARNING and access.level == logging.WARNING
     assert config.setup_logging({"log_level": "laut"}) == logging.INFO
 
+
+
+def test_api_answers_carry_the_add_on_version(client, monkeypatch):
+    """Review FE-10: an open page compares it with the version it was loaded with."""
+    monkeypatch.setattr(config, "VERSION", "1.2.3")
+    assert client.get("/api/health").headers["x-addon-version"] == "1.2.3"
+    assert client.get("/api/does-not-exist").headers["x-addon-version"] == "1.2.3"
+    assert "x-addon-version" not in client.get("/").headers

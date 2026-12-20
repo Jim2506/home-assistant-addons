@@ -40,34 +40,60 @@ def number(v, limit):
     return round(x, 1) if 0 <= x <= limit else None
 
 
+def text(v, limit=200):
+    """A text from outside (Open Food Facts, the model) -> stripped str cut to limit, "" for anything else."""
+    return v.strip()[:limit].strip() if isinstance(v, str) else ""
+
+
+def url(v):
+    """A picture address from Open Food Facts: http(s) only, else None."""
+    v = text(v, 2000)
+    return v if v.startswith(("https://", "http://")) else None
+
+
 def nutrients_of(values):
     """{kcal, protein, ...} with each value checked; missing or implausible ones become None."""
     return {k: number(values.get(k), NUTRIENT_LIMITS.get(k, 100)) for k in NUTRIENTS}
 
 
 def off_draft(ean, product):
-    """Open Food Facts product JSON -> a product draft (not saved)."""
-    nutriments = product.get("nutriments") or {}
+    """Open Food Facts product JSON -> a product draft (not saved). Every field is checked: texts are cut
+    to the models' 200 characters, numbers out of range become None, other types are dropped."""
+    product = product if isinstance(product, dict) else {}
+    nutriments = product.get("nutriments") if isinstance(product.get("nutriments"), dict) else {}
     values = {k: nutriments.get(key) for k, key in OFF_KEYS.items()}
     if values["kcal"] is None and nutriments.get("energy-kj_100g") is not None:  # some only state kJ
         kj = number(nutriments["energy-kj_100g"], 5000)
         values["kcal"] = round(kj / KJ_PER_KCAL) if kj is not None else None
-    unit = (product.get("product_quantity_unit") or "g").lower()
+    unit = (text(product.get("product_quantity_unit")) or "g").lower()
     package = number(product.get("product_quantity"), 100000) if unit in ("g", "ml") else None
     serving = number(product.get("serving_quantity"), 10000)
+    serving_name = text(product.get("serving_size"))
     return {
         "ean": ean,
-        "name": (product.get("product_name_de") or product.get("product_name") or "").strip(),
-        "brand": ((product.get("brands") or "").split(",")[0]).strip() or None,
-        "quantity": (product.get("quantity") or "").strip() or None,
-        "package_grams": package,
+        "name": text(product.get("product_name_de")) or text(product.get("product_name")),
+        "brand": text(text(product.get("brands"), 10000).split(",")[0]) or None,
+        "quantity": text(product.get("quantity")) or None,
+        "package_grams": package or None,
         "piece_grams": None,
-        "portions": [{"name": product["serving_size"].strip()[:200], "grams": serving}] if serving and product.get("serving_size") else [],
-        "image_url": product.get("image_front_url") or product.get("image_url"),
-        "thumb_url": product.get("image_front_small_url") or product.get("image_front_url"),
+        "portions": [{"name": serving_name, "grams": serving}] if serving and serving_name else [],
+        "image_url": url(product.get("image_front_url")) or url(product.get("image_url")),
+        "thumb_url": url(product.get("image_front_small_url")) or url(product.get("image_front_url")),
         "source": "openfoodfacts",
         **nutrients_of(values),
     }
+
+
+def photo_draft(answer):
+    """The model's reading of package photos -> a product draft (not saved), or None if it found no product.
+    Checked like off_draft: the model's answer is outside input too."""
+    answer = answer if isinstance(answer, dict) else {}
+    name = text(answer.get("name"))
+    if answer.get("found") is not True or not name:
+        return None
+    return {"ean": None, "name": name, "brand": text(answer.get("brand")) or None, "quantity": text(answer.get("quantity")) or None,
+            "package_grams": number(answer.get("package_grams"), 100000) or None, "piece_grams": None,
+            "portions": [], "image_url": None, "source": "photo", **nutrients_of(answer)}
 
 
 def lookup_off(ean, get=None):
@@ -81,7 +107,7 @@ def lookup_off(ean, get=None):
         data = r.json()
     except (requests.RequestException, ValueError) as e:
         raise RuntimeError(f"Open Food Facts nicht erreichbar: {e}") from e
-    if data.get("status") != 1 or not data.get("product"):
+    if not isinstance(data, dict) or data.get("status") != 1 or not isinstance(data.get("product"), dict):
         return None
     return off_draft(ean, data["product"])
 
@@ -98,9 +124,10 @@ def search_off(text, get=None):
         data = r.json()
     except (requests.RequestException, ValueError) as e:
         raise RuntimeError(f"Open Food Facts nicht erreichbar: {e}") from e
+    found = data.get("products") if isinstance(data, dict) else None
     drafts, seen = [], set()
-    for p in data.get("products") or []:
-        code = str(p.get("code") or "")
+    for p in found if isinstance(found, list) else []:
+        code = str(p.get("code") or "") if isinstance(p, dict) else ""
         if not valid_ean(code) or code in seen:
             continue
         d = off_draft(code, p)

@@ -43,7 +43,7 @@ Regeln:
 
 def read_product(images):
     """Photos (base64 JPEG) of the front and the nutrition table -> product draft fields (not checked yet)."""
-    content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": d}} for d in images]
+    content = [claude.image_block(d) for d in images]
     content.append({"type": "text", "text": "Fotos eines Produkts: Vorderseite und/oder Nährwerttabelle."})
     return call_tool(PRODUCT_SYSTEM, PRODUCT_TOOL, content, "Modell hat kein Produkt geliefert")
 
@@ -59,7 +59,7 @@ BARCODE_TOOL = {
 def read_barcode(image):
     """Photo of a barcode -> its digits as printed below it, or None (fallback where the browser can't decode)."""
     answer = call_tool("Du liest die Ziffern unter einem EAN-Strichcode ab. Antworte nur mit einem Aufruf von save_barcode.",
-                       BARCODE_TOOL, [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": image}},
+                       BARCODE_TOOL, [claude.image_block(image),
                                       {"type": "text", "text": "Welche Ziffern stehen unter dem Strichcode?"}],
                        "Modell hat keinen Strichcode geliefert")
     code = "".join(c for c in str(answer.get("code") or "") if c.isdigit())
@@ -94,13 +94,15 @@ def estimate_food(name):
 
 def food_draft(answer):
     """The model's answer about a generic food -> a product draft, or None if it couldn't estimate it."""
-    name = str(answer.get("name") or "").strip()[:200]
-    if not answer.get("known") or not name:
+    answer = answer if isinstance(answer, dict) else {}
+    name = products.text(answer.get("name"))
+    if answer.get("known") is not True or not name:
         return None
     portions = []
-    for p in answer.get("portions") or []:
+    found = answer.get("portions")
+    for p in found if isinstance(found, list) else []:
         grams = products.number(p.get("grams") if isinstance(p, dict) else None, 10000)
-        label = str(p.get("name") or "").strip()[:200] if isinstance(p, dict) else ""
+        label = products.text(p.get("name")) if isinstance(p, dict) else ""
         if grams and label:
             portions.append({"name": label, "grams": grams})
     return {"ean": None, "name": name, "brand": None, "quantity": None, "package_grams": None,

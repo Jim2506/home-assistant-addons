@@ -13,6 +13,7 @@ ORIGINAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
 ORIGINAL_READ_PRODUCT = importer.read_product
 ORIGINAL_READ_BARCODE = importer.read_barcode
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 100
+JPEG_B64 = base64.b64encode(JPEG).decode()
 EAN = "4006040000006"  # valid check digit
 
 
@@ -167,17 +168,17 @@ def test_estimate_ingredients_keeps_only_asked_names(monkeypatch):
 def test_read_barcode_keeps_digits(monkeypatch):
     monkeypatch.setattr(importer, "read_barcode", ORIGINAL_READ_BARCODE)
     monkeypatch.setattr(importer, "call_tool", lambda *a: {"code": "4 006040 000006"})
-    assert importer.read_barcode("abc") == EAN
+    assert importer.read_barcode(JPEG_B64) == EAN
     monkeypatch.setattr(importer, "call_tool", lambda *a: {"code": None})
-    assert importer.read_barcode("abc") is None
+    assert importer.read_barcode(JPEG_B64) is None
 
 
 def test_read_product_sends_the_photos(monkeypatch):
     monkeypatch.setattr(importer, "read_product", ORIGINAL_READ_PRODUCT)
     sent = {}
     monkeypatch.setattr(importer, "call_tool", lambda s, t, content, m: sent.setdefault("content", content) and {"found": True})
-    importer.read_product(["AAA", "BBB"])
-    assert [c["source"]["data"] for c in sent["content"] if c["type"] == "image"] == ["AAA", "BBB"]
+    importer.read_product([JPEG_B64, JPEG_B64[:-4]])
+    assert [c["source"]["data"] for c in sent["content"] if c["type"] == "image"] == [JPEG_B64, JPEG_B64[:-4]]
 
 
 # --- API ----------------------------------------------------------------------------------------

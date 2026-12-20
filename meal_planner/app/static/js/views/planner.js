@@ -47,7 +47,8 @@ const freeMeal = (p) => html`
 
 // Leftover entries (meal prep, decision 0028) aren't shopped for: their cook day is.
 const meal = (p) => (p.recipe_id == null ? freeMeal(p) : html`
-  <div class="card meal" data-act="showRecipe" data-id="${p.recipe_id}" data-servings="${p.servings}">
+  <div class="card meal" data-act="showRecipe" data-enter="showRecipe" data-id="${p.recipe_id}" data-servings="${p.servings}"
+    role="button" tabindex="0" aria-label="Rezept ${p.title} öffnen">
     ${thumb(p.thumbnail, p.title)}
     <div class="body">
       <b>${p.title}</b>
@@ -269,7 +270,8 @@ async function suggestDialog() {
       <button class="chip ${suggest.tag === t ? 'on' : ''}" data-act="suggestTag" data-tag="${t}"
         aria-pressed="${suggest.tag === t ? 'true' : 'false'}">${icon('tag')}${t}</button>`)}</div>` : ''}
     ${list.length ? list.map((r) => html`
-      <div class="card" data-act="planSuggestion" data-id="${r.id}" data-servings="${r.servings}" data-start="${iso(start)}">
+      <div class="card" data-act="planSuggestion" data-enter="planSuggestion" data-id="${r.id}" data-servings="${r.servings}" data-start="${iso(start)}"
+        role="button" tabindex="0">
         ${thumb(r.thumbnail, r.title)}<b>${r.title}<small>${r.rating ? html`${ratingStars(r.rating)} · ` : ''}${cookedText(r)}</small></b>
         <span class="icon-btn" aria-hidden="true">${icon('plan')}</span>
       </div>`)

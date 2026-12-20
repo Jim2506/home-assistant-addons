@@ -43,6 +43,9 @@ BASE = os.environ.get("MEAL_PLANNER_DATA") or ("/data" if os.path.isdir("/data")
 db.DB = f"{BASE}/meal_planner.db"
 THUMBS = f"{BASE}/thumbs"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
+# The add-on version (the Dockerfile has it from HA's build); "dev" outside an image. Every API answer
+# carries it as X-Addon-Version, so a page left open notices an update (review FE-10).
+VERSION = os.environ.get("ADDON_VERSION") or "dev"
 
 SESSION_COOKIES = f"{BASE}/instagram_session.txt"  # generated from the instagram_sessionid option
 # map: addon_config, /addon_configs/<slug>/ on the host; used without the instagram_cookies option.

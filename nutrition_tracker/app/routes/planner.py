@@ -19,7 +19,8 @@ def planner_recipes(text: Annotated[str, Query(alias="q", max_length=200)] = "")
     if not state.PLANNER.available():
         return []
     words = [w.casefold() for w in text.split()]
-    found = [planner_out(r) for r in planner_json("GET", "/api/link/recipes")]
+    answer = planner_json("GET", "/api/link/recipes")
+    found = [r for r in map(planner_out, answer if isinstance(answer, list) else []) if r]
     return [r for r in found if all(w in r["name"].casefold() for w in words)]
 
 

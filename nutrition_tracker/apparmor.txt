@@ -1,0 +1,38 @@
+#include <tunables/global>
+
+# AppArmor profile of the add-on (decision 0056): files and the network as the app needs them (the database
+# in /data, pictures, the Python packages), no mounts, no ptrace, no raw
+# access to the host. The Supervisor loads it because the file is here.
+profile nutrition_tracker flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  # s6-overlay (the image's init) and the shell it uses
+  capability chown,
+  capability dac_override,
+  capability fowner,
+  capability fsetid,
+  capability kill,
+  capability setgid,
+  capability setuid,
+  capability sys_resource,
+  signal (send, receive) peer=nutrition_tracker,
+  signal (receive) peer=unconfined,
+
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  network unix stream,
+  network unix dgram,
+  network netlink raw,
+
+  file,
+
+  deny mount,
+  deny umount,
+  deny pivot_root,
+  deny ptrace,
+  deny /proc/sys/kernel/** w,
+  deny /sys/** w,
+  deny @{PROC}/kcore rwklx,
+}

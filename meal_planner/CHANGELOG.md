@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.27.6
+
+- Fixes 0.27.4: the app again sees what Home Assistant passes to it (its access token and the time zone). Without them it didn't find the other add-on, ignored the ingress-only check, and counted days in UTC.
+- The phone's back gesture closes an open sheet or question instead of leaving the app, and leaves a collection, Zutaten, Produkte or KI-Nutzung for the tab it belongs to.
+- A page left open during an add-on update says "Das Add-on wurde aktualisiert" and offers "Neu laden".
+- The barcode scanner turns the camera off while the app is in the background and back on when you return.
+- Dialogs are named after their heading for screen readers and start there instead of on their first button.
+- Recipe cards, meal cards and collections open with the keyboard (Tab, then Enter or Space).
+- Cooking timers ring on iPhones too, through one sound channel set up when a timer is started.
+
+## 0.27.5
+
+- A backup made after the products moved to the Ernährungstagebuch now contains them, with their pictures and which ingredients they belong to; restoring it puts them back there. Before, such a backup had no products. If the Ernährungstagebuch refuses the restore, nothing is restored.
+- Photos reach Claude with their real picture type (JPEG, PNG, GIF or WebP) instead of always as JPEG; anything else is refused in German. Errors from Claude (wrong API key, quota used up, unknown model) are shown in German.
+- Odd data from Open Food Facts, from Claude's reading of package photos and from the Ernährungstagebuch is repaired where possible (overlong names cut, numbers out of range dropped) or refused with a German message instead of an error.
+
+## 0.27.4
+
+- Built on Home Assistant's own Python base image (Python 3.14) instead of a plain Python image, with an AppArmor profile that confines the add-on. The store shows a better security rating. Nothing changes in the app.
+- If the add-on doesn't start after this update, its log names what AppArmor denied; please report it.
+
 ## 0.27.3
 
 - With the Mosquitto add-on installed, `sensor.essensplaner_heute` and `_morgen` are real entities of a device "Essensplaner": they can be renamed, put in an area or hidden, and are there right after Home Assistant restarts. Their entity ids stay, so automations and blueprints keep working. Without Mosquitto nothing changes.

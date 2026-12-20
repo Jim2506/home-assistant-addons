@@ -83,6 +83,20 @@ function stopCamera() {
 }
 $('#dlg')?.addEventListener('close', stopCamera);
 
+// The camera stops while the app is in the background and starts again on return, if the scanner
+// is still open (review FE-4).
+let scanDetector = null;
+let pausedCamera = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && stream) {
+    stopCamera();
+    pausedCamera = true;
+  } else if (!document.hidden && pausedCamera) {
+    pausedCamera = false;
+    if ($('#sv') && scanDetector) startCamera(scanDetector).catch(() => {});
+  }
+});
+
 async function barcodeDetector() {
   if (!('BarcodeDetector' in window)) return null;
   try {
@@ -122,6 +136,7 @@ export async function scanDialog(onProduct = null, onUnknownOffline = null) {
 on('scanProduct', () => scanDialog());
 
 async function startCamera(detector) {
+  scanDetector = detector;
   stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
   const video = $('#sv');
   if (!video) return stopCamera(); // dialog closed meanwhile

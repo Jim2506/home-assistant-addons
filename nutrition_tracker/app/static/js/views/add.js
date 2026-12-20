@@ -47,16 +47,16 @@ export async function addDialog({ day, slot, times, pick = null, back = null }) 
       ${pick ? html`<button class="icon-btn" data-act="pickBack" aria-label="Zurück">${icon('back')}</button><h3>Zutat hinzufügen</h3>`
         : html`<h3>${slotName(ctx.slot)} eintragen</h3>`}
       ${pick ? '' : html`<button class="icon-btn" data-act="closeDialog" aria-label="Schließen">${icon('close')}</button>`}</div>
-    <div class="chips tabs" role="tablist">
-      <button class="chip on" role="tab" data-act="addTab" data-tab="search">${icon('search')}Suche</button>
-      <button class="chip" role="tab" data-act="addTab" data-tab="fav">${icon('star')}Favoriten</button>
-      ${pick ? '' : html`<button class="chip" role="tab" data-act="addTab" data-tab="recipes">${icon('cook')}Rezepte</button>`}
+    <div class="chips tabs" role="tablist" aria-label="Auswahl">
+      <button class="chip on" role="tab" aria-selected="true" aria-controls="ar" data-act="addTab" data-tab="search">${icon('search')}Suche</button>
+      <button class="chip" role="tab" aria-selected="false" aria-controls="ar" data-act="addTab" data-tab="fav">${icon('star')}Favoriten</button>
+      ${pick ? '' : html`<button class="chip" role="tab" aria-selected="false" aria-controls="ar" data-act="addTab" data-tab="recipes">${icon('cook')}Rezepte</button>`}
     </div>
     <div class="input-row add-search">
       <div class="search">${icon('search')}<input id="aq" type="search" aria-label="${pick ? 'Produkt suchen' : 'Lebensmittel suchen'}" placeholder="${pick ? 'Produkt suchen …' : 'Lebensmittel suchen …'}" enterkeyhint="search" autocomplete="off" data-input="addSearch" data-enter="addSearchNow"></div>
       <button class="icon-btn" data-act="addScan" title="Strichcode scannen" aria-label="Strichcode scannen">${icon('barcode')}</button>
     </div>
-    <div id="ar"></div>
+    <div id="ar" role="tabpanel"></div>
     ${pick ? '' : html`<div class="pad-actions"><button class="btn secondary" data-act="quickEntry">${icon('quick')}Schnelleintrag (nur kcal)</button></div>`}`, { cls: 'add' });
   return showResults();
 }
@@ -65,7 +65,10 @@ on('pickBack', () => ctx.back());
 
 on('addTab', (el) => {
   tab = el.dataset.tab;
-  document.querySelectorAll('.tabs .chip').forEach((b) => b.classList.toggle('on', b === el));
+  document.querySelectorAll('.tabs .chip').forEach((b) => {
+    b.classList.toggle('on', b === el);
+    b.setAttribute('aria-selected', String(b === el)); // review FE-7
+  });
   return showResults();
 });
 

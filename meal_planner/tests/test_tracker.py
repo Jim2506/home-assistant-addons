@@ -52,6 +52,10 @@ class FakeTracker:
             self.imported += json["products"]
             ids = {}
             for p in json["products"]:
+                same = [x for x in self.products.values() if p.get("ean") and x.get("ean") == p["ean"]]
+                if same:  # as the real one: the product with this EAN is used
+                    ids[str(p["ref"])] = same[0]["id"]
+                    continue
                 new = 100 + len(self.products)
                 self.products[new] = {**{k: v for k, v in p.items() if k not in ("ref", "photo")}, "id": new,
                                       "image": f"thumbs/p{new}.jpg?v=1" if p["photo"] else None}
@@ -214,6 +218,39 @@ def test_products_are_kept_in_the_ernaehrungstagebuch(client, tracker):
     assert db.q("SELECT * FROM products") == []  # nothing stored here
 
 
+def test_backup_and_restore_after_the_move(client, tracker):
+    """Review MP-3 / TEST-4: once the products live in the Ernährungstagebuch, the backup has them (with this
+    add-on's links and their pictures), and restoring puts them back there, not into the old table."""
+    client.get("/api/products")  # the (empty) move
+    made = client.post("/api/products", json={"name": "Quark", "ean": "4006381333931", "kcal": 67}).json()
+    tracker.products[made["id"]]["image"] = "thumbs/p100.jpg?v=1"
+    client.put("/api/ingredients/product", json={"name": "Magerquark", "product_id": made["id"]})
+    backup = client.get("/api/backup").json()
+    [p] = backup["products"]
+    assert (p["name"], p["links"], base64.b64decode(p["photo"])) == ("Quark", ["Magerquark"], JPEG)
+    del tracker.products[made["id"]]
+    db.q("DELETE FROM tracker_products")
+    assert client.post("/api/backup", json=backup).status_code == 200
+    [back] = tracker.products.values()
+    assert (back["ean"], base64.b64decode(tracker.imported[-1]["photo"])) == ("4006381333931", JPEG)
+    assert db.q("SELECT name, product_id FROM tracker_products") == [{"name": "Magerquark", "product_id": back["id"]}]
+    assert db.q("SELECT * FROM products") == []  # not into the old table
+    client.post("/api/backup", json=backup)  # twice: the same product
+    assert len(tracker.products) == 1
+
+
+def test_a_restore_the_tracker_refuses_changes_nothing(client, tracker, monkeypatch):
+    client.get("/api/products")
+    backup = {"format": "essensplaner", "recipes": [{"title": "Suppe", "servings": 2, "ingredients": [], "steps": []}],
+              "products": [{"name": "Quark", "links": ["Quark"]}]}
+    tracker.up = False
+    monkeypatch.setattr(tracker_bridge, "in_tracker", lambda move=True: True)
+    from app.routes import backup as backup_routes
+    monkeypatch.setattr(backup_routes, "in_tracker", lambda move=True: True)
+    r = client.post("/api/backup", json=backup)
+    assert r.status_code == 424 and db.q("SELECT * FROM recipes") == []
+
+
 def test_recipe_nutrition_uses_the_products_there(client, tracker, make_recipe):
     tracker.products[100] = {"id": 100, "name": "Frischkäse light", "brand": None, "kcal": 160, "protein": 7, "carbs": 4, "fat": 12,
                              "piece_grams": None, "package_grams": 200, "image": "thumbs/p100.jpg?v=1", "portions": []}
@@ -230,6 +267,68 @@ def test_recipe_nutrition_uses_the_products_there(client, tracker, make_recipe):
     assert [(x["title"], x["nutrition"]["kcal"]) for x in found] == [("Brot mit Frischkäse", 160)]
     assert set(found[0]) == {"id", "title", "servings", "thumbnail", "collection", "nutrition"}
     assert tracker_side.get(f"/api/link/recipes/{rid}").json()["title"] == "Brot mit Frischkäse"
+
+
+# --- Broken answers of the Ernährungstagebuch (review ARCH-4, TEST-3) -----------------------------
+
+MESSY = {"id": 103, "name": "x" * 1000, "brand": ["Arla"], "kcal": "160", "protein": "viel", "fat": -1, "package_grams": "200",
+         "portions": [None, {"name": "Scheibe", "grams": "30"}, {"name": "", "grams": 5}, {"name": "Riese", "grams": 1e9}],
+         "source": "irgendwas", "image": 5, "extra": {"nested": True}}
+BROKEN = [None, "x", 5, [], {"name": "ohne id"}, {"id": "101", "name": "id als Text"}, {"id": 102, "name": None},
+          {"id": True, "name": "bool"}, {"id": 104, "name": "   "}]
+
+
+def answering(tracker, path, reply):
+    """The fake Ernährungstagebuch, with reply for GET path."""
+    real = tracker.call
+
+    def call(method, p, *a, **k):
+        return reply if (method, p) == ("GET", path) else real(method, p, *a, **k)
+    tracker.call = call
+
+
+def test_broken_products_are_left_out_and_messy_ones_repaired(client, tracker, make_recipe):
+    client.get("/api/products")  # the (empty) move
+    answering(tracker, "/api/link/products", Reply(200, [*BROKEN, MESSY]))
+    [p] = client.get("/api/products").json()
+    assert (p["id"], p["name"], p["brand"], p["kcal"], p["protein"], p["fat"], p["package_grams"]) == (103, "x" * 200, None, 160, None, None, 200)
+    assert (p["portions"], p["source"], p["image"], p["ingredients"]) == ([{"name": "Scheibe", "grams": 30}], "manual", None, [])
+    # Recipe nutrition uses it as repaired.
+    tracker.products[103] = MESSY
+    assert client.put("/api/ingredients/product", json={"name": "Frischkäse", "product_id": 103}).status_code == 200
+    rid = make_recipe("Brot", servings=1, ings=[("Frischkäse", 1, "Packung", "Kühlregal")])
+    state.tracker_products.changed()
+    assert client.get(f"/api/recipes/{rid}").json()["nutrition"]["kcal"] == 320  # the package of 200 g, from "200"
+
+
+@pytest.mark.parametrize("reply", [Reply(200, {"products": []}), Reply(200, "x"), Reply(200, None)])
+def test_a_product_list_that_is_no_list_gives_no_products(client, tracker, reply):
+    client.get("/api/products")
+    answering(tracker, "/api/link/products", reply)
+    assert client.get("/api/products").json() == []
+    state.tracker_products.changed()
+    assert state.tracker_products.get() == {}
+
+
+def test_a_broken_single_product_is_refused_in_german(client, tracker):
+    client.get("/api/products")
+    for broken in (None, [], {"id": 104, "name": None}):
+        answering(tracker, "/api/link/products/104", Reply(200, broken))
+        r = client.get("/api/products/104")
+        assert r.status_code == 502 and r.json()["detail"] == "Das Ernährungstagebuch hat ein unbrauchbares Produkt geschickt."
+
+
+def test_an_unreadable_answer_is_refused_in_german(client, tracker):
+    class NoJson(Reply):
+        def json(self):
+            raise ValueError("no JSON")
+    client.get("/api/products")
+    answering(tracker, "/api/link/products", NoJson(200))
+    r = client.get("/api/products")
+    assert r.status_code == 502 and r.json()["detail"] == "Das Ernährungstagebuch hat unlesbar geantwortet."
+    answering(tracker, "/api/link/products/lookup", Reply(200, ["x"]))
+    r = client.get("/api/products/lookup", params={"ean": "4006040000006"})
+    assert r.status_code == 502 and r.json()["detail"] == "Das Ernährungstagebuch hat unlesbar geantwortet."
 
 
 def plan(client, day, recipe_id=None, title=None, meal="Abend"):

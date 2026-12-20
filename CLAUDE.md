@@ -25,7 +25,8 @@ blueprints/                HA automation blueprints using the sensors (essenspla
 screenshots/               README screenshots (sample data, 390 px phone viewport at 2x)
 meal_planner/
   config.yaml              add-on manifest (slug, ingress, options schema, version)
-  Dockerfile, requirements.in (direct dependencies, pinned; yt-dlp not, 0024), requirements-dev.in (adds pytest);
+  Dockerfile, build.yaml, apparmor.txt   HA's Python base image per architecture, AppArmor profile (0056)
+  requirements.in (direct dependencies, pinned; yt-dlp not, 0024), requirements-dev.in (adds pytest);
   requirements.txt / requirements-dev.txt are generated from them by tools/lock-requirements.sh (all packages pinned, image ones hashed; 0047)
   pytest.ini
   DOCS.md                  shown in HA's Documentation tab (German)
@@ -39,7 +40,7 @@ meal_planner/
   app/state.py             singletons read as state.X at call time (partner, to-do sync, sensors, jobs); tests patch them there
   app/recipes.py, plan.py, shopping.py, nutrition.py, jobs.py, product_store.py, tracker_bridge.py   services the routes call
   app/routes/              one APIRouter per area; routes/link.py: api/link/* for the other add-on only
-  app/db.py, off.py        SQLite + migration runner; Open Food Facts + EAN check (shared files, see below)
+  app/db.py, off.py        SQLite + migration runner; Open Food Facts + EAN check, drafts from outside input checked (shared files, see below; 0057)
   app/claude.py            Claude calls: one client, calls at once, per-person budget (shared; 0050), model and effort per purpose (0051, 0052)
   app/claude_calls.py      log of every Claude call with tokens and list-price cost, the KI-Nutzung page (shared; 0051)
   app/importer.py          Instagram/web page fetch + Claude extraction; also a standalone CLI
@@ -53,7 +54,7 @@ meal_planner/
   app/link.py              finds the other add-on through the Supervisor, calls it (same file in both add-ons; 0042)
   app/static/              frontend: index.html, css/app.css, js/ (ES modules, no build step)
   tests/                   pytest suite (not shipped in the image)
-nutrition_tracker/         same files as above (config.yaml, Dockerfile, DOCS.md, CHANGELOG.md, translations/, tests/)
+nutrition_tracker/         same files as above (config.yaml, Dockerfile, build.yaml, apparmor.txt, DOCS.md, CHANGELOG.md, translations/, tests/)
   app/main.py, config.py, schema.py, models.py, state.py, routes/   as in the Essensplaner (0049)
   app/persons.py           the person from the ingress headers (the Person dependency)
   app/catalog.py, diary.py, recipes.py, nutrition.py, profiles.py, planner.py, sensor_feed.py   services the routes call
@@ -65,7 +66,7 @@ nutrition_tracker/         same files as above (config.yaml, Dockerfile, DOCS.md
 
 ## Shared files
 
-Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/claude.py`, `app/claude_calls.py`, `app/routes/usage.py`, `app/db.py`, `app/ha_states.py`, `app/link.py`, `app/off.py`, `js/api.js`, `js/photos.js`, `js/theme.js`, `js/ui.js`, and `tests/test_claude.py`, `test_claude_calls.py`, `test_db.py`, `test_ha_states.py`, `test_link.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`).
+Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/claude.py`, `app/claude_calls.py`, `app/routes/usage.py`, `app/db.py`, `app/ha_states.py`, `app/link.py`, `app/off.py`, `js/api.js`, `js/photos.js`, `js/theme.js`, `js/ui.js`, and `tests/test_claude.py`, `test_claude_calls.py`, `test_db.py`, `test_ha_states.py`, `test_link.py`, `test_off.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`).
 
 ## Home Assistant rules
 
@@ -114,6 +115,7 @@ See [0012](.docs/decisions/0012-frontend-modules.md).
 - No inline `on…=` handlers. Use `data-act` / `data-change` / `data-input` / `data-enter` / `data-toggle` with a handler registered via `on(name, (el, event) => …)`; pass arguments as `data-*` attributes.
 - Views register with `registerView(tab, fn)` and are imported in `js/app.js`.
 - Re-renders replace `#app`; don't redraw an input the user is typing in (see search in `collections.js`).
+- Something clickable is a `<button>`; a card that contains buttons gets `role="button"`, `tabindex="0"` and `data-enter` like its `data-act`. Sheets, questions and subpages each hold one history entry, so the back gesture closes them (`ui.js`, [0058](.docs/decisions/0058-back-gesture-and-accessibility.md)); open them with `openDialog()`/`ask()` and change pages through `render()`, never with `history` directly.
 - Look ([0019](.docs/decisions/0019-visual-system.md)): colors only via HA theme variables in `css/app.css` (no hard-coded colors), icons via `icon(name)` from `js/icons.js` (add MDI paths there; no emojis), buttons `.btn` / `.btn.secondary` / `.icon-btn` with `aria-label` when icon-only. No `confirm()`/`alert()`: use `ask()` and `toast()` from `core.js`; prefer undo via `toast(…, {action: 'Rückgängig'})` over asking ([0020](.docs/decisions/0020-screen-redesign.md)).
 
 ## Docs upkeep

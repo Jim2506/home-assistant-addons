@@ -1,4 +1,5 @@
 // JSON API client. Paths are relative ("api/..."): the app runs under HA's ingress prefix.
+import { toast } from './ui.js';
 
 // Connection problems (no network, timeout, HA proxy errors, expired ingress session)
 // throw an Error with offline = true; callers can fall back instead of showing an error.
@@ -8,6 +9,21 @@ const offlineError = () => Object.assign(new Error('Keine Verbindung zu Home Ass
 
 // timeout: override for slow calls (recipe import fetches the post and asks the model).
 // A Blob body (photo upload) is sent as is, with its own type; anything else as JSON.
+// A page left open across an add-on update would run old modules against the new API: the first
+// answer's X-Addon-Version is the page's, a different one offers "Neu laden" (review FE-10), at most
+// once a minute in case another message replaced it.
+let pageVersion = null;
+let offeredAt = 0;
+const RELOAD_OFFER_MS = 60000;
+function checkVersion(r) {
+  const v = r.headers.get('X-Addon-Version');
+  if (!v) return;
+  pageVersion ||= v;
+  if (v === pageVersion || Date.now() - offeredAt < RELOAD_OFFER_MS) return;
+  offeredAt = Date.now();
+  toast('Das Add-on wurde aktualisiert.', { action: 'Neu laden', run: () => location.reload(), ms: RELOAD_OFFER_MS });
+}
+
 export async function api(path, method = 'GET', body, { timeout = TIMEOUT_MS } = {}) {
   const blob = body instanceof Blob;
   let r;
@@ -22,6 +38,7 @@ export async function api(path, method = 'GET', body, { timeout = TIMEOUT_MS } =
     throw offlineError();
   }
   if (OFFLINE_STATUS.includes(r.status)) throw offlineError();
+  checkVersion(r);
   if (!r.ok) {
     // Server errors carry a German "detail" string (validation errors included).
     const detail = (await r.json().catch(() => ({}))).detail;

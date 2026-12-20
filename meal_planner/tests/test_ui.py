@@ -1519,3 +1519,97 @@ def test_usage_page_lists_the_calls(open_page):
     expect(calls.nth(1)).to_contain_text("2,80 ¢")
     expect(pg.locator(".list").nth(0)).to_contain_text("2 Aufrufe")
     expect(pg.locator(".list").nth(0)).to_contain_text("0,03 $")
+
+
+# --- Back gesture, keyboard, dialogs, updates (review UX-4, FE-5, FE-6, FE-10) ----------------
+
+def layers_open(pg, n):
+    """Waits until the history entry says n layers are open: a close in the app has landed (a person
+    can't press back within the same milliseconds)."""
+    pg.wait_for_function(f"(history.state?.layers ?? 0) === {n}")
+
+
+def test_the_back_gesture_closes_sheets_and_subpages(open_page, client):
+    seed_recipe(client, "Suppe", collection="Abends")
+    pg = open_page()
+    pg.locator(".tile", has_text="Abends").click()
+    expect(pg.locator("#app h2")).to_have_text("Abends")
+    pg.locator(".card", has_text="Suppe").click()
+    expect(pg.locator("#dlg[open] h3")).to_have_text("Suppe")
+    pg.go_back()  # the sheet closes, the collection stays
+    expect(pg.locator("#dlg")).to_be_hidden()
+    expect(pg.locator("#app h2")).to_have_text("Abends")
+    pg.go_back()  # back to the overview, still in the app
+    expect(pg.locator(".tile", has_text="Alle Rezepte")).to_be_visible()
+    # A sheet closed in the app takes its entry along: one back leaves the collection.
+    pg.locator(".tile", has_text="Abends").click()
+    pg.locator(".card", has_text="Suppe").click()
+    pg.click("dialog [aria-label=Schließen]")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    layers_open(pg, 1)
+    pg.go_back()
+    expect(pg.locator(".tile", has_text="Alle Rezepte")).to_be_visible()
+    # The in-app back button of a subpage, then the gesture on another one.
+    pg.click("text=Zutaten und Vorrat")
+    expect(pg.locator("#app h2")).to_have_text("Zutaten")
+    pg.click("#app [aria-label=Zurück]")
+    expect(pg.locator(".tile", has_text="Alle Rezepte")).to_be_visible()
+    layers_open(pg, 0)
+    pg.click("text=Produkte und Nährwerte")
+    expect(pg.locator("#app h2")).to_have_text("Produkte")
+    pg.go_back()
+    expect(pg.locator(".tile", has_text="Alle Rezepte")).to_be_visible()
+    # A question over a sheet: back answers "no" and leaves the sheet open.
+    pg.click(".tile >> text=Abends")
+    pg.locator(".card", has_text="Suppe").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    pg.click("dialog >> text=Rezept löschen")
+    expect(pg.locator("#ask")).to_be_visible()
+    pg.go_back()
+    expect(pg.locator("#ask")).to_be_hidden()
+    expect(pg.locator("#dlg")).to_be_visible()
+    assert client.get("/api/recipes").json()[0]["title"] == "Suppe"
+
+
+def test_cards_open_by_keyboard(open_page, client):
+    rid = seed_recipe(client, "Suppe", collection="Abends")
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid, "servings": 2})
+    pg = open_page()
+    pg.locator(".tile", has_text="Abends").focus()
+    pg.keyboard.press(" ")
+    expect(pg.locator("#app h2")).to_have_text("Abends")
+    pg.locator(".card", has_text="Suppe").focus()
+    pg.keyboard.press("Enter")
+    expect(pg.locator("#dlg[open] h3")).to_have_text("Suppe")
+    expect(pg.locator("#dlg")).to_have_attribute("aria-labelledby", re.compile(".+"))
+    pg.keyboard.press("Escape")
+    layers_open(pg, 1)
+    pg.click("nav >> text=Planer")
+    card = pg.locator(".card.meal", has_text="Suppe")
+    expect(card).to_have_attribute("role", "button")
+    card.focus()
+    pg.keyboard.press("Enter")
+    expect(pg.locator("#dlg[open] h3")).to_have_text("Suppe")
+    expect(pg.locator("#md")).to_have_count(0)  # the recipe, not the menu
+    pg.keyboard.press("Escape")
+    layers_open(pg, 0)
+    card.locator("[aria-label='Suppe ändern oder entfernen']").focus()
+    pg.keyboard.press("Enter")  # the button inside the card: its menu only
+    expect(pg.locator("#md")).to_be_visible()
+
+
+def test_a_dialog_is_named_after_its_heading_and_starts_there(open_page):
+    pg = open_page()
+    pg.click("button >> text=Rezept hinzufügen")
+    heading = pg.locator("#dlg[open] h3").first
+    expect(pg.locator("#dlg")).to_have_attribute("aria-labelledby", heading.get_attribute("id"))
+    expect(heading).to_be_focused()
+
+
+def test_an_update_offers_a_reload(open_page, monkeypatch):
+    pg = open_page()
+    expect(pg.locator(".tile", has_text="Alle Rezepte")).to_be_visible()
+    monkeypatch.setattr(config, "VERSION", "9.9.9")
+    pg.click("nav >> text=Planer")
+    expect(pg.locator("#toast")).to_contain_text("Das Add-on wurde aktualisiert.")
+    expect(pg.locator("#toast button")).to_have_text("Neu laden")

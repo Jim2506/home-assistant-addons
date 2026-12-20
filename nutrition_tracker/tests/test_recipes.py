@@ -80,6 +80,22 @@ def test_recipe_follows_product_changes_and_keeps_deleted_products(client, shake
     assert client.put(f"/api/recipes/{shake['id']}", json={"name": "Shake", "items": [{"item": 1, "amount": 1}]}).status_code == 400
 
 
+def test_recipe_items_follow_the_weight_of_a_portion(client, shake):
+    """Review NT-7: a changed portion weighs the item anew; a removed one leaves its grams as g."""
+    powder = shake["items"][1]["product_id"]
+    p = client.get(f"/api/products/{powder}").json()
+    client.put(f"/api/products/{powder}", json={**p, "portions": [{"name": "Messlöffel", "grams": 25}]})
+    item = client.get(f"/api/recipes/{shake['id']}").json()["items"][1]
+    assert (item["amount"], item["unit"], item["portion"], item["grams"], item["kcal"]) == (1, "portion", "Messlöffel", 25, 95)
+    client.put(f"/api/products/{powder}", json={**p, "portions": []})
+    item = client.get(f"/api/recipes/{shake['id']}").json()["items"][1]
+    assert (item["amount"], item["unit"], item["portion"], item["grams"]) == (25, "g", None, 25)
+    # The recipe can be saved again as it is.
+    r = client.get(f"/api/recipes/{shake['id']}").json()
+    items = [{"product_id": i["product_id"], "amount": i["amount"], "unit": i["unit"], "portion": i["portion"]} for i in r["items"]]
+    assert client.put(f"/api/recipes/{shake['id']}", json={"name": r["name"], "servings": 1, "items": items}).status_code == 200
+
+
 def test_recipe_search_folds_umlauts(client, make_product):
     oats = make_product()
     client.post("/api/recipes", json={"name": "Müsli mit Äpfeln", "items": [{"product_id": oats["id"], "amount": 50}]})

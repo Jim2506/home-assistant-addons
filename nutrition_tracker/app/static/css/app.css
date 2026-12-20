@@ -431,3 +431,4 @@ button.row.measure { width: 100%; text-align: left; }
   content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--tap)); height: max(100%, var(--tap));
   transform: translate(-50%, -50%);
 }
+dialog :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; } /* a dialog starts on its heading (review FE-6) */

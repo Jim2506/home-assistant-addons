@@ -5,7 +5,7 @@ import os
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from app import claude, config, llm, products
 from app.catalog import (
@@ -79,7 +79,11 @@ def save_off_product(b: OffPickIn, me: Person):
     if not draft or not draft["name"]:
         raise HTTPException(404, "Produkt nicht gefunden")
     draft.pop("thumb_url", None)
-    return get_product(insert_product(ProductIn(**draft)), me)
+    try:
+        product = ProductIn(**draft)
+    except ValidationError as e:
+        raise HTTPException(502, "Open Food Facts liefert für dieses Produkt unbrauchbare Daten.") from e
+    return get_product(insert_product(product), me)
 
 
 @router.post("/api/products/read", dependencies=[Depends(claude_action)])
@@ -89,12 +93,9 @@ def read_product_photos(b: ProductPhotosIn):
         d = llm.read_product(b.images)
     except Exception as e:
         raise HTTPException(502, f"Die Fotos konnten nicht gelesen werden: {e}") from e
-    if not d.get("found") or not (d.get("name") or "").strip():
+    if not (draft := products.photo_draft(d)):
         raise HTTPException(422, "Auf den Fotos ist kein Produkt zu erkennen.")
-    return {"draft": {"ean": None, "name": d["name"].strip()[:200], "brand": (d.get("brand") or "").strip()[:200] or None,
-                      "quantity": (d.get("quantity") or "").strip()[:200] or None,
-                      "package_grams": products.number(d.get("package_grams"), 100000), "piece_grams": None,
-                      "portions": [], "image_url": None, "source": "photo", **products.nutrients_of(d)}}
+    return {"draft": draft}
 
 
 @router.post("/api/products/barcode", dependencies=[Depends(claude_action)])
@@ -142,9 +143,17 @@ def update_product(pid: int, b: ProductIn, me: Person):
             *product_values(b), json.dumps([p.model_dump() for p in b.portions], ensure_ascii=False), b.source, pid)
         store_product_image(c, pid, data)
         p = product_out(run(c, "SELECT * FROM products WHERE id=?", pid)[0])
-        # Recipes follow the product (unlike the diary): their items get its new name, picture and values.
-        run(c, "UPDATE recipe_items SET name=?, brand=?, image=?, basis=? WHERE product_id=?",
-            p["name"], p["brand"], p["image"], json.dumps({k: p[k] for k in BASIS_KEYS}, ensure_ascii=False), pid)
+        # Recipes follow the product (unlike the diary): their items get its new name, picture and values,
+        # and the weight of a piece, package or portion as it is now; one whose portion is gone keeps its
+        # grams, as an amount in g (review NT-7).
+        basis = {k: p[k] for k in BASIS_KEYS}
+        for i in run(c, "SELECT recipe_id, pos, amount, unit, portion, grams FROM recipe_items WHERE product_id=?", pid):
+            per_unit = products.unit_grams(basis, i["unit"], i["portion"])
+            amount, unit, portion, grams = ((i["amount"], i["unit"], i["portion"], round(i["amount"] * per_unit, 1)) if per_unit
+                                            else (i["grams"], "g", None, i["grams"]))
+            run(c, "UPDATE recipe_items SET name=?, brand=?, image=?, basis=?, amount=?, unit=?, portion=?, grams=? "
+                   "WHERE recipe_id=? AND pos=?", p["name"], p["brand"], p["image"], json.dumps(basis, ensure_ascii=False),
+                amount, unit, portion, grams, i["recipe_id"], i["pos"])
     return get_product(pid, me)
 
 

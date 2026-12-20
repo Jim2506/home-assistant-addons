@@ -595,3 +595,30 @@ def test_usage_page_from_profil(page, monkeypatch):
     expect(row).to_contain_text("Lebensmittel geschätzt")
     expect(row).to_contain_text("haiku-5-5")
     expect(row).to_contain_text("0,03 ¢")
+
+
+# --- Back gesture and tabs (review UX-4, FE-7) ------------------------------------------------
+
+def test_the_back_gesture_closes_the_add_dialog_and_subpages(page):
+    page.get_by_role("button", name="Morgens eintragen").click()
+    expect(page.locator("#dlg[open]")).to_be_visible()
+    page.go_back()
+    expect(page.locator("#dlg")).to_be_hidden()
+    expect(page.locator("nav .on")).to_have_text("Tagebuch")
+    open_products(page)
+    expect(page.locator("#app h2")).to_have_text("Produkte")
+    page.go_back()  # back to Profil, still in the app
+    expect(page.locator("#app h2").first).not_to_have_text("Produkte")
+    expect(page.locator("nav .on")).to_have_text("Profil")
+    expect(page.get_by_role("button", name="Produkte")).to_be_visible()
+
+
+def test_the_add_dialog_tabs_say_which_is_selected(page):
+    page.get_by_role("button", name="Morgens eintragen").click()
+    tabs = page.locator("#dlg [role=tab]")
+    expect(tabs).to_have_count(3)
+    expect(tabs.nth(0)).to_have_attribute("aria-selected", "true")
+    tabs.nth(1).click()
+    expect(tabs.nth(0)).to_have_attribute("aria-selected", "false")
+    expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#ar")).to_have_attribute("role", "tabpanel")
