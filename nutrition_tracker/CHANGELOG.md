@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.3
+
+- With the Mosquitto add-on installed, each person's sensors are real entities of a device "Ernährung <name>": they can be renamed, put in an area or hidden, and are there right after Home Assistant restarts. Their entity ids stay, so automations and the blueprint keep working. Without Mosquitto nothing changes.
+
 ## 0.7.2
 
 - New option "Protokoll-Stufe" (log level). By default the add-on log no longer lists every single request; with `debug` it does again.

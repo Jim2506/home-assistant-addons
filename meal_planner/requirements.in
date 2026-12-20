@@ -8,3 +8,4 @@ anthropic==2.22.0
 instaloader==4.16.1
 recipe-scrapers==15.14.0
 websockets==17.4
+paho-mqtt==2.2.0  # sensors as MQTT entities when the Mosquitto add-on is there (decision 0055)

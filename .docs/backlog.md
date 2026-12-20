@@ -33,27 +33,26 @@ Recipes:
 
 Home Assistant:
 
-8. ★ **Sensors as real entities** via MQTT discovery: unique IDs, renamable, kept across HA restarts. Both add-ons: the plan sensors ([0031](decisions/0031-plan-sensors.md)) and the tracker's sensors ([0043](decisions/0043-tracker-ha-sensors.md)). Only for installations with an MQTT broker, so next to the REST states, not instead.
-9. **Timers on every device**: stored by the add-on instead of `localStorage` ([0032](decisions/0032-timers-to-taste-blueprints.md)), so a timer started on the phone also shows and rings on the kitchen tablet.
+8. **Timers on every device**: stored by the add-on instead of `localStorage` ([0032](decisions/0032-timers-to-taste-blueprints.md)), so a timer started on the phone also shows and rings on the kitchen tablet.
 
 Shopping list:
 
-10. **Undo for checking off** an item (snackbar "Rückgängig"), against mistaps while shopping. Small; fits into any batch.
+9. **Undo for checking off** an item (snackbar "Rückgängig"), against mistaps while shopping. Small; fits into any batch.
 
 Import and engineering:
 
-11. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
-12. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
+10. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
+11. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
 
 Ernährungstagebuch and the link (open from [nutrition-tracking.md](nutrition-tracking.md)):
 
-13. **Planned kcal per day** in the Essensplaner's planner ("ca. 1.850 kcal geplant").
-14. **The linked product on the shopping list**, under the ingredient.
-15. **Backup file** (export/import) for the tracker, like the Essensplaner's.
+12. **Planned kcal per day** in the Essensplaner's planner ("ca. 1.850 kcal geplant").
+13. **The linked product on the shopping list**, under the ingredient.
+14. **Backup file** (export/import) for the tracker, like the Essensplaner's.
 
 From the review of 2026-12-20 (security done in 0.26.1 / 0.6.1, [0044](decisions/0044-security-boundaries.md); data integrity in 0.26.2 / 0.6.2, [0045](decisions/0045-data-integrity.md); HA fit in 0.26.3 / 0.6.3, [0046](decisions/0046-ha-fit.md); UX quick wins in 0.26.5 / 0.6.5, [0048](decisions/0048-ux-quick-wins.md); refactor in 0.26.6 / 0.6.6, [0049](decisions/0049-module-split-and-shared-files.md)); suggested as batches:
 
-16. **Later:** the back gesture closes sheets (UX-4); timers that ring with the app closed (UX-5); the remaining polish of the review (UX-7, UX-11 to UX-13, FE-3 to FE-7, FE-9 to FE-11); backups after the products moved to the tracker (MP-3); HA base image, AppArmor and prebuilt images; a licence; Dependabot for the Docker base image; JavaScript unit tests; faster test setup (a migrated template database).
+15. **Later:** the back gesture closes sheets (UX-4); timers that ring with the app closed (UX-5); the remaining polish of the review (UX-7, UX-11 to UX-13, FE-3 to FE-7, FE-9 to FE-11); backups after the products moved to the tracker (MP-3); HA base image, AppArmor and prebuilt images; a licence; Dependabot for the Docker base image; JavaScript unit tests; faster test setup (a migrated template database).
 
 Considered and dropped: offering matching recipes when an item is added to the list by hand (too clever for its use), a full offline app (the app can't open without a connection to HA anyway), per-store aisle layouts (stores differ, [0030](decisions/0030-kitchen-batch-2.md)).
 
@@ -84,7 +83,7 @@ Roughly by priority.
 
 ## Home Assistant
 
-- The plan sensors are plain states, not registered entities: no unique ID, gone after an HA restart until the add-on writes them again, within a minute ([0031](decisions/0031-plan-sensors.md), [0046](decisions/0046-ha-fit.md)).
+- Without the Mosquitto add-on, the sensors of both add-ons are plain states, not registered entities: no unique ID, gone after an HA restart until the add-on writes them again, within a minute ([0031](decisions/0031-plan-sensors.md), [0046](decisions/0046-ha-fit.md), [0055](decisions/0055-sensors-as-mqtt-entities.md)).
 - The thaw reminder goes by category (Tiefkühl, Fleisch & Fisch); it doesn't know what is actually frozen.
 
 ## Engineering

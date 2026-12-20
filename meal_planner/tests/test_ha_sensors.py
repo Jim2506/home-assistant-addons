@@ -1,8 +1,9 @@
 """Today's and tomorrow's meals as HA sensors (decision 0031)."""
 import asyncio
+import json
 from datetime import date, timedelta
 
-from app import ha_sensors, plan, state
+from app import ha_sensors, ha_states, plan, state
 from app.ha_sensors import PlanSensors, sensor_state
 
 DAY = date(2026, 12, 21)
@@ -16,6 +17,12 @@ def test_state_lists_titles_or_says_nothing_planned():
     assert len(long_state) == 255 and long_state.endswith("…")
 
 
+class Gone:
+    """No plain states left in HA."""
+    def delete(self, entity_id):
+        pass
+
+
 def test_publishes_today_and_tomorrow():
     sent = {}
     plans = {DAY: [{"title": "Curry", "meal": None, "servings": 2, "leftover": False}], DAY + timedelta(days=1): []}
@@ -24,6 +31,19 @@ def test_publishes_today_and_tomorrow():
     assert sent["sensor.essensplaner_heute"]["attributes"]["date"] == "2026-12-21"
     assert sent["sensor.essensplaner_heute"]["attributes"]["friendly_name"] == "Essensplaner heute"
     assert sent["sensor.essensplaner_morgen"]["state"] == "Nichts geplant"
+
+
+def test_with_mosquitto_both_days_are_entities_of_one_device():
+    """Decision 0055: MQTT entities "Heute"/"Morgen" on the device "Essensplaner", sent in one connection,
+    with their old entity ids."""
+    sent = []
+    states = ha_states.States("tok", "essensplaner", find_broker=lambda token: {"host": "core-mosquitto"},
+                              send=lambda messages, info: sent.append(messages), rest=Gone())
+    PlanSensors("tok", lambda d: [], today=lambda: DAY, states=states).publish()
+    [messages] = sent
+    configs = [json.loads(p) for t, p, _ in messages if t.endswith("/config")]
+    assert [(c["name"], c["default_entity_id"], c["device"]["name"]) for c in configs] == [
+        ("Heute", "sensor.essensplaner_heute", "Essensplaner"), ("Morgen", "sensor.essensplaner_morgen", "Essensplaner")]
 
 
 def test_publishes_again_after_a_change():
