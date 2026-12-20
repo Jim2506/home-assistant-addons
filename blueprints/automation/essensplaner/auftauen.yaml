@@ -11,7 +11,7 @@ blueprint:
     Gibt es nichts aufzutauen, kommt keine Nachricht. Braucht das Add-on Essensplaner mit
     eingeschalteter Option „Plan als Sensoren“.
   domain: automation
-  source_url: https://github.com/Jim2506/home-assistant-addon-meal-planner/blob/main/blueprints/automation/essensplaner/auftauen.yaml
+  source_url: https://github.com/Jim2506/home-assistant-addons/blob/main/blueprints/automation/essensplaner/auftauen.yaml
   input:
     notify_device:
       name: Handy
