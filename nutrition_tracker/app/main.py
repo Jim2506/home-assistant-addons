@@ -10,6 +10,7 @@ import mimetypes
 import os
 import sqlite3
 import time
+import uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
@@ -18,9 +19,10 @@ from urllib.parse import urlparse
 import requests
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator
+from starlette.concurrency import run_in_threadpool
 
 # Add-on options must be in the environment before llm is imported (it reads ANTHROPIC_MODEL).
 try:
@@ -31,7 +33,7 @@ if OPTS.get("anthropic_api_key"):
     os.environ["ANTHROPIC_API_KEY"] = OPTS["anthropic_api_key"]
 if OPTS.get("model"):
     os.environ["ANTHROPIC_MODEL"] = OPTS["model"]
-from app import llm, products  # noqa: E402
+from app import link, llm, products  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 mimetypes.add_type("text/javascript", ".js")  # some platforms (Windows registry) map .js to text/plain
@@ -123,6 +125,11 @@ def ensure_column(c, table, column, ddl):
 MIGRATIONS = (
     # An entry of an own recipe (decision 0039); NULL for products, quick entries and deleted recipes.
     ("entries.recipe_id", lambda c: ensure_column(c, "entries", "recipe_id", "recipe_id INTEGER")),
+    # With the Essensplaner (decision 0042): an entry of one of its recipes, and the plan entry it was
+    # recorded for with "Gegessen?" (NULL otherwise).
+    ("entries.planner_recipe_id, entries.plan_id", lambda c: (
+        ensure_column(c, "entries", "planner_recipe_id", "planner_recipe_id INTEGER"),
+        ensure_column(c, "entries", "plan_id", "plan_id INTEGER"))),
 )
 
 
@@ -165,7 +172,20 @@ def init_db():
 seen = {}  # person id -> name as last stored, so a request doesn't write the person every time
 init_db()
 
+# The Essensplaner, if installed in the same Home Assistant (decision 0042).
+PLANNER = link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL")
+
 app = FastAPI()
+
+
+@app.middleware("http")
+async def only_planner_links(request: Request, call_next):
+    """api/link/... is for the Essensplaner's calls over the internal network, not for the browser."""
+    if request.url.path.startswith("/api/link/"):
+        caller = request.client.host if request.client else ""
+        if not await run_in_threadpool(PLANNER.calls_from, caller):
+            return JSONResponse(status_code=403, content={"detail": "Nur der Essensplaner darf das."})
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -190,6 +210,8 @@ FIELD_LABELS = {
     "q": "Suche", "pid": "Produkt", "recipe_id": "Rezept", "rid": "Rezept", "servings": "Portionen",
     "total_grams": "Gesamtgewicht", "items": "Zutaten", "item": "Zutat", "all": "Alle", "persons": "Personen",
     "kind": "Art", "value": "Wert", "days": "Zeitraum", "from": "Von", "to": "Bis",
+    "planner_recipe_id": "Rezept aus dem Essensplaner", "plan_id": "Planeintrag", "meal": "Mahlzeit",
+    "thumbnail": "Bild", "products": "Produkte", "ref": "Produkt", "plans": "Planeinträge",
 }
 
 
@@ -267,7 +289,7 @@ def profile_of(pid):
 
 @app.get("/api/profile")
 def get_profile(me: Person):
-    return {"person": me, "llm": llm.available(), **profile_of(me["id"])}
+    return {"person": me, "llm": llm.available(), "planner": PLANNER.available(), **profile_of(me["id"])}
 
 
 @app.put("/api/profile")
@@ -406,6 +428,7 @@ SEARCH_SHOWN = 30
 
 
 @app.get("/api/products")
+@app.get("/api/link/products")
 def list_products(me: Person, text: Annotated[str, Query(alias="q", max_length=200)] = ""):
     """All products by name, or with ?q= the ones whose name or brand contains every word, those this
     person entered most often first. favorite: in this person's favourites."""
@@ -420,6 +443,7 @@ def list_products(me: Person, text: Annotated[str, Query(alias="q", max_length=2
 
 
 @app.get("/api/products/lookup")
+@app.get("/api/link/products/lookup")
 def lookup_product(ean: str, me: Person):
     """A scanned EAN: the own product ({product}), else a draft from Open Food Facts ({draft}), else 404."""
     ean = "".join(ean.split())
@@ -525,16 +549,19 @@ def estimate_food(b: EstimateIn):
 
 
 @app.post("/api/products")
+@app.post("/api/link/products")
 def create_product(b: ProductIn, me: Person):
     return get_product(insert_product(b), me)
 
 
 @app.get("/api/products/{pid}")
+@app.get("/api/link/products/{pid}")
 def product(pid: int, me: Person):
     return get_product(pid, me)
 
 
 @app.put("/api/products/{pid}")
+@app.put("/api/link/products/{pid}")
 def update_product(pid: int, b: ProductIn, me: Person):
     """Changes the product; diary entries keep the values they were entered with."""
     get_product(pid)
@@ -552,6 +579,7 @@ def update_product(pid: int, b: ProductIn, me: Person):
 
 
 @app.delete("/api/products/{pid}")
+@app.delete("/api/link/products/{pid}")
 def delete_product(pid: int):
     """Delete a product for everyone; diary entries keep their copied values (without the picture)."""
     with tx() as c:
@@ -633,13 +661,14 @@ def recent(me: Person, slot: Slot = "morning"):
 
 class EntryIn(BaseModel):
     """A product amount (product_id, amount, unit, portion), an amount of an own recipe (recipe_id; unit
-    portion "Portion" or g) or a quick entry (name and kcal, no product). slot None: from the time and the
+    portion "Portion" or g), portions of an Essensplaner recipe (planner_recipe_id) or a quick entry (name and kcal, no product). slot None: from the time and the
     person's slot times."""
     day: date
     time: ClockTime
     slot: Slot | None = None
     product_id: int | None = None
     recipe_id: int | None = None
+    planner_recipe_id: int | None = None
     amount: float | None = Field(None, gt=0, le=100000)
     unit: Unit = "g"
     portion: Text | None = None
@@ -650,8 +679,8 @@ class EntryIn(BaseModel):
     fat: float | None = Field(None, ge=0, le=2000)
 
 
-ENTRY_COLUMNS = ("person_id", "day", "time", "slot", "product_id", "recipe_id", "name", "brand", "image", "amount", "unit",
-                 "portion", "grams", "basis", *products.NUTRIENTS)
+ENTRY_COLUMNS = ("person_id", "day", "time", "slot", "product_id", "recipe_id", "planner_recipe_id", "plan_id", "name", "brand",
+                 "image", "amount", "unit", "portion", "grams", "basis", *products.NUTRIENTS)
 BASIS_KEYS = (*products.NUTRIENTS, "portions", "piece_grams", "package_grams")
 
 
@@ -672,22 +701,27 @@ def entry_values(b: EntryIn, me, old):
     """Column values of an entry. A product's values are copied when it is first entered; later changes
     of the amount scale this copy, so editing the product doesn't rewrite the diary."""
     slot = b.slot or slot_at(b.time, profile_of(me["id"]))
-    if b.product_id is not None and b.recipe_id is not None:
+    source = (b.product_id, b.recipe_id, b.planner_recipe_id)
+    if sum(x is not None for x in source) > 1:
         raise HTTPException(400, "Ein Eintrag ist ein Produkt oder ein Rezept, nicht beides.")
+    plan_id = old["plan_id"] if old else None  # recorded with "Gegessen?" in the Essensplaner: stays so
     # Neither product nor recipe: a quick entry, unless the entry has a copy of values to scale (its
     # product or recipe was deleted meanwhile).
-    if b.product_id is None and b.recipe_id is None and not (old and old["basis"] and b.amount is not None):
+    if source == (None, None, None) and not (old and old["basis"] and b.amount is not None):
         if not b.name or b.kcal is None:
             raise HTTPException(400, "Ein Schnelleintrag braucht einen Namen und kcal.")
         totals = {k: getattr(b, k, None) for k in products.NUTRIENTS}
         return dict(person_id=me["id"], day=b.day.isoformat(), time=b.time, slot=slot, product_id=None, recipe_id=None,
-                    name=b.name, brand=None, image=None, amount=None, unit=None, portion=None, grams=None, basis=None,
-                    **{k: None if v is None else round(v, 1) for k, v in totals.items()})
+                    planner_recipe_id=None, plan_id=plan_id, name=b.name, brand=None, image=None, amount=None, unit=None,
+                    portion=None, grams=None, basis=None, **{k: None if v is None else round(v, 1) for k, v in totals.items()})
     if b.amount is None:
         raise HTTPException(400, "Bitte eine Menge angeben.")
-    same = old and old["basis"] and (old["product_id"], old["recipe_id"]) == (b.product_id, b.recipe_id)
+    same = old and old["basis"] and (old["product_id"], old["recipe_id"], old["planner_recipe_id"]) == source
     if same:
         basis, name, brand, image = json.loads(old["basis"]), old["name"], old["brand"], old["image"]
+    elif b.planner_recipe_id is not None:
+        r = planner_recipe(b.planner_recipe_id)
+        basis, name, brand, image = r["basis"], r["name"], None, r["image"]
     elif b.recipe_id is not None:
         r = get_recipe(b.recipe_id, me)
         basis, name, brand, image = r["basis"], r["name"], None, None
@@ -701,8 +735,10 @@ def entry_values(b: EntryIn, me, old):
         raise HTTPException(400, "Für diese Einheit ist kein Gewicht bekannt.")
     grams = round(b.amount * per_unit, 1)
     return dict(person_id=me["id"], day=b.day.isoformat(), time=b.time, slot=slot, product_id=b.product_id,
-                recipe_id=b.recipe_id, name=name, brand=brand, image=image, amount=b.amount, unit=b.unit, portion=b.portion if b.unit == "portion" else None,
-                grams=grams, basis=json.dumps(basis, ensure_ascii=False), **products.values_of(basis, grams))
+                recipe_id=b.recipe_id, planner_recipe_id=b.planner_recipe_id, plan_id=plan_id, name=name, brand=brand,
+                image=image, amount=b.amount, unit=b.unit, portion=b.portion if b.unit == "portion" else None,
+                grams=None if basis.get("per_portion") else grams, basis=json.dumps(basis, ensure_ascii=False),
+                **products.values_of(basis, grams))
 
 
 @app.put("/api/entries/{eid}")
@@ -722,6 +758,7 @@ def put_entry(eid: Annotated[str, Path(pattern=r"^[A-Za-z0-9-]{8,64}$")], b: Ent
 
 
 @app.delete("/api/entries/{eid}")
+@app.delete("/api/link/entries/{eid}")
 def delete_entry(eid: str, me: Person):
     """Marks the entry deleted (undo: bulk restore). Deleting twice is fine."""
     q("UPDATE entries SET deleted=1, updated=? WHERE id=? AND person_id=?", datetime.now().isoformat(timespec="seconds"), eid, me["id"])
@@ -768,7 +805,7 @@ def bulk(b: BulkIn, me: Person):
                     if taken and taken[0]["person_id"] == me["id"]:
                         changed.append(new_id)
                     continue
-                copy = {**e, "day": b.day.isoformat(), "slot": b.slot or e["slot"]}
+                copy = {**e, "day": b.day.isoformat(), "slot": b.slot or e["slot"], "plan_id": None}
                 run(c, f"INSERT INTO entries(id,{','.join(ENTRY_COLUMNS)},deleted,updated) VALUES(?,{','.join('?' * len(ENTRY_COLUMNS))},0,?)",
                     new_id, *(copy[k] for k in ENTRY_COLUMNS), now)
                 changed.append(new_id)
@@ -1029,6 +1066,159 @@ def add_recipe_favorite(rid: int, me: Person):
 def remove_recipe_favorite(rid: int, me: Person):
     q("DELETE FROM recipe_favorites WHERE person_id=? AND recipe_id=?", me["id"], rid)
     return {"ok": True}
+
+
+# --- With the Essensplaner (decision 0042) --------------------------------------------------------
+# Its recipes appear under Rezepte ("aus dem Essensplaner"), "Gegessen?" in its planner records a
+# portion here, and it keeps its ingredient links to the products here. It calls api/link/... over the
+# internal network; the tracker calls its api/link/recipes.
+
+THUMB_NAME = r"^[A-Za-z0-9._-]{1,100}$"
+
+
+def portion_basis(per_portion):
+    """A basis whose "100 g" are one portion (per_portion): the diary scales it like a product's, but
+    shows no grams, since the weight of a portion isn't known."""
+    return {**{k: per_portion.get(k) for k in products.NUTRIENTS}, "portions": [{"name": PORTION, "grams": 100}],
+            "piece_grams": None, "package_grams": None, "per_portion": True}
+
+
+def planner_image(thumbnail):
+    """The Essensplaner's picture, through the tracker (the browser only reaches the tracker)."""
+    return "planner/" + thumbnail if (thumbnail or "").startswith("thumbs/") else None
+
+
+def planner_out(r):
+    """An Essensplaner recipe as the tracker lists it: values per portion and a basis for the diary."""
+    n = r["nutrition"]
+    per = {k: n.get(k) for k in products.MACROS}
+    return {"id": r["id"], "planner": True, "name": r["title"], "brand": None, "image": planner_image(r.get("thumbnail")),
+            "servings": r["servings"], "collection": r.get("collection"), "estimated": n.get("basis") == "estimate",
+            "per_portion": {**dict.fromkeys(products.NUTRIENTS), **per}, "basis": portion_basis(per)}
+
+
+def planner_call(method, path, **kwargs):
+    try:
+        r = PLANNER.call(method, path, **kwargs)
+    except link.Unavailable:
+        raise HTTPException(502, "Der Essensplaner ist gerade nicht erreichbar.") from None
+    if not r.ok:
+        detail = r.json().get("detail") if r.headers.get("content-type", "").startswith("application/json") else None
+        raise HTTPException(r.status_code, detail or "Der Essensplaner hat die Anfrage abgelehnt.")
+    return r
+
+
+def planner_recipe(rid):
+    return planner_out(planner_call("GET", f"/api/link/recipes/{rid}").json())
+
+
+@app.get("/api/planner/recipes")
+def planner_recipes(text: Annotated[str, Query(alias="q", max_length=200)] = ""):
+    """The Essensplaner's recipes with known kcal, by title; [] without the Essensplaner."""
+    if not PLANNER.available():
+        return []
+    words = [w.casefold() for w in text.split()]
+    found = [planner_out(r) for r in planner_call("GET", "/api/link/recipes").json()]
+    return [r for r in found if all(w in r["name"].casefold() for w in words)]
+
+
+@app.get("/api/planner/recipes/{rid}")
+def planner_recipe_one(rid: int):
+    return planner_recipe(rid)
+
+
+@app.get("/planner/thumbs/{name}")
+def planner_thumb(name: Annotated[str, Path(pattern=THUMB_NAME)]):
+    try:
+        r = PLANNER.call("GET", f"/thumbs/{name}")
+    except link.Unavailable:
+        raise HTTPException(404, "Bild nicht gefunden") from None
+    if not r.ok:
+        raise HTTPException(404, "Bild nicht gefunden")
+    return Response(r.content, media_type=r.headers.get("content-type", "image/jpeg"), headers={"Cache-Control": "no-cache"})
+
+
+MEAL_SLOTS = {"Frühstück": "morning", "Mittag": "noon", "Abend": "evening"}  # the Essensplaner's meals
+SLOT_TIME = {"morning": "08:00", "noon": "12:30", "evening": "19:00"}  # for days other than today
+
+
+class EatenIn(BaseModel):
+    """Portions of a planned meal (plan_id; None from the cooking mode), eaten by the HA user the
+    Essensplaner forwards. recipe_id: the Essensplaner's recipe (None for a plan entry without recipe).
+    Values per portion; kcal is needed."""
+    plan_id: int | None = None
+    recipe_id: int | None = None
+    day: date
+    meal: Literal["Frühstück", "Mittag", "Abend"] | None = None
+    name: RequiredText
+    thumbnail: Text | None = None
+    portions: float = Field(1, gt=0, le=20)
+    kcal: float = Field(ge=0, le=20000)
+    protein: float | None = Field(None, ge=0, le=2000)
+    carbs: float | None = Field(None, ge=0, le=2000)
+    fat: float | None = Field(None, ge=0, le=2000)
+
+
+@app.post("/api/link/eaten")
+def record_eaten(b: EatenIn, me: Person):
+    """A diary entry for "Gegessen?"; a plan entry already recorded for this person gives that entry."""
+    if b.plan_id is not None and (done := q("SELECT * FROM entries WHERE person_id=? AND plan_id=? AND deleted=0", me["id"], b.plan_id)):
+        return entry_out(done[0])
+    if b.day == date.today():
+        clock = datetime.now().strftime("%H:%M")
+        slot = MEAL_SLOTS.get(b.meal) or slot_at(clock, profile_of(me["id"]))
+    else:
+        slot = MEAL_SLOTS.get(b.meal, "evening")
+        clock = SLOT_TIME[slot]
+    basis = portion_basis({k: getattr(b, k) for k in products.MACROS})
+    v = dict(person_id=me["id"], day=b.day.isoformat(), time=clock, slot=slot, product_id=None, recipe_id=None,
+             planner_recipe_id=b.recipe_id, plan_id=b.plan_id, name=b.name, brand=None, image=planner_image(b.thumbnail),
+             amount=b.portions, unit="portion", portion=PORTION, grams=None, basis=json.dumps(basis, ensure_ascii=False),
+             **products.values_of(basis, b.portions * 100))
+    eid = str(uuid.uuid4())
+    with tx() as c:
+        run(c, f"INSERT INTO entries(id,{','.join(ENTRY_COLUMNS)},deleted,updated) VALUES(?,{','.join('?' * len(ENTRY_COLUMNS))},0,?)",
+            eid, *(v[k] for k in ENTRY_COLUMNS), datetime.now().isoformat(timespec="seconds"))
+        return entry_out(own_entry(c, me, eid))
+
+
+@app.get("/api/link/eaten")
+def eaten(me: Person, plans: Annotated[str, Query(max_length=4000, pattern=r"^[0-9,]*$")] = ""):
+    """{plan id: entry id} of the given plan entries this person recorded (and didn't delete)."""
+    ids = [int(x) for x in plans.split(",") if x][:500]
+    if not ids:
+        return {}
+    rows = q(f"SELECT id, plan_id FROM entries WHERE person_id=? AND deleted=0 AND plan_id IN ({','.join('?' * len(ids))})",
+             me["id"], *ids)
+    return {str(r["plan_id"]): r["id"] for r in rows}
+
+
+class MovedProductIn(ProductIn):
+    ref: int  # the product's id in the Essensplaner
+
+
+class MoveIn(BaseModel):
+    products: list[MovedProductIn] = Field(max_length=500)
+
+
+@app.post("/api/link/products/import")
+def import_products(b: MoveIn):
+    """The Essensplaner's products, moved here once: {ids: {its id: id here}}. A product with the same EAN
+    (or without EAN, the same name and brand) is already here and is used as it is."""
+    ids = {}
+    for p in b.products:
+        same = (q("SELECT id FROM products WHERE ean=?", p.ean) if p.ean else
+                q("SELECT id FROM products WHERE ean IS NULL AND name=? COLLATE NOCASE AND coalesce(brand,'')=? COLLATE NOCASE",
+                  p.name, p.brand or ""))
+        if same:
+            ids[str(p.ref)] = same[0]["id"]
+            continue
+        p = p.model_copy(update={"image_url": None})
+        try:
+            ids[str(p.ref)] = insert_product(p)
+        except HTTPException:  # a broken picture: the product comes without it
+            ids[str(p.ref)] = insert_product(p.model_copy(update={"photo": None}))
+    return {"ids": ids}
 
 
 # --- Body measurements and Bericht (decision 0040) -------------------------------------------------

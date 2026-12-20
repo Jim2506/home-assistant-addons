@@ -4,7 +4,7 @@ Kalorien und Nährwerte festhalten: Lebensmittel per Strichcode, Suche oder Schn
 
 Reiter: **Übersicht**, **Tagebuch**, **Rezepte**, **Bericht**, **Profil** (dort auch die **Produkte**).
 
-Das Add-on funktioniert allein. Später lässt es sich mit dem Essensplaner verbinden („Gegessen?“ im Wochenplaner); das ist noch in Arbeit.
+Das Add-on funktioniert allein. Ist auch der Essensplaner installiert, arbeiten beide zusammen (siehe [Mit dem Essensplaner](#mit-dem-essensplaner)).
 
 ## Konfiguration
 
@@ -90,6 +90,16 @@ Das Ernährungstagebuch merkt sich auf dem Handy deine letzten zwei Wochen, die 
 - **Nur mit Verbindung:** Suche bei Open Food Facts, Schätzen, Fotos auslesen, Produkte und Rezepte anlegen oder ändern, Teilen, Favoriten und das Profil.
 
 Die App selbst lässt sich nur mit Verbindung zu Home Assistant öffnen; offline weiter geht es, solange sie offen ist. Was noch nicht übertragen ist, bleibt auch nach dem Schließen auf dem Handy und wird beim nächsten Öffnen gesendet.
+
+## Mit dem Essensplaner
+
+Sind beide Add-ons aus diesem Repository installiert und gestartet, finden sie sich von selbst; einzustellen ist nichts. Unter **Profil** steht dann „Verbunden mit dem Essensplaner“.
+
+- **Gegessen?** im Planer des Essensplaners (und **Gegessen** am Ende des Kochmodus) trägt eine Portion des Rezepts in dein Tagebuch ein, mit den Nährwerten pro Portion, wie der Essensplaner sie berechnet. Es zählt die Person, die tippt. Die Mahlzeit kommt aus dem Plan (Frühstück, Mittag, Abend), sonst nach der Uhrzeit. Hat ein Eintrag kein Rezept oder sind keine kcal bekannt, fragt der Essensplaner nach den kcal einer Portion. Nochmal tippen nimmt den Eintrag wieder heraus.
+- **Rezepte** und **Eintragen** → **Rezepte** zeigen die Rezepte des Essensplaners mit bekannten kcal unter „Aus dem Essensplaner“. Sie werden in Portionen eingetragen; ändern lassen sie sich nur im Essensplaner. „geschätzt“ heißt: die Werte sind eine Schätzung für das ganze Gericht.
+- **Produkte** gibt es nur noch hier: Der Essensplaner rechnet seine Rezepte mit diesen Produkten, und was dort gescannt wird, steht auch hier. Seine bisherigen Produkte werden einmal hierher übernommen, mit den Zutaten, für die sie gelten. Ein Produkt mit derselben EAN, das es hier schon gibt, bleibt, wie es ist.
+
+Dafür braucht das Add-on Zugriff auf die Supervisor-API von Home Assistant (`hassio_api`); damit liest es nur, ob und wo der Essensplaner läuft.
 
 ## Produkte
 

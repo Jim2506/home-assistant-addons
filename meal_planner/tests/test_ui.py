@@ -1353,3 +1353,59 @@ def test_mark_ingredients_in_the_freezer(open_page, client):
     pg.click("nav >> text=Einkaufsliste")
     expect(row(pg, "Zwiebel")).to_have_count(1)
     expect(row(pg, "Hackfleisch")).to_have_count(0)
+
+
+# --- With the Ernährungstagebuch (decision 0042) -------------------------------------------------
+
+def test_gegessen_in_the_planner_and_the_cooking_mode(open_page, client, monkeypatch):
+    from test_tracker import FakeTracker
+    fake = FakeTracker()
+    monkeypatch.setattr(main, "TRACKER", fake)
+    rid = seed_recipe(client, "Lasagne")
+    main.q("UPDATE recipes SET facts=? WHERE id=?", '{"nutrition": {"kcal": 650, "protein": 32, "carbs": 55, "fat": 30}}', rid)
+    today = date.today().isoformat()
+    client.post("/api/plan", json={"day": today, "recipe_id": rid, "servings": 2, "meal": "Abend"})
+    client.post("/api/plan", json={"day": today, "title": "Essen bei Oma"})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    lasagne = pg.locator(".card.meal", has_text="Lasagne").locator(".chip.eaten")
+    expect(pg.locator(".chip.eaten")).to_have_count(2)
+    expect(lasagne).to_have_text("Gegessen?")
+    lasagne.click()
+    expect(pg.locator("#toast")).to_contain_text("Lasagne: 1 Portion im Ernährungstagebuch")
+    expect(lasagne).to_have_text("Gegessen")
+    expect(lasagne).to_have_attribute("aria-pressed", "true")
+    assert [e["kcal"] for e in fake.eaten.values()] == [650]
+    pg.click("#toast >> text=Rückgängig")
+    expect(lasagne).to_have_text("Gegessen?")
+    assert fake.eaten == {}
+
+    # Without known values the app asks for the kcal of a portion.
+    pg.locator(".card.free .chip.eaten").click()
+    expect(pg.locator("#dlg")).to_contain_text("Für „Essen bei Oma“ sind keine kcal bekannt.")
+    pg.click("dialog button >> text=Eintragen")
+    expect(pg.locator("#em")).to_have_text("Bitte die kcal als Zahl eingeben.")
+    pg.fill("#ek", "900")
+    pg.click("dialog button >> text=Eintragen")
+    expect(pg.locator(".card.free .chip.eaten")).to_have_text("Gegessen")
+    assert [(e["name"], e["kcal"]) for e in fake.eaten.values()] == [("Essen bei Oma", 900)]
+
+    # The cooking mode records a portion for today at its last step.
+    pg.locator(".card.meal", has_text="Lasagne").locator("b").click()
+    pg.click("dialog >> text=Kochmodus")
+    pg.click("dialog button >> text=Gegessen")
+    expect(pg.locator("#toast")).to_contain_text("Lasagne: 1 Portion im Ernährungstagebuch")
+    assert [e["plan_id"] for e in fake.eaten.values()] == [2, None]
+
+
+def test_without_the_ernaehrungstagebuch_there_is_no_gegessen(open_page, client):
+    rid = seed_recipe(client, "Lasagne")
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid, "servings": 2})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    expect(pg.locator(".card.meal")).to_have_count(1)
+    expect(pg.locator(".chip.eaten")).to_have_count(0)
+    pg.locator(".card.meal b").click()
+    pg.click("dialog >> text=Kochmodus")
+    expect(pg.locator("dialog button", has_text="Fertig")).to_be_visible()
+    expect(pg.locator("dialog button", has_text="Gegessen")).to_have_count(0)

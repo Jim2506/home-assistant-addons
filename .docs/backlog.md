@@ -90,3 +90,5 @@ Phases 2–6 are in [nutrition-tracking.md](nutrition-tracking.md#phases). Small
 - Product search: Open Food Facts results show pictures loaded directly from Open Food Facts by the phone.
 - Offline (0041): products, recipes, favourites and the profile can't be changed offline; the Bericht isn't recomputed offline (waiting values are listed); a day older than two weeks that was never opened online isn't on the phone.
 - Own recipes: no picture yet, and items are products only (no "Prise Salz" with kcal as a quick item) (0039).
+- With the Essensplaner (0042): its recipe entries don't appear in "Kürzlich eingetragen"; its backup file holds its own products as they were before the move, not the tracker's; a tracker reinstalled empty after the move isn't refilled; no per-recipe product override.
+- The add-ons' ports are reachable from other add-ons on HA's internal network, which could send made-up user headers. Only `api/link/...` checks the caller (0042); the rest could accept only ingress (the Supervisor's IP 172.30.32.2), as HA's add-on docs recommend.

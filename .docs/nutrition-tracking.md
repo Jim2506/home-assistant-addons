@@ -75,7 +75,7 @@ Like the Essensplaner's shopping list ([0010](decisions/0010-offline-shopping-li
 
 ## With the Essensplaner
 
-When both add-ons are installed, they find each other through the Supervisor and talk over the internal network (to be verified in phase 1):
+When both add-ons are installed, they find each other through the Supervisor and talk over the internal network ([0042](decisions/0042-tracker-essensplaner-link.md)):
 
 - **Gegessen?** in the Essensplaner's planner (and the cooking mode) records a portion of the planned recipe in the tracker, for the person tapping it. Entries without recipe ([0035](decisions/0035-plan-entries-without-recipe.md)) can be recorded as a quick entry.
 - **Meine Rezepte** in the tracker lists the Essensplaner's recipes with their calculated nutrition per portion.
@@ -93,7 +93,7 @@ When both add-ons are installed, they find each other through the Supervisor and
 2. **Overview and week** (done in 0.2.0, [0039](decisions/0039-tracker-overview-and-own-recipes.md)): week strip with rings, Übersicht (day and week), delta card, own recipes ("Meine Rezepte") with sharing.
 3. **Body** (done in 0.3.0, [0040](decisions/0040-tracker-body-and-report.md)): Gewicht, Hüfte, Taille, Bericht with charts, BMI, target progress.
 4. **Offline** (done in 0.4.0, [0041](decisions/0041-tracker-offline.md)): copy on the phone, queue and sync.
-5. **Essensplaner link:** discovery, "Gegessen?", recipes in the tracker, products moved and used by the Essensplaner.
+5. **Essensplaner link** (done in 0.5.0 / Essensplaner 0.26.0, [0042](decisions/0042-tracker-essensplaner-link.md)): discovery, "Gegessen?", recipes in the tracker, products moved and used by the Essensplaner.
 6. **Home Assistant:** sensors per person, blueprint.
 
 The Essensplaner's products phase (0.24.0, [0034](decisions/0034-products-and-ingredient-nutrition.md)) is done; its code is the starting point for the tracker's products.
@@ -102,8 +102,8 @@ The Essensplaner's products phase (0.24.0, [0034](decisions/0034-products-and-in
 
 - **Who can see whom:** the app shows each person only their own data. An HA administrator can still read the database or a backup; mention this in the documentation.
 - **Person identification:** built on the ingress user headers ([0038](decisions/0038-tracker-foundation-and-diary.md)); verified in HA, also through Nabu Casa. Both add-ons set `panel_admin: false` (since 0.1.1 / 0.25.1), so non-admin users see the panels too.
-- **Add-on discovery and calls between add-ons** through the Supervisor: verify the needed permissions in phase 5.
+- **Add-on discovery and calls between add-ons** through the Supervisor: `hassio_api` with the default role is enough (0042); to be confirmed in a real installation.
 - **Generic foods:** estimated on request and saved as products marked "geschätzt" (0038). Open: whether to offer common foods (Kartoffeln, Reis, Ei …) up front.
-- **Per-recipe product override** in the Essensplaner (one recipe uses normal Frischkäse, the household default is light): phase 5 if needed.
+- **Per-recipe product override** in the Essensplaner (one recipe uses normal Frischkäse, the household default is light): not built in phase 5; later if needed.
 - **Later candidates:** activities and burned kcal (Garmin or Health Connect via the Companion app), water, AI meal entry, smart scale.
 - **Contributing products back to Open Food Facts:** needs an account; not planned.

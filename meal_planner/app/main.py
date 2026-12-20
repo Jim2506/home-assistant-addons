@@ -15,11 +15,12 @@ from typing import Annotated, Literal
 from urllib.parse import urlparse
 
 import requests
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator
+from starlette.concurrency import run_in_threadpool
 
 # Add-on options must be in the environment before the importer is imported
 # (it reads ANTHROPIC_MODEL at import time).
@@ -31,7 +32,7 @@ if OPTS.get("anthropic_api_key"):
     os.environ["ANTHROPIC_API_KEY"] = OPTS["anthropic_api_key"]
 if OPTS.get("model"):
     os.environ["ANTHROPIC_MODEL"] = OPTS["model"]
-from app import ha_sensors, importer, products, share, similar, todo_sync, updater  # noqa: E402
+from app import ha_sensors, importer, link, products, share, similar, todo_sync, updater  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
@@ -122,6 +123,11 @@ SCHEMA = (
     # Generic values per 100 g for ingredient names without a product; unit_grams = JSON {unit: grams or null}.
     "CREATE TABLE IF NOT EXISTS ingredient_estimates(key TEXT PRIMARY KEY, name TEXT NOT NULL, kcal REAL, protein REAL, "
     "carbs REAL, fat REAL, unit_grams TEXT)",
+    # With the Ernährungstagebuch (decision 0042): the products live there; these links point to its product
+    # ids (ingredient_products keeps the links to the own products as they were before the move).
+    "CREATE TABLE IF NOT EXISTS tracker_products(key TEXT PRIMARY KEY, name TEXT NOT NULL, product_id INTEGER NOT NULL)",
+    # Small state of the add-on, e.g. products_moved: the day the own products went to the Ernährungstagebuch.
+    "CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)",
 )
 
 
@@ -543,6 +549,19 @@ async def lifespan(_app):
 
 app = FastAPI(lifespan=lifespan)
 
+# The Ernährungstagebuch, if installed in the same Home Assistant (decision 0042).
+TRACKER = link.Partner("meal_planner", "nutrition_tracker", 8100, "NUTRITION_TRACKER_URL")
+
+
+@app.middleware("http")
+async def only_tracker_links(request: Request, call_next):
+    """api/link/... is for the Ernährungstagebuch's calls over the internal network, not for the browser."""
+    if request.url.path.startswith("/api/link/"):
+        caller = request.client.host if request.client else ""
+        if not await run_in_threadpool(TRACKER.calls_from, caller):
+            return JSONResponse(status_code=403, content={"detail": "Nur das Ernährungstagebuch darf das."})
+    return await call_next(request)
+
 
 @app.middleware("http")
 async def revalidate_static(request: Request, call_next):
@@ -572,6 +591,7 @@ FIELD_LABELS = {
     "piece_grams": "Gewicht pro Stück", "saturated_fat": "Gesättigte Fettsäuren", "sugar": "Zucker",
     "fiber": "Ballaststoffe", "salt": "Salz", "portions": "Portionen", "grams": "Gramm", "image_url": "Bild",
     "photo": "Foto", "product_id": "Produkt", "thaw": "Im Tiefkühler", "image": "Foto", "products": "Produkte", "links": "Zutaten",
+    "eid": "Eintrag",
 }
 
 
@@ -905,11 +925,20 @@ def product_out(p):
 
 
 def known_values():
-    """(products, estimates) by casefolded ingredient name: the linked product rows and the generic values."""
+    """(products, estimates) by casefolded ingredient name: the linked products and the generic values.
+    The products are the Ernährungstagebuch's once they moved there (decision 0042)."""
+    tracker = in_tracker()
     with tx() as c:
-        linked = run(c, "SELECT l.key, p.* FROM ingredient_products l JOIN products p ON p.id = l.product_id")
+        if tracker:
+            links = run(c, "SELECT key, product_id FROM tracker_products")
+        else:
+            linked = run(c, "SELECT l.key, p.* FROM ingredient_products l JOIN products p ON p.id = l.product_id")
         estimates = run(c, "SELECT * FROM ingredient_estimates")
-    prods = {p.pop("key"): product_out(p) for p in linked}
+    if tracker:
+        found = tracker_products.get()
+        prods = {l["key"]: found[l["product_id"]] for l in links if l["product_id"] in found}
+    else:
+        prods = {p.pop("key"): product_out(p) for p in linked}
     ests = {e["key"]: {**e, "unit_grams": json.loads(e["unit_grams"] or "{}")} for e in estimates}
     return prods, ests
 
@@ -956,12 +985,13 @@ def fill_estimates(recipes):
     return len(items)
 
 
-def with_nutrition(r):
+def with_nutrition(r, known=None):
     """Adds the linked product to each ingredient and r["nutrition"]: the values per serving to show.
     Calculated from the ingredients when a product of the household is involved, or when there are no other
     values, or when the other values are only the model's whole-dish guess and every ingredient could be counted.
-    Otherwise the values of the source (or typed in) stay. basis: ingredients, source or estimate."""
-    prods, ests = known_values()
+    Otherwise the values of the source (or typed in) stay. basis: ingredients, source or estimate.
+    known: known_values(), when it is called for many recipes."""
+    prods, ests = known or known_values()
     for i in r["ingredients"]:
         p = prods.get((i.get("name") or "").strip().casefold())
         i["product"] = {k: p[k] for k in ("id", "name", "brand", "image")} if p else None
@@ -1061,13 +1091,146 @@ def store_product_image(c, pid, data):
         run(c, "UPDATE products SET image=? WHERE id=?", f"thumbs/p{pid}.jpg?v={time.time_ns() // 1_000_000}", pid)
 
 
-def get_product(pid):
+# --- Products in the Ernährungstagebuch (decision 0042) ----------------------------------------------
+# Once both add-ons are installed, the products live in the Ernährungstagebuch: the own ones move there
+# once (with their links), the product endpoints below pass on to it, and the links point to its ids
+# (tracker_products). Reading photos stays here (the Essensplaner has the API key). Without it, or while
+# it isn't installed, the own products are used as before.
+
+MOVE_BATCH = 20  # products per call (with their pictures)
+MOVE_RETRY = 600  # seconds after a failed move before it is tried again
+
+
+def setting(key):
+    rows = q("SELECT value FROM settings WHERE key=?", key)
+    return rows[0]["value"] if rows else None
+
+
+def tracker_product(p):
+    """A product of the Ernährungstagebuch, its picture through this add-on (the browser reaches only this one)."""
+    image = p.get("image") or ""
+    return {**p, "image": "tracker/" + image if image.startswith("thumbs/") else p.get("image")}
+
+
+class TrackerProducts:
+    """The Ernährungstagebuch's products by id, for recipe nutrition; asked again after TTL seconds or a change.
+    If it doesn't answer, the last list is used (empty before the first)."""
+    TTL = 30
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.items, self.at = {}, None
+
+    def get(self):
+        with self.lock:
+            if self.at is None or time.monotonic() - self.at > self.TTL:
+                try:
+                    r = TRACKER.call("GET", "/api/link/products")
+                    r.raise_for_status()
+                    self.items = {p["id"]: tracker_product(p) for p in r.json()}
+                except (link.Unavailable, requests.RequestException, ValueError) as e:
+                    logging.getLogger("meal_planner.link").warning("products of the Ernährungstagebuch: %s", e)
+                self.at = time.monotonic()
+            return self.items
+
+    def changed(self):
+        with self.lock:
+            self.at = None
+
+
+tracker_products = TrackerProducts()
+move_lock = threading.Lock()
+move_failed = {"at": None}
+
+
+def move_products():
+    """Moves the own products to the Ernährungstagebuch, once: same EAN (or name and brand) there means the
+    one there is used. The links go along; the own products and their links stay as they were."""
+    with move_lock:
+        if setting("products_moved"):
+            return
+        own = q("SELECT * FROM products ORDER BY id")
+        ids = {}
+        for start in range(0, len(own), MOVE_BATCH):
+            body = []
+            for p in own[start:start + MOVE_BATCH]:
+                path, photo = f"{THUMBS}/p{p['id']}.jpg", None
+                if p["image"] and os.path.isfile(path):
+                    with open(path, "rb") as f:
+                        photo = base64.b64encode(f.read()).decode()
+                body.append({**{k: p[k] for k in PRODUCT_COLUMNS}, "portions": json.loads(p["portions"] or "[]"),
+                             "source": p["source"] or "manual", "ref": p["id"], "photo": photo})
+            r = TRACKER.call("POST", "/api/link/products/import", json={"products": body}, timeout=60)
+            r.raise_for_status()
+            ids |= r.json()["ids"]
+        with tx() as c:
+            for l in run(c, "SELECT * FROM ingredient_products"):
+                if str(l["product_id"]) in ids:
+                    run(c, "INSERT OR REPLACE INTO tracker_products(key,name,product_id) VALUES(?,?,?)",
+                        l["key"], l["name"], ids[str(l["product_id"])])
+            run(c, "INSERT OR REPLACE INTO settings(key,value) VALUES('products_moved',?)", date.today().isoformat())
+        tracker_products.changed()
+        logging.getLogger("meal_planner.link").info("%d products moved to the Ernährungstagebuch", len(own))
+
+
+def in_tracker():
+    """True if the products live in the Ernährungstagebuch: it is installed and running, and the own
+    products moved there (now, the first time)."""
+    if not TRACKER.available():
+        return False
+    if setting("products_moved"):
+        return True
+    if move_failed["at"] and time.monotonic() - move_failed["at"] < MOVE_RETRY:
+        return False
+    try:
+        move_products()
+        return True
+    except (link.Unavailable, requests.RequestException, ValueError, KeyError) as e:
+        logging.getLogger("meal_planner.link").warning("moving the products to the Ernährungstagebuch failed: %s", e)
+        move_failed["at"] = time.monotonic()
+        return False
+
+
+def tracker_json(method, path, request=None, **kwargs):
+    """A call to the Ernährungstagebuch; its errors (German) are passed on."""
+    try:
+        r = TRACKER.call(method, path, request=request, **kwargs)
+    except link.Unavailable:
+        raise HTTPException(424, "Das Ernährungstagebuch ist gerade nicht erreichbar.") from None
+    if not r.ok:
+        try:
+            detail = r.json().get("detail")
+        except ValueError:
+            detail = None
+        raise HTTPException(r.status_code, detail or "Das Ernährungstagebuch hat die Anfrage abgelehnt.")
+    return r.json()
+
+
+def with_links(p, tracker):
+    table = "tracker_products" if tracker else "ingredient_products"
+    p["ingredients"] = [r["name"] for r in q(f"SELECT name FROM {table} WHERE product_id=? ORDER BY name", p["id"])]
+    return p
+
+
+def get_product(pid, request=None):
+    if in_tracker():
+        return with_links(tracker_product(tracker_json("GET", f"/api/link/products/{pid}", request)), True)
     rows = q("SELECT * FROM products WHERE id=?", pid)
     if not rows:
         raise HTTPException(404, "Produkt nicht gefunden")
-    p = product_out(rows[0])
-    p["ingredients"] = [r["name"] for r in q("SELECT name FROM ingredient_products WHERE product_id=? ORDER BY name", pid)]
-    return p
+    return with_links(product_out(rows[0]), False)
+
+
+@app.get("/tracker/thumbs/{name}")
+def tracker_thumb(name: Annotated[str, Path(pattern=r"^[A-Za-z0-9._-]{1,100}$")]):
+    """Pictures of the Ernährungstagebuch's products."""
+    try:
+        r = TRACKER.call("GET", f"/thumbs/{name}")
+    except link.Unavailable:
+        raise HTTPException(404, "Bild nicht gefunden") from None
+    if not r.ok:
+        raise HTTPException(404, "Bild nicht gefunden")
+    return Response(r.content, media_type=r.headers.get("content-type", "image/jpeg"))
 
 
 def duplicate_ean(c, ean, pid=None):
@@ -1075,9 +1238,8 @@ def duplicate_ean(c, ean, pid=None):
         raise HTTPException(409, f"Dieses Produkt ist schon gespeichert: „{dup[0]['name']}“.")
 
 
-@app.get("/api/products")
-def list_products():
-    """Own products by name, each with the ingredient names it is linked to."""
+def local_products():
+    """The own products by name, each with the ingredient names it is linked to."""
     links = {}
     for row in q("SELECT name, product_id FROM ingredient_products ORDER BY name"):
         links.setdefault(row["product_id"], []).append(row["name"])
@@ -1085,12 +1247,29 @@ def list_products():
             for p in q("SELECT * FROM products ORDER BY name COLLATE NOCASE, brand COLLATE NOCASE")]
 
 
+@app.get("/api/products")
+def list_products(request: Request):
+    """The products by name, each with the ingredient names it is linked to (the Ernährungstagebuch's,
+    once they live there)."""
+    if not in_tracker():
+        return local_products()
+    links = {}
+    for row in q("SELECT name, product_id FROM tracker_products ORDER BY name"):
+        links.setdefault(row["product_id"], []).append(row["name"])
+    return [{**tracker_product(p), "ingredients": links.get(p["id"], [])} for p in tracker_json("GET", "/api/link/products", request)]
+
+
 @app.get("/api/products/lookup")
-def lookup_product(ean: str):
+def lookup_product(ean: str, request: Request):
     """A scanned EAN: the own product ({product}), else a draft from Open Food Facts ({draft}), else 404."""
     ean = "".join(ean.split())
     if not products.valid_ean(ean):
         raise HTTPException(400, "Ungültige EAN-Nummer. Bitte die Ziffern unter dem Strichcode prüfen.")
+    if in_tracker():
+        found = tracker_json("GET", "/api/link/products/lookup", request, params={"ean": ean}, timeout=20)
+        if "product" in found:
+            found["product"] = with_links(tracker_product(found["product"]), True)
+        return found
     if own := q("SELECT id FROM products WHERE ean=?", ean):
         return {"product": get_product(own[0]["id"])}
     try:
@@ -1138,7 +1317,11 @@ def read_barcode_photo(b: BarcodePhotoIn):
 
 
 @app.post("/api/products")
-def create_product(b: ProductIn):
+def create_product(b: ProductIn, request: Request):
+    if in_tracker():
+        made = tracker_json("POST", "/api/link/products", request, json=b.model_dump(), timeout=30)
+        tracker_products.changed()
+        return with_links(tracker_product(made), True)
     data = jpeg_of(b)
     with tx() as c:
         duplicate_ean(c, b.ean)
@@ -1150,12 +1333,16 @@ def create_product(b: ProductIn):
 
 
 @app.get("/api/products/{pid}")
-def product(pid: int):
-    return get_product(pid)
+def product(pid: int, request: Request):
+    return get_product(pid, request)
 
 
 @app.put("/api/products/{pid}")
-def update_product(pid: int, b: ProductIn):
+def update_product(pid: int, b: ProductIn, request: Request):
+    if in_tracker():
+        changed = tracker_json("PUT", f"/api/link/products/{pid}", request, json=b.model_dump(), timeout=30)
+        tracker_products.changed()
+        return with_links(tracker_product(changed), True)
     get_product(pid)
     data = jpeg_of(b)
     with tx() as c:
@@ -1167,8 +1354,14 @@ def update_product(pid: int, b: ProductIn):
 
 
 @app.delete("/api/products/{pid}")
-def delete_product(pid: int):
-    """Delete a product; ingredients linked to it go back to the generic values."""
+def delete_product(pid: int, request: Request):
+    """Delete a product; ingredients linked to it go back to the generic values. In the Ernährungstagebuch
+    it is deleted for everyone there too (diary entries keep their values)."""
+    if in_tracker():
+        tracker_json("DELETE", f"/api/link/products/{pid}", request)
+        q("DELETE FROM tracker_products WHERE product_id=?", pid)
+        tracker_products.changed()
+        return {"ok": True}
     with tx() as c:
         if not c.execute("DELETE FROM products WHERE id=?", (pid,)).rowcount:
             raise HTTPException(404, "Produkt nicht gefunden")
@@ -1186,8 +1379,15 @@ class ProductLinkIn(BaseModel):
 
 
 @app.put("/api/ingredients/product")
-def link_product(b: ProductLinkIn):
+def link_product(b: ProductLinkIn, request: Request):
     """The product the household uses for an ingredient name, in every recipe (case ignored)."""
+    if in_tracker():
+        if b.product_id is None:
+            q("DELETE FROM tracker_products WHERE key=?", b.name.casefold())
+        else:
+            tracker_json("GET", f"/api/link/products/{b.product_id}", request)  # 404 if it isn't there
+            q("INSERT OR REPLACE INTO tracker_products(key,name,product_id) VALUES(?,?,?)", b.name.casefold(), b.name, b.product_id)
+        return {"name": b.name, "product_id": b.product_id}
     with tx() as c:
         if b.product_id is None:
             run(c, "DELETE FROM ingredient_products WHERE key=?", b.name.casefold())
@@ -1197,6 +1397,88 @@ def link_product(b: ProductLinkIn):
             run(c, "INSERT OR REPLACE INTO ingredient_products(key,name,product_id) VALUES(?,?,?)",
                 b.name.casefold(), b.name, b.product_id)
     return {"name": b.name, "product_id": b.product_id}
+
+
+# --- Recipes for the Ernährungstagebuch, "Gegessen?" (decision 0042) ---------------------------------
+
+def link_recipe_out(r):
+    return {k: r.get(k) for k in ("id", "title", "servings", "thumbnail", "collection", "nutrition")}
+
+
+@app.get("/api/link/recipes")
+def link_recipes():
+    """For the Ernährungstagebuch: the recipes whose kcal per serving are known, with their nutrition."""
+    known = known_values()
+    found = [with_nutrition(parse_recipe(r), known) for r in q("SELECT * FROM recipes ORDER BY title COLLATE NOCASE")]
+    return [link_recipe_out(r) for r in found if r["nutrition"] and r["nutrition"].get("kcal") is not None]
+
+
+@app.get("/api/link/recipes/{rid}")
+def link_recipe(rid: int):
+    r = recipe(rid)
+    if not r["nutrition"] or r["nutrition"].get("kcal") is None:
+        raise HTTPException(404, f"Für „{r['title']}“ sind keine kcal bekannt.")
+    return link_recipe_out(r)
+
+
+@app.get("/api/tracker")
+def tracker_status():
+    """linked: the Ernährungstagebuch is installed and running."""
+    return {"linked": TRACKER.available()}
+
+
+@app.get("/api/tracker/eaten")
+def tracker_eaten(request: Request, start: date, days: Annotated[int, Query(ge=1, le=62)] = 7):
+    """{linked, eaten: {plan id: diary entry id}}: the plan entries in range the person recorded as eaten."""
+    if not TRACKER.available():
+        return {"linked": False, "eaten": {}}
+    plans = ",".join(str(p["id"]) for p in plan_rows(start, days))
+    try:
+        return {"linked": True, "eaten": tracker_json("GET", "/api/link/eaten", request, params={"plans": plans}) if plans else {}}
+    except HTTPException:
+        return {"linked": True, "eaten": {}}  # it doesn't answer: the planner shows no marks
+
+
+class EatenIn(BaseModel):
+    """A planned meal (plan_id) or, from the cooking mode, a recipe (recipe_id) eaten today. kcal: per
+    portion, for a meal without known values (asked in the app)."""
+    plan_id: int | None = None
+    recipe_id: int | None = None
+    kcal: float | None = Field(None, ge=0, le=20000)
+
+
+@app.post("/api/tracker/eaten")
+def tracker_record(b: EatenIn, request: Request):
+    """Records one portion in the Ernährungstagebuch, for the HA user who taps it; returns the diary entry."""
+    if b.plan_id is not None:
+        rows = q("SELECT p.day, p.meal, p.recipe_id, coalesce(r.title,p.title) title FROM plan p "
+                 "LEFT JOIN recipes r ON r.id=p.recipe_id WHERE p.id=?", b.plan_id)
+        if not rows:
+            raise HTTPException(404, "Planeintrag nicht gefunden")
+        day, meal, rid, title = rows[0]["day"], rows[0]["meal"], rows[0]["recipe_id"], rows[0]["title"]
+    elif b.recipe_id is not None:
+        day, meal, rid, title = date.today().isoformat(), None, b.recipe_id, None
+    else:
+        raise HTTPException(400, "Bitte einen Planeintrag oder ein Rezept angeben.")
+    values, thumbnail = {}, None
+    if rid is not None:
+        r = recipe(rid)
+        title, thumbnail, n = r["title"], r["thumbnail"], r["nutrition"] or {}
+        if n.get("kcal") is not None:
+            values = {k: n.get(k) for k in products.MACROS}
+    if not values:
+        if b.kcal is None:
+            raise HTTPException(409, f"Für „{title}“ sind keine kcal bekannt.")
+        values = {"kcal": b.kcal}
+    body = {"plan_id": b.plan_id, "recipe_id": rid, "day": day, "meal": meal, "name": title, "thumbnail": thumbnail,
+            "portions": 1, **values}
+    return tracker_json("POST", "/api/link/eaten", request, json=body)
+
+
+@app.delete("/api/tracker/entries/{eid}")
+def tracker_undo(eid: Annotated[str, Path(pattern=r"^[A-Za-z0-9-]{8,64}$")], request: Request):
+    """Takes a recorded meal out of the diary again."""
+    return tracker_json("DELETE", f"/api/link/entries/{eid}", request)
 
 
 @app.post("/api/imports")
@@ -1894,7 +2176,7 @@ def export_backup():
         recipes_out.append({k: r[k] for k in ("title", "servings", "collection", "source_url", "ingredients",
                                                "steps", "tags", "rating", "notes", "facts")} | {"photo": photo})
     products_out = []
-    for p in list_products():
+    for p in local_products():
         path = f"{THUMBS}/p{p['id']}.jpg"
         photo = None
         if p["image"] and os.path.isfile(path):

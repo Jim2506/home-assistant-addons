@@ -3,7 +3,7 @@
 Home Assistant add-on repository with two add-ons:
 
 - **Essensplaner** ([meal_planner/](meal_planner/)): recipes, weekly planner and shopping list (most of this page).
-- **Ernährungstagebuch** ([nutrition_tracker/](nutrition_tracker/)): a private food diary per Home Assistant user, with goals, barcode scanning and Open Food Facts. New, built in phases; see [below](#ernährungstagebuch-food-diary).
+- **Ernährungstagebuch** ([nutrition_tracker/](nutrition_tracker/)): a private food diary per Home Assistant user, with goals, barcode scanning and Open Food Facts. Works alone or together with the Essensplaner; see [below](#ernährungstagebuch-food-diary).
 
 The Essensplaner turns recipes from Instagram reels, recipe web pages, cookbook photos or pasted text into structured German recipes, lets you plan them in a weekly planner and builds a shopping list. You check off that list on your phone while shopping, even where there's no signal. It runs as its own tab in the Home Assistant sidebar.
 
@@ -103,7 +103,7 @@ The UI is German. Code and developer docs are English. The user guides are [meal
 
 ## Ernährungstagebuch (food diary)
 
-A separate add-on with its own sidebar tab. It works without the Essensplaner; connecting the two ("eaten" from the planner, shared products) is planned. The target picture and the phases are in [.docs/nutrition-tracking.md](.docs/nutrition-tracking.md).
+A separate add-on with its own sidebar tab. It works without the Essensplaner; with both installed, they find each other: "Gegessen?" in the planner records a portion in the diary, the diary lists the Essensplaner's recipes, and both use the same products. The target picture and the phases are in [.docs/nutrition-tracking.md](.docs/nutrition-tracking.md).
 
 <table>
   <tr>

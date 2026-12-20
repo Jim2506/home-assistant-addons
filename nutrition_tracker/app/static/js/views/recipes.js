@@ -11,15 +11,16 @@ import { productLabel, productThumb } from './products.js';
 import { cached, copyOf, isOnline } from '../store.js';
 
 let recipes = [];
+let planner = []; // the Essensplaner's recipes (decision 0042), if it is installed
 let filter = '';
 
 registerView('recipes', async () => {
-  recipes = await cached('recipes');
+  [recipes, planner] = await Promise.all([cached('recipes'), cached('planner/recipes').catch(() => copyOf('planner/recipes', []))]);
   return html`
     <div class="hd"><h2>Rezepte</h2></div>
     <p class="row mut">Eigene Rezepte aus Produkten, mit Nährwerten pro Portion. Nur für dich, bis du sie teilst.</p>
     <div class="pad-actions"><button class="btn" data-act="newRecipe">${icon('plus')}Neues Rezept</button></div>
-    ${recipes.length > 6 ? html`<div class="search">${icon('search')}<input id="rq" type="search" placeholder="Rezepte filtern …" value="${filter}" data-input="filterRecipes"></div>` : ''}
+    ${recipes.length + planner.length > 6 ? html`<div class="search">${icon('search')}<input id="rq" type="search" placeholder="Rezepte filtern …" value="${filter}" data-input="filterRecipes"></div>` : ''}
     <div id="rl">${recipeRows()}</div>`;
 });
 
@@ -30,16 +31,24 @@ const shareNote = (r) => {
 };
 
 function recipeRows() {
-  if (!recipes.length) return html`<p class="empty">Noch keine Rezepte. Lege eins an für das, was du oft gleich zubereitest.</p>`;
   const q = filter.trim().toLowerCase();
+  const fromPlanner = (q ? planner.filter((r) => r.name.toLowerCase().includes(q)) : planner);
+  const planned = fromPlanner.length ? html`<h4>Aus dem Essensplaner</h4>
+    <p class="row mut small-print">Nährwerte pro Portion, wie der Essensplaner sie aus den Zutaten berechnet. Ändern lassen sie sich nur dort.</p>
+    <div class="list">${fromPlanner.map((r) => html`
+    <button class="row product" data-act="enterPlanner" data-id="${r.id}">
+      ${productThumb(r)}
+      <span>${r.name}<small class="note">${int(r.per_portion.kcal)} kcal / Portion${r.estimated ? ' · geschätzt' : ''}</small></span>
+    </button>`)}</div>` : '';
+  if (!recipes.length) return html`<p class="empty">Noch keine eigenen Rezepte. Lege eins an für das, was du oft gleich zubereitest.</p>${planned}`;
   const shown = q ? recipes.filter((r) => r.name.toLowerCase().includes(q)) : recipes;
-  if (!shown.length) return html`<p class="empty">Kein Rezept gefunden.</p>`;
+  if (!shown.length && !fromPlanner.length) return html`<p class="empty">Kein Rezept gefunden.</p>`;
   const group = (title, list) => (list.length ? html`<h4>${title}</h4><div class="list">${list.map((r) => html`
     <button class="row product" data-act="openRecipe" data-id="${r.id}">
       ${placeholder(r.name)}
       <span>${r.name}<small class="note">${int(r.per_portion.kcal)} kcal / Portion · ${shareNote(r)}</small></span>
     </button>`)}</div>` : '');
-  return html`${group('Meine Rezepte', shown.filter((r) => r.mine))}${group('Mit mir geteilt', shown.filter((r) => !r.mine))}`;
+  return html`${group('Meine Rezepte', shown.filter((r) => r.mine))}${group('Mit mir geteilt', shown.filter((r) => !r.mine))}${planned}`;
 }
 
 on('filterRecipes', (el) => {
@@ -82,6 +91,7 @@ on('openRecipe', async (el) => {
   return recipeDialog(!isOnline() && copy ? copy : await api('recipes/' + el.dataset.id).catch((e) => { if (e.offline && copy) return copy; throw e; }));
 });
 on('enterShownRecipe', () => enterRecipe(shown));
+on('enterPlanner', (el) => enterRecipe(planner.find((r) => String(r.id) === el.dataset.id)));
 
 on('recipeFavorite', async (el) => {
   shown.favorite = !shown.favorite;

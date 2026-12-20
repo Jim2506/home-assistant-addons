@@ -3,7 +3,7 @@
 Home Assistant add-on repository with two add-ons:
 
 - **Essensplaner** in [meal_planner/](meal_planner/). It imports recipes from Instagram links, recipe web pages or pasted text (LLM extraction into structured German recipes), plans them in a weekly planner, and builds a shopping list that is checked off on the phone while shopping.
-- **Ernährungstagebuch** in [nutrition_tracker/](nutrition_tracker/): a food diary per HA user with goals, product scanning and Open Food Facts, built in phases ([.docs/nutrition-tracking.md](.docs/nutrition-tracking.md), [0037](.docs/decisions/0037-nutrition-tracker-add-on.md), [0038](.docs/decisions/0038-tracker-foundation-and-diary.md), [0039](.docs/decisions/0039-tracker-overview-and-own-recipes.md), [0040](.docs/decisions/0040-tracker-body-and-report.md), [0041](.docs/decisions/0041-tracker-offline.md)). It works alone; the link to the Essensplaner comes in phase 5.
+- **Ernährungstagebuch** in [nutrition_tracker/](nutrition_tracker/): a food diary per HA user with goals, product scanning and Open Food Facts, built in phases ([.docs/nutrition-tracking.md](.docs/nutrition-tracking.md), [0037](.docs/decisions/0037-nutrition-tracker-add-on.md), [0038](.docs/decisions/0038-tracker-foundation-and-diary.md), [0039](.docs/decisions/0039-tracker-overview-and-own-recipes.md), [0040](.docs/decisions/0040-tracker-body-and-report.md), [0041](.docs/decisions/0041-tracker-offline.md), [0042](.docs/decisions/0042-tracker-essensplaner-link.md)). It works alone; with both installed they find each other through the Supervisor (`app/link.py`, the same file in both): "Gegessen?", the Essensplaner's recipes in the tracker, and the tracker's products used by the Essensplaner.
 
 Both use the same stack and conventions; everything below applies to both unless it names one. Each add-on has its own version, changelog, tests and database.
 
@@ -37,6 +37,7 @@ meal_planner/
   app/similar.py           suggestions of probably identical ingredient names
   app/products.py          products: EAN check, Open Food Facts lookup, recipe nutrition from ingredients
   app/ha_sensors.py        today's and tomorrow's meals as HA sensors
+  app/link.py              finds the other add-on through the Supervisor, calls it (same file in both add-ons; 0042)
   app/static/              frontend: index.html, css/app.css, js/ (ES modules, no build step)
   tests/                   pytest suite (not shipped in the image)
 nutrition_tracker/         same files as above (config.yaml, Dockerfile, DOCS.md, CHANGELOG.md, translations/, tests/)

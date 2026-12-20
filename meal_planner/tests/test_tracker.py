@@ -1,0 +1,228 @@
+"""With the Ernährungstagebuch (decision 0042): products moved there and used from there, its link
+calls for recipes, and "Gegessen?". The Ernährungstagebuch is faked (FakeTracker)."""
+import base64
+from datetime import date
+
+import pytest
+
+from app import link, main
+
+JPEG = b"\xff\xd8\xff\xe0fake"
+ANNA = {"X-Remote-User-Id": "u-anna", "X-Remote-User-Display-Name": "Anna"}
+
+
+class Reply:
+    def __init__(self, status, data=None, content=b"", kind="application/json"):
+        self.status_code, self.ok, self._data, self.content = status, status < 400, data, content
+        self.headers = {"content-type": kind}
+
+    def json(self):
+        return self._data
+
+    def raise_for_status(self):
+        if not self.ok:
+            raise link.requests.HTTPError(str(self.status_code))
+
+
+class FakeTracker:
+    """The Ernährungstagebuch's link endpoints, in memory; calls from the test client count as its calls."""
+    def __init__(self, products=()):
+        self.products = {p["id"]: p for p in products}
+        self.imported, self.eaten, self.calls, self.users = [], {}, [], []
+        self.up = True
+
+    def available(self):
+        return self.up
+
+    def calls_from(self, ip):
+        return ip == "testclient"
+
+    def call(self, method, path, request=None, json=None, params=None, **kw):
+        if not self.up:
+            raise link.Unavailable("nutrition_tracker")
+        self.calls.append((method, path))
+        if request is not None:
+            self.users.append(request.headers.get("x-remote-user-id"))
+        if path == "/api/link/products/import":
+            self.imported += json["products"]
+            ids = {}
+            for p in json["products"]:
+                new = 100 + len(self.products)
+                self.products[new] = {**{k: v for k, v in p.items() if k not in ("ref", "photo")}, "id": new,
+                                      "image": f"thumbs/p{new}.jpg?v=1" if p["photo"] else None}
+                ids[str(p["ref"])] = new
+            return Reply(200, {"ids": ids})
+        if path == "/api/link/products" and method == "GET":
+            return Reply(200, sorted(self.products.values(), key=lambda p: p["name"]))
+        if path == "/api/link/products" and method == "POST":
+            new = 100 + len(self.products)
+            self.products[new] = {**json, "id": new, "image": None}
+            return Reply(200, self.products[new])
+        if path == "/api/link/products/lookup":
+            found = [p for p in self.products.values() if p.get("ean") == params["ean"]]
+            return Reply(200, {"product": found[0]}) if found else Reply(404, {"detail": "Produkt nicht gefunden"})
+        if path.startswith("/api/link/products/"):
+            pid = int(path.rsplit("/", 1)[1])
+            if pid not in self.products:
+                return Reply(404, {"detail": "Produkt nicht gefunden"})
+            if method == "PUT":
+                self.products[pid] = {**json, "id": pid, "image": self.products[pid]["image"]}
+            if method == "DELETE":
+                del self.products[pid]
+                return Reply(200, {"ok": True})
+            return Reply(200, self.products[pid])
+        if path == "/api/link/eaten" and method == "POST":
+            entry = {"id": f"entry-{len(self.eaten) + 1:04d}", **json}
+            self.eaten[entry["id"]] = entry
+            return Reply(200, entry)
+        if path == "/api/link/eaten":
+            asked = params["plans"].split(",")
+            return Reply(200, {str(e["plan_id"]): i for i, e in self.eaten.items() if str(e["plan_id"]) in asked})
+        if path.startswith("/api/link/entries/"):
+            self.eaten.pop(path.rsplit("/", 1)[1], None)
+            return Reply(200, {"ok": True})
+        if path == "/thumbs/p100.jpg":
+            return Reply(200, content=JPEG, kind="image/jpeg")
+        return Reply(404, {"detail": "Nicht gefunden"})
+
+
+@pytest.fixture
+def tracker(monkeypatch):
+    fake = FakeTracker()
+    monkeypatch.setattr(main, "TRACKER", fake)
+    return fake
+
+
+def own_product(client, name="Frischkäse light", **values):
+    r = client.post("/api/products", json={"name": name, "kcal": 160, "protein": 7, "carbs": 4, "fat": 12, **values})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_without_the_ernaehrungstagebuch_everything_stays_here(client, make_recipe):
+    assert client.get("/api/tracker").json() == {"linked": False}
+    p = own_product(client)
+    assert [x["id"] for x in client.get("/api/products").json()] == [p["id"]]
+    assert client.get("/api/tracker/eaten?start=2026-12-14").json() == {"linked": False, "eaten": {}}
+    rid = make_recipe("Lasagne")
+    r = client.post("/api/tracker/eaten", json={"recipe_id": rid, "kcal": 600})
+    assert r.status_code == 424 and r.json()["detail"] == "Das Ernährungstagebuch ist gerade nicht erreichbar."
+
+
+def test_link_calls_only_from_the_ernaehrungstagebuch(client):
+    for path in ("/api/link/recipes", "/api/link/recipes/1"):
+        r = client.get(path)
+        assert r.status_code == 403 and r.json()["detail"] == "Nur das Ernährungstagebuch darf das."
+
+
+def test_own_products_move_once_with_their_links(client, make_recipe, monkeypatch):
+    cheese = own_product(client, ean="4006381333931")
+    with open(f"{main.THUMBS}/p{cheese['id']}.jpg", "wb") as f:
+        f.write(JPEG)
+    main.q("UPDATE products SET image=? WHERE id=?", f"thumbs/p{cheese['id']}.jpg?v=1", cheese["id"])
+    butter = own_product(client, "Butter", kcal=740, portions=[{"name": "Stück", "grams": 10}])
+    client.put("/api/ingredients/product", json={"name": "Frischkäse", "product_id": cheese["id"]})
+    fake = FakeTracker()
+    monkeypatch.setattr(main, "TRACKER", fake)
+    listed = client.get("/api/products").json()  # the first look finds the Ernährungstagebuch: the move
+    assert [(p["name"], p["ingredients"]) for p in listed] == [("Butter", []), ("Frischkäse light", ["Frischkäse"])]
+    sent = {p["ref"]: p for p in fake.imported}
+    assert base64.b64decode(sent[cheese["id"]]["photo"]) == JPEG and sent[butter["id"]]["photo"] is None
+    assert sent[butter["id"]]["portions"] == [{"name": "Stück", "grams": 10}] and sent[cheese["id"]]["ean"] == "4006381333931"
+    assert listed[1]["image"] == "tracker/thumbs/p100.jpg?v=1"  # its picture comes through this add-on
+    assert client.get("/tracker/thumbs/p100.jpg").content == JPEG
+    assert main.setting("products_moved") == date.today().isoformat()
+    client.get("/api/products")
+    assert len(fake.imported) == 2  # only once
+    # The own products and links stay as they were, for a time without the Ernährungstagebuch.
+    fake.up = False
+    assert [p["name"] for p in client.get("/api/products").json()] == ["Butter", "Frischkäse light"]
+    assert client.get(f"/api/products/{cheese['id']}").json()["ingredients"] == ["Frischkäse"]
+
+
+def test_a_failed_move_is_tried_again_later(client, monkeypatch):
+    own_product(client)
+    fake = FakeTracker()
+    monkeypatch.setattr(main, "TRACKER", fake)
+    monkeypatch.setattr(fake, "call", lambda *a, **k: Reply(422, {"detail": "Ungültige Eingabe"}))
+    assert [p["name"] for p in client.get("/api/products").json()] == ["Frischkäse light"]  # still the own ones
+    assert main.setting("products_moved") is None and main.move_failed["at"]
+    monkeypatch.setattr(main, "move_failed", {"at": main.time.monotonic() - main.MOVE_RETRY - 1})
+    monkeypatch.setattr(fake, "call", FakeTracker.call.__get__(fake))
+    assert client.get("/api/products").json()[0]["id"] == 100
+
+
+def test_products_are_kept_in_the_ernaehrungstagebuch(client, tracker):
+    made = client.post("/api/products", json={"name": "Quark", "ean": "4006381333931", "kcal": 67}).json()
+    assert made["id"] == 100 and ("POST", "/api/link/products") in tracker.calls
+    assert client.put("/api/ingredients/product", json={"name": "Quark", "product_id": 100}).status_code == 200
+    assert client.put("/api/ingredients/product", json={"name": "Quark", "product_id": 5}).status_code == 404
+    assert client.get("/api/products/lookup?ean=4006381333931").json()["product"]["ingredients"] == ["Quark"]
+    changed = client.put("/api/products/100", json={"name": "Magerquark", "kcal": 67}).json()
+    assert changed["name"] == "Magerquark" and changed["ingredients"] == ["Quark"]
+    assert client.delete("/api/products/100").status_code == 200
+    assert 100 not in tracker.products and main.q("SELECT * FROM tracker_products") == []
+    assert main.q("SELECT * FROM products") == []  # nothing stored here
+
+
+def test_recipe_nutrition_uses_the_products_there(client, tracker, make_recipe):
+    tracker.products[100] = {"id": 100, "name": "Frischkäse light", "brand": None, "kcal": 160, "protein": 7, "carbs": 4, "fat": 12,
+                             "piece_grams": None, "package_grams": 200, "image": "thumbs/p100.jpg?v=1", "portions": []}
+    client.get("/api/products")  # the (empty) move
+    client.put("/api/ingredients/product", json={"name": "Frischkäse", "product_id": 100})
+    rid = make_recipe("Brot mit Frischkäse", servings=2, ings=[("Frischkäse", 1, "Packung", "Kühlregal")])
+    r = client.get(f"/api/recipes/{rid}").json()
+    assert r["ingredients"][0]["product"] == {"id": 100, "name": "Frischkäse light", "brand": None, "image": "tracker/thumbs/p100.jpg?v=1"}
+    assert r["nutrition"]["kcal"] == 160 and r["nutrition"]["basis"] == "ingredients"
+    # The Ernährungstagebuch's recipes list: only recipes with kcal.
+    make_recipe("Ohne Werte", ings=[("Unbekanntes", None, None, "Sonstiges")])
+    found = client.get("/api/link/recipes").json()
+    assert [(x["title"], x["nutrition"]["kcal"]) for x in found] == [("Brot mit Frischkäse", 160)]
+    assert set(found[0]) == {"id", "title", "servings", "thumbnail", "collection", "nutrition"}
+    assert client.get(f"/api/link/recipes/{rid}").json()["title"] == "Brot mit Frischkäse"
+
+
+def plan(client, day, recipe_id=None, title=None, meal="Abend"):
+    body = {"day": day, "meal": meal, **({"recipe_id": recipe_id, "servings": 2} if recipe_id else {"title": title})}
+    r = client.post("/api/plan", json=body)
+    assert r.status_code == 200, r.text
+    return main.q("SELECT id FROM plan ORDER BY id DESC LIMIT 1")[0]["id"]
+
+
+def test_gegessen_records_a_portion_for_the_tapping_person(client, tracker, make_recipe):
+    rid = make_recipe("Lasagne", servings=4)
+    main.q("UPDATE recipes SET facts=?, thumbnail='thumbs/1.jpg' WHERE id=?",
+           '{"nutrition": {"kcal": 650, "protein": 32, "carbs": 55, "fat": 30}}', rid)
+    pid = plan(client, "2026-12-15", rid)
+    assert client.get("/api/tracker").json() == {"linked": True}
+    e = client.post("/api/tracker/eaten", json={"plan_id": pid}, headers=ANNA).json()
+    assert {k: e[k] for k in ("plan_id", "recipe_id", "day", "meal", "name", "thumbnail", "portions", "kcal", "protein")} == \
+        {"plan_id": pid, "recipe_id": rid, "day": "2026-12-15", "meal": "Abend", "name": "Lasagne", "thumbnail": "thumbs/1.jpg",
+         "portions": 1, "kcal": 650, "protein": 32}
+    assert tracker.users[-1] == "u-anna"  # the HA user is passed on
+    marks = client.get("/api/tracker/eaten?start=2026-12-14", headers=ANNA).json()
+    assert marks == {"linked": True, "eaten": {str(pid): e["id"]}}
+    assert client.delete(f"/api/tracker/entries/{e['id']}", headers=ANNA).status_code == 200
+    assert client.get("/api/tracker/eaten?start=2026-12-14").json()["eaten"] == {}
+
+
+def test_gegessen_without_known_kcal_asks_for_them(client, tracker, make_recipe):
+    pid = plan(client, "2026-12-15", title="Pizza beim Italiener", meal=None)
+    r = client.post("/api/tracker/eaten", json={"plan_id": pid})
+    assert r.status_code == 409 and r.json()["detail"] == "Für „Pizza beim Italiener“ sind keine kcal bekannt."
+    e = client.post("/api/tracker/eaten", json={"plan_id": pid, "kcal": 900}).json()
+    assert (e["name"], e["kcal"], e["recipe_id"], e["meal"]) == ("Pizza beim Italiener", 900, None, None)
+    assert client.post("/api/tracker/eaten", json={"plan_id": 999}).status_code == 404
+    assert client.post("/api/tracker/eaten", json={}).status_code == 400
+
+
+def test_gegessen_from_the_cooking_mode_is_today(client, tracker, make_recipe):
+    rid = make_recipe("Linsensuppe")
+    e = client.post("/api/tracker/eaten", json={"recipe_id": rid, "kcal": 420}).json()
+    assert (e["plan_id"], e["day"], e["name"], e["kcal"]) == (None, date.today().isoformat(), "Linsensuppe", 420)
+
+
+def test_ernaehrungstagebuch_down_shows_no_marks(client, tracker, make_recipe):
+    plan(client, "2026-12-15", make_recipe("Lasagne"))
+    tracker.call = lambda *a, **k: Reply(500, {"detail": "kaputt"})
+    assert client.get("/api/tracker/eaten?start=2026-12-14").json() == {"linked": True, "eaten": {}}

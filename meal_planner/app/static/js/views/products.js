@@ -5,6 +5,7 @@
 import { api } from '../api.js';
 import { $, ask, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
 import { html, num, placeholder } from '../format.js';
+import { trackerLinked } from '../eaten.js';
 import { icon } from '../icons.js';
 import { shrinkPhoto, toBase64 } from '../photos.js';
 
@@ -34,10 +35,12 @@ export const validEan = (code) => {
 // --- Products page ------------------------------------------------------------------------------
 registerView('prod', async () => {
   target = null;
-  products = await api('products');
+  const [list, tracker] = await Promise.all([api('products'), trackerLinked()]);
+  products = list;
   return html`
     <div class="hd"><button class="icon-btn" data-act="tab" data-tab="rec" title="Zurück" aria-label="Zurück">${icon('back')}</button><h2>Produkte</h2></div>
     <p class="row mut">Eure Produkte mit den Nährwerten von der Packung. Mit einer Zutat verknüpft, rechnen die Rezepte mit diesen Werten statt mit allgemeinen Schätzungen.</p>
+    ${tracker ? html`<p class="notice">${icon('nutrition')}<span>Die Produkte liegen im Ernährungstagebuch: Änderungen hier gelten auch dort, und dort gescannte Produkte stehen hier zur Auswahl.</span></p>` : ''}
     <div class="pad-actions"><button class="btn" data-act="scanProduct">${icon('barcode')}Produkt scannen</button></div>
     ${products.length > 6 ? html`<div class="search">${icon('search')}<input id="pq" type="search" placeholder="Produkte filtern …" value="${filter}" data-input="filterProducts"></div>` : ''}
     <div id="pl">${productRows()}</div>`;

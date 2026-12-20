@@ -30,7 +30,7 @@ export const amountText = (e) => {
   const unit = { g: 'g', ml: 'ml', piece: 'Stück', package: 'Packung', portion: e.portion }[e.unit];
   return `${num(e.amount)} ${unit}${e.unit === 'g' || e.unit === 'ml' || e.grams == null ? '' : ` (${num(Math.round(e.grams))} g)`}`;
 };
-export const recipeNote = (r) => `${int(r.per_portion.kcal)} kcal / Portion${r.mine ? '' : ` · von ${r.owner.name}`}`;
+export const recipeNote = (r) => `${int(r.per_portion.kcal)} kcal / Portion${r.planner ? ' · aus dem Essensplaner' : r.mine ? '' : ` · von ${r.owner.name}`}`;
 
 // --- Add dialog ---------------------------------------------------------------------------------
 // times: { noon_from, evening_from } of the person; slot: null = by the current time.
@@ -75,14 +75,15 @@ on('addSearch', (el) => {
 });
 on('addSearchNow', () => { clearTimeout(searchTimer); return showResults(); });
 
-// A product or (with recipe: true) an own recipe; again: label of the "+" that enters it again.
+// A product, an own recipe (recipe: true) or an Essensplaner recipe (planner: true); again: label of the
+// "+" that enters it again.
 const itemRow = (p, { act = 'pickProduct', extra = '', again = null } = {}) => {
-  const key = (p.recipe ? 'r' : 'p') + p.id;
+  const key = (p.planner ? 'e' : p.recipe ? 'r' : 'p') + p.id;
   if (again) recent[key] = p;
-  const note = extra || (p.recipe ? recipeNote(p) : `${kcalText(p)}${p.source === 'estimate' ? ' · geschätzt' : ''}`);
+  const note = extra || (p.recipe || p.planner ? recipeNote(p) : `${kcalText(p)}${p.source === 'estimate' ? ' · geschätzt' : ''}`);
   return html`
   <div class="row product">
-    <button class="pick" data-act="${p.recipe ? 'pickRecipe' : act}" data-id="${p.id}">${productThumb(p)}
+    <button class="pick" data-act="${p.planner ? 'pickPlanner' : p.recipe ? 'pickRecipe' : act}" data-id="${p.id}">${productThumb(p)}
       <span>${productLabel(p)}<small class="note">${note}</small></span></button>
     ${again ? html`<button class="icon-btn" data-act="enterAgain" data-key="${key}" title="${again}" aria-label="${again}">${icon('plus')}</button>` : ''}
   </div>`;
@@ -102,6 +103,8 @@ async function searchProducts(words) {
   return searchCopy(copyOf('products', []), words).slice(0, 30);
 }
 const recipesMatching = async (words) => (await cached('recipes')).filter((r) => !words || searchCopy([r], words).length);
+// The Essensplaner's recipes (decision 0042); none without it.
+const plannerMatching = async (words) => (await cached('planner/recipes').catch(() => [])).filter((r) => !words || searchCopy([r], words).length);
 // A product or recipe by id: from Home Assistant, offline from the copy.
 async function fetchOr(path, list, id) {
   const copy = () => copyOf(list, []).find((x) => String(x.id) === String(id));
@@ -128,7 +131,12 @@ async function showResults() {
     return;
   }
   if (tab === 'recipes') {
-    const recipes = await recipesMatching(words);
+    const [recipes, planner] = await Promise.all([recipesMatching(words), plannerMatching(words)]);
+    if (planner.length) {
+      box.innerHTML = String(html`${recipes.length ? html`<div class="list">${recipes.map((r) => itemRow(r))}</div>` : ''}
+        <h4>Aus dem Essensplaner</h4><div class="list">${planner.map((r) => itemRow(r))}</div>`);
+      return;
+    }
     box.innerHTML = String(recipes.length ? html`<div class="list">${recipes.map((r) => itemRow(r))}</div>`
       : html`<p class="empty">${words ? 'Kein Rezept gefunden.' : 'Noch keine Rezepte. Unter „Rezepte“ lassen sich eigene anlegen, z. B. „Milch mit Proteinpulver“.'}</p>`);
     return;
@@ -144,9 +152,10 @@ async function showResults() {
       ${!again.length && !searched.length ? html`<p class="empty">Suche ein Lebensmittel oder scanne einen Strichcode.</p>` : ''}`);
     return;
   }
-  const [own, recipes] = await Promise.all([searchProducts(words), ctx.pick ? [] : recipesMatching(words)]);
+  const [own, recipes, planner] = await Promise.all([searchProducts(words), ctx.pick ? [] : recipesMatching(words),
+    ctx.pick ? [] : plannerMatching(words)]);
   if (query.trim() !== words) return; // typed on meanwhile
-  const found = [...recipes, ...own];
+  const found = [...recipes, ...planner, ...own];
   box.innerHTML = String(html`
     ${found.length ? html`<div class="list">${found.map((p) => itemRow(p, { act: 'pickSearched' }))}</div>` : html`<p class="empty">Nichts Eigenes gefunden.</p>`}
     ${isOnline() ? '' : html`<p class="mut small-print">Ohne Verbindung: nur Produkte und Rezepte, die schon auf dem Handy sind.</p>`}
@@ -205,6 +214,7 @@ on('pickSearched', async (el) => {
   return chosen(await fetchOr('products/' + el.dataset.id, 'products', el.dataset.id));
 });
 on('pickRecipe', async (el) => amountForm({ recipe: await fetchOr('recipes/' + el.dataset.id, 'recipes', el.dataset.id) }));
+on('pickPlanner', async (el) => amountForm({ recipe: await fetchOr('planner/recipes/' + el.dataset.id, 'planner/recipes', el.dataset.id) }));
 on('addScan', () => scanDialog(chosen, ctx.pick ? null : parkDialog));
 
 // --- Unknown barcode while offline ----------------------------------------------------------------
@@ -258,8 +268,9 @@ const defaultTime = (slot) => ({ morning: '08:00', noon: '12:30', evening: '19:0
 // New entry: { product } or { recipe }. Existing entry: { entry } (values from its copy, entry.basis).
 let form = null; // { id, basis, entry, productId, recipeId, favorite }
 
-// [key, label, grams per unit]; recipes have g and their portion, no ml.
+// [key, label, grams per unit]; recipes have g and their portion, no ml; an Essensplaner recipe only portions.
 export function unitOptions(basis, recipe = false) {
+  if (basis.per_portion) return [['portion:' + basis.portions[0].name, basis.portions[0].name, basis.portions[0].grams]];
   const opts = recipe ? [['g', 'g', 1]] : [['g', 'g', 1], ['ml', 'ml', 1]];
   for (const x of basis.portions || []) opts.push([`portion:${x.name}`, `${x.name} (${num(x.grams)} g)`, x.grams]);
   if (basis.piece_grams) opts.push(['piece', `Stück (${num(basis.piece_grams)} g)`, basis.piece_grams]);
@@ -285,14 +296,16 @@ export function amountForm({ product = null, recipe = null, entry = null }) {
   const time = entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot);
   form = {
     id: entry ? entry.id : newId(), basis, entry, isRecipe, favorite: !!item?.favorite,
-    productId: entry ? entry.product_id : product?.id ?? null, recipeId: entry ? entry.recipe_id : recipe?.id ?? null,
+    productId: entry ? entry.product_id : product?.id ?? null, recipeId: entry ? entry.recipe_id : recipe && !recipe.planner ? recipe.id : null,
+    plannerId: entry ? entry.planner_recipe_id ?? null : recipe?.planner ? recipe.id : null,
   };
   const p = entry ? { name: entry.name, brand: entry.brand, image: entry.image } : item;
   form.name = p.name;
   form.from = { name: p.name, brand: p.brand, image: p.image, basis: basisOf(basis) };
   const favId = form.productId ?? form.recipeId;
-  const about = recipe ? html`${int(recipe.per_portion.kcal)} kcal pro Portion (${num(recipe.portion_grams)} g)${recipe.mine ? '' : ` · von ${recipe.owner.name}`}`
-    : isRecipe ? 'Eigenes Rezept' : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
+  const about = recipe?.planner ? `${int(recipe.per_portion.kcal)} kcal pro Portion · aus dem Essensplaner${recipe.estimated ? ' (geschätzt)' : ''}`
+    : recipe ? html`${int(recipe.per_portion.kcal)} kcal pro Portion (${num(recipe.portion_grams)} g)${recipe.mine ? '' : ` · von ${recipe.owner.name}`}`
+    : form.plannerId != null || basis.per_portion ? 'Aus dem Essensplaner' : isRecipe ? 'Eigenes Rezept' : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
   openDialog(html`
     <div class="dlg-hd">${productThumb(p)}<h3>${productLabel(p)}</h3>
       ${favId != null && !entry ? html`<button class="icon-btn ${form.favorite ? 'on' : ''}" id="fav" data-act="toggleFavorite" aria-pressed="${form.favorite}"
@@ -354,7 +367,8 @@ on('saveEntry', async () => {
   const time = $('#ft').value;
   if (!time) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
   const day = form.entry ? form.entry.day : ctx.day;
-  saveEntryOf(form.id, { day, time, slot: $('#fs').value, product_id: form.productId, recipe_id: form.recipeId, amount, unit, portion }, form.from);
+  saveEntryOf(form.id, { day, time, slot: $('#fs').value, product_id: form.productId, recipe_id: form.recipeId,
+    planner_recipe_id: form.plannerId, amount, unit, portion }, form.from);
   closeDialog();
   await render();
   toast(form.entry ? 'Gespeichert' : `${form.name} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(day)}`}`);

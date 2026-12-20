@@ -14,3 +14,10 @@ def test_changelog_has_entry_for_current_version():
 def test_panel_is_visible_to_every_user():
     """HA shows add-on panels to administrators only unless panel_admin is false."""
     assert re.search(r"^panel_admin: false\b", (ADDON / "config.yaml").read_text(encoding="utf-8"), re.M)
+
+
+def test_supervisor_api_to_find_the_other_add_on():
+    """hassio_api (default role) lets the add-on read /addons/<slug>/info of the other add-on (decision 0042)."""
+    config = (ADDON / "config.yaml").read_text(encoding="utf-8")
+    assert re.search(r"^hassio_api: true\b", config, re.M)
+    assert not re.search(r"^hassio_role:", config, re.M)  # the default role is enough

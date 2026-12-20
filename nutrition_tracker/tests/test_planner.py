@@ -1,0 +1,217 @@
+"""With the Essensplaner (decision 0042): its recipes, "Gegessen?", its products moved here, and the
+check that only it may call api/link/... The Essensplaner is faked (FakePlanner)."""
+import base64
+import uuid
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import link, main
+from conftest import ANNA, BEN
+
+TODAY = date.today().isoformat()
+LASAGNE = {"id": 7, "title": "Lasagne", "servings": 4, "thumbnail": "thumbs/7.jpg", "collection": "Pasta",
+           "nutrition": {"kcal": 650, "protein": 32, "carbs": 55, "fat": 30, "basis": "ingredients"}}
+SALAD = {"id": 8, "title": "Linsensalat", "servings": 2, "thumbnail": None, "collection": "Salate",
+         "nutrition": {"kcal": 420, "protein": 21, "carbs": 48, "fat": 12, "basis": "estimate"}}
+JPEG = b"\xff\xd8\xff\xe0fake"
+
+
+class Reply:
+    def __init__(self, status, data=None, content=b"", kind="application/json"):
+        self.status_code, self.ok, self._data, self.content = status, status < 400, data, content
+        self.headers = {"content-type": kind}
+
+    def json(self):
+        return self._data
+
+
+class FakePlanner:
+    """The Essensplaner's side of the link; calls from the test client count as its calls."""
+    def __init__(self, recipes=(LASAGNE, SALAD)):
+        self.recipes = {r["id"]: r for r in recipes}
+        self.calls = []
+
+    def available(self):
+        return True
+
+    def calls_from(self, ip):
+        return ip == "testclient"
+
+    def call(self, method, path, request=None, **kw):
+        self.calls.append((method, path))
+        if path == "/api/link/recipes":
+            return Reply(200, list(self.recipes.values()))
+        if path.startswith("/api/link/recipes/"):
+            r = self.recipes.get(int(path.rsplit("/", 1)[1]))
+            return Reply(200, r) if r else Reply(404, {"detail": "Rezept nicht gefunden"})
+        if path == "/thumbs/7.jpg":
+            return Reply(200, content=JPEG, kind="image/jpeg")
+        return Reply(404, {"detail": "Nicht gefunden"})
+
+
+@pytest.fixture
+def planner(monkeypatch):
+    fake = FakePlanner()
+    monkeypatch.setattr(main, "PLANNER", fake)
+    return fake
+
+
+def new_id():
+    return str(uuid.uuid4())
+
+
+def test_link_calls_are_refused_from_anyone_but_the_essensplaner(client):
+    """Without the Essensplaner (or from the browser) api/link/... answers 403, also for the products."""
+    for method, path in (("GET", "/api/link/products"), ("POST", "/api/link/eaten"), ("GET", "/api/link/eaten?plans=1"),
+                         ("POST", "/api/link/products/import"), ("DELETE", f"/api/link/entries/{new_id()}")):
+        r = client.request(method, path, json={})
+        assert r.status_code == 403 and r.json()["detail"] == "Nur der Essensplaner darf das.", path
+
+
+def test_without_the_essensplaner_there_are_no_planner_recipes(client):
+    assert client.get("/api/planner/recipes").json() == []
+    assert client.get("/api/profile").json()["planner"] is False
+
+
+def test_planner_recipes_with_values_per_portion(client, planner):
+    assert client.get("/api/profile").json()["planner"] is True
+    found = client.get("/api/planner/recipes").json()
+    assert [r["name"] for r in found] == ["Lasagne", "Linsensalat"]
+    lasagne = found[0]
+    assert lasagne["planner"] is True and lasagne["image"] == "planner/thumbs/7.jpg" and not lasagne["estimated"]
+    assert lasagne["per_portion"]["kcal"] == 650 and lasagne["per_portion"]["sugar"] is None
+    assert lasagne["basis"]["per_portion"] and lasagne["basis"]["portions"] == [{"name": "Portion", "grams": 100}]
+    assert found[1]["estimated"] and found[1]["image"] is None
+    assert [r["name"] for r in client.get("/api/planner/recipes?q=linsen").json()] == ["Linsensalat"]
+    assert client.get("/api/planner/recipes/7").json()["name"] == "Lasagne"
+    assert client.get("/api/planner/recipes/99").status_code == 404
+
+
+def test_the_planners_pictures_come_through_the_tracker(client, planner):
+    r = client.get("/planner/thumbs/7.jpg")
+    assert r.status_code == 200 and r.content == JPEG and r.headers["content-type"] == "image/jpeg"
+    assert client.get("/planner/thumbs/8.jpg").status_code == 404
+    assert client.get("/planner/thumbs/..%2Fmeal_planner.db").status_code == 404
+
+
+def test_an_essensplaner_recipe_is_entered_by_portions(client, planner):
+    eid = new_id()
+    e = client.put(f"/api/entries/{eid}", json={"day": TODAY, "time": "19:00", "planner_recipe_id": 7, "amount": 1.5,
+                                                "unit": "portion", "portion": "Portion"}).json()
+    assert e["name"] == "Lasagne" and e["planner_recipe_id"] == 7 and e["image"] == "planner/thumbs/7.jpg"
+    assert e["kcal"] == 975 and e["protein"] == 48 and e["grams"] is None and e["slot"] == "evening"
+    # Changing the amount scales the copy: no call to the Essensplaner, even if it is gone meanwhile.
+    planner.recipes.clear()
+    e = client.put(f"/api/entries/{eid}", json={"day": TODAY, "time": "19:30", "planner_recipe_id": 7, "amount": 1,
+                                                "unit": "portion", "portion": "Portion"}).json()
+    assert e["kcal"] == 650 and e["time"] == "19:30"
+    assert client.get(f"/api/diary?day={TODAY}").json()["totals"]["kcal"] == 650
+
+
+def test_an_essensplaner_recipe_without_the_essensplaner(client):
+    r = client.put(f"/api/entries/{new_id()}", json={"day": TODAY, "time": "19:00", "planner_recipe_id": 7, "amount": 1,
+                                                     "unit": "portion", "portion": "Portion"})
+    assert r.status_code == 502 and r.json()["detail"] == "Der Essensplaner ist gerade nicht erreichbar."
+
+
+def eaten(plan_id=11, day=TODAY, meal="Abend", headers=ANNA, **extra):
+    body = {"plan_id": plan_id, "recipe_id": 7, "day": day, "meal": meal, "name": "Lasagne", "thumbnail": "thumbs/7.jpg",
+            "kcal": 650, "protein": 32, "carbs": 55, "fat": 30, **extra}
+    return TestClient(main.app, headers=headers).post("/api/link/eaten", json=body)
+
+
+def test_gegessen_records_a_portion_for_the_person(planner):
+    r = eaten()
+    assert r.status_code == 200, r.text
+    e = r.json()
+    assert (e["name"], e["amount"], e["unit"], e["portion"], e["kcal"], e["slot"], e["plan_id"], e["planner_recipe_id"]) == \
+        ("Lasagne", 1, "portion", "Portion", 650, "evening", 11, 7)
+    assert e["image"] == "planner/thumbs/7.jpg" and e["grams"] is None
+    assert eaten().json()["id"] == e["id"]  # tapped twice: still one entry
+    anna, ben = TestClient(main.app, headers=ANNA), TestClient(main.app, headers=BEN)
+    assert anna.get("/api/link/eaten?plans=11,12").json() == {"11": e["id"]}
+    assert ben.get("/api/link/eaten?plans=11,12").json() == {}  # Ben's diary is his own
+    assert [x["name"] for x in anna.get(f"/api/diary?day={TODAY}").json()["entries"]] == ["Lasagne"]
+    assert ben.get(f"/api/diary?day={TODAY}").json()["entries"] == []
+    # Undo from the Essensplaner: the entry is deleted, and the meal can be recorded again.
+    assert anna.delete(f"/api/link/entries/{e['id']}").status_code == 200
+    assert anna.get("/api/link/eaten?plans=11").json() == {}
+    assert eaten().json()["id"] != e["id"]
+
+
+def test_gegessen_on_another_day_uses_the_meal_or_the_evening(planner):
+    e = eaten(day="2026-12-01", meal="Frühstück").json()
+    assert (e["day"], e["slot"], e["time"]) == ("2026-12-01", "morning", "08:00")
+    e = eaten(plan_id=12, day="2026-12-01", meal=None).json()
+    assert (e["slot"], e["time"]) == ("evening", "19:00")
+
+
+def test_gegessen_without_recipe_is_a_portion_of_the_given_kcal(planner):
+    e = eaten(plan_id=13, recipe_id=None, name="Pizza beim Italiener", thumbnail=None, protein=None, carbs=None, fat=None,
+              kcal=900, portions=2).json()
+    assert (e["name"], e["kcal"], e["protein"], e["amount"], e["image"]) == ("Pizza beim Italiener", 1800, None, 2, None)
+    assert eaten(plan_id=14, kcal=None).status_code == 422  # kcal are needed
+
+
+def test_a_recorded_meal_copied_in_the_diary_is_not_recorded_twice(client, planner):
+    e = eaten().json()
+    r = client.post("/api/entries/bulk", json={"action": "copy", "ids": [e["id"]], "day": "2026-12-02", "new_ids": [new_id()]})
+    assert r.json()["entries"][0]["plan_id"] is None
+    changed = client.put(f"/api/entries/{e['id']}", json={"day": TODAY, "time": "20:00", "planner_recipe_id": 7, "amount": 2,
+                                                          "unit": "portion", "portion": "Portion"}).json()
+    assert changed["plan_id"] == 11 and changed["kcal"] == 1300  # changed in the diary: still the planned meal
+
+
+def test_products_moved_from_the_essensplaner(client, planner, make_product):
+    oats = make_product("Haferflocken", ean="4006381333931")
+    photo = base64.b64encode(JPEG).decode()
+    body = {"products": [
+        {"ref": 1, "name": "Kernige Haferflocken", "ean": "4006381333931", "kcal": 372},  # same EAN: the one here
+        {"ref": 2, "name": "Frischkäse light", "brand": "Exquisa", "kcal": 160, "fat": 9, "portions": [{"name": "Löffel", "grams": 20}],
+         "photo": photo},
+        {"ref": 3, "name": "frischkäse LIGHT", "brand": "exquisa", "kcal": 160},  # same name and brand
+        {"ref": 4, "name": "Butter", "kcal": 740, "photo": base64.b64encode(b"not a jpeg").decode()},
+    ]}
+    ids = client.post("/api/link/products/import", json=body).json()["ids"]
+    assert ids["1"] == oats["id"] and ids["2"] == ids["3"] and len(set(ids.values())) == 3
+    cheese = client.get(f"/api/products/{ids['2']}").json()
+    assert cheese["portions"] == [{"name": "Löffel", "grams": 20}] and cheese["image"].startswith(f"thumbs/p{ids['2']}.jpg")
+    assert client.get(f"/api/products/{ids['4']}").json()["image"] is None  # broken picture: without
+    assert client.post("/api/link/products/import", json=body).json()["ids"] == ids  # sent again: nothing new
+    assert len(client.get("/api/products").json()) == 3
+
+
+def test_the_essensplaner_uses_the_products_here(client, planner, make_product):
+    oats = make_product()
+    assert [p["name"] for p in client.get("/api/link/products").json()] == ["Haferflocken"]
+    made = client.post("/api/link/products", json={"name": "Quark", "kcal": 67}).json()
+    assert client.put(f"/api/link/products/{made['id']}", json={"name": "Magerquark", "kcal": 67}).json()["name"] == "Magerquark"
+    assert client.get(f"/api/link/products/{oats['id']}").json()["name"] == "Haferflocken"
+    assert client.delete(f"/api/link/products/{made['id']}").status_code == 200
+    assert client.get("/api/link/products/lookup?ean=123").status_code == 400
+
+
+def test_migration_adds_the_planner_columns(tmp_path, monkeypatch):
+    import sqlite3
+    path = tmp_path / "old.db"
+    monkeypatch.setattr(main, "DB", str(path))
+    c = sqlite3.connect(path)
+    for stmt in main.SCHEMA:
+        c.execute(stmt)
+    c.execute("ALTER TABLE entries ADD COLUMN recipe_id INTEGER")
+    c.execute("PRAGMA user_version=1")  # as left by 0.2.0 - 0.4.0
+    c.execute("INSERT INTO entries(id,person_id,day,time,slot,name,kcal) VALUES('e1','u-anna','2026-12-21','08:00','morning','Apfel',52)")
+    c.commit()
+    c.close()
+    main.init_db()
+    assert main.q("PRAGMA user_version")[0]["user_version"] == len(main.MIGRATIONS) == 2
+    assert main.q("SELECT name, planner_recipe_id, plan_id FROM entries") == [{"name": "Apfel", "planner_recipe_id": None, "plan_id": None}]
+
+
+def test_real_partner_without_home_assistant_refuses_link_calls(client, monkeypatch):
+    monkeypatch.setattr(main, "PLANNER", link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL"))
+    assert client.get("/api/link/products").status_code == 403
+    monkeypatch.setenv("MEAL_PLANNER_URL", "http://localhost:8099")  # local development: open
+    assert client.get("/api/link/products").status_code == 200

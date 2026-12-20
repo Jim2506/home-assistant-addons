@@ -329,6 +329,32 @@ def test_recipe_from_the_add_dialog_and_again_from_recent(page, local):
     expect(page.locator(".summary")).to_contain_text("320 kcal gegessen")
 
 
+def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
+    from test_planner import FakePlanner
+    monkeypatch.setattr(main, "PLANNER", FakePlanner())
+    page.reload()
+    page.get_by_role("button", name="Abends eintragen").click()
+    page.locator("#dlg").get_by_role("tab", name="Rezepte").click()
+    expect(page.locator("#ar h4")).to_have_text("Aus dem Essensplaner")
+    expect(page.locator("#ar")).to_contain_text("650 kcal / Portion · aus dem Essensplaner")
+    page.locator("#ar").get_by_role("button", name="Lasagne").click()
+    expect(page.locator("#dlg")).to_contain_text("650 kcal pro Portion · aus dem Essensplaner")
+    expect(page.locator("#fu option")).to_have_text(["Portion"])
+    page.locator("#fa").fill("1,5")
+    expect(page.locator("#fv")).to_contain_text("975 kcal")
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    entry = page.locator(".row.entry", has_text="Lasagne")
+    expect(entry).to_contain_text("1,5 Portion")
+    expect(entry).not_to_contain_text(" g)")  # the weight of a portion isn't known
+    expect(page.locator(".summary")).to_contain_text("975 kcal gegessen")
+    # On the Rezepte page, and the profile tells about the link.
+    page.get_by_role("button", name="Rezepte").click()
+    expect(page.locator("#rl")).to_contain_text("Aus dem Essensplaner")
+    expect(page.locator("#rl")).to_contain_text("420 kcal / Portion · geschätzt")
+    page.get_by_role("button", name="Profil").click()
+    expect(page.locator("#app")).to_contain_text("Verbunden mit dem Essensplaner")
+
+
 # --- Phase 3: Bericht (decision 0040) ---------------------------------------------------------------
 
 def test_weight_report_quick_entry_and_undo(page, local):

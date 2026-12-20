@@ -5,6 +5,7 @@
 import { api } from '../api.js';
 import { $, on, openDialog, toast } from '../core.js';
 import { fmt, html } from '../format.js';
+import { recordEaten, trackerLinked } from '../eaten.js';
 import { icon } from '../icons.js';
 import { showRecipe } from './recipe.js';
 
@@ -186,7 +187,8 @@ function show() {
     <div class="actions sticky">
       <button class="btn secondary" data-act="cookStep" data-delta="-1" ${step === 0 ? html`disabled` : ''}>${icon('prev')}Zurück</button>
       ${last
-        ? html`<button class="btn" data-act="stopCooking" data-id="${r.id}">${icon('check')}Fertig</button>`
+        ? html`${cook.linked ? html`<button class="btn secondary" data-act="cookEaten" data-id="${r.id}" title="Eine Portion ins Ernährungstagebuch eintragen">${icon('nutrition')}Gegessen</button>` : ''}
+          <button class="btn" data-act="stopCooking" data-id="${r.id}">${icon('check')}Fertig</button>`
         : html`<button class="btn" data-act="cookStep" data-delta="1">Weiter${icon('next')}</button>`}
     </div>`, { cls: 'cooking' });
   renderTimers();
@@ -195,7 +197,7 @@ function show() {
 on('cook', async (el) => {
   const r = await api('recipes/' + el.dataset.id);
   if (!r.steps.length) return;
-  cook = { r, servings: +el.dataset.servings || r.servings, step: 0 };
+  cook = { r, servings: +el.dataset.servings || r.servings, step: 0, linked: await trackerLinked() };
   show();
   await keepAwake();
   $('#dlg').addEventListener('close', letSleep, { once: true });
@@ -205,6 +207,7 @@ on('cookStep', (el) => {
   cook.step = Math.min(cook.r.steps.length - 1, Math.max(0, cook.step + +el.dataset.delta));
   show();
 });
+on('cookEaten', (el) => recordEaten({ recipe_id: +el.dataset.id }));
 // Back to the recipe (the dialog stays open, so release the lock here).
 on('stopCooking', (el) => {
   const servings = cook?.servings;

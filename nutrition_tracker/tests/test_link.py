@@ -1,0 +1,101 @@
+"""Finding the other add-on through the Supervisor (app/link.py, decision 0042). The same module is in
+both add-ons; this test is too."""
+import pytest
+
+from app import link
+
+
+class Reply:
+    def __init__(self, status, data=None):
+        self.status_code, self.ok, self._data = status, status < 400, data
+
+    def json(self):
+        return {"result": "ok" if self.ok else "error", "data": self._data}
+
+
+def supervisor(addons, asked=None):
+    """A fake GET to the Supervisor: addons = {slug or "self": info}."""
+    def get(url, headers=None, timeout=None):
+        assert headers == {"Authorization": "Bearer t0ken"}
+        slug = url.removeprefix("http://supervisor/addons/").removesuffix("/info")
+        if asked is not None:
+            asked.append(slug)
+        return Reply(200, addons[slug]) if slug in addons else Reply(404)
+    return get
+
+
+@pytest.fixture
+def partner(monkeypatch):
+    monkeypatch.delenv("PARTNER_URL", raising=False)
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "t0ken")
+    return link.Partner("meal_planner", "nutrition_tracker", 8100, "PARTNER_URL")
+
+
+ME = {"slug": "5c53de3b_meal_planner", "state": "started", "ip_address": "172.30.33.4"}
+OTHER = {"slug": "5c53de3b_nutrition_tracker", "state": "started", "ip_address": "172.30.33.7", "ingress_port": 8100}
+
+
+def test_the_other_add_on_of_the_same_repository_is_found(partner, monkeypatch):
+    asked = []
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME, "5c53de3b_nutrition_tracker": OTHER}, asked))
+    assert partner.address() == {"url": "http://172.30.33.7:8100", "ip": "172.30.33.7"}
+    assert asked == ["self", "5c53de3b_nutrition_tracker"]
+    assert partner.available() and partner.address() and len(asked) == 2  # kept for a while
+
+
+def test_not_installed_or_stopped_means_not_available(partner, monkeypatch):
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME}))
+    assert not partner.available()
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME, "5c53de3b_nutrition_tracker": {**OTHER, "state": "stopped"}}))
+    assert partner.address(fresh=True) is None
+
+
+def test_a_local_copy_finds_its_local_partner(partner, monkeypatch):
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": {**ME, "slug": "local_meal_planner"},
+                                                          "local_nutrition_tracker": OTHER}))
+    assert partner.available()
+
+
+def test_calls_are_accepted_only_from_the_partners_ip(partner, monkeypatch):
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME, "5c53de3b_nutrition_tracker": OTHER}))
+    assert partner.calls_from("172.30.33.7")
+    assert not partner.calls_from("172.30.32.2")  # ingress: the browser, not the other add-on
+    # After a restart the partner has a new IP: asked again instead of refusing it for a minute.
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME, "5c53de3b_nutrition_tracker": {**OTHER, "ip_address": "172.30.33.9"}}))
+    assert partner.calls_from("172.30.33.9")
+
+
+def test_outside_home_assistant_only_the_variable_links(partner, monkeypatch):
+    monkeypatch.delenv("SUPERVISOR_TOKEN")
+    assert not partner.available() and not partner.calls_from("127.0.0.1")
+    monkeypatch.setenv("PARTNER_URL", "http://localhost:8100/")
+    assert partner.address() == {"url": "http://localhost:8100", "ip": None}
+    assert partner.calls_from("127.0.0.1")
+
+
+def test_a_call_forwards_the_ha_user_and_fails_softly(partner, monkeypatch):
+    monkeypatch.setenv("PARTNER_URL", "http://localhost:8100")
+    sent = {}
+
+    class Incoming:
+        headers = {"x-remote-user-id": "u-anna", "x-remote-user-display-name": "Anna", "cookie": "secret"}
+
+    def request(method, url, headers=None, timeout=None, **kw):
+        sent.update(method=method, url=url, headers=headers, **kw)
+        return "reply"
+
+    monkeypatch.setattr(link.requests, "request", request)
+    assert partner.call("POST", "/api/link/x", request=Incoming(), json={"a": 1}) == "reply"
+    assert sent == {"method": "POST", "url": "http://localhost:8100/api/link/x", "json": {"a": 1},
+                    "headers": {"x-remote-user-id": "u-anna", "x-remote-user-display-name": "Anna"}}
+
+    def down(*a, **k):
+        raise link.requests.ConnectionError("refused")
+
+    monkeypatch.setattr(link.requests, "request", down)
+    with pytest.raises(link.Unavailable):
+        partner.call("GET", "/api/link/x")
+    monkeypatch.delenv("PARTNER_URL")
+    monkeypatch.delenv("SUPERVISOR_TOKEN")
+    with pytest.raises(link.Unavailable):
+        partner.call("GET", "/api/link/x")

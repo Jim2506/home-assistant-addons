@@ -2,6 +2,7 @@
 import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
 import { addDays, dayShort, html, iso, monday, thumb } from '../format.js';
+import { eatenChip, toggleEaten } from '../eaten.js';
 import { icon } from '../icons.js';
 import { checkDialog, fold } from './check.js';
 import { cookedText, ratingStars } from './collections.js';
@@ -20,6 +21,10 @@ function range(a, b) {
 }
 
 let entries = []; // plan entries of the shown week
+let eaten = { linked: false, eaten: {} }; // with the Ernährungstagebuch: { plan id: diary entry id } of the person
+
+// "Gegessen?" up to today, if the Ernährungstagebuch is installed (decision 0042).
+const ateChip = (p) => (eaten.linked && p.day <= iso(new Date()) ? eatenChip(p, eaten.eaten) : '');
 
 const cartChip = (p) => html`
   <button class="chip cart ${p.list_id ? 'on' : ''}" aria-pressed="${p.list_id ? 'true' : 'false'}"
@@ -34,6 +39,7 @@ const freeMeal = (p) => html`
     <div class="body">
       <b>${p.title}</b>
       <small>${p.meal ? `${p.meal} · ` : ''}Ohne Rezept</small>
+      ${ateChip(p)}
     </div>
     <button class="icon-btn" data-act="mealMenu" data-id="${p.id}"
       title="Ändern oder entfernen" aria-label="${p.title} ändern oder entfernen">${icon('more')}</button>
@@ -46,7 +52,7 @@ const meal = (p) => (p.recipe_id == null ? freeMeal(p) : html`
     <div class="body">
       <b>${p.title}</b>
       <small>${p.meal ? `${p.meal} · ` : ''}${p.servings} Portionen${entries.some((e) => e.leftover_of === p.id) ? ' · Meal Prep' : ''}</small>
-      ${p.leftover_of ? html`<span class="chip leftover">${icon('leftovers')}Reste vom ${dayShort(p.leftover_day)}</span>` : cartChip(p)}
+      <div class="meal-chips">${p.leftover_of ? html`<span class="chip leftover">${icon('leftovers')}Reste vom ${dayShort(p.leftover_day)}</span>` : cartChip(p)}${ateChip(p)}</div>
       ${p.thaw.length ? html`<span class="chip thaw" title="Liegt im Tiefkühler">${icon('snowflake')}${p.thaw.join(', ')}</span>` : ''}
     </div>
     <button class="icon-btn" data-act="mealMenu" data-id="${p.id}"
@@ -55,7 +61,9 @@ const meal = (p) => (p.recipe_id == null ? freeMeal(p) : html`
 
 registerView('plan', async () => {
   // The week before is loaded too: an empty week can take it over.
-  const both = await api(`plan?start=${iso(addDays(state.week, -7))}&days=14`);
+  const [both, ate] = await Promise.all([api(`plan?start=${iso(addDays(state.week, -7))}&days=14`),
+    api(`tracker/eaten?start=${iso(state.week)}&days=7`).catch(() => ({ linked: false, eaten: {} }))]);
+  eaten = ate;
   const start = iso(state.week);
   entries = both.filter((p) => p.day >= start);
   const before = both.length - entries.length;
@@ -90,6 +98,8 @@ registerView('plan', async () => {
     ${entries.some((p) => p.recipe_id != null) ? html`<button class="btn block" data-act="weekToList">${icon('cartPlus')}Woche auf die Einkaufsliste</button>` : ''}
     ${entries.length ? '' : html`<p class="empty">Für diese Woche ist noch nichts geplant. Mit + an einem Tag ein Rezept oder einen eigenen Eintrag einplanen.</p>`}`;
 });
+
+on('toggleEaten', (el) => toggleEaten(el, eaten.eaten));
 
 on('shiftWeek', (el) => {
   state.week = addDays(state.week, +el.dataset.days);

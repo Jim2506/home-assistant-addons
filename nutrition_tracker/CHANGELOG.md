@@ -1,3 +1,12 @@
+## 0.5.0
+
+- **With the Essensplaner** (the first add-on of this repository): if it is installed, the two find each other by themselves.
+  - **Gegessen?** in the Essensplaner's planner (and at the end of its cooking mode) records one portion of the planned recipe in your diary, with its nutrition.
+  - **Rezepte** and the add dialog list the Essensplaner's recipes with kcal per portion ("Aus dem Essensplaner"). They are entered in portions.
+  - The Essensplaner uses the products of the Ernährungstagebuch: its own products move here once (a product with the same EAN is kept as it is here).
+  - Profil shows whether the Essensplaner is connected.
+- The add-on now asks Home Assistant for the Supervisor API (`hassio_api`), only to find the Essensplaner.
+
 ## 0.4.0
 
 - **Offline:** the diary keeps working without connection to Home Assistant, e.g. in the canteen or on the train. The app keeps your last two weeks, products, recipes, favourites and recent items on the phone. Entering, changing, moving, copying and deleting work offline and are sent once Home Assistant is reachable again; sums, Übersicht and the week strip are up to date meanwhile.

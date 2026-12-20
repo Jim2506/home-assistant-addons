@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0
+
+- **With the Ernährungstagebuch** (the second add-on of this repository): if it is installed, the two find each other by themselves.
+  - Planner: **Gegessen?** on every meal up to today records one portion in your food diary (for the Home Assistant user who taps it). Tap again, or "Rückgängig", to take it out. For entries without a recipe, or recipes without known kcal, the app asks for the kcal of a portion. The cooking mode has **Gegessen** at its last step.
+  - Products now live in the Ernährungstagebuch: your products move there once, with their ingredient links, and products scanned in either app are available in both. The Produkte page works as before. Without the Ernährungstagebuch, nothing changes.
+- The add-on now asks Home Assistant for the Supervisor API (`hassio_api`), only to find the Ernährungstagebuch.
+
 ## 0.25.1
 
 - The Essensplaner now shows in the sidebar of every Home Assistant user, not only of administrators.

@@ -184,7 +184,7 @@ export function unitGrams(basis, unit, portion) {
   if (unit === 'package') return basis.package_grams || null;
   return null;
 }
-const BASIS_KEYS = [...NUTRIENTS, 'portions', 'piece_grams', 'package_grams'];
+const BASIS_KEYS = [...NUTRIENTS, 'portions', 'piece_grams', 'package_grams', 'per_portion'];
 export const basisOf = (p) => Object.fromEntries(BASIS_KEYS.map((k) => [k, p[k] ?? null]));
 
 // The entry an entry body (PUT api/entries/{id}) gives. from: { name, brand, image, basis } of the
@@ -198,8 +198,10 @@ export function entryOf(id, body, from = null) {
       ...Object.fromEntries(NUTRIENTS.map((k) => [k, body[k] == null ? null : r1(body[k])])) };
   }
   const grams = r1(body.amount * unitGrams(from.basis, body.unit, body.portion));
-  return { ...base, name: from.name, brand: from.brand ?? null, image: from.image ?? null, amount: body.amount, unit: body.unit,
-    portion: body.unit === 'portion' ? body.portion : null, grams, basis: from.basis,
+  // per_portion (an Essensplaner recipe): its "100 g" are a portion, whose weight isn't known.
+  return { ...base, planner_recipe_id: body.planner_recipe_id ?? null, name: from.name, brand: from.brand ?? null, image: from.image ?? null,
+    amount: body.amount, unit: body.unit, portion: body.unit === 'portion' ? body.portion : null,
+    grams: from.basis.per_portion ? null : grams, basis: from.basis,
     ...Object.fromEntries(NUTRIENTS.map((k) => [k, from.basis[k] == null ? null : r1((from.basis[k] * grams) / 100)])) };
 }
 export const entry = (id) => allEntries().get(id) || null;
@@ -306,7 +308,7 @@ export async function prefetch() {
   const start = iso(addDays(new Date(end + 'T12:00'), -13));
   await Promise.all([
     fetchRange(start, end).catch(offline),
-    ...['products', 'recipes', 'favorites', 'recent?slot=morning', 'recent?slot=noon', 'recent?slot=evening'].map((path) => cached(path).catch(() => {})),
+    ...['products', 'recipes', 'planner/recipes', 'favorites', 'recent?slot=morning', 'recent?slot=noon', 'recent?slot=evening'].map((path) => cached(path).catch(() => {})),
   ]);
   await sync();
 }

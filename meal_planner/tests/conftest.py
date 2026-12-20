@@ -6,10 +6,12 @@ import pytest
 
 # Must be set before app.main is imported: it creates its data folder at import time.
 os.environ.setdefault("MEAL_PLANNER_DATA", tempfile.mkdtemp(prefix="meal_planner_test_"))
+for var in ("NUTRITION_TRACKER_URL", "SUPERVISOR_TOKEN"):  # no Ernährungstagebuch unless a test fakes one
+    os.environ.pop(var, None)
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import importer, main  # noqa: E402
+from app import importer, link, main  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -25,6 +27,10 @@ def isolated(tmp_path, monkeypatch):
         raise AssertionError("unexpected network call in test")
 
     monkeypatch.setattr(importer.requests, "get", no_network)
+    monkeypatch.setattr(link.requests, "request", no_network)
+    monkeypatch.setattr(main, "TRACKER", link.Partner("meal_planner", "nutrition_tracker", 8100, "NUTRITION_TRACKER_URL"))
+    monkeypatch.setattr(main, "tracker_products", main.TrackerProducts())
+    monkeypatch.setattr(main, "move_failed", {"at": None})
     monkeypatch.setattr(importer, "extract_recipe", no_network)
     monkeypatch.setattr(importer, "estimate_facts", no_network)
     monkeypatch.setattr(importer, "fetch_caption", no_network)
