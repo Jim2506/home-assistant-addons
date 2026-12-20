@@ -108,6 +108,8 @@ Für längere Rezepte geht es oft schneller, den Text in das Textfeld beim Impor
 ## Planer
 
 - **+** an einem Tag plant ein Rezept ein. Weitere Tage lassen sich gleich mit antippen: das Rezept steht dann an jedem dieser Tage im Plan und wird für jeden Tag eingekauft.
+- **Ohne Rezept:** Beim **+** oben **Ohne Rezept** wählen und eintragen, was es gibt, z. B. „Essen bei Oma“ oder „Pizza bestellen“. Der Eintrag erinnert nur daran, dass der Tag verplant ist: ohne Portionen, ohne Einkauf, ohne Nährwerte. Über **⋮** lassen sich Text, Tag und Mahlzeit ändern.
+- **Liegt im Tiefkühler:** Über **⋮** an einem Gericht die Zutaten antippen, die diesmal eingefroren zu Hause sind, z. B. Hackfleisch. Sie werden für dieses Gericht nicht eingekauft, stehen mit Schneeflocke auf der Karte, und die Auftau-Erinnerung (siehe unten) nennt sie am Vorabend. Das gilt nur für diesen Planeintrag, nicht für das Rezept.
 - **Meal Prep:** Sind mehrere Tage gewählt, einmal kochen und an den anderen Tagen die Reste essen: **Meal Prep** ankreuzen. Am ersten Tag steht das Rezept mit den Portionen für alle Tage („Meal Prep“), an den anderen Tagen „Reste vom …“. Eingekauft wird nur für den Kochtag.
 - **Mahlzeit:** Beim Einplanen oder über **⋮** lässt sich **Frühstück**, **Mittag** oder **Abend** wählen. Ein Tag zeigt die Gerichte in dieser Reihenfolge, Gerichte ohne Mahlzeit („Egal“) danach.
 - **⋮** an einem Gericht: auf einen anderen Tag verschieben, Portionen oder Mahlzeit ändern oder **Entfernen**; **Rückgängig** im Hinweis unten holt ein entferntes Gericht zurück.
@@ -142,7 +144,7 @@ Danach gilt in beide Richtungen:
 
 ## Plan in Home Assistant
 
-Das Add-on legt zwei Sensoren an: `sensor.essensplaner_heute` und `sensor.essensplaner_morgen`. Ihr Zustand sind die geplanten Gerichte, z. B. „Linsensuppe, Pfannkuchen“, oder „Nichts geplant“. Die Attribute enthalten das Datum, jedes Gericht mit Mahlzeit und Portionen sowie unter `frozen` und `meat_fish` die Zutaten der Kategorien „Tiefkühl“ und „Fleisch & Fisch“ (ohne Reste-Tage).
+Das Add-on legt zwei Sensoren an: `sensor.essensplaner_heute` und `sensor.essensplaner_morgen`. Ihr Zustand sind die geplanten Gerichte, z. B. „Linsensuppe, Pfannkuchen“, oder „Nichts geplant“. Die Attribute enthalten das Datum, jedes Gericht mit Mahlzeit und Portionen sowie unter `frozen` und `meat_fish` die Zutaten der Kategorien „Tiefkühl“ und „Fleisch & Fisch“ und unter `thaw` die im Planer als „Liegt im Tiefkühler“ markierten (jeweils ohne Reste-Tage).
 
 So lässt sich der Plan auf einem Dashboard anzeigen (Karte **Entität**), per Sprache abfragen oder in Automationen nutzen, z. B. als morgendliche Benachrichtigung „Heute gibt es …“. Die Sensoren werden nach jeder Änderung im Planer und alle zehn Minuten aktualisiert. Nach einem Neustart von Home Assistant fehlen sie kurz, bis das Add-on sie wieder schreibt (höchstens zehn Minuten). Abschalten über die Option `plan_sensors`.
 
@@ -151,7 +153,7 @@ So lässt sich der Plan auf einem Dashboard anzeigen (Karte **Entität**), per S
 Zwei Vorlagen (Blueprints) lassen sich mit einem Klick in Home Assistant übernehmen. Danach unter **Einstellungen → Automationen & Szenen → Blueprints** die Vorlage antippen, das Handy und die Uhrzeit wählen und speichern.
 
 - **Was gibt es heute?** Benachrichtigung zu einer festen Uhrzeit (Standard 8 Uhr), z. B. „Mittag: Linsensuppe · Abend: Chili (Reste)“. Ist nichts geplant, kommt nichts. [Blueprint übernehmen](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJim2506%2Fhome-assistant-addon-meal-planner%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fessensplaner%2Fheute.yaml)
-- **Ans Auftauen erinnern:** Am Vorabend (Standard 20 Uhr) eine Erinnerung, was für die Gerichte von morgen aus dem Tiefkühler muss, z. B. „Hähnchenbrust, Erbsen (Gyros-Bowl)“. Berücksichtigt Zutaten der Kategorie „Tiefkühl“ und, abschaltbar, „Fleisch & Fisch“. [Blueprint übernehmen](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJim2506%2Fhome-assistant-addon-meal-planner%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fessensplaner%2Fauftauen.yaml)
+- **Ans Auftauen erinnern:** Am Vorabend (Standard 20 Uhr) eine Erinnerung, was für die Gerichte von morgen aus dem Tiefkühler muss, z. B. „Hackfleisch, Erbsen (Bolognese)“. Berücksichtigt die im Planer als „Liegt im Tiefkühler“ markierten Zutaten und die der Kategorie „Tiefkühl“; auf Wunsch („Immer an Fleisch und Fisch erinnern“) auch alles aus „Fleisch & Fisch“. [Blueprint übernehmen](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJim2506%2Fhome-assistant-addon-meal-planner%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fessensplaner%2Fauftauen.yaml)
 
 Die Vorlagen brauchen eingeschaltete Sensoren (`plan_sensors`) und die Home-Assistant-App auf dem Handy.
 

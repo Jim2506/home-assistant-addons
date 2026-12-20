@@ -33,7 +33,7 @@ def test_fresh_database_gets_all_migrations():
     assert version() == len(main.MIGRATIONS)
     assert {"cleared", "note", "to_taste"} <= columns("shopping")
     assert {"rating", "servings_guessed", "tags", "notes", "facts"} <= columns("recipes")
-    assert "leftover_of" in columns("plan")
+    assert {"leftover_of", "meal", "title", "thaw"} <= columns("plan")
     assert "excluded" in columns("shopping_recipes")
     assert {"key", "name"} <= columns("pantry")
 

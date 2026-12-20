@@ -58,4 +58,4 @@ def test_blueprint_uses_the_add_ons_sensors(path):
     used = set(re.findall(r"sensor\.essensplaner_\w+", text))
     assert used and used <= sensors
     attributes = set(re.findall(r"state_attr\('sensor\.essensplaner_\w+', '(\w+)'\)", text))
-    assert attributes <= {"meals", "count", "frozen", "meat_fish", "date"}
+    assert attributes <= {"meals", "count", "frozen", "meat_fish", "thaw", "date"}

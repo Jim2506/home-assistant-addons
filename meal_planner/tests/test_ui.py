@@ -1288,3 +1288,68 @@ def test_unknown_product_typed_in_for_an_ingredient(open_page, client, monkeypat
     expect(pg.locator("dialog .ingredients li")).to_contain_text("Rinderhack 5 %")
     # 500 g * 121 kcal / 100 / 2 servings; carbs and fat unknown: left out instead of counted as 0
     expect(pg.locator("dialog .facts")).to_contain_text("302 kcal · 54 g Eiweiß pro Portion")
+
+
+# --- Plan entries without recipe (decision 0035) ----------------------------------------
+
+def test_plan_entry_without_recipe(open_page, client):
+    seed_recipe(client)
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.locator("[data-act=planDialog]").first.click()
+    pg.click("dialog >> text=Ohne Rezept")
+    expect(pg.locator("#pr")).to_be_hidden()
+    pg.click("dialog button >> text=Einplanen")
+    expect(pg.locator("#pe")).to_have_text("Bitte eintragen, was es gibt.")
+    pg.fill("#pt", "Essen bei Oma")
+    pg.select_option("#pml", "Mittag")
+    pg.click("dialog button >> text=Einplanen")
+    card = pg.locator(".card.free")
+    expect(card).to_contain_text("Essen bei Oma")
+    expect(card).to_contain_text("Mittag · Ohne Rezept")
+    expect(card.locator(".cart")).to_have_count(0)
+    expect(pg.locator("[data-act=weekToList]")).to_have_count(0)  # nothing to shop for
+
+    card.click()
+    expect(pg.locator("#mp")).to_have_count(0)
+    pg.fill("#mt", "Pizza bestellen")
+    pg.click("dialog >> text=Speichern")
+    expect(card).to_contain_text("Pizza bestellen")
+    card.click()
+    pg.click("dialog >> text=Entfernen")
+    expect(pg.locator(".card.free")).to_have_count(0)
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.free")).to_contain_text("Pizza bestellen")
+
+
+def test_plan_entry_without_recipe_when_there_are_no_recipes(open_page):
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.locator("[data-act=planDialog]").first.click()
+    expect(pg.locator("dialog [data-free='']")).to_be_disabled()
+    pg.fill("#pt", "Restaurant")
+    pg.click("dialog button >> text=Einplanen")
+    expect(pg.locator(".card.free")).to_contain_text("Restaurant")
+
+
+# --- Ingredients in the freezer (decision 0036) -------------------------------------------
+
+def test_mark_ingredients_in_the_freezer(open_page, client):
+    rid = seed_recipe(client, "Bolognese", ingredients=[
+        {"name": "Zwiebel", "amount": 1, "unit": "Stk.", "category": "Obst & Gemüse"},
+        {"name": "Hackfleisch", "amount": 500, "unit": "g", "category": "Fleisch & Fisch"}])
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click(".card.meal [data-act=mealMenu]")
+    expect(pg.locator("#mz label")).to_have_text(["Hackfleisch", "Zwiebel"])  # meat first
+    pg.locator("#mz label", has_text="Hackfleisch").click()
+    pg.click("dialog >> text=Speichern")
+    expect(pg.locator(".card.meal .chip.thaw")).to_have_text("Hackfleisch")
+    pg.click(".card.meal .cart")
+    expect(pg.locator("#cl .row", has_text="Hackfleisch").locator("input")).not_to_be_checked()
+    expect(pg.locator("#cl .row", has_text="Zwiebel").locator("input")).to_be_checked()
+    pg.click("dialog button >> text=Auf die Liste")
+    pg.click("nav >> text=Einkaufsliste")
+    expect(row(pg, "Zwiebel")).to_have_count(1)
+    expect(row(pg, "Hackfleisch")).to_have_count(0)

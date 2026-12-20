@@ -197,16 +197,23 @@ const weekday = (d) => d.toLocaleDateString('de-DE', { weekday: 'short' }).repla
 
 // recipes: a recipe select (planner); else recipeId. start: first day offered; day: preselected.
 // after: 'planner' re-renders the planner, else a confirmation offers to open it. back: markup
-// of the cancel button.
-export function planForm({ recipeId, servings, recipes, start = new Date(), day = iso(start), back, after = '' }) {
+// of the cancel button. From the planner, "Ohne Rezept" plans an own text instead (decision 0035);
+// free: start with it (no recipes yet).
+export function planForm({ recipeId, servings, recipes, start = new Date(), day = iso(start), back, after = '', free = false }) {
   const days = Array.from({ length: PLAN_DAYS }, (_, i) => addDays(start, i));
   const today = iso(new Date());
   openDialog(html`
     <h3>Einplanen</h3>
-    ${recipes ? html`<label>Rezept<select id="pr" data-change="planRecipeChanged">${recipes.map((r) => html`
-      <option value="${r.id}" data-servings="${r.servings}" ${r.id === recipeId ? html`selected` : ''}>${r.title}</option>`)}</select></label>` : ''}
+    ${recipes ? html`<div class="chips" role="group" aria-label="Art des Eintrags">
+      <button class="chip ${free ? '' : 'on'}" data-act="planMode" data-free="" aria-pressed="${free ? 'false' : 'true'}"
+        ${recipes.length ? '' : html`disabled`}>${icon('food')}Rezept</button>
+      <button class="chip ${free ? 'on' : ''}" data-act="planMode" data-free="1" aria-pressed="${free ? 'true' : 'false'}">${icon('note')}Ohne Rezept</button>
+    </div>
+    <label class="for-recipe" ${free ? html`hidden` : ''}>Rezept<select id="pr" data-change="planRecipeChanged">${recipes.map((r) => html`
+      <option value="${r.id}" data-servings="${r.servings}" ${r.id === recipeId ? html`selected` : ''}>${r.title}</option>`)}</select></label>
+    <label class="for-free" ${free ? '' : html`hidden`}>Was gibt es?<input id="pt" maxlength="100" placeholder="z. B. Essen bei Oma, Pizza bestellen"></label>` : ''}
     <div class="two">
-      <label>Portionen pro Tag<input id="ps" type="number" min="1" max="100" value="${servings}"></label>
+      <label class="for-recipe" ${free ? html`hidden` : ''}>Portionen pro Tag<input id="ps" type="number" min="1" max="100" value="${servings ?? ''}"></label>
       <label>Mahlzeit${mealSelect('pml')}</label>
     </div>
     <fieldset class="daypick" id="pd"><legend>An welchen Tagen?</legend>${days.map((d) => html`
@@ -222,8 +229,20 @@ export function planForm({ recipeId, servings, recipes, start = new Date(), day 
     </div>`);
 }
 on('planRecipeChanged', (el) => { $('#ps').value = el.selectedOptions[0].dataset.servings; });
+const planFree = () => !!$('.for-free') && !$('.for-free').hidden;
 on('planDaysChanged', () => {
-  $('#pm-row').hidden = document.querySelectorAll('#pd input:checked').length < 2;
+  $('#pm-row').hidden = planFree() || document.querySelectorAll('#pd input:checked').length < 2;
+});
+on('planMode', (el) => {
+  const free = !!el.dataset.free;
+  document.querySelectorAll('[data-act=planMode]').forEach((b) => {
+    b.classList.toggle('on', b === el);
+    b.setAttribute('aria-pressed', String(b === el));
+  });
+  document.querySelectorAll('.for-recipe').forEach((x) => { x.hidden = free; });
+  $('.for-free').hidden = !free;
+  $('#pm-row').hidden = free || document.querySelectorAll('#pd input:checked').length < 2;
+  if (free) $('#pt').focus();
 });
 
 on('planRecipe', (el) => planForm({
@@ -235,8 +254,11 @@ on('planRecipe', (el) => planForm({
 on('savePlan', async (el) => {
   const days = [...document.querySelectorAll('#pd input:checked')].map((b) => b.value);
   if (!days.length) return ($('#pe').textContent = 'Bitte mindestens einen Tag auswählen.');
-  const mealPrep = days.length > 1 && $('#pm').checked;
-  await api('plan', 'POST', {
+  const free = planFree();
+  const title = free ? $('#pt').value.trim() : null;
+  if (free && !title) return ($('#pe').textContent = 'Bitte eintragen, was es gibt.');
+  const mealPrep = !free && days.length > 1 && $('#pm').checked;
+  await api('plan', 'POST', free ? { days, title, meal: $('#pml').value || null } : {
     days, recipe_id: +(el.dataset.id || $('#pr').value), servings: +$('#ps').value || null, meal_prep: mealPrep, meal: $('#pml').value || null,
   });
   if (el.dataset.after === 'planner') {

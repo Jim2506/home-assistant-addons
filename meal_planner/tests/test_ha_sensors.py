@@ -10,7 +10,7 @@ DAY = date(2026, 12, 21)
 
 def test_state_lists_titles_or_says_nothing_planned():
     meals = [{"title": "Curry", "meal": "Abend", "servings": 2, "leftover": False}]
-    assert sensor_state(meals) == ("Curry", {"meals": meals, "count": 1, "frozen": [], "meat_fish": []})
+    assert sensor_state(meals) == ("Curry", {"meals": meals, "count": 1, "frozen": [], "meat_fish": [], "thaw": []})
     assert sensor_state([])[0] == "Nichts geplant"
     long_state, _ = sensor_state([{"title": "x" * 300}])
     assert len(long_state) == 255 and long_state.endswith("…")
@@ -56,7 +56,7 @@ def test_plan_of_day_feeds_the_sensors(client, make_recipe):
     rid = make_recipe("Curry")
     client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid, "meal": "Abend", "servings": 3})
     assert main.plan_of_day(date.today()) == [{"title": "Curry", "meal": "Abend", "servings": 3, "leftover": False,
-                                               "frozen": [], "meat_fish": []}]
+                                               "frozen": [], "meat_fish": [], "thaw": []}]
 
 
 def test_what_to_thaw_for_a_day(client, make_recipe):
@@ -80,3 +80,13 @@ def test_plan_changes_wake_the_sensors(client, make_recipe, monkeypatch):
     client.post("/api/shopping", json={"name": "Kaffee"})  # not the plan
     assert woken == [1]
     assert ha_sensors.DAYS == (("heute", 0), ("morgen", 1))
+
+
+
+def test_marked_freezer_ingredients_in_the_sensors(client, make_recipe):
+    rid = make_recipe("Bolognese", ings=[("Hackfleisch", 500, "g", "Fleisch & Fisch"), ("Tomaten", 1, "Dose", "Konserven")])
+    pid = client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid}).json()["id"]
+    client.put(f"/api/plan/{pid}", json={"thaw": ["Hackfleisch"]})
+    meals = main.plan_of_day(date.today())
+    assert meals[0]["thaw"] == ["Hackfleisch"]
+    assert sensor_state(meals)[1]["thaw"] == ["Hackfleisch"]

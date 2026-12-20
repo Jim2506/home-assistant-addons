@@ -186,6 +186,9 @@ label.row { cursor: pointer; }
 .card.meal .body { flex: 1; min-width: 0; padding: 10px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .card.meal .body b { padding: 0; flex: none; }
 .card.meal > img, .card.meal > .ph { width: 88px; height: auto; min-height: 96px; }
+/* Entry without recipe (decision 0035): a slim card with a note icon instead of a picture */
+.card.meal.free > .ph { width: 56px; min-height: 64px; background: var(--tint); color: var(--primary-color); }
+.card.meal.free { cursor: pointer; }
 
 /* Chips: small info labels and toggles */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
@@ -424,3 +427,9 @@ dialog label.btn.shot.done { border-color: var(--success-color, var(--primary-co
 .ingredients .product-name { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--primary-color); }
 .ingredients .product-name .i { width: 14px; height: 14px; }
 .facts .basis { display: block; font-size: 13px; color: var(--secondary-text-color); }
+
+/* Ingredients in the freezer for one plan entry (decision 0036) */
+.chip.thaw { color: var(--info-color, var(--primary-color)); white-space: normal; }
+label.chip.toggle { cursor: pointer; gap: 6px; padding: 0 12px 0 8px; font-size: 14px; color: var(--primary-text-color); margin: 0; }
+label.chip.toggle:has(input:checked) { background: var(--tint); border-color: transparent; color: var(--primary-color); }
+label.chip.toggle input { margin: 0; }
