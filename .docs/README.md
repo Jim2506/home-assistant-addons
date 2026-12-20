@@ -2,7 +2,7 @@
 
 - [architecture.md](architecture.md): components, data flow, data model, API, Home Assistant integration
 - [backlog.md](backlog.md): known limitations and open ideas
-- [nutrition-tracking.md](nutrition-tracking.md): target picture for products, calculated recipe nutrition and the food diary (built in phases)
+- [nutrition-tracking.md](nutrition-tracking.md): agreed target picture for the nutrition tracker add-on "Ernährungstagebuch" and its link to the Essensplaner (built in phases)
 - [decisions/](decisions/): architecture decision records (ADRs)
   - [0001: Build a custom add-on instead of using Mealie/Tandoor](decisions/0001-custom-addon.md)
   - [0002: English code, German UI](decisions/0002-language.md)
@@ -40,6 +40,7 @@
   - [0034: Products from barcodes, nutrition calculated from ingredients](decisions/0034-products-and-ingredient-nutrition.md)
   - [0035: Plan entries without recipe](decisions/0035-plan-entries-without-recipe.md)
   - [0036: Ingredients in the freezer, marked per plan entry](decisions/0036-freezer-marks-per-plan-entry.md)
+  - [0037: Nutrition tracking as a separate add-on that owns the products](decisions/0037-nutrition-tracker-add-on.md)
 
 ## Origin
 
