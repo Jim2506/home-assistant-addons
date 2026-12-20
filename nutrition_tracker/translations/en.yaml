@@ -8,3 +8,9 @@ configuration:
   model:
     name: Model
     description: Claude model used to read photos and for estimates.
+  claude_daily_limit:
+    name: Claude requests per person and day
+    description: >-
+      At most this many requests to Claude (reading a package or a barcode,
+      estimating a food) per person and day; 0 = no limit. Independent of it, at
+      most 10 a minute.

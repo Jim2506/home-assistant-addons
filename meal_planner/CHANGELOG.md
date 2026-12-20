@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.7
+
+Limits for requests to Claude, so the API key can't be used up by accident:
+
+- Each person can make at most 10 requests to Claude a minute and 50 a day (importing a recipe, filling in times and nutrition, reading a package or a barcode). The new option "Claude-Anfragen pro Person und Tag" changes the daily limit; 0 turns it off. Links shared from the phone count together.
+- At most four requests run at once. The app stays responsive while Claude is slow.
+
 ## 0.26.6
 
 Inside work, nothing changes in the app:

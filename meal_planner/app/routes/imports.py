@@ -1,12 +1,21 @@
 """Imports (synchronous and as background jobs) and times and nutrition of saved recipes (decision 0033)."""
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app import state
+from app import claude, state
 from app.jobs import RecipeImportError, determine_facts, find_duplicate, import_and_store
 from app.models import ImportIn
 from app.recipes import get_recipe
 
 router = APIRouter()
+
+
+def claude_action(request: Request):
+    """Counts one Claude action of the HA user (ingress header) before the route runs (decision 0050)."""
+    claude.spend_or_429(person_of(request))
+
+
+def person_of(request):
+    return request.headers.get("x-remote-user-id") or "local"
 
 
 def check_import(b: ImportIn):
@@ -16,7 +25,7 @@ def check_import(b: ImportIn):
         raise HTTPException(409, f"Dieser Link ist schon als „{dup['title']}“ gespeichert.")
 
 
-@router.post("/api/recipes/import")
+@router.post("/api/recipes/import", dependencies=[Depends(claude_action)])
 def import_recipe(b: ImportIn):
     """Synchronous import (waits for the result); the UI uses the background jobs below."""
     check_import(b)
@@ -26,7 +35,7 @@ def import_recipe(b: ImportIn):
         raise HTTPException(422, str(e))
 
 
-@router.post("/api/recipes/{rid}/facts")
+@router.post("/api/recipes/{rid}/facts", dependencies=[Depends(claude_action)])
 def fill_recipe_facts(rid: int):
     """Determine (again) the times and nutrition of one recipe; takes a few seconds."""
     r = get_recipe(rid)
@@ -43,12 +52,14 @@ def facts_status():
 
 
 @router.post("/api/facts")
-def fill_all_facts():
+def fill_all_facts(request: Request):
+    if not state.facts_filler.status()["running"]:
+        claude.spend_or_429(person_of(request))  # one action for the whole run; it asked before (decision 0050)
     state.facts_filler.start()
     return state.facts_filler.status()
 
 
-@router.post("/api/imports")
+@router.post("/api/imports", dependencies=[Depends(claude_action)])
 def start_import(b: ImportIn):
     check_import(b)
     return state.import_jobs.start(b)

@@ -5,6 +5,12 @@ configuration:
   model:
     name: Modell
     description: Claude-Modell für die Rezept-Extraktion.
+  claude_daily_limit:
+    name: Claude-Anfragen pro Person und Tag
+    description: >-
+      Höchstens so viele Anfragen an Claude (Rezept importieren, Werte
+      ermitteln, Packung lesen) pro Person und Tag; 0 = keine Grenze. Unabhängig
+      davon höchstens 10 pro Minute.
   instagram_sessionid:
     name: Instagram-Session-ID
     description: >-

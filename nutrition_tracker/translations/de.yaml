@@ -8,3 +8,9 @@ configuration:
   model:
     name: Modell
     description: Claude-Modell zum Auslesen der Fotos und für Schätzungen.
+  claude_daily_limit:
+    name: Claude-Anfragen pro Person und Tag
+    description: >-
+      Höchstens so viele Anfragen an Claude (Packung lesen, Strichcode lesen,
+      Lebensmittel schätzen) pro Person und Tag; 0 = keine Grenze. Unabhängig
+      davon höchstens 10 pro Minute.

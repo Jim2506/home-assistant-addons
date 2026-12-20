@@ -3,7 +3,7 @@ import json
 import logging
 import os
 
-from app import config, db
+from app import claude, config, db
 from app.db import autoincrement, ensure_column, run, tx
 
 SCHEMA = (
@@ -39,6 +39,8 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS tracker_products(key TEXT PRIMARY KEY, name TEXT NOT NULL, product_id INTEGER NOT NULL)",
     # Small state of the add-on, e.g. products_moved: the day the own products went to the Ernährungstagebuch.
     "CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)",
+    # Claude actions per person and day (decision 0050), added in 0.26.7; only today's rows are kept.
+    claude.USAGE_TABLE,
 )
 
 

@@ -4,10 +4,10 @@ import json
 import os
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field
 
-from app import config, llm, products  # config before llm: it sets ANTHROPIC_MODEL
+from app import claude, config, llm, products
 from app.catalog import (
     PRODUCT_COLUMNS, duplicate_ean, get_product, insert_product, jpeg_of, product_out, product_values, store_product_image,
 )
@@ -17,6 +17,11 @@ from app.nutrition import BASIS_KEYS
 from app.persons import Person
 
 router = APIRouter()
+
+
+def claude_action(me: Person):
+    """Counts one Claude action of the person before the route runs (decision 0050)."""
+    claude.spend_or_429(me["id"])
 
 SEARCH_SHOWN = 30
 
@@ -77,7 +82,7 @@ def save_off_product(b: OffPickIn, me: Person):
     return get_product(insert_product(ProductIn(**draft)), me)
 
 
-@router.post("/api/products/read")
+@router.post("/api/products/read", dependencies=[Depends(claude_action)])
 def read_product_photos(b: ProductPhotosIn):
     """Photos of the front and the nutrition table -> a draft (not saved); takes a few seconds."""
     try:
@@ -92,7 +97,7 @@ def read_product_photos(b: ProductPhotosIn):
                       "portions": [], "image_url": None, "source": "photo", **products.nutrients_of(d)}}
 
 
-@router.post("/api/products/barcode")
+@router.post("/api/products/barcode", dependencies=[Depends(claude_action)])
 def read_barcode_photo(b: BarcodePhotoIn):
     """Digits of a barcode on a photo, for phones whose browser can't decode barcodes itself."""
     try:
@@ -104,7 +109,7 @@ def read_barcode_photo(b: BarcodePhotoIn):
     return {"ean": code}
 
 
-@router.post("/api/products/estimate")
+@router.post("/api/products/estimate", dependencies=[Depends(claude_action)])
 def estimate_food(b: EstimateIn):
     """A generic food without package ("Kartoffeln") -> a draft with values estimated by the model (not saved)."""
     try:

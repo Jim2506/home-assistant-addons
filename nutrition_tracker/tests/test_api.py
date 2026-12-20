@@ -3,7 +3,7 @@ import uuid
 
 from fastapi.testclient import TestClient
 
-from app import db, llm, main, products
+from app import claude, db, llm, main, products
 from conftest import REAL_CALL_TOOL
 
 DAY = "2026-12-21"
@@ -163,6 +163,20 @@ def test_photos_are_read_into_a_draft(client, monkeypatch):
                                                                "protein": 11, "package_grams": 450})
     d = client.post("/api/products/read", json={"images": ["eA=="]}).json()["draft"]
     assert (d["name"], d["brand"], d["kcal"], d["package_grams"], d["source"]) == ("Skyr", "Arla", 63, 450, "photo")
+
+
+def test_claude_actions_are_capped_per_person(client, ben, monkeypatch):
+    """Decision 0050: refused with 429 before Claude is asked; each person has their own budget."""
+    calls = []
+    monkeypatch.setattr(llm, "read_barcode", lambda image: calls.append(1) or "4006040000006")
+    monkeypatch.setattr(claude, "DAILY_LIMIT", 1)
+    assert client.post("/api/products/barcode", json={"image": "eA=="}).status_code == 200
+    for path, body in (("/api/products/barcode", {"image": "eA=="}), ("/api/products/read", {"images": ["eA=="]}),
+                       ("/api/products/estimate", {"name": "Reis"})):
+        r = client.post(path, json=body)
+        assert r.status_code == 429 and "aufgebraucht" in r.json()["detail"], path
+    assert len(calls) == 1
+    assert ben.post("/api/products/barcode", json={"image": "eA=="}).status_code == 200
 
 
 def test_deleting_a_product_keeps_the_diary(client, make_product):

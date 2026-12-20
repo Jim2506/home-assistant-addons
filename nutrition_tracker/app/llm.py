@@ -3,39 +3,17 @@
 Prompts and tool schemas are German on purpose: they steer German output (decision 0002).
 Reading photos started as a copy of the Essensplaner's importer (decision 0034).
 """
-import os
-
-from . import products
-
-MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5")
-LLM_TIMEOUT_S = 180  # a hanging request must not hold a worker thread for the SDK's default of ten minutes
+from . import claude, products
 
 
 def available():
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    return claude.available()
 
 
 def call_tool(system, tool, content, missing):
-    """One request that should end in one call of tool; returns its input."""
-    if not available():
-        raise RuntimeError("Kein Anthropic-API-Key in der Add-on-Konfiguration eingetragen")
-    import anthropic
-    msg = anthropic.Anthropic(timeout=LLM_TIMEOUT_S).messages.create(
-        model=MODEL,
-        max_tokens=16000,  # room for thinking, which newer models do by default
-        system=system,
-        tools=[tool],
-        # Forcing the tool ({"type": "tool"}) is rejected by models that think; the prompt asks for the call instead.
-        tool_choice={"type": "auto", "disable_parallel_tool_use": True},
-        messages=[{"role": "user", "content": content}],
-    )
-    if msg.stop_reason == "max_tokens":
-        raise RuntimeError("Antwort des Modells abgeschnitten")
-    block = next((b for b in msg.content if b.type == "tool_use"), None)
-    if block is None:
-        text = " ".join(getattr(b, "text", "") for b in msg.content if b.type == "text").strip()
-        raise RuntimeError(missing + (f": {text[:200]}" if text else ""))
-    return block.input
+    """One request that should end in one call of tool; returns its input (app/claude.py). Kept here so tests
+    can replace it."""
+    return claude.call_tool(system, tool, content, missing, 8000)
 
 
 NUTRIENT_PROPS = {k: {"type": ["number", "null"], "description": d} for k, d in (

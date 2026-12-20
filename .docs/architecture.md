@@ -15,14 +15,15 @@ HA sidebar tab (ingress iframe)
 
 One container, one process. The add-on is reachable only through HA ingress (no `ports:` in `config.yaml`), so HA handles authentication.
 
-Backend layers ([0049](decisions/0049-module-split-and-shared-files.md); the tracker is built the same way): `main.py` puts the app together (lifespan: thumbnail folder, `init_db()`, background tasks; middlewares; routers; static files). `routes/` has one `APIRouter` per area and calls the services (`recipes.py`, `plan.py`, `shopping.py`, `nutrition.py`, `jobs.py`, `product_store.py`, `tracker_bridge.py`), which use `db.py` (connections, migration runner), `schema.py` (tables, migrations), `models.py` (request bodies, `FIELD_LABELS`), `config.py` (options, paths) and `state.py` (singletons, read as `state.X` at call time). Nothing touches the database or the file system at import time. `db.py`, `link.py`, `off.py` and the frontend's `api.js`, `photos.js`, `theme.js`, `ui.js` are the same file in both add-ons; `tests/test_shared.py` checks that.
+Backend layers ([0049](decisions/0049-module-split-and-shared-files.md); the tracker is built the same way): `main.py` puts the app together (lifespan: thumbnail folder, `init_db()`, background tasks; middlewares; routers; static files). `routes/` has one `APIRouter` per area and calls the services (`recipes.py`, `plan.py`, `shopping.py`, `nutrition.py`, `jobs.py`, `product_store.py`, `tracker_bridge.py`), which use `db.py` (connections, migration runner), `schema.py` (tables, migrations), `models.py` (request bodies, `FIELD_LABELS`), `config.py` (options, paths) and `state.py` (singletons, read as `state.X` at call time). Nothing touches the database or the file system at import time. `claude.py`, `db.py`, `link.py`, `off.py` and the frontend's `api.js`, `photos.js`, `theme.js`, `ui.js` are the same file in both add-ons; `tests/test_shared.py` checks that.
 
 ## Home Assistant integration
 
 | Aspect | Where | Notes |
 |---|---|---|
 | Sidebar tab | `config.yaml` `ingress`, `panel_title`, `panel_icon` | Frontend must use relative URLs (ingress path prefix). |
-| Options | `config.yaml` `options`/`schema`, read from `/data/options.json` in `config.py` | API key is exported as `ANTHROPIC_API_KEY` before importing `importer`. |
+| Options | `config.yaml` `options`/`schema`, read from `/data/options.json` in `config.py` | API key and model are exported as `ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL`, read by `claude.py` at call time; `claude_daily_limit` sets `claude.DAILY_LIMIT`. |
+| Claude limits | `app/claude.py` (shared), `claude_usage` table | One client, at most 4 calls at once; per person 10 actions a minute and `claude_daily_limit` a day (default 50, 0 = none), else 429. Person: ingress header `X-Remote-User-Id` ("local" without), "share" for shared links; in the tracker the `Person` ([0050](decisions/0050-claude-limits.md)). |
 | Persistence | `/data` | Included in HA backups; `backup: cold` stops the add-on while HA copies it, so the SQLite file is saved whole ([0046](decisions/0046-ha-fit.md)). Falls back to `.` when `/data` is missing (local dev). |
 | Watchdog | `config.yaml` `watchdog`, `GET /api/health` | The Supervisor restarts the add-on when `api/health` (`SELECT 1`, `{"ok": true}`) stops answering; the one path admitted from any address inside HA (0046). Same in the tracker. |
 | Instagram login | `instagram_sessionid` option, `map: [share:ro]` | Optional session ID, written to `/data/instagram_session.txt` per import; alternatively an `instagram_cookies` path, typically under `/share` ([0013](decisions/0013-instagram-login.md)). |
@@ -52,6 +53,7 @@ Backend layers ([0049](decisions/0049-module-split-and-shared-files.md); the tra
 | `ingredient_estimates` | `key, name, kcal, protein, carbs, fat, unit_grams` | Generic values per 100 g for ingredient names, from the model; `unit_grams` JSON `{unit: grams or null}` (null = asked, unknown). |
 | `tracker_products` | `key, name, product_id` | With the Ernährungstagebuch: the product there used for an ingredient name, after the move ([0042](decisions/0042-tracker-essensplaner-link.md)). `ingredient_products` keeps the links to the own products. |
 | `settings` | `key, value` | Small state; `products_moved`: the day the own products moved to the Ernährungstagebuch. |
+| `claude_usage` | `person, day, actions` | Claude actions per person today (0.26.7, [0050](decisions/0050-claude-limits.md)); earlier days are deleted. The tracker has the same table (0.6.7). |
 | `todo_sync` | `name, checked` | HA to-do sync: state per lowercased item name as of the last sync, for the three-way merge ([0022](decisions/0022-todo-sync.md)). |
 
 Ingredient JSON (from the LLM tool schema): `{name, amount|null, unit|null, note|null, prep|null, category}`. `note` is a variant that matters when buying ("light", "Bio") and goes on the shopping list; `prep` a preparation hint ("gewürfelt", "zimmerwarm") shown only in the recipe. Units are limited to `g kg ml l EL TL Stk. Prise Bund Dose Packung`; categories to `importer.CATEGORIES`.
@@ -186,6 +188,7 @@ Second add-on, same shape: one container, FastAPI on port 8100 behind ingress, S
 | `recipe_favorites` | (`person_id`, `recipe_id`) |
 | `measurements` | (`person_id`, `kind`, `day`): `value` (`weight` in kg, `hip`/`waist` in cm), `updated`; one value per kind and day (0040) |
 | `ha_sensors` | (`person_id`, `key` unique): persons who switched on their sensors; `key` is the entity name part (0043) |
+| `claude_usage` | (`person`, `day`): Claude actions of a person today, as in the Essensplaner ([0050](decisions/0050-claude-limits.md)) |
 
 Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for products, quick entries and deleted recipes); 2 `entries.planner_recipe_id` (an Essensplaner recipe) and `entries.plan_id` (the plan entry recorded with "Gegessen?"); their basis is per portion (`per_portion`: its "100 g" are one portion, `grams` NULL) (0042); 3 a partial unique index `entries_plan` on `(person_id, plan_id)` of live entries (doubles marked deleted); 4 `products` and `recipes` rebuilt with `AUTOINCREMENT` ids (0045). Entries' `updated` is a microsecond stamp, always later than the one before (`stamp()`); `tx(immediate=True)` where a check decides (0045).
 

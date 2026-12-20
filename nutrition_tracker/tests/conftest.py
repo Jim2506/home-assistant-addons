@@ -13,7 +13,7 @@ for var in ("MEAL_PLANNER_URL", "SUPERVISOR_TOKEN"):  # no Essensplaner unless a
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import config, db, link, llm, main, products, schema, state  # noqa: E402
+from app import claude, config, db, link, llm, main, products, schema, state  # noqa: E402
 
 # What the app's startup (main.lifespan) makes; API tests use TestClient without it.
 os.makedirs(config.THUMBS, exist_ok=True)
@@ -43,6 +43,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB", str(tmp_path / "test.db"))
     monkeypatch.setattr(config, "THUMBS", str(tmp_path))
     schema.init_db()
+    claude._recent.clear()  # each test starts with a fresh minute of Claude actions
 
     # Any request through requests, and any socket to another host, fails the test (stub what you need).
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", no_transport)
