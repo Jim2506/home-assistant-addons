@@ -1,3 +1,9 @@
+## 0.6.0
+
+- **Sensors in Home Assistant:** in Profil, "Meine Werte als Sensoren" makes six sensors of your day: `sensor.ernaehrung_<name>_kcal_heute` (with goal and remaining as attributes), `_kcal_uebrig`, `_eiweiss_heute`, `_kohlenhydrate_heute`, `_fett_heute` and `_gewicht` (latest weight, with BMI). They are off by default, since every Home Assistant user can see sensors; switching them off removes them. They update right after each change and every ten minutes (for the new day).
+- **Blueprint "Ans Eintragen erinnern":** an evening notification (default 20:00) when less than a threshold (default 800 kcal) was entered today. Import link in the documentation.
+- The add-on now asks Home Assistant for its API (`homeassistant_api`), only to write these sensors.
+
 ## 0.5.0
 
 - **With the Essensplaner** (the first add-on of this repository): if it is installed, the two find each other by themselves.

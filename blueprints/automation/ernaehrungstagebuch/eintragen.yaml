@@ -1,0 +1,63 @@
+# Evening reminder when little was entered today, from sensor.ernaehrung_<person>_kcal_heute (decision 0043).
+blueprint:
+  name: "Ernährungstagebuch: Ans Eintragen erinnern"
+  description: >-
+    Erinnert abends aufs Handy, wenn heute noch wenig im Ernährungstagebuch steht,
+    z. B. „Heute erst 640 kcal eingetragen. Fehlt noch etwas?“. Braucht im
+    Ernährungstagebuch unter Profil eingeschaltete Sensoren („Meine Werte als
+    Sensoren“); als Sensor den von „kcal heute“ der Person wählen.
+  domain: automation
+  source_url: https://github.com/Jim2506/home-assistant-addons/blob/main/blueprints/automation/ernaehrungstagebuch/eintragen.yaml
+  input:
+    kcal_sensor:
+      name: Sensor „kcal heute“
+      description: Der Sensor der Person, z. B. sensor.ernaehrung_jona_kcal_heute.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    notify_device:
+      name: Handy
+      description: Gerät mit der Home-Assistant-App, das die Erinnerung bekommt.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    time:
+      name: Uhrzeit
+      default: "20:00:00"
+      selector:
+        time: {}
+    below:
+      name: Weniger als
+      description: Erinnert nur, wenn heute weniger kcal eingetragen sind.
+      default: 800
+      selector:
+        number:
+          min: 0
+          max: 5000
+          step: 50
+          unit_of_measurement: kcal
+
+mode: single
+
+variables:
+  kcal_sensor: !input kcal_sensor
+
+triggers:
+  - trigger: time
+    at: !input time
+
+conditions:
+  - condition: numeric_state
+    entity_id: !input kcal_sensor
+    below: !input below
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: Ernährungstagebuch
+    message: >-
+      {% set kcal = states(kcal_sensor) | int(0) %}
+      {{ 'Heute noch nichts eingetragen.' if kcal == 0 else 'Heute erst ' ~ kcal ~ ' kcal eingetragen.' }} Fehlt noch etwas?

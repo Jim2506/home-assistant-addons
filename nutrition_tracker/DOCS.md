@@ -101,6 +101,19 @@ Sind beide Add-ons aus diesem Repository installiert und gestartet, finden sie s
 
 Dafür braucht das Add-on Zugriff auf die Supervisor-API von Home Assistant (`hassio_api`); damit liest es nur, ob und wo der Essensplaner läuft.
 
+## In Home Assistant
+
+Unter **Profil** → **In Home Assistant** macht **Meine Werte als Sensoren** sechs Sensoren aus deinem Tag, z. B. für ein Dashboard oder eine Automation. Der Name kommt von deiner Person in Home Assistant (z. B. `jona`):
+
+- `sensor.ernaehrung_jona_kcal_heute`: heute eingetragene kcal; als Attribute das Ziel, was übrig ist, und die Zahl der Einträge
+- `sensor.ernaehrung_jona_kcal_uebrig`: kcal bis zum Tagesziel (negativ, wenn drüber)
+- `sensor.ernaehrung_jona_eiweiss_heute`, `_kohlenhydrate_heute`, `_fett_heute`: Gramm heute
+- `sensor.ernaehrung_jona_gewicht`: zuletzt eingetragenes Gewicht, mit Datum und BMI
+
+Die Sensoren ändern sich gleich nach jedem Eintrag und sonst alle zehn Minuten (zum Beispiel um Mitternacht). Sie sind aus, bis du sie einschaltest, denn **Sensoren kann jeder Benutzer dieses Home Assistant sehen**; das Tagebuch selbst bleibt privat. Ausschalten entfernt sie wieder. Dafür braucht das Add-on Zugriff auf die API von Home Assistant (`homeassistant_api`); es schreibt damit nur diese Sensoren.
+
+**Ans Eintragen erinnern:** Abends (Standard 20 Uhr) eine Benachrichtigung aufs Handy, wenn heute weniger als eine Grenze (Standard 800 kcal) eingetragen ist, z. B. „Heute erst 450 kcal eingetragen. Fehlt noch etwas?“. Braucht den Sensor „kcal heute“. [Blueprint übernehmen](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJim2506%2Fhome-assistant-addons%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fernaehrungstagebuch%2Feintragen.yaml)
+
 ## Produkte
 
 Unter **Profil** → **Produkte**: alle Produkte mit ihren Werten pro 100 g. **Produkt scannen** oder **Von Hand** legt eins an; antippen zum Ändern (auch Portionsgrößen wie „Scheibe = 40 g“) oder Löschen. Gelöschte Produkte bleiben in bereits eingetragenen Tagebucheinträgen und in Rezepten erhalten. Wird ein Produkt korrigiert, ändern sich die Rezepte damit.

@@ -46,6 +46,7 @@
   - [0040: Tracker phase 3: body measurements and Bericht](decisions/0040-tracker-body-and-report.md)
   - [0041: Tracker phase 4: data on the phone, queued changes](decisions/0041-tracker-offline.md)
   - [0042: Tracker phase 5: link with the Essensplaner](decisions/0042-tracker-essensplaner-link.md)
+  - [0043: Tracker phase 6: sensors in Home Assistant](decisions/0043-tracker-ha-sensors.md)
 
 ## Origin
 

@@ -3,6 +3,7 @@
 Persons are the HA users that open the tracker (ingress user headers). Diary, goals, favourites
 and the recently searched products are private per person; products are shared.
 """
+import asyncio
 import base64
 import json
 import logging
@@ -11,7 +12,7 @@ import os
 import sqlite3
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import urlparse
@@ -33,7 +34,7 @@ if OPTS.get("anthropic_api_key"):
     os.environ["ANTHROPIC_API_KEY"] = OPTS["anthropic_api_key"]
 if OPTS.get("model"):
     os.environ["ANTHROPIC_MODEL"] = OPTS["model"]
-from app import link, llm, products  # noqa: E402
+from app import ha_sensors, link, llm, products  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 mimetypes.add_type("text/javascript", ".js")  # some platforms (Windows registry) map .js to text/plain
@@ -112,6 +113,9 @@ SCHEMA = (
     # (kg), hip, waist (cm). Private like the diary.
     "CREATE TABLE IF NOT EXISTS measurements(person_id TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL, value REAL NOT NULL, "
     "updated TEXT, PRIMARY KEY(person_id, kind, day))",
+    # Persons who show their day as HA sensors (decision 0043), added in 0.6.0; key: the part of the entity
+    # ids (sensor.ernaehrung_<key>_kcal_heute), fixed when switched on.
+    "CREATE TABLE IF NOT EXISTS ha_sensors(person_id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE)",
 )
 
 
@@ -174,8 +178,24 @@ init_db()
 
 # The Essensplaner, if installed in the same Home Assistant (decision 0042).
 PLANNER = link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL")
+SENSORS = None  # inside HA: the persons' sensors (decision 0043)
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(_app):
+    """Inside HA (Supervisor token present): publish the sensors of the persons who switched them on."""
+    global SENSORS
+    task = None
+    if token := os.environ.get("SUPERVISOR_TOKEN"):
+        SENSORS = ha_sensors.PersonSensors(ha_sensors.HaApi(token), sensor_persons, sensor_day)
+        task = asyncio.create_task(SENSORS.run())
+    yield
+    SENSORS = None
+    if task:
+        task.cancel()
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -194,6 +214,8 @@ async def revalidate_static(request: Request, call_next):
     response = await call_next(request)
     if not request.url.path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-cache")
+    elif request.method != "GET" and response.status_code < 400 and SENSORS:
+        SENSORS.changed()  # an entry, measurement or goal may have changed: publish the sensors now
     return response
 
 
@@ -211,7 +233,7 @@ FIELD_LABELS = {
     "total_grams": "Gesamtgewicht", "items": "Zutaten", "item": "Zutat", "all": "Alle", "persons": "Personen",
     "kind": "Art", "value": "Wert", "days": "Zeitraum", "from": "Von", "to": "Bis",
     "planner_recipe_id": "Rezept aus dem Essensplaner", "plan_id": "Planeintrag", "meal": "Mahlzeit",
-    "thumbnail": "Bild", "products": "Produkte", "ref": "Produkt", "plans": "Planeinträge",
+    "thumbnail": "Bild", "products": "Produkte", "ref": "Produkt", "plans": "Planeinträge", "on": "Sensoren",
 }
 
 
@@ -287,9 +309,17 @@ def profile_of(pid):
     }
 
 
+def sensors_of(pid):
+    """available: inside HA; key: switched on, with these entity ids."""
+    row = q("SELECT key FROM ha_sensors WHERE person_id=?", pid)
+    key = row[0]["key"] if row else None
+    return {"available": SENSORS is not None, "on": bool(key), "entities": ha_sensors.entity_ids(key) if key else []}
+
+
 @app.get("/api/profile")
 def get_profile(me: Person):
-    return {"person": me, "llm": llm.available(), "planner": PLANNER.available(), **profile_of(me["id"])}
+    return {"person": me, "llm": llm.available(), "planner": PLANNER.available(), "sensors": sensors_of(me["id"]),
+            **profile_of(me["id"])}
 
 
 @app.put("/api/profile")
@@ -1219,6 +1249,46 @@ def import_products(b: MoveIn):
         except HTTPException:  # a broken picture: the product comes without it
             ids[str(p.ref)] = insert_product(p.model_copy(update={"photo": None}))
     return {"ids": ids}
+
+
+# --- Sensors in Home Assistant (decision 0043) -----------------------------------------------------
+
+def sensor_persons():
+    return q("SELECT s.person_id id, s.key, coalesce(p.name, 'Unbekannt') name FROM ha_sensors s "
+             "LEFT JOIN persons p ON p.id=s.person_id ORDER BY s.key")
+
+
+def sensor_day(pid):
+    """Today of a person for the sensors: sums of kcal and macros, goals, number of entries, latest weight."""
+    day = date.today().isoformat()
+    rows = q("SELECT kcal, protein, carbs, fat FROM entries WHERE person_id=? AND day=? AND deleted=0", pid, day)
+    profile = profile_of(pid)
+    w = q("SELECT day, value FROM measurements WHERE person_id=? AND kind='weight' ORDER BY day DESC LIMIT 1", pid)
+    return {"day": day, "totals": {k: sum(r[k] or 0 for r in rows) for k in products.MACROS}, "goals": profile["goals"],
+            "entries": len(rows),
+            "weight": {"value": w[0]["value"], "day": w[0]["day"], "bmi": bmi(w[0]["value"], profile["height_cm"])} if w else None}
+
+
+class SensorsIn(BaseModel):
+    on: bool
+
+
+@app.put("/api/sensors")
+def set_sensors(b: SensorsIn, me: Person):
+    """Show (or no longer show) this person's day as HA sensors; every HA user can read them."""
+    if b.on:
+        if SENSORS is None:
+            raise HTTPException(400, "Sensoren gibt es nur, wenn das Add-on in Home Assistant läuft.")
+        if not me["identified"]:
+            raise HTTPException(400, "Ohne Home-Assistant-Benutzer gibt es keine Sensoren.")
+        if not q("SELECT 1 FROM ha_sensors WHERE person_id=?", me["id"]):
+            taken = {r["key"] for r in q("SELECT key FROM ha_sensors")}
+            q("INSERT INTO ha_sensors(person_id, key) VALUES(?,?)", me["id"], SENSORS.key_for(me, taken))
+    elif row := q("SELECT key FROM ha_sensors WHERE person_id=?", me["id"]):
+        q("DELETE FROM ha_sensors WHERE person_id=?", me["id"])
+        if SENSORS:
+            SENSORS.forget(row[0]["key"])
+    return sensors_of(me["id"])
 
 
 # --- Body measurements and Bericht (decision 0040) -------------------------------------------------

@@ -37,8 +37,32 @@ registerView('profile', async () => {
       </div>
       <p class="err" id="pm" role="status"></p>
       <button class="btn block" data-act="saveProfile">Speichern</button>
+      ${p.sensors?.available && p.person.identified ? html`<h4>In Home Assistant</h4>${sensorsBlock(p.sensors)}` : ''}
       ${p.llm ? '' : html`<p class="mut small-print">Ohne Anthropic-API-Key in der Add-on-Konfiguration lassen sich Packungsfotos nicht auslesen und allgemeine Lebensmittel nicht schätzen. Scannen und Open Food Facts gehen auch so.</p>`}
     </div>`;
+});
+
+// Sensors in Home Assistant (decision 0043): off by default, since every HA user can read them.
+const sensorsBlock = (s) => html`
+  <div id="sensors">
+    <label class="switch-row"><input type="checkbox" data-change="toggleSensors" ${s.on ? html`checked` : ''}>
+      <span>Meine Werte als Sensoren<small class="note">kcal und Makros von heute, übrige kcal und das letzte Gewicht, für Dashboards und Automationen</small></span></label>
+    <p class="mut small-print">${s.on ? html`Sensoren: ${s.entities[0].replace('_kcal_heute', '_…')} (kcal_heute, kcal_uebrig, eiweiss_heute, kohlenhydrate_heute, fett_heute, gewicht).` : ''}
+      Sensoren kann jeder Benutzer dieses Home Assistant sehen. Das Tagebuch selbst bleibt privat.</p>
+  </div>`;
+
+on('toggleSensors', async (el) => {
+  el.disabled = true;
+  try {
+    const s = await api('sensors', 'PUT', { on: el.checked });
+    $('#sensors').outerHTML = String(sensorsBlock(s));
+    toast(s.on ? 'Sensoren angelegt' : 'Sensoren entfernt');
+  } catch (e) {
+    el.checked = !el.checked;
+    el.disabled = false;
+    throw e;
+  }
+  profile().catch(() => {});
 });
 
 const weekText = (kcal) => (kcal ? `Wochenziel: ${num(Math.round(kcal * 7))} kcal (7 × Tagesziel)` : 'Das Wochenziel ist 7 × das Tagesziel.');

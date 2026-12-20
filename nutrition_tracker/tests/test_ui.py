@@ -464,3 +464,39 @@ def test_unknown_barcode_offline_is_entered_later(page, local, monkeypatch):
     expect(page.locator(".row.parked")).to_have_count(0)
     expect(page.locator(".row.entry")).to_contain_text("Vollmilch")
     expect(page.locator(".summary")).to_contain_text("160 kcal gegessen")
+
+
+# --- Phase 6: sensors in Home Assistant (decision 0043) ---------------------------------------------
+
+def test_sensors_switched_on_and_off_in_the_profile(browser, base_url, monkeypatch):
+    from test_sensors import FakeHa
+    from app.ha_sensors import PersonSensors
+    fake = FakeHa({"jona": "u-anna"})
+    monkeypatch.setattr(main, "SENSORS", PersonSensors(fake, main.sensor_persons, main.sensor_day))
+    errors = []
+    context = browser.new_context(viewport=PHONE, locale="de-DE",
+                                  extra_http_headers={"X-Remote-User-Id": "u-anna", "X-Remote-User-Display-Name": "Anna"})
+    page = context.new_page()
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(base_url)
+    page.get_by_role("button", name="Profil").click()
+    switch = page.get_by_label("Meine Werte als Sensoren")
+    expect(switch).not_to_be_checked()
+    expect(page.locator("#sensors")).to_contain_text("Sensoren kann jeder Benutzer dieses Home Assistant sehen.")
+    switch.check()
+    expect(page.locator("#toast")).to_contain_text("Sensoren angelegt")
+    expect(page.locator("#sensors")).to_contain_text("sensor.ernaehrung_jona_…")
+    main.SENSORS.publish()
+    assert fake.states_["sensor.ernaehrung_jona_kcal_heute"]["state"] == 0
+    page.get_by_label("Meine Werte als Sensoren").uncheck()
+    expect(page.locator("#toast")).to_contain_text("Sensoren entfernt")
+    main.SENSORS.publish()
+    assert "sensor.ernaehrung_jona_kcal_heute" not in fake.states_
+    context.close()
+    assert errors == []
+
+
+def test_no_sensor_switch_outside_home_assistant(page):
+    page.get_by_role("button", name="Profil").click()
+    expect(page.get_by_role("button", name="Speichern")).to_be_visible()
+    expect(page.locator("#sensors")).to_have_count(0)

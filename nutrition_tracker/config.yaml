@@ -1,5 +1,5 @@
 name: Ernährungstagebuch
-version: "0.5.0"
+version: "0.6.0"
 slug: nutrition_tracker
 description: Ernährungstagebuch mit Kalorien, Makros und Produkt-Scanner, privat pro Person
 arch: [amd64, aarch64]
@@ -7,6 +7,7 @@ init: false
 ingress: true
 ingress_port: 8100
 hassio_api: true  # finds the Essensplaner of the same repository (add-on info, decision 0042)
+homeassistant_api: true  # sensors of the persons who switch them on (decision 0043)
 panel_icon: mdi:nutrition
 panel_title: Ernährung
 panel_admin: false  # every HA user keeps their own diary, so all must see the panel
