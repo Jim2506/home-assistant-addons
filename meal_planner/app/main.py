@@ -632,6 +632,13 @@ async def german_validation_error(request: Request, exc: RequestValidationError)
     return JSONResponse(status_code=422, content={"detail": "Ungültige Eingabe: " + ", ".join(fields)})
 
 
+@app.get("/api/health")
+def health():
+    """For the Supervisor's watchdog (config.yaml, decision 0046): the app answers and the database opens."""
+    q("SELECT 1")
+    return {"ok": True}
+
+
 @app.get("/api/meta")
 def meta():
     """Allowed units and categories (store order) for the recipe editor."""

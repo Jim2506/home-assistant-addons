@@ -25,6 +25,7 @@ MISSING_TTL = 30
 RECHECK_S = 5  # an unknown caller makes us ask the Supervisor again at most this often
 INGRESS_IP = "172.30.32.2"  # the Supervisor, which forwards ingress requests
 PARTNER_PATHS = ("/api/link/", "/thumbs/")  # what the other add-on calls
+HEALTH_PATH = "/api/health"  # config.yaml watchdog (decision 0046)
 USER_HEADERS = ("x-remote-user-id", "x-remote-user-name", "x-remote-user-display-name")  # forwarded to the other
 
 log = logging.getLogger("link")
@@ -95,6 +96,8 @@ class Partner:
         HA everything else only through ingress, and pictures also from the other add-on."""
         if path.startswith("/api/link/"):
             return self.calls_from(ip)
+        if path == HEALTH_PATH:  # the Supervisor's watchdog; says nothing about anyone's data
+            return True
         if not os.environ.get("SUPERVISOR_TOKEN") or ip == INGRESS_IP:
             return True
         return path.startswith(PARTNER_PATHS) and self.calls_from(ip)

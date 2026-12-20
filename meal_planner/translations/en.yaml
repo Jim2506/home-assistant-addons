@@ -1,0 +1,38 @@
+configuration:
+  anthropic_api_key:
+    name: Anthropic API key
+    description: Needed to extract recipes.
+  model:
+    name: Model
+    description: Claude model used to extract recipes.
+  instagram_sessionid:
+    name: Instagram session ID
+    description: >-
+      Optional. Value of the "sessionid" cookie from a browser that is logged in
+      to Instagram (see the documentation). Helps when Instagram blocks requests
+      without login. Takes precedence over the cookie file.
+  instagram_cookies:
+    name: Instagram cookies
+    description: >-
+      Optional. Path to a cookies.txt (Netscape format) of a browser logged in to
+      Instagram, e.g. /share/instagram_cookies.txt. Helps when Instagram blocks
+      requests without login.
+  update_ytdlp:
+    name: Keep the Instagram download current
+    description: >-
+      Updates the tool that reads Instagram (yt-dlp) at start and once a day.
+      Instagram changes often; without updates, imports can fail until the next
+      add-on version.
+  todo_entity:
+    name: To-do list in Home Assistant
+    description: >-
+      Optional. Entity of a to-do list, e.g. todo.shopping_list. The shopping list
+      is kept in sync with it: items appear in Home Assistant (app, dashboard,
+      Assist), checking off and adding work in both directions. Best use a
+      separate, empty list.
+  plan_sensors:
+    name: Plan as sensors
+    description: >-
+      Provides today's and tomorrow's meals as sensors in Home Assistant
+      (sensor.essensplaner_heute, sensor.essensplaner_morgen), e.g. for a
+      dashboard card or a morning announcement.

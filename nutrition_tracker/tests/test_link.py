@@ -130,3 +130,10 @@ def test_a_call_forwards_the_ha_user_and_fails_softly(partner, monkeypatch):
     monkeypatch.delenv("SUPERVISOR_TOKEN")
     with pytest.raises(link.Unavailable):
         partner.call("GET", "/api/link/x")
+
+
+def test_the_watchdog_reaches_the_health_check_from_anywhere(partner, monkeypatch):
+    """The Supervisor's watchdog calls /api/health over the internal network, not through ingress (0046)."""
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME}))
+    assert partner.admits(link.HEALTH_PATH, "172.30.32.1")
+    assert not partner.admits("/api/health/x", "172.30.32.1")

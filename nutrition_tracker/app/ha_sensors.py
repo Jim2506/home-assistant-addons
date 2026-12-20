@@ -6,18 +6,22 @@ _kohlenhydrate_heute, _fett_heute (g), _gewicht (latest weight in kg, with its d
 
 HA states can be read by every HA user, so the diary stays private unless a person switches the sensors
 on in Profil. They are set through HA's REST API like the Essensplaner's plan sensors (0031): not stored
-by HA across its restarts, so published again every PUBLISH_S, after every change and, with the same
-interval, after midnight. Switching off deletes them.
+by HA across its restarts, so every CHECK_S the loop asks HA whether they are still there and publishes
+them again if not (decision 0046); also after every change, when the day changes and every PUBLISH_S.
+Switching off deletes them.
 """
 import asyncio
 import logging
 import re
 import threading
+import time
+from datetime import date
 
 import requests
 
 API = "http://supervisor/core/api"
 PUBLISH_S = 600
+CHECK_S = 60  # how often HA is asked whether the sensors are still there (gone after its restart)
 PREFIX = "sensor.ernaehrung_"
 # suffix, name, unit, icon
 SENSORS = (
@@ -95,14 +99,22 @@ class HaApi:
         if r.status_code >= 400 and r.status_code != 404:
             raise RuntimeError(f"{entity_id}: HTTP {r.status_code}")
 
+    def exists(self, entity_id):
+        r = requests.get(f"{API}/states/{entity_id}", headers=self.headers, timeout=15)
+        if r.status_code == 404:
+            return False
+        r.raise_for_status()
+        return True
+
 
 class PersonSensors:
     """persons() -> [{id, name, key}] who switched the sensors on; day_of(person id) -> the data of
     sensor_states. api: HaApi (tests replace it)."""
 
-    def __init__(self, api, persons, day_of, interval_s=PUBLISH_S):
-        self.api, self.persons, self.day_of, self.interval_s = api, persons, day_of, interval_s
+    def __init__(self, api, persons, day_of, interval_s=PUBLISH_S, check_s=CHECK_S, today=date.today):
+        self.api, self.persons, self.day_of, self.interval_s, self.check_s, self.today = api, persons, day_of, interval_s, check_s, today
         self.wake = asyncio.Event()
+        self.loop = None
         self.lock = threading.Lock()
         self.gone = set()  # keys of persons who switched off: their states are deleted
 
@@ -118,12 +130,27 @@ class PersonSensors:
         return unique_key(slug(people.get(person["id"]) or person["name"]) or "person", taken)
 
     def changed(self):
-        self.wake.set()
+        """Called after a change (also from worker threads): publish soon."""
+        if self.loop:
+            self.loop.call_soon_threadsafe(self.wake.set)  # asyncio.Event isn't thread-safe
+        else:
+            self.wake.set()
 
     def forget(self, key):
         with self.lock:
             self.gone.add(key)
-        self.wake.set()
+        self.changed()
+
+    def due(self, published):
+        """published: (monotonic time, day) of the last publish, or None. True if HA lost the states
+        (restarted), the day changed, the last publish is PUBLISH_S ago or states are to be deleted."""
+        if published is None or time.monotonic() - published[0] >= self.interval_s or published[1] != self.today():
+            return True
+        with self.lock:
+            if self.gone:
+                return True
+        persons = self.persons()
+        return bool(persons) and not self.api.exists(entity_ids(persons[0]["key"])[0])
 
     def publish(self):
         with self.lock:
@@ -141,13 +168,19 @@ class PersonSensors:
                 self.api.post(entity, body)
 
     async def run(self):
+        self.loop = asyncio.get_running_loop()
+        published, woken = None, False
         while True:
+            self.wake.clear()  # before publishing: a change meanwhile wakes the next round
             try:
-                await asyncio.to_thread(self.publish)
-            except Exception as e:  # HA restarting: try again next round
+                if woken or await asyncio.to_thread(self.due, published):
+                    await asyncio.to_thread(self.publish)
+                    published = (time.monotonic(), self.today())
+            except Exception as e:  # HA restarting: try again at the next check
                 log.warning("publishing sensors failed: %s", e)
+                published = None
             try:
-                await asyncio.wait_for(self.wake.wait(), self.interval_s)
+                await asyncio.wait_for(self.wake.wait(), self.check_s)
+                woken = True
             except TimeoutError:
-                pass
-            self.wake.clear()
+                woken = False
