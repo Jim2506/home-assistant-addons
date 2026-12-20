@@ -39,6 +39,7 @@
   - [0033: Times and nutrition per recipe; adjustable cooking timers](decisions/0033-times-nutrition-cooking-fixes.md)
   - [0034: Products from barcodes, nutrition calculated from ingredients](decisions/0034-products-and-ingredient-nutrition.md)
   - [0035: Plan entries without recipe](decisions/0035-plan-entries-without-recipe.md)
+  - [0036: Ingredients in the freezer, marked per plan entry](decisions/0036-freezer-marks-per-plan-entry.md)
 
 ## Origin
 

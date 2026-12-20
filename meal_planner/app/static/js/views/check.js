@@ -12,10 +12,11 @@ export const fold = (name) => name.trim().toLowerCase().replaceAll('ß', 'ss');
 let ctx = null; // { save(excluded names), back() }
 
 // recipe: the full recipe; servings: amounts are scaled to them; excluded: folded names left
-// off (null: the pantry staples); save(names) stores the choice; back() for "Abbrechen".
-export async function checkDialog({ recipe, servings, excluded = null, save, back = closeDialog, ok = 'Auf die Liste' }) {
+// off (null: the pantry staples and alsoOff, e.g. what is in the freezer for this plan entry);
+// save(names) stores the choice; back() for "Abbrechen".
+export async function checkDialog({ recipe, servings, excluded = null, alsoOff = [], save, back = closeDialog, ok = 'Auf die Liste' }) {
   const pantry = new Set((await api('pantry')).map(fold));
-  const off = new Set(excluded ?? recipe.ingredients.map((i) => fold(i.name)).filter((n) => pantry.has(n)));
+  const off = new Set(excluded ?? [...recipe.ingredients.map((i) => fold(i.name)).filter((n) => pantry.has(n)), ...alsoOff.map(fold)]);
   const factor = servings && recipe.servings ? servings / recipe.servings : 1;
   ctx = { save, back };
   openDialog(html`

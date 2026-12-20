@@ -1,11 +1,13 @@
 # Evening reminder to take tomorrow's frozen ingredients out of the freezer, from the attributes
-# "frozen" and "meat_fish" of sensor.essensplaner_morgen (decision 0032).
+# "thaw" (marked in the planner, decision 0036), "frozen" and optionally "meat_fish" of
+# sensor.essensplaner_morgen (decision 0032).
 blueprint:
   name: "Essensplaner: Ans Auftauen erinnern"
   description: >-
     Erinnert am Vorabend daran, Zutaten für die Gerichte von morgen aus dem Tiefkühler zu
-    nehmen, z. B. „Hähnchenbrust, Erbsen (Hähnchen-Gyros-Bowl)“. Berücksichtigt Zutaten der
-    Kategorie „Tiefkühl“ und auf Wunsch „Fleisch & Fisch“; Reste-Tage brauchen nichts.
+    nehmen, z. B. „Hackfleisch, Erbsen (Bolognese)“. Berücksichtigt Zutaten, die im Planer
+    unter ⋮ als „Liegt im Tiefkühler“ markiert sind, Zutaten der Kategorie „Tiefkühl“ und
+    auf Wunsch alle aus „Fleisch & Fisch“; Reste-Tage brauchen nichts.
     Gibt es nichts aufzutauen, kommt keine Nachricht. Braucht das Add-on Essensplaner mit
     eingeschalteter Option „Plan als Sensoren“.
   domain: automation
@@ -24,9 +26,11 @@ blueprint:
       selector:
         time: {}
     include_meat:
-      name: Fleisch und Fisch einbeziehen
-      description: Auch an Fleisch und Fisch erinnern (liegt oft eingefroren im Tiefkühler).
-      default: true
+      name: Immer an Fleisch und Fisch erinnern
+      description: >-
+        Auch an Fleisch und Fisch erinnern, die nicht als „Liegt im Tiefkühler“ markiert sind
+        (für Haushalte, die Fleisch fast immer eingefroren haben).
+      default: false
       selector:
         boolean: {}
 
@@ -35,13 +39,14 @@ mode: single
 variables:
   include_meat: !input include_meat
   thaw: >-
+    {% set marked = state_attr('sensor.essensplaner_morgen', 'thaw') or [] %}
     {% set frozen = state_attr('sensor.essensplaner_morgen', 'frozen') or [] %}
     {% set meat = state_attr('sensor.essensplaner_morgen', 'meat_fish') or [] %}
-    {{ (frozen + (meat if include_meat else [])) | unique | list }}
+    {{ (marked + frozen + (meat if include_meat else [])) | unique | list }}
   dishes: >-
     {% set ns = namespace(titles=[]) %}
     {% for m in state_attr('sensor.essensplaner_morgen', 'meals') or [] %}
-      {% if (m.frozen or []) + ((m.meat_fish or []) if include_meat else []) %}
+      {% if (m.thaw or []) + (m.frozen or []) + ((m.meat_fish or []) if include_meat else []) %}
         {% set ns.titles = ns.titles + [m.title] %}
       {% endif %}
     {% endfor %}

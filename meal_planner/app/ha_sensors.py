@@ -1,10 +1,11 @@
 """Today's and tomorrow's meals as Home Assistant sensors (decision 0031).
 
 sensor.essensplaner_heute / sensor.essensplaner_morgen: state = the planned titles ("Nichts
-geplant" if none), attribute "meals" = [{title, meal, servings, leftover, frozen, meat_fish}].
+geplant" if none), attribute "meals" = [{title, meal, servings, leftover, frozen, meat_fish, thaw}].
 "frozen" / "meat_fish" (also per day, without duplicates): ingredients of the categories
 "Tiefkühl" and "Fleisch & Fisch" of the meals cooked that day, for a reminder to thaw them
-(blueprints/, decision 0032). For dashboard cards, morning announcements and automations.
+(blueprints/, decision 0032). "thaw": ingredients marked in the planner as being in the freezer
+for that meal (decision 0036). For dashboard cards, morning announcements and automations.
 
 Set through HA's REST API (POST /api/states/...). Such states are not stored by HA across its
 own restarts, so they are published again every PUBLISH_S, after every change in the planner
@@ -24,13 +25,14 @@ log = logging.getLogger("meal_planner.sensors")
 
 
 def sensor_state(meals):
-    """meals: [{title, meal, servings, leftover, frozen?, meat_fish?}] of one day -> (state, attributes)."""
+    """meals: [{title, meal, servings, leftover, frozen?, meat_fish?, thaw?}] of one day -> (state, attributes)."""
     titles = [m["title"] for m in meals]
     state = ", ".join(titles) if titles else "Nichts geplant"
     if len(state) > STATE_MAX:
         state = state[: STATE_MAX - 1] + "…"
     merged = lambda key: list(dict.fromkeys(n for m in meals for n in m.get(key, ())))
-    return state, {"meals": meals, "count": len(meals), "frozen": merged("frozen"), "meat_fish": merged("meat_fish")}
+    return state, {"meals": meals, "count": len(meals), "frozen": merged("frozen"), "meat_fish": merged("meat_fish"),
+                   "thaw": merged("thaw")}
 
 
 class PlanSensors:

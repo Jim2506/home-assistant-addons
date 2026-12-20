@@ -198,6 +198,8 @@ MIGRATIONS = (
     ("recipes.facts", lambda c: ensure_column(c, "recipes", "facts", "facts TEXT")),
     # Own text of a plan entry without recipe ("Essen bei Oma"); recipe_id is NULL then (decision 0035).
     ("plan.title", lambda c: ensure_column(c, "plan", "title", "title TEXT")),
+    # Ingredients of this plan entry that are in the freezer at home: JSON list of names (decision 0036).
+    ("plan.thaw", lambda c: ensure_column(c, "plan", "thaw", "thaw TEXT")),
 )
 
 
@@ -397,6 +399,8 @@ class PlanIn(BaseModel):
 class PlanMoveIn(BaseModel):
     day: date | None = None
     title: PlanTitle | None = None  # entries without recipe only
+    # Ingredients in the freezer for this entry (decision 0036); None keeps, [] clears. Recipe entries only.
+    thaw: list[IngredientName] | None = Field(None, max_length=50)
     servings: int | None = Field(None, ge=1, le=100)
     meal: Literal[(*MEALS, "")] | None = None  # "" removes the slot, None keeps it
 
@@ -508,7 +512,8 @@ def plan_of_day(day):
         leftover = bool(r["leftover_of"])
         ings = [] if leftover or not r["recipe_id"] else recipe(r["recipe_id"])["ingredients"]
         meals.append({"title": r["title"], "meal": r["meal"], "servings": r["servings"], "leftover": leftover,
-                      **{key: [i["name"] for i in ings if i.get("category") == cat] for key, cat in THAW_CATEGORIES.items()}})
+                      **{key: [i["name"] for i in ings if i.get("category") == cat] for key, cat in THAW_CATEGORIES.items()},
+                      "thaw": [] if leftover else r["thaw"]})
     return meals
 
 
@@ -566,7 +571,7 @@ FIELD_LABELS = {
     "format": "Format", "ean": "EAN", "brand": "Marke", "quantity": "Füllmenge", "package_grams": "Packungsgewicht",
     "piece_grams": "Gewicht pro Stück", "saturated_fat": "Gesättigte Fettsäuren", "sugar": "Zucker",
     "fiber": "Ballaststoffe", "salt": "Salz", "portions": "Portionen", "grams": "Gramm", "image_url": "Bild",
-    "photo": "Foto", "product_id": "Produkt", "image": "Foto", "products": "Produkte", "links": "Zutaten",
+    "photo": "Foto", "product_id": "Produkt", "thaw": "Im Tiefkühler", "image": "Foto", "products": "Produkte", "links": "Zutaten",
 }
 
 
@@ -1441,13 +1446,21 @@ def merge_ingredients(b: MergeIn):
 
 @app.get("/api/plan")
 def get_plan(start: date, days: Annotated[int, Query(ge=1, le=62)] = 7):
+    """Plan entries in range (see plan_rows); thaw: names of ingredients in the freezer (decision 0036)."""
+    rows = plan_rows(start, days)
+    for r in rows:
+        r["thaw"] = json.loads(r["thaw"] or "[]")
+    return rows
+
+
+def plan_rows(start, days):
     """Plan entries in range; list_id is the shopping_recipes id if the entry is on the list.
     leftover_of/leftover_day: the entry eats the leftovers of that (cook day) entry.
     recipe_id NULL: an entry without recipe, title is its own text (decision 0035)."""
     end = start + timedelta(days=days)
     return q(
         "SELECT p.id,p.day,p.servings,p.recipe_id,p.meal,p.leftover_of,lp.day leftover_day,"
-        "coalesce(r.title,p.title) title,r.thumbnail,s.id list_id "
+        "coalesce(r.title,p.title) title,r.thumbnail,s.id list_id,p.thaw "
         "FROM plan p LEFT JOIN recipes r ON r.id=p.recipe_id LEFT JOIN shopping_recipes s ON s.plan_id=p.id "
         "LEFT JOIN plan lp ON lp.id=p.leftover_of "
         "WHERE p.day>=? AND p.day<? AND (p.recipe_id IS NULL OR r.id IS NOT NULL) "
@@ -1546,8 +1559,10 @@ def update_plan(pid: int, b: PlanMoveIn):
     """Move an entry to another day and/or change its servings (the list keeps its own servings),
     or the text of an entry without recipe."""
     with tx() as c:
-        if not (row := run(c, "SELECT recipe_id FROM plan WHERE id=?", pid)):
+        if not (row := run(c, "SELECT recipe_id,thaw FROM plan WHERE id=?", pid)):
             raise HTTPException(404, "Planeintrag nicht gefunden")
+        if b.thaw is not None and row[0]["recipe_id"] is not None:
+            set_thaw(c, pid, unique_names(b.thaw), json.loads(row[0]["thaw"] or "[]"))
         if b.title and row[0]["recipe_id"] is None:
             run(c, "UPDATE plan SET title=? WHERE id=?", b.title, pid)
         if b.day:
@@ -1557,6 +1572,20 @@ def update_plan(pid: int, b: PlanMoveIn):
         if b.meal is not None:
             run(c, "UPDATE plan SET meal=? WHERE id=?", b.meal or None, pid)
     return {"ok": True}
+
+
+def set_thaw(c, pid, names, old):
+    """Store the freezer ingredients of a plan entry. On the shopping list they are left off (they are at
+    home); unmarked ones come back unless they are pantry staples."""
+    run(c, "UPDATE plan SET thaw=? WHERE id=?", json.dumps(names, ensure_ascii=False) if names else None, pid)
+    listed = run(c, "SELECT id,recipe_id,excluded FROM shopping_recipes WHERE plan_id=?", pid)
+    if not listed:
+        return
+    keys, staples = {n.casefold() for n in names}, pantry_names(c)
+    unmarked = {n.casefold() for n in old} - keys - set(staples)
+    excluded = [k for k in json.loads(listed[0]["excluded"] or "[]") if k not in unmarked] + sorted(keys)
+    run(c, "UPDATE shopping_recipes SET excluded=? WHERE id=?", excluded_json(c, None, excluded), listed[0]["id"])
+    rebuild_list(c)
 
 
 @app.delete("/api/plan/{pid}")
@@ -1671,12 +1700,14 @@ def pantry_names(c):
     return {r["key"]: r["name"] for r in run(c, "SELECT key,name FROM pantry")}
 
 
-def excluded_json(c, recipe_id, names):
-    """Stored form of the left-off ingredients: given names, or (None) the recipe's pantry staples."""
+def excluded_json(c, recipe_id, names, thaw=None):
+    """Stored form of the left-off ingredients: given names, or (None) the recipe's pantry staples plus the
+    ingredients in the freezer for this plan entry (thaw: JSON list of names, decision 0036)."""
     if names is None:
         staples = pantry_names(c)
         ings = json.loads(run(c, "SELECT ingredients FROM recipes WHERE id=?", recipe_id)[0]["ingredients"])
         keys = [i["name"].strip().casefold() for i in ings if i["name"].strip().casefold() in staples]
+        keys += [n.casefold() for n in json.loads(thaw or "[]")]
     else:
         keys = [n.casefold() for n in names]
     keys = list(dict.fromkeys(keys))
@@ -1687,7 +1718,7 @@ def excluded_json(c, recipe_id, names):
 def add_list_recipe(b: ListRecipeIn):
     with tx() as c:
         if b.plan_id is not None:
-            p = run(c, "SELECT id,recipe_id,servings,leftover_of FROM plan WHERE id=?", b.plan_id)
+            p = run(c, "SELECT id,recipe_id,servings,leftover_of,thaw FROM plan WHERE id=?", b.plan_id)
             if not p:
                 raise HTTPException(404, "Planeintrag nicht gefunden")
             if p[0]["leftover_of"]:
@@ -1699,7 +1730,7 @@ def add_list_recipe(b: ListRecipeIn):
                 return {"id": existing[0]["id"]}
             lid = run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(?,?,?,?)",
                       p[0]["id"], p[0]["recipe_id"], b.servings or p[0]["servings"],
-                      excluded_json(c, p[0]["recipe_id"], b.excluded))
+                      excluded_json(c, p[0]["recipe_id"], b.excluded, p[0]["thaw"]))
         elif b.recipe_id is not None:
             r = run(c, "SELECT servings FROM recipes WHERE id=?", b.recipe_id)
             if not r:
@@ -1717,12 +1748,12 @@ def add_list_range(b: RangeIn):
     """Put all plan entries in [start, end) on the list that aren't on it yet, without their
     pantry staples. Leftover entries are skipped: their cook day buys for them."""
     with tx() as c:
-        entries = run(c, "SELECT p.id,p.recipe_id,p.servings FROM plan p WHERE p.day>=? AND p.day<? "
+        entries = run(c, "SELECT p.id,p.recipe_id,p.servings,p.thaw FROM plan p WHERE p.day>=? AND p.day<? "
                          "AND p.recipe_id IS NOT NULL AND p.leftover_of IS NULL AND NOT EXISTS (SELECT 1 FROM shopping_recipes s WHERE s.plan_id=p.id)",
                       b.start.isoformat(), b.end.isoformat())
         for p in entries:
             run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(?,?,?,?)",
-                p["id"], p["recipe_id"], p["servings"], excluded_json(c, p["recipe_id"], None))
+                p["id"], p["recipe_id"], p["servings"], excluded_json(c, p["recipe_id"], None, p["thaw"]))
         rebuild_list(c)
     return {"added": len(entries)}
 

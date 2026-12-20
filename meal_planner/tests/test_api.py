@@ -1174,4 +1174,56 @@ def test_plan_entry_without_recipe_edit_copy_delete(client):
 def test_plan_entry_without_recipe_in_the_sensors(client):
     client.post("/api/plan", json={"day": TODAY.isoformat(), "title": "Essen bei Oma", "meal": "Mittag"})
     assert main.plan_of_day(TODAY) == [{"title": "Essen bei Oma", "meal": "Mittag", "servings": None, "leftover": False,
-                                        "frozen": [], "meat_fish": []}]
+                                        "frozen": [], "meat_fish": [], "thaw": []}]
+
+
+# --- Ingredients in the freezer for one plan entry (decision 0036) -------------------------------
+
+MINCE = ("Hackfleisch", 500, "g", "Fleisch & Fisch")
+
+
+def test_mark_freezer_ingredients_of_a_plan_entry(client, make_recipe):
+    rid = make_recipe("Bolognese", ings=[MINCE, ONION])
+    pid = plan(client, rid)
+    other = plan(client, rid, day=TODAY + timedelta(days=1))
+    client.put(f"/api/plan/{pid}", json={"thaw": ["Hackfleisch", "hackfleisch"]})
+    week = {p["id"]: p["thaw"] for p in client.get(f"/api/plan?start={TODAY.isoformat()}&days=2").json()}
+    assert week == {pid: ["Hackfleisch"], other: []}  # only this entry, not the recipe
+    client.put(f"/api/plan/{pid}", json={"day": TODAY.isoformat()})  # omitted: kept
+    assert client.get(f"/api/plan?start={TODAY.isoformat()}&days=1").json()[0]["thaw"] == ["Hackfleisch"]
+    client.put(f"/api/plan/{pid}", json={"thaw": []})
+    assert client.get(f"/api/plan?start={TODAY.isoformat()}&days=1").json()[0]["thaw"] == []
+
+
+def test_freezer_ingredients_stay_off_the_list(client, make_recipe):
+    rid = make_recipe("Bolognese", ings=[MINCE, ONION])
+    pid = plan(client, rid)
+    client.put(f"/api/plan/{pid}", json={"thaw": ["Hackfleisch"]})
+    client.post("/api/shopping/recipes", json={"plan_id": pid})
+    assert set(items(client)) == {"Zwiebel"}
+    client.put(f"/api/plan/{pid}", json={"thaw": []})  # unmarked: needs buying again
+    assert set(items(client)) == {"Zwiebel", "Hackfleisch"}
+    client.put(f"/api/plan/{pid}", json={"thaw": ["Hackfleisch"]})  # marked while on the list
+    assert set(items(client)) == {"Zwiebel"}
+
+
+def test_freezer_ingredients_stay_off_when_the_week_goes_on_the_list(client, make_recipe):
+    pid = plan(client, make_recipe("Bolognese", ings=[MINCE, ONION]))
+    client.put(f"/api/plan/{pid}", json={"thaw": ["Hackfleisch"]})
+    client.post("/api/shopping/recipes/range", json={"start": TODAY.isoformat(), "end": (TODAY + timedelta(days=1)).isoformat()})
+    assert set(items(client)) == {"Zwiebel"}
+
+
+def test_unmarking_keeps_a_pantry_staple_off(client, make_recipe):
+    pid = plan(client, make_recipe("Bolognese", ings=[MINCE, ONION]))
+    client.put("/api/pantry", json={"name": "Hackfleisch", "have": True})
+    client.put(f"/api/plan/{pid}", json={"thaw": ["Hackfleisch"]})
+    client.post("/api/shopping/recipes", json={"plan_id": pid})
+    client.put(f"/api/plan/{pid}", json={"thaw": []})
+    assert set(items(client)) == {"Zwiebel"}
+
+
+def test_no_freezer_marks_for_entries_without_recipe(client):
+    pid = client.post("/api/plan", json={"day": TODAY.isoformat(), "title": "Grillen"}).json()["id"]
+    client.put(f"/api/plan/{pid}", json={"thaw": ["Würstchen"]})
+    assert client.get(f"/api/plan?start={TODAY.isoformat()}&days=1").json()[0]["thaw"] == []

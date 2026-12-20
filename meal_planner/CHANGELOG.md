@@ -3,6 +3,8 @@
 ## 0.25.0
 
 - Planner: entries without a recipe. "+" at a day → "Ohne Rezept" and type what there is, e.g. "Essen bei Oma" or "Pizza bestellen". A reminder that the day is taken: no servings, nothing on the shopping list, no nutrition. Text, day and meal slot can be changed via "⋮"; it is also shown in the HA plan sensors.
+- Planner: "Liegt im Tiefkühler" in the "⋮" menu of a planned recipe marks ingredients that are in the freezer this time, e.g. Hackfleisch. They stay off the shopping list for this meal, show with a snowflake on the card, and are in the new sensor attribute `thaw`.
+- Blueprint "Ans Auftauen erinnern" also reminds of the marked ingredients. Its option to always include meat and fish ("Immer an Fleisch und Fisch erinnern") is now off by default; re-import the blueprint to get the change, and turn the option on if you want the old behaviour.
 
 ## 0.24.0
 
