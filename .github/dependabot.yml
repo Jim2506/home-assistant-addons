@@ -1,12 +1,12 @@
 # Weekly update pull requests; CI (tests.yml) runs the offline and browser tests on each.
+# The pip entries read requirements.in / requirements-dev.in and regenerate the pip-compile lock
+# files next to them (decision 0046). yt-dlp is in neither: the Dockerfile installs it unpinned.
 version: 2
 updates:
   - package-ecosystem: pip
     directory: /meal_planner
     schedule:
       interval: weekly
-    ignore:
-      - dependency-name: yt-dlp  # intentionally unpinned (decision 0024)
     groups:
       python:
         patterns: ["*"]

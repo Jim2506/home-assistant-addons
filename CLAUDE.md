@@ -20,11 +20,13 @@ Architecture, data model and API: [.docs/architecture.md](.docs/architecture.md)
 
 ```
 repository.yaml            HA add-on repository manifest
+tools/                     lock-requirements.sh: regenerates the lock files of both add-ons in Docker (0046)
 blueprints/                HA automation blueprints using the sensors (essensplaner/, ernaehrungstagebuch/; imported by URL from GitHub)
 screenshots/               README screenshots (sample data, 390 px phone viewport at 2x)
 meal_planner/
   config.yaml              add-on manifest (slug, ingress, options schema, version)
-  Dockerfile, requirements.txt, requirements-dev.txt (adds pytest); direct dependencies pinned, yt-dlp not (0024)
+  Dockerfile, requirements.in (direct dependencies, pinned; yt-dlp not, 0024), requirements-dev.in (adds pytest);
+  requirements.txt / requirements-dev.txt are generated from them by tools/lock-requirements.sh (all packages pinned, image ones hashed; 0046)
   pytest.ini
   DOCS.md                  shown in HA's Documentation tab (German)
   CHANGELOG.md             shown in HA's changelog, one section per version (English)
@@ -84,6 +86,7 @@ pytest -m ui        # browser tests, as above
 - Every behaviour change comes with tests. API behaviour goes in `tests/test_api.py`, pure shopping rules in `tests/test_shopping_logic.py`, import logic in `tests/test_importer.py`, user flows in `tests/test_ui.py`. Run `pytest -m ui` after frontend changes.
 - `tests/conftest.py` isolates each test (temp DB via `main.DB`/`main.init_db()`) and **blocks network and LLM calls** (any `requests` call and any socket to a host other than localhost fail the test); stub `importer.extract_recipe`, `fetch_page`, `fetch_caption` etc. explicitly with `monkeypatch`. In the tracker, `products.requests.get` and `llm.call_tool` are blocked; the `client` fixture sends the ingress headers of a person "Anna", `ben` those of a second person. In both add-ons the clients come from the ingress address (`link.INGRESS_IP`): inside HA (`SUPERVISOR_TOKEN` set) every other caller gets 403 ([0044](.docs/decisions/0044-security-boundaries.md)).
 - Tests are not part of the Docker image (`Dockerfile` copies only `app/`).
+- Dependencies: change pins in `requirements*.in`, then run `tools/lock-requirements.sh` (Docker); `tests/test_addon.py` fails if a lock file is stale. [.github/workflows/audit.yml](.github/workflows/audit.yml) runs `pip-audit` weekly and on requirement changes ([0046](.docs/decisions/0046-locked-dependencies.md)).
 - CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs `pytest` and `pytest -m ui` (Chromium, `UI_BROWSER_CHANNEL=""`) for both add-ons on every push and pull request. Live tests stay local.
 
 ## Frontend conventions

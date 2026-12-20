@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.3
+
+- Every Python package of the add-on, including the ones the direct dependencies pull in, is now installed at a fixed, tested version and checked against its known hash. Before, each update installed whatever was newest that day for all but the direct dependencies. yt-dlp stays unpinned and keeps updating itself.
+
 ## 0.26.1
 
 Security fixes from a review:

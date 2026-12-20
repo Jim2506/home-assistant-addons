@@ -1,0 +1,9 @@
+# Test tools on top of the image's dependencies; requirements-dev.txt is generated from this file
+# (decision 0046), pinned like the image but without hashes, so it also installs on Windows and
+# macOS. -c keeps every shared package at the version the image gets.
+-r requirements.in
+-c requirements.txt
+pytest==9.2.0
+httpx==0.29.0
+playwright==1.66.0
+PyYAML==6.0.5

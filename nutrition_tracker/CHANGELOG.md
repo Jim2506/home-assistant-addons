@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3
+
+- Every Python package of the add-on, including the ones the direct dependencies pull in, is now installed at a fixed, tested version and checked against its known hash. Before, each update installed whatever was newest that day for all but the direct dependencies.
+
 ## 0.6.1
 
 Security fixes from a review:

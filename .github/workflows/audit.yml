@@ -1,0 +1,51 @@
+name: Dependency audit
+
+# Known vulnerabilities in the locked dependencies of both add-ons (decision 0046). Weekly, because a
+# new advisory can appear without any change here; a failed scheduled run sends GitHub's usual
+# failure notification. Also on every change to a requirements file, and by hand.
+on:
+  schedule:
+    - cron: "17 5 * * 1"  # Mondays 05:17 UTC
+  workflow_dispatch:
+  push:
+    paths:
+      - "*/requirements*.txt"
+      - ".github/workflows/audit.yml"
+  pull_request:
+    paths:
+      - "*/requirements*.txt"
+      - ".github/workflows/audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: ${{ matrix.addon }} pip-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        addon: [meal_planner, nutrition_tracker]
+    defaults:
+      run:
+        working-directory: ${{ matrix.addon }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"  # same as the Docker images
+      - run: pip install pip-audit==2.10.1
+      # The image: every package pinned and hashed, so nothing needs to be installed to audit it.
+      - name: Image dependencies
+        run: pip-audit --strict --disable-pip --require-hashes -r requirements.txt
+      # The test tools (also pinned; they include the image's packages at the same versions).
+      - name: Test dependencies
+        run: pip-audit --strict --disable-pip --no-deps -r requirements-dev.txt
+      # yt-dlp is installed unpinned in the image and updated at runtime: audit today's release.
+      - name: yt-dlp (newest release)
+        if: matrix.addon == 'meal_planner'
+        run: |
+          echo yt-dlp > "$RUNNER_TEMP/ytdlp.txt"
+          pip-audit --strict -r "$RUNNER_TEMP/ytdlp.txt"

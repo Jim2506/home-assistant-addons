@@ -31,3 +31,31 @@ def test_supervisor_api_to_find_the_other_add_on():
     config = (ADDON / "config.yaml").read_text(encoding="utf-8")
     assert re.search(r"^hassio_api: true\b", config, re.M)
     assert not re.search(r"^hassio_role:", config, re.M)  # the default role is enough
+
+
+def pins(name):
+    """{package: version} of the `package==version` lines of a requirements file (hashes, comments skipped)."""
+    found = {}
+    for line in (ADDON / name).read_text(encoding="utf-8").splitlines():
+        if m := re.match(r"([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;\\]+)", line):
+            found[re.sub(r"[-_.]+", "-", m[1]).lower()] = m[2]
+    return found
+
+
+def test_lock_files_match_their_inputs():
+    """requirements.txt and requirements-dev.txt are generated from the *.in files (decision 0046);
+    after changing a pin there, run tools/lock-requirements.sh."""
+    image, dev = pins("requirements.txt"), pins("requirements-dev.txt")
+    for source, locked, target in (("requirements.in", image, "requirements.txt"),
+                                   ("requirements-dev.in", dev, "requirements-dev.txt")):
+        stale = {p: v for p, v in pins(source).items() if locked.get(p) != v}
+        assert not stale, f"{target} doesn't match {source} for {stale}: run tools/lock-requirements.sh"
+    differ = {p: (v, dev.get(p)) for p, v in image.items() if dev.get(p) != v}
+    assert not differ, f"tests would run other versions than the image: {differ}"
+
+
+def test_image_installs_only_hashed_packages():
+    text = (ADDON / "requirements.txt").read_text(encoding="utf-8")
+    entries = re.findall(r"^([A-Za-z0-9][^\n]*==[^\n]*)\n((?:    [^\n]*\n)*)", text, re.M)
+    assert entries and all("--hash=sha256:" in hashes for _, hashes in entries)
+    assert "--require-hashes -r requirements.txt" in (ADDON / "Dockerfile").read_text(encoding="utf-8")

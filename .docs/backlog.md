@@ -43,7 +43,6 @@ Shopping list:
 Import and engineering:
 
 11. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
-12. **Lock transitive dependencies** with hashes (lock file), not only the direct ones ([0024](decisions/0024-pinned-dependencies.md)).
 
 Ernährungstagebuch and the link (open from [nutrition-tracking.md](nutrition-tracking.md)):
 
@@ -93,7 +92,7 @@ Roughly by priority.
 ## Engineering
 
 - Browser tests (`pytest -m ui`) cover the main flows but not every dialog. Live tests (`pytest -m live`) don't run in CI.
-- Only direct dependencies are pinned ([0024](decisions/0024-pinned-dependencies.md)); transitive ones can still change on a rebuild.
+- The Docker base image (`python:3.12-slim`) floats and is not watched by Dependabot; its Debian packages are not audited ([0046](decisions/0046-locked-dependencies.md)).
 
 ## Ernährungstagebuch
 
