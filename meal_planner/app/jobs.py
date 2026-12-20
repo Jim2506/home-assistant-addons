@@ -101,12 +101,15 @@ class ImportJobs:
             except RecipeImportError:
                 pass  # recorded in the job
         t = threading.Thread(target=work, daemon=True)
-        self.threads.append(t)
+        self.threads = [x for x in self.threads if x.is_alive()] + [t]  # only running ones (review MP-10)
         t.start()
         return self.get(jid)
 
     def run_shared(self, url):
-        """For the share listener (runs in a worker thread): import now, visible as a job."""
+        """For the share listener (runs in a worker thread): import now, visible as a job. A link that is
+        already saved is not imported again (review MP-9): {"id", "title", "duplicate": True}."""
+        if dup := find_duplicate(url):
+            return {"id": dup["id"], "title": dup["title"], "duplicate": True}
         return self.finish(self.create(url, "share"), lambda: spend_for_share() or import_and_store(url))
 
     @staticmethod
@@ -173,6 +176,10 @@ class FactsFiller:
         return [r["id"] for r in rows if r["facts"] is None or nutrition.needs_estimates(r, *values)]
 
     def status(self):
+        """Polled every few seconds during a run: the recipes are scanned only when no run is going (MP-5)."""
+        with self.lock:
+            if self.state["running"]:
+                return {**self.state, "missing": self.state["total"] - self.state["done"]}
         missing = len(self.incomplete())
         with self.lock:
             return {**self.state, "missing": missing}

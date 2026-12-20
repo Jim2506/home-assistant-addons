@@ -3,14 +3,30 @@ app/claude.py reads them. Nothing is created here; the app's startup makes the
 picture folder and the database (main.lifespan).
 """
 import json
+import logging
 import os
 
 from app import claude, db
 
-try:
-    OPTS = json.load(open("/data/options.json"))
-except Exception:
-    OPTS = {}
+
+def read_options(path="/data/options.json"):
+    """The add-on options; {} outside HA. A broken file starts the add-on with the defaults and says so
+    in the log (review MP-15)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            opts = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        logging.getLogger("config").warning("%s not readable, using the defaults: %s", path, e)
+        return {}
+    if not isinstance(opts, dict):
+        logging.getLogger("config").warning("%s holds no options, using the defaults", path)
+        return {}
+    return opts
+
+
+OPTS = read_options()
 if OPTS.get("anthropic_api_key"):
     os.environ["ANTHROPIC_API_KEY"] = OPTS["anthropic_api_key"]
 if OPTS.get("model"):

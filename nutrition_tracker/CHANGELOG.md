@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1
+
+More robust in the background:
+
+- Finding the Essensplaner no longer makes other requests wait while Home Assistant is asked.
+- An unexpected answer from the Essensplaner gives a German error message instead of a server error.
+- An unreadable add-on configuration is named in the log.
+
 ## 0.7.0
 
 - New page **KI-Nutzung** under Profil: every call to Claude with its purpose, model, tokens and estimated cost at Anthropic's list price, and the totals per month, for the whole add-on.

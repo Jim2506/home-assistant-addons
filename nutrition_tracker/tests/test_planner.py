@@ -91,6 +91,19 @@ def test_planner_recipes_with_values_per_portion(client, planner):
     assert client.get("/api/planner/recipes/99").status_code == 404
 
 
+def test_odd_answers_of_the_essensplaner_are_german_errors(client, planner, monkeypatch):
+    """Review NT-10: an HTML page instead of JSON is a 502 with a German message, not a 500."""
+    class Html(Reply):
+        def json(self):
+            raise ValueError("Expecting value")
+    monkeypatch.setattr(planner, "call", lambda *a, **k: Html(200, kind="text/html"))
+    r = client.get("/api/planner/recipes")
+    assert (r.status_code, r.json()["detail"]) == (502, "Der Essensplaner hat unerwartet geantwortet.")
+    monkeypatch.setattr(planner, "call", lambda *a, **k: Html(500, kind="text/html"))
+    r = client.get("/api/planner/recipes/7")
+    assert (r.status_code, r.json()["detail"]) == (500, "Der Essensplaner hat die Anfrage abgelehnt.")
+
+
 def test_the_planners_pictures_come_through_the_tracker(client, planner):
     r = client.get("/planner/thumbs/7.jpg")
     assert r.status_code == 200 and r.content == JPEG and r.headers["content-type"] == "image/jpeg"

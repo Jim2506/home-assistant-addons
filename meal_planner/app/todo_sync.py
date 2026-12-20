@@ -180,6 +180,7 @@ class TodoSync:
     async def run(self):
         self.loop = asyncio.get_running_loop()
         while True:
+            self.wake.clear()  # before the sync: a change during it wakes the next one (review MP-11)
             try:
                 await asyncio.to_thread(self.sync_once)
                 if self.failing:
@@ -189,7 +190,6 @@ class TodoSync:
                 if not self.failing:
                     log.warning("to-do sync with %s failed: %s", self.ha.entity, e)
                 self.failing = True
-            self.wake.clear()
             try:
                 await asyncio.wait_for(self.wake.wait(), self.interval)
             except TimeoutError:

@@ -4,7 +4,6 @@ from datetime import date, timedelta
 
 from app.db import q, run
 from app.models import MEALS
-from app.recipes import get_recipe
 from app.shopping import excluded_json, pantry_names, rebuild_list
 
 # Within a day: Frühstück, Mittag, Abend, then entries without a slot.
@@ -61,10 +60,14 @@ def set_thaw(c, pid, names, old):
 
 def plan_of_day(day):
     """The meals of one day for the HA sensors; frozen / meat_fish: what may need thawing (not for leftovers)."""
-    meals = []
-    for r in plan_entries(day, 1):
+    meals, entries = [], plan_entries(day, 1)
+    ids = sorted({r["recipe_id"] for r in entries if r["recipe_id"] and not r["leftover_of"]})
+    # The ingredients straight from the table, in one query: no nutrition needed here (review MP-6).
+    stored = {r["id"]: json.loads(r["ingredients"] or "[]") for r in
+              q(f"SELECT id, ingredients FROM recipes WHERE id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
+    for r in entries:
         leftover = bool(r["leftover_of"])
-        ings = [] if leftover or not r["recipe_id"] else get_recipe(r["recipe_id"])["ingredients"]
+        ings = [] if leftover or not r["recipe_id"] else stored.get(r["recipe_id"], [])
         meals.append({"title": r["title"], "meal": r["meal"], "servings": r["servings"], "leftover": leftover,
                       **{key: [i["name"] for i in ings if i.get("category") == cat] for key, cat in THAW_CATEGORIES.items()},
                       "thaw": [] if leftover else r["thaw"]})

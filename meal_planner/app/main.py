@@ -3,6 +3,7 @@ import asyncio
 import logging
 import mimetypes
 import os
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -32,8 +33,8 @@ mimetypes.add_type("text/css", ".css")
 @asynccontextmanager
 async def lifespan(_app):
     """Creates the thumbnail folder and opens (migrates) the database. Inside HA (Supervisor token present)
-    also: import links shared to HA from the Companion app, keep yt-dlp current (unless switched off) and
-    sync with an HA to-do list (if configured)."""
+    also: import links shared to HA from the Companion app, keep yt-dlp current (unless switched off),
+    sync with an HA to-do list (if configured) and move the own products to the Ernährungstagebuch."""
     os.makedirs(config.THUMBS, exist_ok=True)
     init_db()
     tasks = []
@@ -41,6 +42,7 @@ async def lifespan(_app):
     if token := os.environ.get("SUPERVISOR_TOKEN"):
         from websockets.asyncio.client import connect
         tasks.append(asyncio.create_task(share.ShareListener(token, state.import_jobs.run_shared, connect).run()))
+        threading.Thread(target=tracker_bridge.move_at_startup, daemon=True).start()
         if config.OPTS.get("plan_sensors", True):
             state.sensors = ha_sensors.PlanSensors(token, plan_of_day)
             tasks.append(asyncio.create_task(state.sensors.run()))

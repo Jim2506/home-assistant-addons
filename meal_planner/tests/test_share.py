@@ -115,6 +115,34 @@ def test_each_notification_has_its_own_id():
     assert len(set(ids)) == 2
 
 
+def test_a_link_saved_already_is_notified_as_such():
+    ws = FakeWS(*AUTH, share_event(url="https://a.org/1"))
+    run_session(share.ShareListener("tok", lambda url: {"id": 3, "title": "Suppe", "duplicate": True}, None), ws)
+    assert notifications(ws) == ["Rezept „Suppe“ ist schon gespeichert."]
+
+
+class ClosedWS(FakeWS):
+    async def send(self, raw):
+        raise ConnectionError("closed")
+
+
+def test_a_notification_outlasts_a_reconnect():
+    """Review MP-9: an import can take minutes; if HA reconnected meanwhile, the message goes on the new
+    connection, or waits for the next one."""
+    listener = share.ShareListener("tok", lambda url: {"title": "Suppe"}, None)
+    old = ClosedWS()
+    asyncio.run(listener.handle(old, {"url": "https://a.org/1"}))  # no connection open, the old one closed
+    assert listener.pending == ["Rezept „Suppe“ importiert."]
+    new = FakeWS(*AUTH)
+    run_session(listener, new)
+    assert notifications(new) == ["Rezept „Suppe“ importiert."] and listener.pending == []
+
+    current = FakeWS(*AUTH)
+    listener.ws = current  # a newer session is open: the message goes there
+    asyncio.run(listener.handle(ClosedWS(), {"url": "https://a.org/2"}))
+    assert notifications(current) == ["Rezept „Suppe“ importiert."]
+
+
 def test_auth_failure_raises():
     ws = FakeWS({"type": "auth_required"}, {"type": "auth_invalid", "message": "Invalid access token"})
     with pytest.raises(RuntimeError, match="Invalid access token"):

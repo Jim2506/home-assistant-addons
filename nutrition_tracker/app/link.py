@@ -38,9 +38,11 @@ class Unavailable(Exception):
 class Partner:
     def __init__(self, own, other, port, env):
         self.own, self.other, self.port, self.env = own, other, port, env
-        self.lock = threading.Lock()
+        self.lock = threading.Lock()  # guards found and checked; never held during a request
+        self.asking = threading.Lock()  # one question to the Supervisor at a time
         self.found = None  # {"url", "ip"} or None
         self.checked = 0.0
+        self.answered = False  # the Supervisor answered once (until then, everyone waits for it)
 
     def _ask_supervisor(self, token):
         def info(slug):
@@ -56,24 +58,39 @@ class Partner:
         return {"url": f"http://{other['ip_address']}:{other.get('ingress_port') or self.port}", "ip": other["ip_address"]}
 
     def address(self, fresh=False):
-        """{"url", "ip"} of the other add-on, or None if it isn't there. ip None: outside HA, any caller."""
+        """{"url", "ip"} of the other add-on, or None if it isn't there. ip None: outside HA, any caller.
+
+        When the last answer is old, one caller asks the Supervisor again; the others meanwhile get the last
+        answer instead of waiting (review MP-5). fresh: wait for an answer newer than this call."""
         if override := os.environ.get(self.env):
             return {"url": override.rstrip("/"), "ip": None}
         token = os.environ.get("SUPERVISOR_TOKEN")
         if not token:
             return None
+        asked_at = time.monotonic()
         with self.lock:
             ttl = FOUND_TTL if self.found else MISSING_TTL
-            if fresh or time.monotonic() - self.checked > ttl:
-                try:
-                    found = self._ask_supervisor(token)
-                except (requests.RequestException, ValueError) as e:
-                    log.warning("Supervisor not reachable: %s", e)
-                    found = None
+            if not fresh and asked_at - self.checked <= ttl:
+                return self.found
+            wait = fresh or not self.answered
+        if not self.asking.acquire(blocking=wait):
+            return self.found  # someone else is asking right now
+        try:
+            with self.lock:
+                if self.checked > asked_at:  # answered while this call waited
+                    return self.found
+            try:
+                found = self._ask_supervisor(token)
+            except (requests.RequestException, ValueError) as e:
+                log.warning("Supervisor not reachable: %s", e)
+                found = None
+            with self.lock:
                 if bool(found) != bool(self.found):
                     log.info("%s %s", self.other, f"found at {found['url']}" if found else "not found")
-                self.found, self.checked = found, time.monotonic()
-            return self.found
+                self.found, self.checked, self.answered = found, time.monotonic(), True
+                return found
+        finally:
+            self.asking.release()
 
     def available(self):
         return self.address() is not None

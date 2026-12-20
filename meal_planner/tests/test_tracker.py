@@ -1,6 +1,7 @@
 """With the Ernährungstagebuch (decision 0042): products moved there and used from there, its link
 calls for recipes, and "Gegessen?". The Ernährungstagebuch is faked (FakeTracker)."""
 import base64
+import threading
 import time
 from datetime import date
 
@@ -154,6 +155,50 @@ def test_a_failed_move_is_tried_again_later(client, monkeypatch):
     monkeypatch.setattr(state, "move_failed", {"at": time.monotonic() - tracker_bridge.MOVE_RETRY - 1})
     monkeypatch.setattr(fake, "call", FakeTracker.call.__get__(fake))
     assert client.get("/api/products").json()[0]["id"] == 100
+
+
+def test_reading_recipes_doesnt_move_the_products(client, make_recipe, monkeypatch):
+    """Review MP-5: the move uploads pictures; recipes, the facts poll and the sensors must not wait for it.
+    It runs at startup, and from the product pages."""
+    own_product(client)
+    rid = make_recipe("Lasagne", ings=[("Frischkäse", 100, "g", "Milch, Käse & Eier")])
+    fake = FakeTracker()
+    monkeypatch.setattr(state, "TRACKER", fake)
+    client.get(f"/api/recipes/{rid}")
+    client.get("/api/facts")
+    assert fake.imported == [] and tracker_bridge.setting("products_moved") is None
+    tracker_bridge.move_at_startup(delay=0)
+    assert len(fake.imported) == 1 and tracker_bridge.setting("products_moved")
+
+
+def test_the_tracker_products_are_asked_by_one_caller_at_a_time(monkeypatch):
+    """Others get the last list while one waits for the Ernährungstagebuch (review MP-5)."""
+    fake = FakeTracker([{"id": 100, "name": "Quark", "image": None}])
+    monkeypatch.setattr(state, "TRACKER", fake)
+    products = tracker_bridge.TrackerProducts()
+    assert list(products.get()) == [100]
+    entered, release = threading.Event(), threading.Event()
+    answer = fake.call
+
+    def slow(*a, **k):
+        entered.set()
+        release.wait(5)
+        return answer(*a, **k)
+    monkeypatch.setattr(fake, "call", slow)
+    fake.products[101] = {"id": 101, "name": "Skyr", "image": None}
+    products.changed()
+    asking = threading.Thread(target=products.get)
+    asking.start()
+    assert entered.wait(5)
+    started = time.monotonic()
+    assert list(products.get()) == [100]  # the last list, at once
+    assert time.monotonic() - started < 1
+    products.changed()  # a change while it asks: that answer may be old, so the next get asks again
+    release.set()
+    asking.join(5)
+    monkeypatch.setattr(fake, "call", answer)
+    fake.products[102] = {"id": 102, "name": "Feta", "image": None}
+    assert sorted(products.get()) == [100, 101, 102]
 
 
 def test_products_are_kept_in_the_ernaehrungstagebuch(client, tracker):

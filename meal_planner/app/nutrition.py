@@ -12,7 +12,7 @@ ESTIMATE_BATCH = 40  # ingredient names per model call
 def known_values():
     """(products, estimates) by casefolded ingredient name: the linked products and the generic values.
     The products are the Ernährungstagebuch's once they moved there (decision 0042)."""
-    tracker = in_tracker()
+    tracker = in_tracker(move=False)  # a read path: no move here (review MP-5)
     with tx() as c:
         if tracker:
             links = run(c, "SELECT key, product_id FROM tracker_products")
