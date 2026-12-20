@@ -1,9 +1,11 @@
-// App state, rendering, dialogs and the action dispatcher shared by all views.
+// App state and rendering; dialogs, toast and actions come from ui.js (shared with the other add-on).
 import { html, today } from './format.js';
 import { icon } from './icons.js';
 import { isOnline, waiting } from './store.js';
+import { $, on } from './ui.js';
 
-export const $ = (s) => document.querySelector(s);
+// Views import all of it from here.
+export { $, ask, closeDialog, installActions, on, openDialog, toast } from './ui.js';
 
 // UI state. selected: ids of the entries chosen in the diary's edit mode, null when not editing.
 export const state = {
@@ -62,90 +64,9 @@ export async function render() {
   }
 }
 
-// --- Dialog ---------------------------------------------------------------------------
-export function openDialog(markup, { cls = '' } = {}) {
-  const d = $('#dlg');
-  d.className = cls;
-  d.innerHTML = String(markup);
-  if (!d.open) d.showModal();
-}
-export const closeDialog = () => $('#dlg').close();
-
-// In-app confirmation instead of confirm(). Resolves true for the confirm button.
-export function ask(message, { ok = 'OK', danger = false } = {}) {
-  const d = $('#ask');
-  d.innerHTML = String(html`
-    <p>${message}</p>
-    <div class="actions">
-      <button class="btn secondary" value="">Abbrechen</button>
-      <button class="btn ${danger ? 'destructive' : ''}" value="ok">${ok}</button>
-    </div>`);
-  return new Promise((resolve) => {
-    d.onclick = (e) => {
-      const b = e.target.closest('button');
-      if (b && !b.closest('#toast')) d.close(b.value);
-      else if (e.target === d) d.close(''); // backdrop
-    };
-    d.onclose = () => resolve(d.returnValue === 'ok');
-    d.returnValue = '';
-    d.showModal();
-    d.querySelector('[value=ok]').focus();
-  });
-}
-
-// Snackbar above the navigation, e.g. "Gelöscht · Rückgängig". A popover, moved into an open modal
-// dialog while there is one (everything outside it is inert).
-let toastTimer, toastEl;
-export function toast(message, { action, run, ms = 5000 } = {}) {
-  const t = (toastEl ||= $('#toast'));
-  clearTimeout(toastTimer);
-  if (t.matches(':popover-open')) t.hidePopover();
-  ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(t);
-  t.innerHTML = String(html`<span>${message}</span>${action ? html`<button>${action}</button>` : ''}`);
-  t.showPopover();
-  const hide = () => { if (t.matches(':popover-open')) t.hidePopover(); };
-  if (action) t.querySelector('button').onclick = () => { hide(); Promise.resolve().then(run).catch(report); };
-  toastTimer = setTimeout(hide, ms);
-}
-
-// --- Actions --------------------------------------------------------------------------
-// data-act (click), data-change, data-input, data-enter (Enter key) with a handler registered via on().
-const actions = {};
-export const on = (name, fn) => {
-  if (actions[name]) throw new Error(`action ${name} registered twice`);
-  actions[name] = fn;
-};
-
-function report(e) {
-  console.error(e);
-  toast(e.message, { ms: 8000 });
-}
-
-function dispatch(attr) {
-  return (event) => {
-    if (attr === 'enter' && event.key !== 'Enter') return;
-    const el = event.target.closest?.(`[data-${attr}]`);
-    if (!el) return;
-    const fn = actions[el.dataset[attr]];
-    if (!fn) return report(new Error(`unknown action ${el.dataset[attr]}`));
-    Promise.resolve()
-      .then(() => fn(el, event))
-      .catch(report);
-  };
-}
-
-export function installActions() {
-  document.addEventListener('click', dispatch('act'));
-  document.addEventListener('change', dispatch('change'));
-  document.addEventListener('input', dispatch('input'));
-  document.addEventListener('keydown', dispatch('enter'));
-  window.addEventListener('unhandledrejection', (e) => report(e.reason));
-}
-
 on('tab', (el) => {
   state.tab = el.dataset.tab;
   state.selected = null;
   return render();
 });
-on('closeDialog', closeDialog);
 on('reload', () => render());

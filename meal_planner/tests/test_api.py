@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from app import importer, main
+from app import db, importer, main
 
 ONION = ("Zwiebel", 1, "Stk.", "Obst & Gemüse")
 FLOUR = ("Mehl", 0.5, "kg", "Nudeln, Reis & Getreide")
@@ -340,26 +340,26 @@ def test_restore_skips_what_is_gone(client, make_recipe):
 # --- Schema migration --------------------------------------------------------------
 
 def test_init_db_adds_missing_columns(tmp_path, monkeypatch):
-    db = tmp_path / "old.db"
-    c = sqlite3.connect(db)
+    old = tmp_path / "old.db"
+    c = sqlite3.connect(old)
     c.execute("CREATE TABLE shopping(id INTEGER PRIMARY KEY, name TEXT, amount REAL, unit TEXT, category TEXT, checked INTEGER DEFAULT 0, manual INTEGER DEFAULT 0)")
     c.execute("INSERT INTO shopping(name) VALUES('alt')")
     c.commit()
     c.close()
-    monkeypatch.setattr(main, "DB", str(db))
+    monkeypatch.setattr(db, "DB", str(old))
     main.init_db()
     assert main.q("SELECT name, cleared FROM shopping") == [{"name": "alt", "cleared": 0}]
 
 
 def test_init_db_adds_rating_to_old_recipes(tmp_path, monkeypatch):
-    db = tmp_path / "old.db"
-    c = sqlite3.connect(db)
+    old = tmp_path / "old.db"
+    c = sqlite3.connect(old)
     c.execute("CREATE TABLE recipes(id INTEGER PRIMARY KEY, title TEXT, servings INTEGER, collection TEXT, source_url TEXT, "
               "thumbnail TEXT, ingredients TEXT, steps TEXT)")
     c.execute("INSERT INTO recipes(title, servings, collection, ingredients, steps) VALUES('Alt', 2, 'Unsortiert', '[]', '[]')")
     c.commit()
     c.close()
-    monkeypatch.setattr(main, "DB", str(db))
+    monkeypatch.setattr(db, "DB", str(old))
     main.init_db()
     assert main.q("SELECT title, rating FROM recipes") == [{"title": "Alt", "rating": None}]
 

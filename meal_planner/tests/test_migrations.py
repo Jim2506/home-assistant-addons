@@ -1,9 +1,9 @@
-"""Versioned schema migrations (decision 0025)."""
+"""The Essensplaner's migrations (decision 0025); the runner itself is tested in test_db.py (shared)."""
 import sqlite3
 
 import pytest
 
-from app import main
+from app import db, main
 
 
 def columns(table):
@@ -18,7 +18,7 @@ def version():
 def old_db(tmp_path, monkeypatch):
     """A database as created by an add-on version before migrations, with data."""
     path = tmp_path / "old.db"
-    monkeypatch.setattr(main, "DB", str(path))
+    monkeypatch.setattr(db, "DB", str(path))
     c = sqlite3.connect(path)
     for stmt in main.SCHEMA:
         c.execute(stmt)
@@ -53,40 +53,6 @@ def test_old_database_is_migrated_with_data_and_backup(old_db):
     assert backup.execute("PRAGMA user_version").fetchone()[0] == 0  # the state before migrating
     assert backup.execute("SELECT title FROM recipes").fetchall() == [("Suppe",)]
     backup.close()
-
-
-def test_migrations_run_once(old_db, monkeypatch):
-    main.init_db()
-    ran = []
-    monkeypatch.setattr(main, "MIGRATIONS", (*main.MIGRATIONS, ("test", lambda c: ran.append(1))))
-    main.init_db()
-    main.init_db()
-    assert ran == [1] and version() == len(main.MIGRATIONS)
-
-
-def test_failed_migration_is_rolled_back(monkeypatch):
-    def broken(c):
-        c.execute("ALTER TABLE recipes ADD COLUMN half_done TEXT")
-        raise RuntimeError("boom")
-
-    before = version()
-    monkeypatch.setattr(main, "MIGRATIONS", (*main.MIGRATIONS, ("broken", broken)))
-    with pytest.raises(RuntimeError, match="boom"):
-        main.migrate()
-    assert version() == before
-    assert "half_done" not in columns("recipes")  # DDL was part of the transaction
-
-
-def test_newer_database_is_refused():
-    main.q(f"PRAGMA user_version={len(main.MIGRATIONS) + 1}")
-    with pytest.raises(RuntimeError, match="newer than this add-on"):
-        main.init_db()
-
-
-def test_no_backup_without_data(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, "DB", str(tmp_path / "new.db"))
-    main.init_db()
-    assert not list(tmp_path.glob("*.bak"))
 
 
 def test_preparation_hints_move_out_of_the_note(old_db):

@@ -5,7 +5,7 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
-from app import main
+from app import db, main
 
 TODAY = date.today().isoformat()
 
@@ -36,7 +36,7 @@ def test_the_id_of_a_deleted_recipe_is_not_given_again(client, make_recipe):
 
 def test_migration_keeps_rows_columns_and_ids(tmp_path, monkeypatch):
     path = tmp_path / "v14.db"
-    monkeypatch.setattr(main, "DB", str(path))
+    monkeypatch.setattr(db, "DB", str(path))
     c = sqlite3.connect(path, isolation_level=None)
     c.row_factory = sqlite3.Row  # as migrate() runs the steps
     for stmt in main.SCHEMA:

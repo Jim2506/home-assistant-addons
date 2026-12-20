@@ -221,23 +221,6 @@ def test_week_is_private(client, ben, make_product):
     assert ben.get(f"/api/week?day={DAY}").json()["totals"]["kcal"] == 0
 
 
-def test_migration_adds_recipe_id_to_entries(tmp_path, monkeypatch):
-    import sqlite3
-    path = tmp_path / "old.db"
-    monkeypatch.setattr(main, "DB", str(path))
-    c = sqlite3.connect(path)
-    for stmt in main.SCHEMA:
-        if "recipe" not in stmt:  # the tables of 0.1.x
-            c.execute(stmt)
-    c.execute("INSERT INTO entries(id,person_id,day,time,slot,name,kcal) VALUES('e1','u-anna','2026-12-21','08:00','morning','Apfel',52)")
-    c.commit()
-    c.close()
-    main.init_db()
-    assert main.q("PRAGMA user_version")[0]["user_version"] == len(main.MIGRATIONS)
-    assert main.q("SELECT name, recipe_id FROM entries") == [{"name": "Apfel", "recipe_id": None}]
-    assert (tmp_path / f"old.db.before-v{len(main.MIGRATIONS)}.bak").is_file()
-
-
 def test_entry_of_a_deleted_product_or_recipe_can_still_be_changed(client, make_product, shake):
     oats = make_product()
     e = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "product_id": oats["id"], "amount": 50}).json()

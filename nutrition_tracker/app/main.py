@@ -14,7 +14,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import urlparse
@@ -36,7 +36,8 @@ if OPTS.get("anthropic_api_key"):
     os.environ["ANTHROPIC_API_KEY"] = OPTS["anthropic_api_key"]
 if OPTS.get("model"):
     os.environ["ANTHROPIC_MODEL"] = OPTS["model"]
-from app import ha_sensors, link, llm, products  # noqa: E402
+from app import db, ha_sensors, link, llm, products  # noqa: E402
+from app.db import autoincrement, ensure_column, q, run, tx  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 mimetypes.add_type("text/javascript", ".js")  # some platforms (Windows registry) map .js to text/plain
@@ -44,37 +45,11 @@ mimetypes.add_type("text/css", ".css")
 
 # NUTRITION_TRACKER_DATA overrides the data folder (tests, local dev); in HA it is /data.
 BASE = os.environ.get("NUTRITION_TRACKER_DATA") or ("/data" if os.path.isdir("/data") else ".")
-DB = f"{BASE}/nutrition_tracker.db"
+db.DB = f"{BASE}/nutrition_tracker.db"
 THUMBS = f"{BASE}/thumbs"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 PHOTO_MAX_BYTES = 5 * 1024 * 1024
 os.makedirs(THUMBS, exist_ok=True)
-
-
-@contextmanager
-def tx(immediate=False):
-    """One connection, one transaction: commit on success, roll back on error. immediate: take the write
-    lock at the start, so what is read in it can't change before it is written (check, then insert;
-    decision 0045)."""
-    c = sqlite3.connect(DB, timeout=15)
-    c.row_factory = sqlite3.Row
-    try:
-        with c:
-            if immediate:
-                c.execute("BEGIN IMMEDIATE")
-            yield c
-    finally:
-        c.close()
-
-
-def run(c, sql, *a):
-    cur = c.execute(sql, a)
-    return [dict(r) for r in cur.fetchall()] if cur.description else cur.lastrowid
-
-
-def q(sql, *a):
-    with tx() as c:
-        return run(c, sql, *a)
 
 
 SLOTS = ("morning", "noon", "evening")  # Morgens, Mittags, Abends
@@ -125,31 +100,6 @@ SCHEMA = (
 )
 
 
-def ensure_column(c, table, column, ddl):
-    if column not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
-        c.execute(f"ALTER TABLE {table} ADD COLUMN {ddl}")
-
-
-def autoincrement(c, table):
-    """Rebuild a table with AUTOINCREMENT ids: without, SQLite gives the id of a deleted newest row to the
-    next one, and what pointed to the old row (the other add-on, a diary entry) points to the new one
-    (decision 0045). Columns, constraints and indexes stay as they are."""
-    sql = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
-    if "AUTOINCREMENT" in sql.upper():
-        return
-    new = re.sub(rf'^CREATE TABLE "?{table}"?\s*\(', f"CREATE TABLE {table}_new(", sql, count=1)
-    assert new != sql and "id INTEGER PRIMARY KEY," in new, sql
-    c.execute(new.replace("id INTEGER PRIMARY KEY,", "id INTEGER PRIMARY KEY AUTOINCREMENT,", 1))
-    c.execute(f"INSERT INTO {table}_new SELECT * FROM {table}")
-    indexes = [r[0] for r in c.execute("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL", (table,))]
-    c.execute(f"DROP TABLE {table}")
-    c.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
-    for s in indexes:
-        c.execute(s)
-    if top := c.execute(f"SELECT max(id) FROM {table}").fetchone()[0]:
-        c.execute("INSERT INTO sqlite_sequence(name, seq) VALUES(?, ?)", (table, top))
-
-
 # Versioned via PRAGMA user_version as in the Essensplaner (decision 0025). Append only; SCHEMA keeps
 # the tables as they were created (new tables may be added there).
 MIGRATIONS = (
@@ -177,36 +127,9 @@ def one_entry_per_plan(c):
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS entries_plan ON entries(person_id, plan_id) WHERE deleted=0 AND plan_id IS NOT NULL")
 
 
-def migrate():
-    c = sqlite3.connect(DB, timeout=15, isolation_level=None)
-    try:
-        version = c.execute("PRAGMA user_version").fetchone()[0]
-        if version > len(MIGRATIONS):
-            raise RuntimeError(f"database schema v{version} is newer than this add-on (v{len(MIGRATIONS)})")
-        if version < len(MIGRATIONS) and c.execute("SELECT EXISTS(SELECT 1 FROM entries)").fetchone()[0]:
-            backup = sqlite3.connect(f"{DB}.before-v{len(MIGRATIONS)}.bak")
-            c.backup(backup)
-            backup.close()
-        for number, (name, step) in enumerate(MIGRATIONS[version:], version + 1):
-            c.execute("BEGIN IMMEDIATE")
-            try:
-                step(c)
-                c.execute(f"PRAGMA user_version={number}")
-                c.execute("COMMIT")
-            except BaseException:
-                c.execute("ROLLBACK")
-                raise
-            logging.getLogger("nutrition_tracker.db").info("migration %d applied: %s", number, name)
-    finally:
-        c.close()
-
-
 def init_db():
     seen.clear()
-    with tx() as c:
-        for stmt in SCHEMA:
-            run(c, stmt)
-    migrate()
+    db.create(SCHEMA, MIGRATIONS, "entries", logging.getLogger("nutrition_tracker.db"))
     with tx() as c:
         for p in run(c, "SELECT id, image FROM products WHERE image LIKE 'thumbs/%'"):
             if not os.path.isfile(os.path.join(THUMBS, p["image"].split("?")[0].removeprefix("thumbs/"))):

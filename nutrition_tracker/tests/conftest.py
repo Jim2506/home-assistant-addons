@@ -13,7 +13,7 @@ for var in ("MEAL_PLANNER_URL", "SUPERVISOR_TOKEN"):  # no Essensplaner unless a
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import link, llm, main, products  # noqa: E402
+from app import db, link, llm, main, products  # noqa: E402
 
 
 LOOPBACK = ("127.0.0.1", "::1", "localhost")
@@ -38,7 +38,7 @@ BEN = {"X-Remote-User-Id": "u-ben", "X-Remote-User-Name": "ben", "X-Remote-User-
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     """Fresh database and picture folder per test; no network, no LLM calls unless a test stubs them."""
-    monkeypatch.setattr(main, "DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(db, "DB", str(tmp_path / "test.db"))
     monkeypatch.setattr(main, "THUMBS", str(tmp_path))
     main.init_db()
 

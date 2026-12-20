@@ -1,0 +1,28 @@
+"""Files kept identical in both add-ons (decision 0049): each add-on is built from its own folder, so
+shared code is copied, and this test fails when a copy changes alone. The same file in both add-ons.
+Change a shared file in one add-on, then copy it to the other."""
+from pathlib import Path
+
+import pytest
+
+ADDON = Path(__file__).resolve().parents[1]
+OTHER = ADDON.parent / ("nutrition_tracker" if ADDON.name == "meal_planner" else "meal_planner")
+SHARED = (
+    "app/db.py",
+    "app/link.py",
+    "app/off.py",
+    "app/static/js/api.js",
+    "app/static/js/photos.js",
+    "app/static/js/theme.js",
+    "app/static/js/ui.js",
+    "tests/test_db.py",
+    "tests/test_link.py",
+    "tests/test_shared.py",
+)
+
+
+@pytest.mark.parametrize("name", SHARED)
+def test_shared_file_is_the_same_in_both_add_ons(name):
+    ours, theirs = (ADDON / name).read_bytes(), (OTHER / name).read_bytes()
+    normal = lambda b: b.replace(b"\r\n", b"\n")  # checkouts on Windows may convert line ends
+    assert normal(ours) == normal(theirs), f"{name} differs from {OTHER.name}/{name}: copy the changed one over"

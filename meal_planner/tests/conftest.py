@@ -13,7 +13,7 @@ for var in ("NUTRITION_TRACKER_URL", "SUPERVISOR_TOKEN"):  # no Ernährungstageb
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import importer, link, main  # noqa: E402
+from app import db, importer, link, main  # noqa: E402
 
 REAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
 
@@ -36,7 +36,7 @@ def no_transport(*a, **k):
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     """Fresh database and thumbnail folder per test; no network, no LLM calls unless a test stubs them."""
-    monkeypatch.setattr(main, "DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(db, "DB", str(tmp_path / "test.db"))
     monkeypatch.setattr(main, "THUMBS", str(tmp_path))
     monkeypatch.setattr(main, "OPTS", {})
     monkeypatch.setattr(main, "SESSION_COOKIES", str(tmp_path / "instagram_session.txt"))

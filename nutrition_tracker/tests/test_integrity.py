@@ -8,7 +8,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main
+from app import db, main
 from conftest import ANNA
 from test_planner import FakePlanner
 
@@ -131,7 +131,7 @@ def test_two_persons_with_the_same_name_get_different_keys(client, ben, monkeypa
 
 def test_migrations_remove_doubles_and_keep_ids(tmp_path, monkeypatch):
     path = tmp_path / "v2.db"
-    monkeypatch.setattr(main, "DB", str(path))
+    monkeypatch.setattr(db, "DB", str(path))
     c = sqlite3.connect(path, isolation_level=None)
     c.row_factory = sqlite3.Row
     for stmt in main.SCHEMA:
