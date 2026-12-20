@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.2
+
+Data integrity fixes from the review:
+
+- A deleted plan entry or recipe no longer passes its number on to the next new one. Before, a new plan entry could show as eaten ("Gegessen?") because the deleted one had been.
+- Merging ingredients ("Zutaten") keeps what was left off under the old name: pantry staples ("Habe ich immer da"), ingredients unticked for a recipe on the list, freezer marks, and the link to a product of the Ernährungstagebuch.
+- Tapping a plan entry onto the shopping list twice at once, or creating the same collection twice at once, no longer fails.
+- The database is copied once when updating (the plan and recipes get the new numbering).
+
 ## 0.26.1
 
 Security fixes from a review:

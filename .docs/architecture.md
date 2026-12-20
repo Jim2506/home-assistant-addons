@@ -52,7 +52,7 @@ One container, one process. The add-on is reachable only through HA ingress (no 
 
 Ingredient JSON (from the LLM tool schema): `{name, amount|null, unit|null, note|null, prep|null, category}`. `note` is a variant that matters when buying ("light", "Bio") and goes on the shopping list; `prep` a preparation hint ("gewürfelt", "zimmerwarm") shown only in the recipe. Units are limited to `g kg ml l EL TL Stk. Prise Bund Dose Packung`; categories to `importer.CATEGORIES`.
 
-Every request opens its own connection; multi-statement operations run in one transaction via `tx()`. Schema changes are versioned migrations (`MIGRATIONS`, `PRAGMA user_version`) applied at startup, with a backup `meal_planner.db.before-vN.bak` first ([0025](decisions/0025-versioned-migrations.md)).
+Every request opens its own connection; multi-statement operations run in one transaction via `tx()`, which takes the write lock at the start (`tx(immediate=True)`) where a check decides what is written ([0045](decisions/0045-data-integrity.md)). `plan` and `recipes` have `AUTOINCREMENT` ids since migration 15, so a deleted id is never given again (0045). Schema changes are versioned migrations (`MIGRATIONS`, `PRAGMA user_version`) applied at startup, with a backup `meal_planner.db.before-vN.bak` first ([0025](decisions/0025-versioned-migrations.md)).
 
 ## API
 
@@ -157,7 +157,7 @@ Markup declares behaviour with `data-act` (click), `data-change`, `data-input`, 
 
 ## Tests
 
-`meal_planner/tests/`, run with `pytest` from `meal_planner/`. `conftest.py` gives every test a fresh SQLite file and blocks network and LLM calls; tests stub what they need. `test_tracker.py` covers the link with the Ernährungstagebuch (faked), `test_link.py` the Supervisor discovery and the ingress rule, `test_security.py` the boundaries (other callers, internal links, downloads, odd model answers). The network is blocked at the transport and socket level. `test_frontend.py` checks the frontend statically (served types, imports, action handlers, icon names). Opt-in: `pytest -m ui` runs browser tests (Playwright, app in a background thread), `pytest -m live` runs tests against the real Anthropic API. CI (`.github/workflows/tests.yml`) runs the offline suite and the browser tests (Playwright Chromium) on every push and pull request; live tests never run in CI.
+`meal_planner/tests/`, run with `pytest` from `meal_planner/`. `conftest.py` gives every test a fresh SQLite file and blocks network and LLM calls; tests stub what they need. `test_tracker.py` covers the link with the Ernährungstagebuch (faked), `test_link.py` the Supervisor discovery and the ingress rule, `test_security.py` the boundaries (other callers, internal links, downloads, odd model answers), `test_integrity.py` ids after deletes, merging and requests at the same moment. The network is blocked at the transport and socket level. `test_frontend.py` checks the frontend statically (served types, imports, action handlers, icon names). Opt-in: `pytest -m ui` runs browser tests (Playwright, app in a background thread), `pytest -m live` runs tests against the real Anthropic API. CI (`.github/workflows/tests.yml`) runs the offline suite and the browser tests (Playwright Chromium) on every push and pull request; live tests never run in CI.
 
 ## Ernährungstagebuch (nutrition_tracker)
 
@@ -182,7 +182,7 @@ Second add-on, same shape: one container, FastAPI on port 8100 behind ingress, S
 | `measurements` | (`person_id`, `kind`, `day`): `value` (`weight` in kg, `hip`/`waist` in cm), `updated`; one value per kind and day (0040) |
 | `ha_sensors` | (`person_id`, `key` unique): persons who switched on their sensors; `key` is the entity name part (0043) |
 
-Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for products, quick entries and deleted recipes); 2 `entries.planner_recipe_id` (an Essensplaner recipe) and `entries.plan_id` (the plan entry recorded with "Gegessen?"); their basis is per portion (`per_portion`: its "100 g" are one portion, `grams` NULL) (0042).
+Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for products, quick entries and deleted recipes); 2 `entries.planner_recipe_id` (an Essensplaner recipe) and `entries.plan_id` (the plan entry recorded with "Gegessen?"); their basis is per portion (`per_portion`: its "100 g" are one portion, `grams` NULL) (0042); 3 a partial unique index `entries_plan` on `(person_id, plan_id)` of live entries (doubles marked deleted); 4 `products` and `recipes` rebuilt with `AUTOINCREMENT` ids (0045). Entries' `updated` is a microsecond stamp, always later than the one before (`stamp()`); `tx(immediate=True)` where a check decides (0045).
 
 **With the Essensplaner** (0042): `app/link.py` finds it through the Supervisor (`hassio_api`); `PLANNER` in `main.py`. A middleware answers 403 to `api/link/...` unless the caller is the Essensplaner's IP; inside HA everything else only through ingress (and `thumbs/...` also from the Essensplaner; 0044).
 
@@ -204,9 +204,9 @@ Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for p
 | `GET api/diary?day=` | entries (not deleted) by time, sums per slot and day, goals, slot times |
 | `GET api/entries?from=&to=` | this person's entries (not deleted) of up to 92 days, for the copy on the phone (0041) |
 | `GET api/week?day=` | Monday to Sunday around `day`: sums and entry count per day, week sums, day goals |
-| `PUT api/entries/{id}` | create or change an entry (idempotent); product amount, recipe amount (`recipe_id`, portions or g) or quick entry (`name`, `kcal`, macros) |
+| `PUT api/entries/{id}` | create or change an entry (idempotent); product amount, recipe amount (`recipe_id`, portions or g) or quick entry (`name`, `kcal`, macros); `base`: the `updated` the change was made from, 409 if the entry changed or was deleted since (0045) |
 | `DELETE api/entries/{id}` | mark deleted |
-| `POST api/entries/bulk` | `move` (day/slot), `copy` (day/slot, `new_ids`), `delete`, `restore` |
+| `POST api/entries/bulk` | `move` (day/slot), `copy` (day/slot, `new_ids`), `delete`, `restore` (not for a meal recorded again with "Gegessen?"); answers `{changed, entries}` with the entries as stored |
 | `GET api/recent?slot=` | `entered` (products and recipes (`recipe: true`) of this slot, latest first, with `last_amount`/`last_unit`/`last_portion`), `searched` |
 | `POST api/searched` `{product_id}` | remember a product picked from a search |
 | `GET api/favorites`, `PUT/DELETE api/favorites/{id}` | favourites |
@@ -227,4 +227,4 @@ Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for p
 
 **Frontend** (`nutrition_tracker/app/static/js/`): `core.js`, `format.js` (plus `newId()`, slots, day labels), `api.js`, `theme.js`, `photos.js`, `icons.js` as in the Essensplaner; `store.js` (data on the phone, queue and sync, sums of days and weeks; 0041), `week.js` (day navigation and week strip); views `overview.js` (Übersicht: day gauge, macro bars, kcal split, week chart and table), `diary.js` (Tagebuch with delta card, edit mode, bulk dialogs, copy from another day), `add.js` (add dialog with Suche/Favoriten/Rezepte and a pick mode for recipe ingredients, amount form for products and recipes, quick entry, entry editing), `recipes.js` (Rezepte: list, recipe, editor, sharing), `report.js` (Bericht: value card, quick entry, line chart, list), `products.js` (products page, opened from Profil; scanner, photo reading, product form with portions), `profile.js` (with the Essensplaner's status); `add.js` and `recipes.js` also list the Essensplaner's recipes. Five tabs: Übersicht, Tagebuch, Rezepte, Bericht, Profil.
 
-**Tests:** `nutrition_tracker/tests/`: `test_api.py` (persons, privacy, diary, bulk, products, recent), `test_recipes.py` (recipes, sharing, recipe entries, week, migration), `test_body.py` (measurements, report), `test_planner.py` (the Essensplaner link, faked), `test_link.py` (Supervisor discovery), `test_security.py` (ingress only, picture downloads), `test_sensors.py` (HA sensors, faked HA), `test_blueprints.py`, `test_products.py` (pure logic), `test_frontend.py`, `test_addon.py` (changelog, slug and port), `test_ui.py` (opt-in browser tests). CI runs both add-ons' suites.
+**Tests:** `nutrition_tracker/tests/`: `test_api.py` (persons, privacy, diary, bulk, products, recent), `test_recipes.py` (recipes, sharing, recipe entries, week, migration), `test_body.py` (measurements, report), `test_planner.py` (the Essensplaner link, faked), `test_link.py` (Supervisor discovery), `test_security.py` (ingress only, picture downloads), `test_integrity.py` (stale changes, doubles, ids, migrations 3 and 4), `test_sensors.py` (HA sensors, faked HA), `test_blueprints.py`, `test_products.py` (pure logic), `test_frontend.py`, `test_addon.py` (changelog, slug and port), `test_ui.py` (opt-in browser tests). CI runs both add-ons' suites.

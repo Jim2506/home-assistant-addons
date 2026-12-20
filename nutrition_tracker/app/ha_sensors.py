@@ -43,6 +43,14 @@ def entity_ids(key):
     return [f"{PREFIX}{key}_{suffix}" for suffix, *_ in SENSORS]
 
 
+def unique_key(base, taken):
+    """base, or base_2, base_3 ... if it is taken."""
+    key, n = base, 2
+    while key in taken:
+        key, n = f"{base}_{n}", n + 1
+    return key
+
+
 def sensor_states(key, name, d):
     """{entity_id: {state, attributes}} of one person. d: {day, totals {kcal, protein, carbs, fat}, goals
     {kcal, ...}, entries, weight: {value, day, bmi} or None}."""
@@ -107,11 +115,7 @@ class PersonSensors:
         except (requests.RequestException, ValueError, KeyError) as e:
             log.warning("HA persons not readable: %s", e)
             people = {}
-        base = slug(people.get(person["id"]) or person["name"]) or "person"
-        key, n = base, 2
-        while key in taken:
-            key, n = f"{base}_{n}", n + 1
-        return key
+        return unique_key(slug(people.get(person["id"]) or person["name"]) or "person", taken)
 
     def changed(self):
         self.wake.set()

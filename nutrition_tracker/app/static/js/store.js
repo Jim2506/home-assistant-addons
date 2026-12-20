@@ -219,6 +219,17 @@ export function change(req, effects = []) {
 let rejectedFn = (op, e) => console.warn('Änderung abgelehnt', op, e);
 export const onRejected = (fn) => { rejectedFn = fn; };
 
+// The entry as the server last sent it (not with the waiting changes).
+const serverEntry = (id) => Object.values(get('entries', {})).flat().find((e) => e.id === id) || null;
+
+// A change of an entry says which state it was made from ("updated" of the server's copy when it is
+// sent), so the server refuses it if the entry was changed on another device meanwhile (decision 0045).
+function bodyOf(req) {
+  const m = req.method === 'PUT' && /^entries\/([^/]+)$/.exec(req.path);
+  const was = m && serverEntry(m[1]);
+  return was?.updated ? { ...req.body, base: was.updated } : req.body;
+}
+
 export function flush() {
   flushing ||= (async () => {
     let did = false;
@@ -226,15 +237,16 @@ export function flush() {
       const op = queue()[0];
       try {
         sent++;
-        await api(op.req.path, op.req.method, op.req.body);
+        const answer = await api(op.req.path, op.req.method, bodyOf(op.req));
         reachable();
-        settle(op);
+        settle(op, answer);
       } catch (e) {
         if (e.offline) {
           offline(e);
           break;
         }
         rejectedFn(op, e);
+        if (e.status === 409) refetchFor(op); // show the newer state from the other device
       }
       put('queue', queue().slice(1));
       did = true;
@@ -245,15 +257,31 @@ export function flush() {
 }
 
 // After a change was sent: write its effects into the server copy, so nothing flickers until the next fetch.
-function settle(op) {
+// The server's answer (an entry, or {entries} of a bulk change) has the entries as stored, with their new
+// "updated"; they replace the effects computed on the phone.
+function settle(op, answer) {
   if (!op.effects?.length) return;
+  const stored = new Map([...(answer?.entries || []), ...(answer?.id ? [answer] : [])].map((e) => [e.id, e]));
   const entries = get('entries', {});
   for (const ef of op.effects) {
     const id = ef.remove || ef.set.id;
+    const set = ef.set && (stored.get(id) || ef.set);
     for (const d of Object.keys(entries)) entries[d] = entries[d].filter((e) => e.id !== id);
-    if (ef.set && known()[ef.set.day]) (entries[ef.set.day] ||= []).push(ef.set);
+    if (set && known()[set.day]) (entries[set.day] ||= []).push(set);
   }
   put('entries', entries);
+}
+
+// Loads again the days a refused change was about.
+function refetchFor(op) {
+  const days = new Set();
+  for (const ef of op.effects || []) {
+    const id = ef.remove || ef.set.id;
+    if (ef.set) days.add(ef.set.day);
+    const was = serverEntry(id);
+    if (was) days.add(was.day);
+  }
+  for (const d of days) fetchRange(d, d).then((changed) => { if (changed) updated(); }).catch(offline);
 }
 
 // --- Barcodes scanned offline ---------------------------------------------------------------------
