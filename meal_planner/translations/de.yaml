@@ -4,7 +4,12 @@ configuration:
     description: Wird für die Rezept-Extraktion benötigt.
   model:
     name: Modell
-    description: Claude-Modell für die Rezept-Extraktion.
+    description: Claude-Modell für den Rezept-Import und das Auslesen von Packungsfotos.
+  model_simple:
+    name: Modell für einfache Aufgaben
+    description: >-
+      Günstigeres Claude-Modell für Zeiten und Nährwerte, Zutatenwerte und das
+      Ablesen von Strichcodes. Leer lassen, um dafür auch das Modell oben zu nehmen.
   claude_daily_limit:
     name: Claude-Anfragen pro Person und Tag
     description: >-

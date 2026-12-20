@@ -22,7 +22,7 @@ from starlette.concurrency import run_in_threadpool
 # config first: it puts the add-on options in the environment before llm is imported (by the routes).
 from app import config, ha_sensors, sensor_feed, state
 from app.models import FIELD_LABELS
-from app.routes import body, diary, favorites, link, planner, products, profile, recipes, sensors
+from app.routes import body, diary, favorites, link, planner, products, profile, recipes, sensors, usage
 from app.schema import init_db
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -82,7 +82,7 @@ async def german_validation_error(request: Request, exc: RequestValidationError)
 
 
 for router in (profile.router, products.router, favorites.router, diary.router, recipes.router, planner.router,
-               link.router, sensors.router, body.router):
+               link.router, sensors.router, body.router, usage.router):
     app.include_router(router)
 
 # The picture folder is made at startup (lifespan), so it may not exist yet here.

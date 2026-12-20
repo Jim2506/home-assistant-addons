@@ -43,6 +43,7 @@ Shopping list:
 Import and engineering:
 
 11. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
+12. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
 
 Ernährungstagebuch and the link (open from [nutrition-tracking.md](nutrition-tracking.md)):
 

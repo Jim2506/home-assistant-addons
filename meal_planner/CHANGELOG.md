@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0
+
+- New page **KI-Nutzung und Kosten** (button in Sammlungen): every call to Claude with its purpose, model, tokens and estimated cost at Anthropic's list price, and the totals per month.
+- The simple calls (times and nutrition, ingredient values, reading a barcode from a photo) now use a cheaper model, set by the new option `model_simple` (default `claude-haiku-5-5`, about a twentieth of Sonnet's price). Recipe import and package photos stay on `model`. If you had set `model` to another model and want it for everything, clear `model_simple`.
+- Calls to Claude are cheaper and faster: the model no longer thinks before answering, and the effort is set per task (medium for recipe import and package photos, low for the rest).
+
 ## 0.26.7
 
 Limits for requests to Claude, so the API key can't be used up by accident:

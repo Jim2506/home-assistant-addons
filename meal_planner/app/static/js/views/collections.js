@@ -48,7 +48,8 @@ registerView('rec', async () => {
     ${addRecipeButton()}
     <button class="btn secondary block" data-act="tab" data-tab="ing">${icon('merge')}Zutaten und Vorrat</button>
     <button class="btn secondary block" data-act="tab" data-tab="prod">${icon('product')}Produkte und Nährwerte</button>
-    <button class="btn secondary block" data-act="backupDialog">${icon('download')}Sichern und wiederherstellen</button>`;
+    <button class="btn secondary block" data-act="backupDialog">${icon('download')}Sichern und wiederherstellen</button>
+    <button class="btn secondary block" data-act="tab" data-tab="usage">${icon('usage')}KI-Nutzung und Kosten</button>`;
 });
 
 // Imports running in the background (decision 0026), updated while they run.

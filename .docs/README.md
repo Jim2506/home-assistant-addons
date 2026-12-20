@@ -54,6 +54,8 @@
   - [0048: UX quick wins: undo instead of asking, loading and error states, 44 px targets](decisions/0048-ux-quick-wins.md)
   - [0049: Modules instead of one main.py; shared files kept identical by a test](decisions/0049-module-split-and-shared-files.md)
   - [0050: Limits for Claude calls: per-person budget, calls at once, one client](decisions/0050-claude-limits.md)
+  - [0051: Log the tokens of every Claude call; a cheaper model for the simple calls](decisions/0051-claude-call-log-and-simple-model.md)
+  - [0052: Effort per purpose, no thinking before the answer (strict tools tried and dropped)](decisions/0052-effort-no-thinking.md)
 
 ## Origin
 

@@ -339,6 +339,7 @@ def real_extract(monkeypatch):
 
 ORIGINAL_EXTRACT = importer.extract_recipe
 ORIGINAL_ESTIMATE = importer.estimate_facts
+ORIGINAL_INGREDIENTS = importer.estimate_ingredients
 
 
 def test_extract_returns_tool_input(monkeypatch, real_extract):
@@ -387,6 +388,25 @@ def test_live_english_caption_comes_back_german(real_extract):
     assert r["recipe_found"] and r["servings"] == 2
     assert "zwiebel" in names and "knoblauch" in names
     assert all(i["unit"] in importer.UNITS + [None] for i in r["ingredients"])
+
+
+@pytest.mark.live
+@pytest.mark.skipif(not os.environ.get("ANTHROPIC_API_KEY"), reason="needs ANTHROPIC_API_KEY")
+def test_live_simple_calls_on_the_simple_model(monkeypatch):
+    """The API accepts the simple calls as sent (model_simple, low effort, no thinking; decisions 0051, 0052)."""
+    from app import claude, db
+    monkeypatch.setattr(importer, "estimate_facts", ORIGINAL_ESTIMATE)
+    monkeypatch.setattr(importer, "estimate_ingredients", ORIGINAL_INGREDIENTS)
+    values = importer.estimate_ingredients([{"name": "Zwiebel", "units": ["Stk."]}])
+    assert 20 <= values["zwiebel"]["kcal"] <= 60
+    facts = importer.estimate_facts({"title": "Tomatensuppe", "servings": 2, "steps": ["Zwiebel anbraten, Tomaten 20 Min. köcheln."],
+                                     "ingredients": [{"name": "Zwiebel", "amount": 1, "unit": "Stk."},
+                                                     {"name": "Tomaten, Dose", "amount": 400, "unit": "g"}]})
+    assert facts["cook_minutes"] is not None
+    logged = db.q("SELECT purpose, model, ok, output_tokens FROM claude_calls ORDER BY id")
+    assert [(r["purpose"], r["model"], r["ok"]) for r in logged] == [
+        ("ingredients", claude.models()["simple"], 1), ("facts", claude.models()["simple"], 1)]
+    assert all(r["output_tokens"] < 2000 for r in logged)  # no thinking first
 
 
 def test_extract_sends_images_before_the_text(monkeypatch, real_extract):

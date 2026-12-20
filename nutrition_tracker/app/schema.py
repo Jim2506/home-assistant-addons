@@ -3,7 +3,7 @@ import logging
 import os
 from datetime import datetime
 
-from app import claude, config, db, persons
+from app import claude, claude_calls, config, db, persons
 from app.db import autoincrement, ensure_column, run, tx
 
 SCHEMA = (
@@ -50,6 +50,7 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS ha_sensors(person_id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE)",
     # Claude actions per person and day (decision 0050), added in 0.6.7; only today's rows are kept.
     claude.USAGE_TABLE,
+    claude_calls.TABLE,  # every answered Claude call (decision 0051)
 )
 
 

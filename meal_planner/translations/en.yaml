@@ -4,7 +4,12 @@ configuration:
     description: Needed to extract recipes.
   model:
     name: Model
-    description: Claude model used to extract recipes.
+    description: Claude model used to import recipes and read package photos.
+  model_simple:
+    name: Model for simple tasks
+    description: >-
+      Cheaper Claude model for times and nutrition, ingredient values and reading
+      barcodes. Leave empty to use the model above for these too.
   claude_daily_limit:
     name: Claude requests per person and day
     description: >-

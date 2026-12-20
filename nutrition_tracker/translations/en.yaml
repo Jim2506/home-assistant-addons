@@ -7,7 +7,12 @@ configuration:
       diary work without it.
   model:
     name: Model
-    description: Claude model used to read photos and for estimates.
+    description: Claude model used to read package photos.
+  model_simple:
+    name: Model for simple tasks
+    description: >-
+      Cheaper Claude model for estimates of generic foods and reading barcodes.
+      Leave empty to use the model above for these too.
   claude_daily_limit:
     name: Claude requests per person and day
     description: >-

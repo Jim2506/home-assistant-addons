@@ -9,14 +9,17 @@ ADDON = Path(__file__).resolve().parents[1]
 OTHER = ADDON.parent / ("nutrition_tracker" if ADDON.name == "meal_planner" else "meal_planner")
 SHARED = (
     "app/claude.py",
+    "app/claude_calls.py",
     "app/db.py",
     "app/link.py",
     "app/off.py",
+    "app/routes/usage.py",
     "app/static/js/api.js",
     "app/static/js/photos.js",
     "app/static/js/theme.js",
     "app/static/js/ui.js",
     "tests/test_claude.py",
+    "tests/test_claude_calls.py",
     "tests/test_db.py",
     "tests/test_link.py",
     "tests/test_shared.py",

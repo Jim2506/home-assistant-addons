@@ -34,7 +34,7 @@ def no_transport(*a, **k):
 
 
 @pytest.fixture(autouse=True)
-def isolated(tmp_path, monkeypatch):
+def isolated(tmp_path, monkeypatch, request):
     """Fresh database and thumbnail folder per test; no network, no LLM calls unless a test stubs them."""
     monkeypatch.setattr(db, "DB", str(tmp_path / "test.db"))
     monkeypatch.setattr(config, "THUMBS", str(tmp_path))
@@ -44,8 +44,10 @@ def isolated(tmp_path, monkeypatch):
     claude._recent.clear()  # each test starts with a fresh minute of Claude actions
 
     # Any request through requests, and any socket to another host, fails the test (stub what you need).
+    # Live tests (pytest -m live) reach the Anthropic API through the SDK's own HTTP client, so sockets stay open.
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", no_transport)
-    monkeypatch.setattr(socket.socket, "connect", local_only)
+    if request.node.get_closest_marker("live") is None:
+        monkeypatch.setattr(socket.socket, "connect", local_only)
 
     def no_network(*a, **k):
         raise AssertionError("unexpected network call in test")

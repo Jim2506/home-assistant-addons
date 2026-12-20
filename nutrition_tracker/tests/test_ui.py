@@ -577,3 +577,21 @@ def test_a_new_tab_starts_at_the_top(page):
     page.get_by_role("button", name="Profil").click()
     expect(page.get_by_role("heading", name="Profil")).to_be_visible()
     assert page.evaluate("window.scrollY") == 0
+
+
+def test_usage_page_from_profil(page, monkeypatch):
+    """KI-Nutzung (decision 0051): a row under Profil when an API key is set; the add-on's calls with their cost."""
+    from types import SimpleNamespace
+
+    from app import claude
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    claude.log_call("food", "claude-haiku-5-5", SimpleNamespace(input_tokens=1500, output_tokens=300), True)
+    page.get_by_role("button", name="Profil").click()
+    page.get_by_role("button", name="KI-Nutzung").click()
+    expect(page.locator("h2")).to_have_text("KI-Nutzung")
+    expect(page.locator("nav .on")).to_have_text("Profil")
+    row = page.locator(".list").nth(1).locator(".row")
+    expect(row).to_have_count(1)
+    expect(row).to_contain_text("Lebensmittel geschätzt")
+    expect(row).to_contain_text("haiku-5-5")
+    expect(row).to_contain_text("0,03 ¢")
