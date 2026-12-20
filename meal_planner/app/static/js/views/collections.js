@@ -41,7 +41,7 @@ registerView('rec', async () => {
   if (state.coll) return collectionView();
   return html`
     <h2>Sammlungen</h2>
-    <div class="search">${icon('search')}<input id="q" type="search" placeholder="Rezepte durchsuchen …" value="${state.search}" data-input="search"></div>
+    <div class="search">${icon('search')}<input id="q" type="search" aria-label="Rezepte durchsuchen" placeholder="Rezepte durchsuchen …" value="${state.search}" data-input="search"></div>
     <div id="imports">${importBanner()}</div>
     <div id="factsfill">${factsBanner()}</div>
     <div id="rv">${overview()}</div>

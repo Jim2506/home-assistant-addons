@@ -24,11 +24,13 @@ let offResults = null; // Open Food Facts results for the current query, null = 
 let recent = {}; // "p<id>" / "r<id>" -> recently entered product or recipe with its last amount, for "+"
 
 const macroLine = (v) => html`${MACRO_LABELS.map(([k, label], i) => html`${i ? ' · ' : ''}${label} ${v[k] == null ? '–' : num(Math.round(v[k] * 10) / 10)}`)}`;
-// "150 g", "2 Scheibe (80 g)"; without grams when they aren't known (recent items).
+// "150 g", "2 Packungen", "2 × Scheibe (80 g)" (a portion's name has no plural); without grams when they
+// aren't known (recent items).
 export const amountText = (e) => {
   if (e.amount == null) return 'Schnelleintrag';
-  const unit = { g: 'g', ml: 'ml', piece: 'Stück', package: 'Packung', portion: e.portion }[e.unit];
-  return `${num(e.amount)} ${unit}${e.unit === 'g' || e.unit === 'ml' || e.grams == null ? '' : ` (${num(Math.round(e.grams))} g)`}`;
+  const amount = e.unit === 'portion' ? `${num(e.amount)} × ${e.portion}`
+    : `${num(e.amount)} ${{ g: 'g', ml: 'ml', piece: 'Stück', package: e.amount === 1 ? 'Packung' : 'Packungen' }[e.unit]}`;
+  return `${amount}${e.unit === 'g' || e.unit === 'ml' || e.grams == null ? '' : ` (${num(Math.round(e.grams))} g)`}`;
 };
 export const recipeNote = (r) => `${int(r.per_portion.kcal)} kcal / Portion${r.planner ? ' · aus dem Essensplaner' : r.mine ? '' : ` · von ${r.owner.name}`}`;
 
@@ -51,7 +53,7 @@ export async function addDialog({ day, slot, times, pick = null, back = null }) 
       ${pick ? '' : html`<button class="chip" role="tab" data-act="addTab" data-tab="recipes">${icon('cook')}Rezepte</button>`}
     </div>
     <div class="input-row add-search">
-      <div class="search">${icon('search')}<input id="aq" type="search" placeholder="${pick ? 'Produkt suchen …' : 'Lebensmittel suchen …'}" autocomplete="off" data-input="addSearch" data-enter="addSearchNow"></div>
+      <div class="search">${icon('search')}<input id="aq" type="search" aria-label="${pick ? 'Produkt suchen' : 'Lebensmittel suchen'}" placeholder="${pick ? 'Produkt suchen …' : 'Lebensmittel suchen …'}" enterkeyhint="search" autocomplete="off" data-input="addSearch" data-enter="addSearchNow"></div>
       <button class="icon-btn" data-act="addScan" title="Strichcode scannen" aria-label="Strichcode scannen">${icon('barcode')}</button>
     </div>
     <div id="ar"></div>
@@ -367,11 +369,15 @@ on('saveEntry', async () => {
   const time = $('#ft').value;
   if (!time) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
   const day = form.entry ? form.entry.day : ctx.day;
+  const { id, entry } = form;
   saveEntryOf(form.id, { day, time, slot: $('#fs').value, product_id: form.productId, recipe_id: form.recipeId,
     planner_recipe_id: form.plannerId, amount, unit, portion }, form.from);
   closeDialog();
   await render();
-  toast(form.entry ? 'Gespeichert' : `${form.name} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(day)}`}`);
+  if (entry) return toast('Gespeichert');
+  toast(`${form.name} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(day)}`}`, {
+    action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); },
+  });
 });
 
 // --- Quick entry: name and kcal, macros optional --------------------------------------------------

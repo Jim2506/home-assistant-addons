@@ -23,19 +23,35 @@ const OFFLINE_NOTICE = () => html`<h2>Keine Verbindung</h2><div class="off">${ic
 
 // Renders can overlap (tab tapped while the previous one still loads); only the latest one is shown.
 let renderSeq = 0;
+let shownPage = null;
+const pageOf = () => `${state.tab}|${state.coll ?? ''}`;
+const LOADING_MS = 300; // a new page that takes longer shows "Lädt …" instead of the old one (decision 0048)
+const LOADING = () => html`<div class="loading" role="status"><span class="spinner"></span>Lädt …</div>`;
+const ERROR_STATE = (e) => html`<div class="error-state" role="alert"><h2>Das hat nicht geklappt</h2><p>${e.message}</p>
+  <button class="btn" data-act="reload">${icon('refresh')}Neu laden</button></div>`;
 
 export async function render() {
   const seq = ++renderSeq;
   const view = views[state.tab];
+  const page = pageOf();
+  const newPage = page !== shownPage;
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === view.navTab));
+  const loading = newPage && setTimeout(() => { if (seq === renderSeq) setApp(LOADING()); }, LOADING_MS);
   let markup;
   try {
     markup = await view.fn();
   } catch (e) {
-    if (!e.offline) throw e;
-    markup = OFFLINE_NOTICE();
+    console.error(e);
+    markup = e.offline ? OFFLINE_NOTICE() : ERROR_STATE(e); // a way out instead of an empty or stale page
+  } finally {
+    clearTimeout(loading);
   }
-  if (seq === renderSeq) setApp(markup);
+  if (seq !== renderSeq) return;
+  setApp(markup);
+  if (newPage) {
+    shownPage = page;
+    window.scrollTo(0, 0); // a new tab or collection starts at the top
+  }
 }
 
 // --- Dialog ---------------------------------------------------------------------------
@@ -132,3 +148,4 @@ on('tab', (el) => {
   return render();
 });
 on('closeDialog', closeDialog);
+on('reload', () => render());

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.5
+
+Small things that make the app nicer to use:
+
+- A new entry from the amount form can be undone ("Rückgängig"), like one entered again with "+".
+- Portions read "2 × Scheibe (80 g)" instead of "2 Scheibe (80 g)", and packages "2 Packungen".
+- The recipe and product filters keep the text and the keyboard while fresh data arrives in the background.
+- A new tab opens at the top. A page that takes longer than a moment shows "Lädt …". If loading fails, the page says why and offers "Neu laden" instead of staying empty.
+- Small buttons and chips are easier to hit: each reacts to at least 44 × 44 px.
+
 ## 0.6.4
 
 - Every Python package of the add-on, including the ones the direct dependencies pull in, is now installed at a fixed, tested version and checked against its known hash. Before, each update installed whatever was newest that day for all but the direct dependencies.

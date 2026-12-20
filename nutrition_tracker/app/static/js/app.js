@@ -18,17 +18,22 @@ installActions();
 render();
 
 // Fresh data or a sent change: show it, unless a dialog is open (it may show values being edited).
+// While someone types in a field of the page (the recipe or product filter), wait: a redraw would take
+// the text and the keyboard away (decision 0048).
+const typing = () => document.activeElement?.matches?.('#app input, #app textarea');
 let pending = null;
-onUpdate(() => {
+const redrawSoon = (ms) => {
   pending ||= setTimeout(() => {
     pending = null;
-    if (!document.querySelector('#dlg[open]')) render();
-  }, 50);
-});
+    if (typing()) redrawSoon(1000);
+    else if (!document.querySelector('#dlg[open]')) render();
+  }, ms);
+};
+onUpdate(() => redrawSoon(50));
 onRejected((op, e) => toast(`Nicht gespeichert: ${e.message}`, { ms: 8000 }));
 prefetch().catch(() => {});
 setInterval(() => { if (!isOnline() || waiting()) sync().catch(() => {}); }, 15000);
 window.addEventListener('online', () => sync().catch(() => {}));
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') sync().then(() => state.tab && render()).catch(() => {});
+  if (document.visibilityState === 'visible') sync().then(() => state.tab && redrawSoon(0)).catch(() => {});
 });

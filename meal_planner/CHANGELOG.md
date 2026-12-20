@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.26.5
+
+Small things that make the app nicer to use:
+
+- **Einkaufsliste:** after adding an item, the field stays ready for the next one, keyboard included.
+- **Undo instead of asking:**
+  - "Liste leeren" no longer asks first; "Rückgängig" brings everything back.
+  - "Erledigte entfernen" and taking a recipe off the list can also be undone, in the list and in the planner. Clearing checked items, and its undo, also work offline.
+- "Woche auf die Einkaufsliste" says how many recipes it added, with "Rückgängig".
+- A new tab or collection opens at the top. A page that takes longer than a moment shows "Lädt …". If loading fails, the page says why and offers "Neu laden" instead of staying empty.
+- Small buttons and chips are easier to hit: each reacts to at least 44 × 44 px.
+- Servings and nutrition fields no longer change when scrolling over them, and they accept a decimal comma. The import link and search fields have labels for screen readers.
+
 ## 0.26.4
 
 - Every Python package of the add-on, including the ones the direct dependencies pull in, is now installed at a fixed, tested version and checked against its known hash. Before, each update installed whatever was newest that day for all but the direct dependencies. yt-dlp stays unpinned and keeps updating itself.

@@ -1,6 +1,6 @@
 // Shopping list tab: renders cache + pending queue, syncs in the background (decision 0010).
 import { api } from '../api.js';
-import { $, ask, closeDialog, on, registerView, render, setApp, state, toast } from '../core.js';
+import { $, closeDialog, on, registerView, render, setApp, state, toast } from '../core.js';
 import { dayShort, fmt, html, recipeCount, sleep } from '../format.js';
 import { icon } from '../icons.js';
 import * as list from '../shopping-store.js';
@@ -73,7 +73,7 @@ function build() {
       <div class="list">${done.map(itemRow)}</div>` : ''}
     ${frequent.length ? html`<div class="frequent">${icon('history')}${frequent.map((n) => html`
       <button class="chip" data-act="addFrequent" data-name="${n}" aria-label="${n} hinzufügen">${n}</button>`)}</div>` : ''}
-    <div class="bar"><input id="n" placeholder="Artikel hinzufügen …" data-enter="addItem"><button class="btn round" data-act="addItem" title="Hinzufügen" aria-label="Hinzufügen">${icon('plus')}</button></div>`;
+    <div class="bar"><input id="n" placeholder="Artikel hinzufügen …" aria-label="Artikel hinzufügen" autocapitalize="sentences" enterkeyhint="done" data-enter="addItem"><button class="btn round" data-act="addItem" title="Hinzufügen" aria-label="Hinzufügen">${icon('plus')}</button></div>`;
 }
 
 // Items with the same name (case ignored) but different units are one row with one checkbox for
@@ -114,26 +114,43 @@ function change(...ops) {
 on('checkItem', (el) => change(...JSON.parse(el.dataset.keys).map(([name, unit]) => ({ k: 'check', name, unit, checked: el.checked }))));
 on('addItem', () => {
   const name = $('#n').value.trim();
-  if (name) change({ k: 'add', name });
+  if (!name) return;
+  change({ k: 'add', name });
+  $('#n')?.focus(); // the keyboard stays open for the next item
 });
-on('clearChecked', () => change({ k: 'clear' }));
+// What "clear checked" removed is kept for undo, which works offline too (decision 0048).
+const UNDO = 'Rückgängig';
+on('clearChecked', () => {
+  const items = list.current().data.items.filter((i) => i.checked).map(({ id, pending, ...item }) => item);
+  change({ k: 'clear' });
+  toast(items.length === 1 ? '1 Artikel entfernt' : `${items.length} Artikel entfernt`, {
+    action: UNDO, run: () => change({ k: 'restore', items }),
+  });
+});
 on('addFrequent', (el) => change({ k: 'add', name: el.dataset.name }));
 on('toggleListRecipes', (el) => { state.recipesOpen = el.open; });
 
 // Removing recipes or emptying the list needs the server (the list is rebuilt there).
+// Resolves with the server's answer, or undefined without a connection.
 async function needsServer(request) {
   try {
     await list.flush();
-    await request();
+    const answer = await request();
     await list.fetchList();
     await render();
+    return answer;
   } catch (e) {
     if (!e.offline) throw e;
     list.markOffline();
     toast('Dafür ist eine Verbindung zu Home Assistant nötig.');
   }
 }
-on('clearList', async () => (await ask('Ganze Einkaufsliste leeren?', { ok: 'Leeren', danger: true })) && needsServer(() => api('shopping', 'DELETE')));
+// Removed recipes and items come back with undo (the delete answers what it removed).
+async function removeWithUndo(request, message) {
+  const removed = await needsServer(request);
+  if (removed) toast(message, { action: UNDO, run: () => needsServer(() => api('shopping/restore', 'POST', removed)) });
+}
+on('clearList', () => removeWithUndo(() => api('shopping', 'DELETE'), 'Einkaufsliste geleert'));
 // Counts from the number shown and updates it at once, so fast taps add up; requests run in order.
 let servingsQueue = Promise.resolve();
 on('listServings', (el) => {
@@ -147,7 +164,7 @@ on('listServings', (el) => {
   servingsQueue = servingsQueue.catch(() => {}).then(() => needsServer(() => api('shopping/recipes/' + el.dataset.id, 'PUT', { servings })));  // a failed request doesn't block the next
   return servingsQueue;
 });
-on('unlistRecipe', (el) => needsServer(() => api('shopping/recipes/' + el.dataset.id, 'DELETE')));
+on('unlistRecipe', (el) => removeWithUndo(() => api('shopping/recipes/' + el.dataset.id, 'DELETE'), 'Von der Liste genommen'));
 // Change which ingredients of a recipe on the list are left off (decision 0027).
 on('editListRecipe', async (el) => {
   const entry = list.current().data.recipes.find((r) => r.id === +el.dataset.id);

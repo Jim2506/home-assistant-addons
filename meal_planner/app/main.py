@@ -475,6 +475,33 @@ class CheckIn(BaseModel):
     checked: bool
 
 
+class RestoreRecipeIn(BaseModel):
+    """A recipe that was on the list, as the delete answered it."""
+    plan_id: int | None = None
+    recipe_id: int
+    servings: int = Field(ge=1, le=1000)
+    excluded: list[IngredientName] = Field([], max_length=200)
+
+
+class RestoreItemIn(BaseModel):
+    """An item that was on the list. manual=False: derived from a recipe, only its state is restored."""
+    name: RequiredText
+    amount: float | None = Field(None, ge=0, le=1_000_000)
+    unit: Text | None = None
+    category: Text | None = None
+    note: Text | None = None
+    to_taste: bool = False
+    checked: bool = False
+    manual: bool = False
+    cleared: bool = False
+
+
+class RestoreIn(BaseModel):
+    """Undo of a removal from the shopping list (decision 0048)."""
+    recipes: list[RestoreRecipeIn] = Field([], max_length=200)
+    items: list[RestoreItemIn] = Field([], max_length=2000)
+
+
 class CheckByKeyIn(BaseModel):
     """Check-off addressed by (name, unit): item ids change on every rebuild_list()."""
     name: RequiredText
@@ -618,7 +645,7 @@ FIELD_LABELS = {
     "piece_grams": "Gewicht pro Stück", "saturated_fat": "Gesättigte Fettsäuren", "sugar": "Zucker",
     "fiber": "Ballaststoffe", "salt": "Salz", "portions": "Portionen", "grams": "Gramm", "image_url": "Bild",
     "photo": "Foto", "product_id": "Produkt", "thaw": "Im Tiefkühler", "image": "Foto", "products": "Produkte", "links": "Zutaten",
-    "eid": "Eintrag",
+    "eid": "Eintrag", "items": "Artikel", "to_taste": "Nach Belieben", "manual": "Von Hand", "cleared": "Entfernt",
 }
 
 
@@ -2103,11 +2130,11 @@ def add_list_range(b: RangeIn):
         entries = run(c, "SELECT p.id,p.recipe_id,p.servings,p.thaw FROM plan p WHERE p.day>=? AND p.day<? "
                          "AND p.recipe_id IS NOT NULL AND p.leftover_of IS NULL AND NOT EXISTS (SELECT 1 FROM shopping_recipes s WHERE s.plan_id=p.id)",
                       b.start.isoformat(), b.end.isoformat())
-        for p in entries:
-            run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(?,?,?,?)",
-                p["id"], p["recipe_id"], p["servings"], excluded_json(c, p["recipe_id"], None, p["thaw"]))
+        ids = [run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(?,?,?,?)",
+                   p["id"], p["recipe_id"], p["servings"], excluded_json(c, p["recipe_id"], None, p["thaw"]))
+               for p in entries]
         rebuild_list(c)
-    return {"added": len(entries)}
+    return {"added": len(entries), "ids": ids}
 
 
 @app.put("/api/shopping/recipes/{lid}")
@@ -2145,11 +2172,52 @@ def set_pantry(b: PantryIn):
     return pantry()
 
 
+LIST_RECIPE_COLUMNS = "plan_id,recipe_id,servings,excluded"
+ITEM_COLUMNS = "name,amount,unit,category,note,to_taste,checked,manual,cleared"
+
+
+def removed_recipes(rows):
+    """shopping_recipes rows as POST /api/shopping/restore takes them back."""
+    return [{**r, "excluded": json.loads(r["excluded"] or "[]")} for r in rows]
+
+
 @app.delete("/api/shopping/recipes/{lid}")
 def del_list_recipe(lid: int):
+    """Answers the removed recipe and the state of the derived items, for undo (restore)."""
     with tx() as c:
+        gone = run(c, f"SELECT {LIST_RECIPE_COLUMNS} FROM shopping_recipes WHERE id=?", lid)
+        items = run(c, f"SELECT {ITEM_COLUMNS} FROM shopping WHERE manual=0 AND (checked=1 OR cleared=1)")
         run(c, "DELETE FROM shopping_recipes WHERE id=?", lid)
         rebuild_list(c)
+    return {"ok": True, "recipes": removed_recipes(gone), "items": items}
+
+
+@app.post("/api/shopping/restore")
+def restore_list(b: RestoreIn):
+    """Undo of a removal (decision 0048): recipes not on the list again (and whose plan entry and recipe
+    still exist) come back, manual items not on the list come back, derived items get their state back."""
+    with tx(immediate=True) as c:
+        added = 0
+        for r in b.recipes:
+            if not run(c, "SELECT 1 FROM recipes WHERE id=?", r.recipe_id):
+                continue
+            if r.plan_id is not None and (not run(c, "SELECT 1 FROM plan WHERE id=?", r.plan_id)
+                                          or run(c, "SELECT 1 FROM shopping_recipes WHERE plan_id=?", r.plan_id)):
+                continue
+            run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(?,?,?,?)",
+                r.plan_id, r.recipe_id, r.servings, excluded_json(c, r.recipe_id, r.excluded))
+            added += 1
+        if added:
+            rebuild_list(c)
+        for i in b.items:
+            if i.manual:
+                if not run(c, "SELECT 1 FROM shopping WHERE manual=1 AND name=? COLLATE NOCASE AND unit IS ?", i.name, i.unit):
+                    category = i.category if i.category in importer.CATEGORIES else "Sonstiges"
+                    run(c, "INSERT INTO shopping(name,amount,unit,category,note,to_taste,checked,manual) VALUES(?,?,?,?,?,?,?,1)",
+                        i.name, i.amount, i.unit, category, i.note, int(i.to_taste), int(i.checked))
+            else:
+                run(c, "UPDATE shopping SET checked=?, cleared=? WHERE manual=0 AND name=? COLLATE NOCASE AND unit IS ?",
+                    int(i.checked), int(i.cleared), i.name, i.unit)
     return {"ok": True}
 
 
@@ -2175,7 +2243,8 @@ FREQUENT_LIMIT = 8
 
 @app.delete("/api/shopping/checked")
 def clear_checked():
-    """Manual checked items are deleted; derived ones are hidden (see rebuild_list)."""
+    """Manual checked items are deleted; derived ones are hidden (see rebuild_list). The app keeps what it
+    removed for undo (restore), also offline."""
     with tx() as c:
         run(c, "DELETE FROM shopping WHERE checked=1 AND manual=1")
         run(c, "UPDATE shopping SET cleared=1 WHERE checked=1 AND manual=0")
@@ -2184,11 +2253,13 @@ def clear_checked():
 
 @app.delete("/api/shopping")
 def clear_list():
-    """Empty the whole list: recipes and all items."""
+    """Empty the whole list: recipes and all items. Answers what was removed, for undo (restore)."""
     with tx() as c:
+        recipes = run(c, f"SELECT {LIST_RECIPE_COLUMNS} FROM shopping_recipes ORDER BY id")
+        items = run(c, f"SELECT {ITEM_COLUMNS} FROM shopping")
         run(c, "DELETE FROM shopping_recipes")
         run(c, "DELETE FROM shopping")
-    return {"ok": True}
+    return {"ok": True, "recipes": removed_recipes(recipes), "items": items}
 
 
 @app.post("/api/shopping/check")
