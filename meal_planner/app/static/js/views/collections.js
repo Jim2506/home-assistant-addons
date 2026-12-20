@@ -47,6 +47,7 @@ registerView('rec', async () => {
     <div id="rv">${overview()}</div>
     ${addRecipeButton()}
     <button class="btn secondary block" data-act="tab" data-tab="ing">${icon('merge')}Zutaten und Vorrat</button>
+    <button class="btn secondary block" data-act="tab" data-tab="prod">${icon('product')}Produkte und Nährwerte</button>
     <button class="btn secondary block" data-act="backupDialog">${icon('download')}Sichern und wiederherstellen</button>`;
 });
 
@@ -60,7 +61,8 @@ importEvents.addEventListener('changed', () => {
   if (banner) banner.innerHTML = String(importBanner());
 });
 
-// Recipes without times and nutrition (decision 0033): offered once, filled in the background.
+// Recipes without times and nutrition (decision 0033), or with ingredients that have no values yet
+// (decision 0034): offered once, filled in the background.
 let facts = { missing: 0, running: false };
 let factsPoll = null;
 const FACTS_POLL_MS = 3000;
@@ -70,7 +72,7 @@ const factsBanner = () => {
     return html`<p class="notice">${icon('pending')}<span>Zeiten und Nährwerte werden ermittelt … ${facts.done + facts.failed} von ${facts.total}</span></p>`;
   }
   if (!facts.missing || +(localStorage.getItem(FACTS_HIDDEN) || 0) >= facts.missing) return '';
-  return html`<div class="notice">${icon('nutrition')}<span>${recipeCount(facts.missing)} ohne Zeiten und Nährwerte</span>
+  return html`<div class="notice">${icon('nutrition')}<span>${recipeCount(facts.missing)} ohne vollständige Zeiten und Nährwerte</span>
     <button class="chip" data-act="fillAllFacts">Ermitteln</button>
     <button class="icon-btn" data-act="hideFactsHint" title="Ausblenden" aria-label="Hinweis ausblenden">${icon('close')}</button></div>`;
 };

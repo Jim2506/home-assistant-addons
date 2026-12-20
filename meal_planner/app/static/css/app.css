@@ -402,3 +402,25 @@ body.has-timers { padding-top: calc(env(safe-area-inset-top) + 53px); overflow-a
 }
 #toast span { flex: 1; padding: 8px 0; }
 #toast button { color: color-mix(in srgb, var(--primary-color) 60%, #fff); font-weight: 500; padding: 10px 12px; border-radius: 4px; }
+
+/* Products (decision 0034) */
+.pad-actions { display: flex; gap: 8px; padding: 4px 16px 12px; }
+dialog .pad-actions { padding: 12px 0 4px; }
+dialog .list, dialog .search { margin: 8px 0; }
+button.row.product { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.row.product > img, .row.product > .ph { width: 48px; height: 48px; border-radius: 8px; object-fit: contain; flex: none; font-size: 20px; background: var(--secondary-background-color); }
+.row.product small:not(.note) { color: var(--secondary-text-color); }
+#pimg > img, #pimg > .ph { display: grid; width: 96px; height: 96px; border-radius: 12px; object-fit: contain; background: var(--secondary-background-color); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+.input-row { display: flex; gap: 8px; align-items: center; }
+.input-row input { flex: 1; min-width: 0; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.scan { position: relative; margin: 8px 0; border-radius: var(--radius); overflow: hidden; background: var(--secondary-background-color); aspect-ratio: 4 / 3; }
+.scan video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-line { position: absolute; left: 10%; right: 10%; top: 50%; height: 2px; background: var(--error-color); opacity: .8; }
+.shots { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+dialog label.btn.shot.done { border-color: var(--success-color, var(--primary-color)); }
+.ingredients li.linkable { cursor: pointer; }
+.ingredients .product-name { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--primary-color); }
+.ingredients .product-name .i { width: 14px; height: 14px; }
+.facts .basis { display: block; font-size: 13px; color: var(--secondary-text-color); }

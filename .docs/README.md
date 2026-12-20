@@ -2,6 +2,7 @@
 
 - [architecture.md](architecture.md): components, data flow, data model, API, Home Assistant integration
 - [backlog.md](backlog.md): known limitations and open ideas
+- [nutrition-tracking.md](nutrition-tracking.md): target picture for products, calculated recipe nutrition and the food diary (built in phases)
 - [decisions/](decisions/): architecture decision records (ADRs)
   - [0001: Build a custom add-on instead of using Mealie/Tandoor](decisions/0001-custom-addon.md)
   - [0002: English code, German UI](decisions/0002-language.md)
@@ -36,6 +37,7 @@
   - [0031: Today's and tomorrow's meals as HA sensors](decisions/0031-plan-sensors.md)
   - [0032: Timers that survive a reload, "n.B." next to an amount, automation blueprints](decisions/0032-timers-to-taste-blueprints.md)
   - [0033: Times and nutrition per recipe; adjustable cooking timers](decisions/0033-times-nutrition-cooking-fixes.md)
+  - [0034: Products from barcodes, nutrition calculated from ingredients](decisions/0034-products-and-ingredient-nutrition.md)
 
 ## Origin
 

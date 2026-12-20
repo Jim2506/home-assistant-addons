@@ -28,6 +28,9 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(importer, "extract_recipe", no_network)
     monkeypatch.setattr(importer, "estimate_facts", no_network)
     monkeypatch.setattr(importer, "fetch_caption", no_network)
+    monkeypatch.setattr(importer, "estimate_ingredients", no_network)
+    monkeypatch.setattr(importer, "read_product", no_network)
+    monkeypatch.setattr(importer, "read_barcode", no_network)
 
 
 @pytest.fixture

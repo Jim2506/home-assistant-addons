@@ -60,7 +60,9 @@ Roughly by priority.
 
 - A recipe belongs to exactly one collection (tags add cross-cutting groups).
 - Cooking timers are per device: one started on the phone doesn't show on the tablet.
-- Times and nutrition are often estimates by the model (marked "geschätzt"); the nutrition of recipes from Instagram is rarely in the caption.
+- Times and nutrition are often estimates by the model (marked "geschätzt"); the nutrition of recipes from Instagram is rarely in the caption. Linked products ([0034](decisions/0034-products-and-ingredient-nutrition.md)) make the calculated values exact where they are used.
+- Live barcode scanning needs `BarcodeDetector` and camera permission in the Companion app; not yet verified on the household's phones.
+- The shopping list doesn't show the linked product yet; the planner has no day total yet (see [nutrition-tracking.md](nutrition-tracking.md)).
 
 ## Shopping list
 

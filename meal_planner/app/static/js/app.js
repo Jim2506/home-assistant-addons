@@ -7,6 +7,7 @@ import './views/planner.js';
 import './views/collections.js';
 import './views/recipe.js';
 import './views/ingredients.js';
+import './views/products.js';
 import './views/cook.js';
 import { startSync } from './views/shopping.js';
 
