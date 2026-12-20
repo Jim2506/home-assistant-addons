@@ -1,0 +1,16 @@
+name: Ernährungstagebuch
+version: "0.1.0"
+slug: nutrition_tracker
+description: Ernährungstagebuch mit Kalorien, Makros und Produkt-Scanner, privat pro Person
+arch: [amd64, aarch64]
+init: false
+ingress: true
+ingress_port: 8100
+panel_icon: mdi:nutrition
+panel_title: Ernährung
+options:
+  anthropic_api_key: ""
+  model: "claude-sonnet-5-5"
+schema:
+  anthropic_api_key: password?
+  model: str

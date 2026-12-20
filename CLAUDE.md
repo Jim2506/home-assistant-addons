@@ -1,15 +1,20 @@
 # CLAUDE.md
 
-Home Assistant add-on repository. One add-on: **Essensplaner** in [meal_planner/](meal_planner/). It imports recipes from Instagram links, recipe web pages or pasted text (LLM extraction into structured German recipes), plans them in a weekly planner, and builds a shopping list that is checked off on the phone while shopping.
+Home Assistant add-on repository with two add-ons:
+
+- **Essensplaner** in [meal_planner/](meal_planner/). It imports recipes from Instagram links, recipe web pages or pasted text (LLM extraction into structured German recipes), plans them in a weekly planner, and builds a shopping list that is checked off on the phone while shopping.
+- **Ernährungstagebuch** in [nutrition_tracker/](nutrition_tracker/): a food diary per HA user with goals, product scanning and Open Food Facts, built in phases ([.docs/nutrition-tracking.md](.docs/nutrition-tracking.md), [0037](.docs/decisions/0037-nutrition-tracker-add-on.md), [0038](.docs/decisions/0038-tracker-foundation-and-diary.md)). It works alone; the link to the Essensplaner comes in phase 5.
+
+Both use the same stack and conventions; everything below applies to both unless it names one. Each add-on has its own version, changelog, tests and database.
 
 Architecture, data model and API: [.docs/architecture.md](.docs/architecture.md). Decisions: [.docs/decisions/](.docs/decisions/). Known gaps: [.docs/backlog.md](.docs/backlog.md).
 
 ## Language convention
 
-- **English:** code, identifiers, comments, docstrings, commit messages, developer docs (this file, `.docs/`, root `README.md`), `meal_planner/CHANGELOG.md` (UI labels in it stay German, as they appear in the app), dev-facing CLI output of `app/importer.py`.
-- **German:** everything a user sees: UI text in `app/static/index.html`, error messages returned by the API (`HTTPException` details, `RuntimeError`s raised in the importer, since they reach the UI), add-on `name`/`description`/`panel_title`, `translations/de.yaml`, `meal_planner/DOCS.md`, category and unit names.
+- **English:** code, identifiers, comments, docstrings, commit messages, developer docs (this file, `.docs/`, root `README.md`), each add-on's `CHANGELOG.md` (UI labels in it stay German, as they appear in the app), dev-facing CLI output of `app/importer.py`.
+- **German:** everything a user sees: UI text in `app/static/index.html`, error messages returned by the API (`HTTPException` details, `RuntimeError`s raised in the importer, since they reach the UI), add-on `name`/`description`/`panel_title`, `translations/de.yaml`, each add-on's `DOCS.md`, category and unit names.
 - Request validation errors are translated centrally (`german_validation_error` + `FIELD_LABELS` in `main.py`); add a label for every new request field.
-- The LLM system prompt and tool schema in `importer.py` stay German on purpose (they steer German output). See [0002](.docs/decisions/0002-language.md).
+- The LLM system prompts and tool schemas (`importer.py`, the tracker's `llm.py`) stay German on purpose (they steer German output). See [0002](.docs/decisions/0002-language.md).
 
 ## Layout
 
@@ -34,15 +39,20 @@ meal_planner/
   app/ha_sensors.py        today's and tomorrow's meals as HA sensors
   app/static/              frontend: index.html, css/app.css, js/ (ES modules, no build step)
   tests/                   pytest suite (not shipped in the image)
+nutrition_tracker/         same files as above (config.yaml, Dockerfile, DOCS.md, CHANGELOG.md, translations/, tests/)
+  app/main.py              FastAPI app: persons from ingress headers, profile, products, diary, favourites
+  app/products.py          EAN check, Open Food Facts by barcode and by name, values of an amount
+  app/llm.py               Claude: package photos, barcode photos, generic food estimates
+  app/static/              frontend: views diary, add (search, amount form), products, profile
 ```
 
 ## Home Assistant rules
 
-- **Never change `slug`** (`meal_planner`) once installed: HA ties `/data` to it, so a new slug means losing the database.
-- **Bump `version`** in `meal_planner/config.yaml` for every change that should reach HA; otherwise HA does not rebuild. Add an entry for the new version at the top of `meal_planner/CHANGELOG.md` (English, user-facing; HA shows it in the add-on's changelog).
+- **Never change `slug`** (`meal_planner`, `nutrition_tracker`) once installed: HA ties `/data` to it, so a new slug means losing the database.
+- **Bump `version`** in the changed add-on's `config.yaml` for every change that should reach HA; otherwise HA does not rebuild. Add an entry for the new version at the top of its `CHANGELOG.md` (English, user-facing; HA shows it in the add-on's changelog). `tests/test_addon.py` checks this.
 - The UI runs behind **ingress** under a dynamic path prefix: always use **relative** URLs (`api/...`, `thumbs/...`), never leading `/`.
-- Persistent data lives in `/data` (`meal_planner.db`, `thumbs/`); it is included in HA backups. Add-on options arrive in `/data/options.json`.
-- Schema changes: append a step to `MIGRATIONS` in `main.py` (versioned via `PRAGMA user_version`, one transaction per step, backup before migrating; [0025](.docs/decisions/0025-versioned-migrations.md)). Never change or reorder released migrations; don't edit existing `SCHEMA` tables, only add new ones. Add a test to `tests/test_migrations.py`.
+- Persistent data lives in `/data` (`meal_planner.db` or `nutrition_tracker.db`, `thumbs/`); it is included in HA backups. Add-on options arrive in `/data/options.json`.
+- Schema changes: append a step to `MIGRATIONS` in `main.py` (versioned via `PRAGMA user_version`, one transaction per step, backup before migrating; [0025](.docs/decisions/0025-versioned-migrations.md)). Never change or reorder released migrations; don't edit existing `SCHEMA` tables, only add new ones. Add a test to `tests/test_migrations.py`. The tracker has the same mechanism, still without migrations.
 
 ## Running locally
 
@@ -51,6 +61,9 @@ cd meal_planner
 pip install -r requirements-dev.txt
 ANTHROPIC_API_KEY=... uvicorn app.main:app --port 8099   # outside HA; data goes to ./ (gitignored) or $MEAL_PLANNER_DATA
 python -m app.importer "https://www.instagram.com/reel/XXXX/"   # test the import pipeline alone (also web URLs)
+
+cd nutrition_tracker
+uvicorn app.main:app --port 8100   # data in ./ or $NUTRITION_TRACKER_DATA; without ingress headers everything belongs to the person "Ich"
 ```
 
 ## Tests
@@ -60,12 +73,16 @@ cd meal_planner
 pytest              # offline: API, shopping rules, importer, frontend static checks (~6 s)
 pytest -m ui        # opt-in browser tests (Playwright; uses installed Edge, or UI_BROWSER_CHANNEL="" + `playwright install chromium`)
 pytest -m live      # opt-in, calls the real Anthropic API (needs ANTHROPIC_API_KEY, costs money)
+
+cd nutrition_tracker
+pytest              # offline: API, products, frontend static checks
+pytest -m ui        # browser tests, as above
 ```
 
 - Every behaviour change comes with tests. API behaviour goes in `tests/test_api.py`, pure shopping rules in `tests/test_shopping_logic.py`, import logic in `tests/test_importer.py`, user flows in `tests/test_ui.py`. Run `pytest -m ui` after frontend changes.
-- `tests/conftest.py` isolates each test (temp DB via `main.DB`/`main.init_db()`) and **blocks network and LLM calls**; stub `importer.extract_recipe`, `fetch_page`, `fetch_caption` etc. explicitly with `monkeypatch`.
+- `tests/conftest.py` isolates each test (temp DB via `main.DB`/`main.init_db()`) and **blocks network and LLM calls**; stub `importer.extract_recipe`, `fetch_page`, `fetch_caption` etc. explicitly with `monkeypatch`. In the tracker, `products.requests.get` and `llm.call_tool` are blocked; the `client` fixture sends the ingress headers of a person "Anna", `ben` those of a second person.
 - Tests are not part of the Docker image (`Dockerfile` copies only `app/`).
-- CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs `pytest` and `pytest -m ui` (Chromium, `UI_BROWSER_CHANNEL=""`) on every push and pull request. Live tests stay local.
+- CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs `pytest` and `pytest -m ui` (Chromium, `UI_BROWSER_CHANNEL=""`) for both add-ons on every push and pull request. Live tests stay local.
 
 ## Frontend conventions
 

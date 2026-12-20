@@ -1,6 +1,6 @@
 # Documentation
 
-- [architecture.md](architecture.md): components, data flow, data model, API, Home Assistant integration
+- [architecture.md](architecture.md): components, data flow, data model, API, Home Assistant integration (Essensplaner; the Ernährungstagebuch in its own section)
 - [backlog.md](backlog.md): known limitations and open ideas
 - [nutrition-tracking.md](nutrition-tracking.md): agreed target picture for the nutrition tracker add-on "Ernährungstagebuch" and its link to the Essensplaner (built in phases)
 - [decisions/](decisions/): architecture decision records (ADRs)
@@ -41,6 +41,7 @@
   - [0035: Plan entries without recipe](decisions/0035-plan-entries-without-recipe.md)
   - [0036: Ingredients in the freezer, marked per plan entry](decisions/0036-freezer-marks-per-plan-entry.md)
   - [0037: Nutrition tracking as a separate add-on that owns the products](decisions/0037-nutrition-tracker-add-on.md)
+  - [0038: Tracker phase 1: persons, diary with client-made IDs, products and search](decisions/0038-tracker-foundation-and-diary.md)
 
 ## Origin
 

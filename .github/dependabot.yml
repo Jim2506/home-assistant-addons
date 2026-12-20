@@ -10,6 +10,13 @@ updates:
     groups:
       python:
         patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /nutrition_tracker
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

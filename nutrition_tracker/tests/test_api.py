@@ -1,0 +1,334 @@
+"""API: persons, profile, products, diary, favourites and recent items."""
+import uuid
+
+from fastapi.testclient import TestClient
+
+from app import llm, main, products
+from conftest import REAL_CALL_TOOL
+
+DAY = "2026-12-21"
+
+
+def new_id():
+    return str(uuid.uuid4())
+
+
+def enter(client, product_id=None, eid=None, **body):
+    eid = eid or new_id()
+    body = {"day": DAY, "time": "08:00", **({"product_id": product_id, "amount": 50} if product_id else {}), **body}
+    r = client.put(f"/api/entries/{eid}", json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+# --- Persons and profile ---------------------------------------------------------------------------
+
+def test_person_comes_from_the_ingress_headers(client):
+    me = client.get("/api/profile").json()["person"]
+    assert me == {"id": "u-anna", "name": "Anna", "identified": True}
+    assert main.q("SELECT id, name FROM persons") == [{"id": "u-anna", "name": "Anna"}]
+
+
+def test_without_headers_everything_belongs_to_one_local_person():
+    me = TestClient(main.app).get("/api/profile").json()["person"]
+    assert me == {"id": "local", "name": "Ich", "identified": False}
+
+
+def test_renamed_ha_user_is_updated(client):
+    client.get("/api/profile")
+    TestClient(main.app, headers={"X-Remote-User-Id": "u-anna", "X-Remote-User-Name": "anna.m"}).get("/api/profile")
+    assert main.q("SELECT name FROM persons") == [{"name": "anna.m"}]
+
+
+def test_profile_defaults(client):
+    p = client.get("/api/profile").json()
+    assert p["goals"] == {"kcal": None, "protein": None, "carbs": None, "fat": None}
+    assert (p["noon_from"], p["evening_from"]) == ("11:00", "15:00")
+    assert p["llm"] is False
+
+
+def test_profile_is_saved_per_person(client, ben):
+    body = {"height_cm": 180, "start_weight": 90, "target_weight": 80, "goals": {"kcal": 2200, "protein": 140, "carbs": 220, "fat": 70},
+            "noon_from": "11:30", "evening_from": "16:00"}
+    p = client.put("/api/profile", json=body).json()
+    assert p["goals"]["kcal"] == 2200 and p["noon_from"] == "11:30" and p["height_cm"] == 180
+    assert ben.get("/api/profile").json()["goals"]["kcal"] is None
+
+
+def test_profile_rejects_slots_in_wrong_order_and_bad_times(client):
+    r = client.put("/api/profile", json={"noon_from": "16:00", "evening_from": "15:00"})
+    assert r.status_code == 400 and "später" in r.json()["detail"]
+    r = client.put("/api/profile", json={"noon_from": "25:00"})
+    assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: Mittags ab"
+
+
+# --- Products -----------------------------------------------------------------------------------
+
+def test_products_are_shared_between_persons(client, ben, make_product):
+    p = make_product()
+    assert [x["id"] for x in ben.get("/api/products").json()] == [p["id"]]
+
+
+def test_product_search_matches_every_word_and_umlauts(client, make_product):
+    make_product("Äpfel", brand="Bio")
+    make_product("Apfelmus")
+    make_product("Haferflocken", brand="Kölln")
+    assert [p["name"] for p in client.get("/api/products", params={"q": "äpf"}).json()] == ["Äpfel"]
+    assert [p["name"] for p in client.get("/api/products", params={"q": "kölln hafer"}).json()] == ["Haferflocken"]
+    assert client.get("/api/products", params={"q": "milch"}).json() == []
+
+
+def test_product_search_puts_what_the_person_eats_first(client, ben, make_product):
+    a, b = make_product("Joghurt natur"), make_product("Joghurt griechisch")
+    enter(client, b["id"])
+    enter(client, b["id"])
+    enter(ben, a["id"])
+    assert [p["name"] for p in client.get("/api/products", params={"q": "joghurt"}).json()] == ["Joghurt griechisch", "Joghurt natur"]
+    assert [p["name"] for p in ben.get("/api/products", params={"q": "joghurt"}).json()] == ["Joghurt natur", "Joghurt griechisch"]
+
+
+def test_duplicate_ean_is_refused(client, make_product):
+    make_product(ean="4006040000006")
+    r = client.post("/api/products", json={"name": "Anders", "ean": "4006040000006"})
+    assert r.status_code == 409 and "schon gespeichert" in r.json()["detail"]
+
+
+def test_invalid_ean_is_refused_in_german(client):
+    r = client.post("/api/products", json={"name": "X", "ean": "4006040000005"})
+    assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: EAN"
+
+
+def test_lookup_prefers_own_product_then_open_food_facts(client, make_product, monkeypatch):
+    own = make_product(ean="4006040000006")
+    assert client.get("/api/products/lookup", params={"ean": "4006040000006"}).json()["product"]["id"] == own["id"]
+    monkeypatch.setattr(products, "lookup_off", lambda ean: {"ean": ean, "name": "Milch", "source": "openfoodfacts"})
+    assert client.get("/api/products/lookup", params={"ean": "40084060"}).json()["draft"]["name"] == "Milch"
+    monkeypatch.setattr(products, "lookup_off", lambda ean: None)
+    assert client.get("/api/products/lookup", params={"ean": "40084060"}).status_code == 404
+    assert client.get("/api/products/lookup", params={"ean": "123"}).status_code == 400
+
+
+def test_open_food_facts_search_returns_drafts(client, monkeypatch):
+    monkeypatch.setattr(products, "search_off", lambda text: [{"ean": "40084060", "name": text}])
+    assert client.get("/api/products/off", params={"text": "Milch"}).json() == [{"ean": "40084060", "name": "Milch"}]
+    assert client.get("/api/products/off", params={"text": "M"}).status_code == 422
+
+    def down(text):
+        raise RuntimeError("Open Food Facts nicht erreichbar: timeout")
+    monkeypatch.setattr(products, "search_off", down)
+    assert client.get("/api/products/off", params={"text": "Milch"}).status_code == 502
+
+
+def test_picking_an_open_food_facts_result_saves_it_once(client, monkeypatch):
+    calls = []
+
+    def lookup(ean):
+        calls.append(ean)
+        return {"ean": ean, "name": "Vollmilch", "brand": "Weihenstephan", "quantity": "1 l", "package_grams": 1000,
+                "piece_grams": None, "portions": [], "image_url": None, "thumb_url": None, "source": "openfoodfacts",
+                **products.nutrients_of({"kcal": 64, "protein": 3.4, "carbs": 4.8, "fat": 3.5})}
+    monkeypatch.setattr(products, "lookup_off", lookup)
+    first = client.post("/api/products/off", json={"ean": "40084060"}).json()
+    again = client.post("/api/products/off", json={"ean": "40084060"}).json()
+    assert first["id"] == again["id"] and first["name"] == "Vollmilch" and first["kcal"] == 64
+    assert calls == ["40084060"]
+
+
+def test_estimated_generic_food(client, monkeypatch):
+    monkeypatch.setattr(llm, "estimate_food", lambda name: {
+        "known": True, "name": "Kartoffeln, gekocht", "kcal": 72, "protein": 2, "carbs": 15, "fat": 0.1,
+        "saturated_fat": None, "sugar": 0.8, "fiber": 1.7, "salt": 0, "piece_grams": 90,
+        "portions": [{"name": "Portion", "grams": 200}, {"name": "", "grams": 5}]})
+    d = client.post("/api/products/estimate", json={"name": "Kartoffeln"}).json()["draft"]
+    assert d["source"] == "estimate" and d["name"] == "Kartoffeln, gekocht" and d["piece_grams"] == 90
+    assert d["portions"] == [{"name": "Portion", "grams": 200}]
+    saved = client.post("/api/products", json=d).json()
+    assert saved["source"] == "estimate"
+
+
+def test_estimate_of_something_unknown(client, monkeypatch):
+    monkeypatch.setattr(llm, "estimate_food", lambda name: {"known": False, "name": name})
+    r = client.post("/api/products/estimate", json={"name": "Schrank"})
+    assert r.status_code == 422 and "Schrank" in r.json()["detail"]
+
+
+def test_without_api_key_the_model_is_not_called(client, monkeypatch):
+    monkeypatch.setattr(llm, "call_tool", REAL_CALL_TOOL)  # conftest replaces it; ANTHROPIC_API_KEY is unset there
+    r = client.post("/api/products/estimate", json={"name": "Reis"})
+    assert r.status_code == 502 and "API-Key" in r.json()["detail"]
+
+
+def test_photos_are_read_into_a_draft(client, monkeypatch):
+    monkeypatch.setattr(llm, "read_product", lambda images: {"found": True, "name": "Skyr", "brand": "Arla", "kcal": "63",
+                                                               "protein": 11, "package_grams": 450})
+    d = client.post("/api/products/read", json={"images": ["eA=="]}).json()["draft"]
+    assert (d["name"], d["brand"], d["kcal"], d["package_grams"], d["source"]) == ("Skyr", "Arla", 63, 450, "photo")
+
+
+def test_deleting_a_product_keeps_the_diary(client, make_product):
+    p = make_product()
+    client.put(f"/api/favorites/{p['id']}")
+    e = enter(client, p["id"])
+    assert client.delete(f"/api/products/{p['id']}").json() == {"ok": True}
+    day = client.get("/api/diary", params={"day": DAY}).json()
+    assert day["entries"][0]["name"] == "Haferflocken" and day["entries"][0]["kcal"] == e["kcal"]
+    assert day["entries"][0]["product_id"] is None
+    assert client.get("/api/favorites").json() == []
+
+
+# --- Diary --------------------------------------------------------------------------------------
+
+def test_entry_copies_the_values_of_the_amount(client, make_product):
+    p = make_product(saturated_fat=1.2, sugar=0.7, fiber=10, salt=0.02)
+    e = enter(client, p["id"], amount=60, time="07:30")
+    assert e["name"] == "Haferflocken" and e["grams"] == 60 and e["slot"] == "morning"
+    assert (e["kcal"], e["protein"], e["carbs"], e["fat"], e["fiber"]) == (222, 8.1, 35.2, 4.2, 6)
+    assert e["basis"]["kcal"] == 370
+
+
+def test_sending_an_entry_twice_changes_nothing(client, make_product):
+    p = make_product()
+    eid = new_id()
+    enter(client, p["id"], eid=eid)
+    enter(client, p["id"], eid=eid)
+    assert len(client.get("/api/diary", params={"day": DAY}).json()["entries"]) == 1
+
+
+def test_units_portion_piece_and_package(client, make_product):
+    p = make_product("Brot", kcal=250, protein=8, carbs=45, fat=2, piece_grams=50, package_grams=500,
+                     portions=[{"name": "Scheibe", "grams": 40}])
+    assert enter(client, p["id"], amount=2, unit="portion", portion="Scheibe")["grams"] == 80
+    assert enter(client, p["id"], amount=1, unit="piece")["kcal"] == 125
+    assert enter(client, p["id"], amount=0.5, unit="package")["grams"] == 250
+    r = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "product_id": p["id"], "amount": 1,
+                                                     "unit": "portion", "portion": "Laib"})
+    assert r.status_code == 400 and "kein Gewicht" in r.json()["detail"]
+
+
+def test_product_without_kcal_cannot_be_entered(client, make_product):
+    p = make_product("Gewürz", kcal=None)
+    r = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "product_id": p["id"], "amount": 1})
+    assert r.status_code == 400 and "keine kcal" in r.json()["detail"]
+
+
+def test_quick_entry(client):
+    e = enter(client, name="Kuchen beim Bäcker", kcal=420, fat=20, time="16:00")
+    assert (e["name"], e["kcal"], e["fat"], e["protein"], e["slot"], e["product_id"]) == ("Kuchen beim Bäcker", 420, 20, None, "evening", None)
+    r = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "name": "Ohne kcal"})
+    assert r.status_code == 400
+
+
+def test_changing_the_product_does_not_rewrite_the_diary(client, make_product):
+    p = make_product()
+    e = enter(client, p["id"], amount=100)
+    client.put(f"/api/products/{p['id']}", json={"name": "Haferflocken zart", "kcal": 400})
+    again = enter(client, p["id"], eid=e["id"], amount=50)  # amount changed: scales the copy
+    assert again["kcal"] == 185 and again["name"] == "Haferflocken"
+    assert enter(client, p["id"], amount=100)["kcal"] == 400  # a new entry uses the new values
+
+
+def test_slot_follows_the_time_and_the_persons_slot_times(client, make_product):
+    p = make_product()
+    assert [enter(client, p["id"], time=t)["slot"] for t in ("10:59", "11:00", "14:59", "15:00")] == ["morning", "noon", "noon", "evening"]
+    client.put("/api/profile", json={"noon_from": "12:00", "evening_from": "17:00"})
+    assert enter(client, p["id"], time="11:30")["slot"] == "morning"
+    assert enter(client, p["id"], time="11:30", slot="evening")["slot"] == "evening"  # chosen explicitly
+
+
+def test_diary_sums_per_slot_and_day(client, make_product):
+    p = make_product(kcal=100, protein=10, carbs=10, fat=1)
+    client.put("/api/profile", json={"goals": {"kcal": 2000}})
+    enter(client, p["id"], amount=100, time="08:00")
+    enter(client, p["id"], amount=200, time="12:00")
+    enter(client, name="Riegel", kcal=150, time="20:00")
+    enter(client, p["id"], amount=100, day="2026-12-22")
+    d = client.get("/api/diary", params={"day": DAY}).json()
+    assert [e["time"] for e in d["entries"]] == ["08:00", "12:00", "20:00"]
+    assert d["slots"]["morning"]["kcal"] == 100 and d["slots"]["noon"]["kcal"] == 200 and d["slots"]["evening"]["kcal"] == 150
+    assert d["totals"]["kcal"] == 450 and d["totals"]["protein"] == 30
+    assert d["goals"]["kcal"] == 2000
+
+
+def test_diary_is_private(client, ben, make_product):
+    p = make_product()
+    e = enter(client, p["id"])
+    assert ben.get("/api/diary", params={"day": DAY}).json()["entries"] == []
+    ben.delete(f"/api/entries/{e['id']}")
+    ben.post("/api/entries/bulk", json={"action": "move", "ids": [e["id"]], "day": "2026-12-25"})
+    assert client.get("/api/diary", params={"day": DAY}).json()["entries"][0]["id"] == e["id"]
+    r = ben.put(f"/api/entries/{e['id']}", json={"day": DAY, "time": "08:00", "name": "X", "kcal": 1})
+    assert r.status_code == 409
+
+
+def test_delete_and_restore(client, make_product):
+    p = make_product()
+    e = enter(client, p["id"])
+    client.delete(f"/api/entries/{e['id']}")
+    client.delete(f"/api/entries/{e['id']}")  # twice is fine
+    assert client.get("/api/diary", params={"day": DAY}).json()["entries"] == []
+    assert client.post("/api/entries/bulk", json={"action": "restore", "ids": [e["id"]]}).json()["changed"] == 1
+    assert len(client.get("/api/diary", params={"day": DAY}).json()["entries"]) == 1
+
+
+def test_bulk_move_to_another_day_and_slot(client, make_product):
+    p = make_product()
+    a, b = enter(client, p["id"], time="08:00"), enter(client, p["id"], time="12:00")
+    r = client.post("/api/entries/bulk", json={"action": "move", "ids": [a["id"], b["id"]], "day": "2026-12-22", "slot": "evening"}).json()
+    assert r["changed"] == 2 and {e["slot"] for e in r["entries"]} == {"evening"}
+    assert client.get("/api/diary", params={"day": DAY}).json()["entries"] == []
+    moved = client.get("/api/diary", params={"day": "2026-12-22"}).json()["entries"]
+    assert [e["time"] for e in moved] == ["08:00", "12:00"]  # times stay
+    assert client.post("/api/entries/bulk", json={"action": "move", "ids": [a["id"]]}).status_code == 400
+
+
+def test_bulk_copy_makes_new_entries_once(client, make_product):
+    p = make_product()
+    a, b = enter(client, p["id"], time="08:00"), enter(client, name="Kaffee", kcal=20, time="08:05")
+    new = [new_id(), new_id()]
+    body = {"action": "copy", "ids": [a["id"], b["id"]], "new_ids": new, "day": "2026-12-22"}
+    assert client.post("/api/entries/bulk", json=body).json()["changed"] == 2
+    assert client.post("/api/entries/bulk", json=body).json()["changed"] == 2  # sent twice: still two copies
+    copied = client.get("/api/diary", params={"day": "2026-12-22"}).json()["entries"]
+    assert sorted(e["id"] for e in copied) == sorted(new) and {e["name"] for e in copied} == {"Haferflocken", "Kaffee"}
+    assert len(client.get("/api/diary", params={"day": DAY}).json()["entries"]) == 2
+    r = client.post("/api/entries/bulk", json={**body, "new_ids": [new_id()]})
+    assert r.status_code == 400
+
+
+def test_entry_id_must_look_like_an_id(client):
+    r = client.put("/api/entries/x", json={"day": DAY, "time": "08:00", "name": "X", "kcal": 1})
+    assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: Eintrag"
+
+
+# --- Favourites and recent items ----------------------------------------------------------------
+
+def test_favorites_are_per_person(client, ben, make_product):
+    p = make_product()
+    client.put(f"/api/favorites/{p['id']}")
+    client.put(f"/api/favorites/{p['id']}")
+    assert [f["id"] for f in client.get("/api/favorites").json()] == [p["id"]]
+    assert client.get(f"/api/products/{p['id']}").json()["favorite"] is True
+    assert ben.get(f"/api/products/{p['id']}").json()["favorite"] is False
+    assert ben.get("/api/favorites").json() == []
+    client.delete(f"/api/favorites/{p['id']}")
+    assert client.get("/api/favorites").json() == []
+
+
+def test_recent_per_slot_with_last_amount(client, make_product):
+    oats, bread = make_product(), make_product("Brot", portions=[{"name": "Scheibe", "grams": 40}])
+    enter(client, oats["id"], amount=50, time="07:00", day="2026-12-20")
+    enter(client, oats["id"], amount=70, time="07:00")
+    enter(client, bread["id"], amount=2, unit="portion", portion="Scheibe", time="12:00")
+    morning = client.get("/api/recent", params={"slot": "morning"}).json()["entered"]
+    assert [(p["name"], p["last_amount"]) for p in morning] == [("Haferflocken", 70)]
+    noon = client.get("/api/recent", params={"slot": "noon"}).json()["entered"]
+    assert [(p["name"], p["last_amount"], p["last_unit"], p["last_portion"]) for p in noon] == [("Brot", 2, "portion", "Scheibe")]
+
+
+def test_last_searched_keeps_the_latest_ten(client, make_product):
+    ids = [make_product(f"Produkt {n}")["id"] for n in range(12)]
+    for pid in ids:
+        client.post("/api/searched", json={"product_id": pid})
+    client.post("/api/searched", json={"product_id": ids[5]})
+    searched = [p["id"] for p in client.get("/api/recent").json()["searched"]]
+    assert searched[0] == ids[5] and len(searched) == 10 and ids[0] not in searched

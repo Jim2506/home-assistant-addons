@@ -1,0 +1,6 @@
+# Direct dependencies, pinned so a rebuild in HA gets the tested versions (decision 0024).
+# Dependabot (.github/dependabot.yml) proposes updates as pull requests; CI tests them.
+fastapi==0.168.3
+uvicorn==0.58.0
+requests==2.34.2
+anthropic==2.22.0

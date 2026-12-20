@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Ernährungstagebuch</title>
+  <link rel="icon" href="data:,">
+  <!-- Relative URLs only: the app is served under HA's ingress path prefix. -->
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <div id="app"></div>
+  <nav>
+    <!-- js/app.js puts the icon into each .pill -->
+    <button data-act="tab" data-tab="diary"><span class="pill" data-icon="note"></span>Tagebuch</button>
+    <button data-act="tab" data-tab="prod"><span class="pill" data-icon="product"></span>Produkte</button>
+    <button data-act="tab" data-tab="profile"><span class="pill" data-icon="account"></span>Profil</button>
+  </nav>
+  <dialog id="dlg"></dialog>
+  <dialog id="ask"></dialog>
+  <div id="toast" role="status" aria-live="polite" popover="manual"></div>
+</body>
+</html>

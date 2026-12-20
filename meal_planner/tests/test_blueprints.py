@@ -8,7 +8,7 @@ import yaml
 from app import ha_sensors
 
 BLUEPRINTS = sorted((Path(__file__).parents[2] / "blueprints").rglob("*.yaml"))
-REPO = "https://github.com/Jim2506/home-assistant-addon-meal-planner/blob/main/"
+REPO = "https://github.com/Jim2506/home-assistant-addons/blob/main/"
 
 
 class Input(str):

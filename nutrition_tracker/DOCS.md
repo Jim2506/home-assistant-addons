@@ -1,0 +1,54 @@
+# Ernährungstagebuch
+
+Kalorien und Nährwerte festhalten: Lebensmittel per Strichcode, Suche oder Schnelleintrag ins Tagebuch eintragen, mit Tageszielen für kcal, Fett, Kohlenhydrate und Eiweiß. Jede Person in Home Assistant hat ihr eigenes, privates Tagebuch; die Produkte teilen sich alle.
+
+Das Add-on funktioniert allein. Später lässt es sich mit dem Essensplaner verbinden („Gegessen?“ im Wochenplaner); das ist noch in Arbeit.
+
+## Konfiguration
+
+| Option | Beschreibung |
+|---|---|
+| `anthropic_api_key` | Optional. API-Key von Anthropic. Wird gebraucht, um Packungsfotos auszulesen, Strichcodes auf Fotos zu lesen (falls das Handy es nicht selbst kann) und Nährwerte allgemeiner Lebensmittel zu schätzen. Scannen, Open Food Facts und das Tagebuch funktionieren ohne. |
+| `model` | Claude-Modell dafür. Standard: `claude-sonnet-5-5`. |
+
+## Personen und Privatsphäre
+
+Das Add-on erkennt, wer in Home Assistant angemeldet ist. Tagebuch, Ziele, Favoriten und die zuletzt gesuchten Produkte sieht nur diese Person. Produkte (mit ihren Nährwerten) sind für alle in diesem Home Assistant gleich.
+
+Unter **Profil** steht, als wer du angemeldet bist. Steht dort „Kein Home-Assistant-Benutzer erkannt“, wird alles unter „Ich“ gespeichert, und alle, die das Add-on so öffnen, teilen sich ein Tagebuch.
+
+Gut zu wissen: Wer Home Assistant verwaltet, kann die Datenbank des Add-ons (und jedes Backup) lesen. Privat heißt hier: Die App zeigt jeder Person nur ihre eigenen Daten.
+
+## Ziele
+
+**Profil** → Ziele pro Tag für kcal, Fett, Kohlenhydrate und Eiweiß eintragen, **Speichern**. Das Wochenziel ist 7 × das Tagesziel. Größe, Start- und Zielgewicht werden für den Bericht gebraucht, der noch kommt.
+
+Unter **Mahlzeiten** stehen die Uhrzeiten, ab denen ein Eintrag zu Mittags bzw. Abends gehört (Standard 11 und 15 Uhr; Morgens beginnt um 0 Uhr).
+
+## Eintragen
+
+Im **Tagebuch** auf **+** neben Morgens, Mittags oder Abends tippen (oder auf das große **+**: dann nach der Uhrzeit).
+
+- **Suche:** Tippen sucht in den eigenen Produkten; was du oft isst, steht oben. Findet sich nichts, **Bei Open Food Facts suchen** (sucht in der offenen Produktdatenbank nach dem Namen) oder **„…“ allgemein schätzen** für Lebensmittel ohne Packung, z. B. „Kartoffeln, gekocht“. Geschätzte Werte sind als „geschätzt“ markiert; prüfe sie vor dem Speichern.
+- **Strichcode:** Das Strichcode-Symbol neben der Suche öffnet die Kamera (Chrome auf Android liest den Code live). Sonst den Strichcode fotografieren oder die Nummer eintippen. Kennt Open Food Facts das Produkt nicht, fotografierst du Vorderseite und Nährwerttabelle; Name und Werte werden ausgelesen.
+- **Kürzlich eingetragen:** Bei leerer Suche stehen die Produkte, die du zuletzt in dieser Mahlzeit gegessen hast, mit der letzten Menge. **+** trägt sie mit derselben Menge sofort noch einmal ein.
+- **Zuletzt gesucht** und **Favoriten** (Stern im Eintragen-Dialog) helfen, Produkte schnell wiederzufinden.
+- **Schnelleintrag:** Nur ein Name und die kcal, z. B. für ein Stück Kuchen unterwegs. Fett, Kohlenhydrate und Eiweiß sind optional.
+
+Nach der Wahl eines Produkts: Menge und Einheit (g, ml, eine Portion wie „Scheibe (40 g)“, Stück oder Packung), Mahlzeit und Uhrzeit wählen, **Eintragen**. kcal und Nährwerte rechnen sich beim Tippen mit.
+
+Ein Eintrag behält die Werte, mit denen er eingetragen wurde: Änderst du später das Produkt, bleibt das Tagebuch, wie es war.
+
+## Ändern, verschieben, kopieren
+
+- **Eintrag antippen:** Menge, Uhrzeit oder Mahlzeit ändern oder **Löschen** (mit **Rückgängig**).
+- **Stift oben:** Einträge auswählen (oder eine ganze Mahlzeit über den Kreis davor), dann **verschieben** (an einen anderen Tag oder in eine andere Mahlzeit), **kopieren** oder **löschen**. Jedes lässt sich rückgängig machen.
+- **Kopieren-Symbol oben:** einen ganzen Tag oder eine Mahlzeit von einem anderen Tag übernehmen, z. B. das Frühstück von gestern.
+
+## Produkte
+
+Reiter **Produkte**: alle Produkte mit ihren Werten pro 100 g. **Produkt scannen** oder **Von Hand** legt eins an; antippen zum Ändern (auch Portionsgrößen wie „Scheibe = 40 g“) oder Löschen. Gelöschte Produkte bleiben in bereits eingetragenen Tagebucheinträgen erhalten.
+
+## Daten
+
+Alles liegt in `/data` des Add-ons (Datenbank `nutrition_tracker.db`, Produktbilder in `thumbs/`) und ist in den Backups von Home Assistant enthalten.

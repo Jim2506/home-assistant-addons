@@ -1,0 +1,10 @@
+configuration:
+  anthropic_api_key:
+    name: Anthropic-API-Key
+    description: >-
+      Optional. Wird gebraucht, um Packungsfotos auszulesen und Nährwerte allgemeiner
+      Lebensmittel (z. B. „Kartoffeln, gekocht“) zu schätzen. Scannen, Open Food Facts
+      und das Tagebuch funktionieren ohne.
+  model:
+    name: Modell
+    description: Claude-Modell zum Auslesen der Fotos und für Schätzungen.

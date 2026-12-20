@@ -89,7 +89,7 @@ When both add-ons are installed, they find each other through the Supervisor and
 
 ## Phases
 
-1. **Foundation and diary:** add-on skeleton, persons from HA users, profile and goals, products (scanning, Open Food Facts incl. name search, photos, generic foods), Tagebuch with slots and times, add dialog (Suche, Kürzlich, Favoriten), edit, move, copy, delete. IDs made on the phone from the start, so phase 4 needs no data changes.
+1. **Foundation and diary** (done in 0.1.0, [0038](decisions/0038-tracker-foundation-and-diary.md)): add-on skeleton, persons from HA users, profile and goals, products (scanning, Open Food Facts incl. name search, photos, generic foods), Tagebuch with slots and times, add dialog (Suche, Kürzlich, Favoriten), edit, move, copy, delete. IDs made on the phone from the start, so phase 4 needs no data changes.
 2. **Overview and week:** week strip with rings, Übersicht (day and week), delta card, own recipes ("Meine Rezepte") with sharing.
 3. **Body:** Gewicht, Hüfte, Taille, Bericht with charts, BMI, target progress.
 4. **Offline:** copy on the phone, queue and sync.
@@ -101,9 +101,9 @@ The Essensplaner's products phase (0.24.0, [0034](decisions/0034-products-and-in
 ## Open points
 
 - **Who can see whom:** the app shows each person only their own data. An HA administrator can still read the database or a backup; mention this in the documentation.
-- **Person identification:** verify that ingress sends the user headers in the Companion app and through Nabu Casa. Fallback: a person picker per device.
+- **Person identification:** built on the ingress user headers ([0038](decisions/0038-tracker-foundation-and-diary.md)); still to check on the household's phones in the Companion app and through Nabu Casa (Profil shows who is recognised). Fallback if they are missing: a person picker per device.
 - **Add-on discovery and calls between add-ons** through the Supervisor: verify the needed permissions in phase 5.
-- **Generic foods:** how to show estimated values in search results; whether to offer common foods (Kartoffeln, Reis, Ei …) up front.
+- **Generic foods:** estimated on request and saved as products marked "geschätzt" (0038). Open: whether to offer common foods (Kartoffeln, Reis, Ei …) up front.
 - **Per-recipe product override** in the Essensplaner (one recipe uses normal Frischkäse, the household default is light): phase 5 if needed.
 - **Later candidates:** activities and burned kcal (Garmin or Health Connect via the Companion app), water, AI meal entry, smart scale.
 - **Contributing products back to Open Food Facts:** needs an account; not planned.
