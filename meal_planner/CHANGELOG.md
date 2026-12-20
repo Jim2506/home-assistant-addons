@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.0
+
+- Produkte: scan the barcode of a product you buy (camera, photo of the barcode, or typing the number). Name, picture and nutrition per 100 g come from Open Food Facts; unknown products are read from photos of the front and the nutrition table, or typed in. New page "Produkte und Nährwerte" in Sammlungen.
+- Link products to ingredients: after saving a product ("Für welche Zutaten?"), or by tapping an ingredient in a recipe. The linked product shows under the ingredient and counts in every recipe with that ingredient.
+- Recipe nutrition is now calculated from the ingredients: your own products where linked, generic values for the rest. The recipe shows the basis ("Aus den Zutaten berechnet: 1 mit eigenem Produkt, 3 geschätzt"). Values stated by the recipe source stay until you link a product.
+- The hint on the collections page also offers to fill in the ingredient values of older recipes ("… ohne vollständige Zeiten und Nährwerte").
+- Products and their links are part of the backup file.
+
 ## 0.23.0
 
 - Times and nutrition: recipes show working and total time and kcal, Eiweiß, Kohlenhydrate and Fett per serving. Imports take them from the recipe when it states them and estimate them otherwise ("geschätzt"). The total time is also on the recipe cards; the editor has fields for all of them.

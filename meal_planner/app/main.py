@@ -31,7 +31,7 @@ if OPTS.get("anthropic_api_key"):
     os.environ["ANTHROPIC_API_KEY"] = OPTS["anthropic_api_key"]
 if OPTS.get("model"):
     os.environ["ANTHROPIC_MODEL"] = OPTS["model"]
-from app import ha_sensors, importer, share, similar, todo_sync, updater  # noqa: E402
+from app import ha_sensors, importer, products, share, similar, todo_sync, updater  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
@@ -113,6 +113,15 @@ SCHEMA = (
     "status TEXT NOT NULL, recipe_id INTEGER, title TEXT, error TEXT, warnings TEXT)",
     # Items added by hand, counted, for the "Häufig" suggestions on the shopping list; key = casefolded name.
     "CREATE TABLE IF NOT EXISTS manual_history(key TEXT PRIMARY KEY, name TEXT NOT NULL, count INTEGER NOT NULL)",
+    # Products (decision 0034): values per 100 g, image = thumbs/p<id>.jpg, portions = JSON [{name, grams}].
+    "CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY, ean TEXT UNIQUE, name TEXT NOT NULL, brand TEXT, "
+    "quantity TEXT, package_grams REAL, piece_grams REAL, image TEXT, kcal REAL, protein REAL, carbs REAL, fat REAL, "
+    "saturated_fat REAL, sugar REAL, fiber REAL, salt REAL, portions TEXT, source TEXT, created TEXT)",
+    # The product the household uses for an ingredient name; key = casefolded name.
+    "CREATE TABLE IF NOT EXISTS ingredient_products(key TEXT PRIMARY KEY, name TEXT NOT NULL, product_id INTEGER NOT NULL)",
+    # Generic values per 100 g for ingredient names without a product; unit_grams = JSON {unit: grams or null}.
+    "CREATE TABLE IF NOT EXISTS ingredient_estimates(key TEXT PRIMARY KEY, name TEXT NOT NULL, kcal REAL, protein REAL, "
+    "carbs REAL, fat REAL, unit_grams TEXT)",
 )
 
 
@@ -237,6 +246,9 @@ def init_db():
         for r in run(c, "SELECT id, thumbnail FROM recipes WHERE thumbnail LIKE 'thumbs/%'"):
             if not os.path.isfile(os.path.join(THUMBS, r["thumbnail"].split("?")[0].removeprefix("thumbs/"))):
                 run(c, "UPDATE recipes SET thumbnail=NULL WHERE id=?", r["id"])
+        for p in run(c, "SELECT id, image FROM products WHERE image LIKE 'thumbs/%'"):
+            if not os.path.isfile(os.path.join(THUMBS, p["image"].split("?")[0].removeprefix("thumbs/"))):
+                run(c, "UPDATE products SET image=NULL WHERE id=?", p["id"])
         # Register the default and every collection name already used by recipes (oldest first).
         run(c, "INSERT OR IGNORE INTO collections(name) VALUES(?)", DEFAULT_COLLECTION)
         run(c, "INSERT OR IGNORE INTO collections(name) SELECT collection FROM recipes "
@@ -543,7 +555,10 @@ FIELD_LABELS = {
     "tags": "Schlagwörter", "force": "Trotzdem importieren", "meal_prep": "Meal Prep",
     "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen", "facts": "Zeiten und Nährwerte", "prep_minutes": "Arbeitszeit",
     "cook_minutes": "Koch-/Backzeit", "kcal": "kcal", "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett", "excluded": "Weggelassene Zutaten", "have": "Vorrat", "recipes": "Rezepte",
-    "format": "Format",
+    "format": "Format", "ean": "EAN", "brand": "Marke", "quantity": "Füllmenge", "package_grams": "Packungsgewicht",
+    "piece_grams": "Gewicht pro Stück", "saturated_fat": "Gesättigte Fettsäuren", "sugar": "Zucker",
+    "fiber": "Ballaststoffe", "salt": "Salz", "portions": "Portionen", "grams": "Gramm", "image_url": "Bild",
+    "photo": "Foto", "product_id": "Produkt", "image": "Foto", "products": "Produkte", "links": "Zutaten",
 }
 
 
@@ -659,6 +674,10 @@ def import_and_store(url, caption=None, collection=DEFAULT_COLLECTION, images=No
             q("UPDATE recipes SET thumbnail=? WHERE id=?", f"thumbs/{rid}.jpg", rid)
         except Exception:
             pass
+    try:  # values per ingredient for the calculated nutrition; the bulk fill catches up if this fails
+        fill_estimates([{"id": rid, "ingredients": r["ingredients"]}])
+    except Exception as e:
+        logging.getLogger("meal_planner.facts").warning("ingredient values after import failed: %s", e)
     return {"id": rid, "title": r["title"], "warnings": r.get("warnings") or []}
 
 
@@ -767,6 +786,10 @@ def determine_facts(r):
     if not facts:
         raise RuntimeError("Das Modell hat keine Werte geliefert.")
     q("UPDATE recipes SET facts=? WHERE id=?", facts_json(facts), r["id"])
+    try:
+        fill_estimates([r])
+    except Exception as e:  # the times and the whole-dish values are saved; the bulk fill catches up
+        logging.getLogger("meal_planner.facts").warning("ingredient values for recipe %s failed: %s", r["id"], e)
     return facts
 
 
@@ -789,8 +812,15 @@ class FactsFiller:
         self.state = {"running": False, "done": 0, "failed": 0, "total": 0, "error": None}
         self.thread = None
 
+    @staticmethod
+    def incomplete():
+        """Ids of recipes without times/nutrition or with ingredients that have no values yet, newest first."""
+        rows = [parse_recipe(r) for r in q("SELECT * FROM recipes ORDER BY id DESC")]
+        values = known_values()
+        return [r["id"] for r in rows if r["facts"] is None or needs_estimates(r, *values)]
+
     def status(self):
-        missing = q("SELECT COUNT(*) n FROM recipes WHERE facts IS NULL")[0]["n"]
+        missing = len(self.incomplete())
         with self.lock:
             return {**self.state, "missing": missing}
 
@@ -798,7 +828,7 @@ class FactsFiller:
         with self.lock:
             if self.state["running"]:
                 return
-            ids = [r["id"] for r in q("SELECT id FROM recipes WHERE facts IS NULL ORDER BY id DESC")]
+            ids = self.incomplete()
             self.state = {"running": bool(ids), "done": 0, "failed": 0, "total": len(ids), "error": None}
             if ids:
                 self.thread = threading.Thread(target=self.run, args=(ids,), daemon=True)
@@ -807,10 +837,14 @@ class FactsFiller:
     def run(self, ids):
         in_a_row = 0
         for rid in ids:
-            rows = q("SELECT * FROM recipes WHERE id=? AND facts IS NULL", rid)  # deleted or filled meanwhile
+            rows = q("SELECT * FROM recipes WHERE id=?", rid)  # deleted meanwhile
             try:
                 if rows:
-                    determine_facts(parse_recipe(rows[0]))
+                    r = parse_recipe(rows[0])
+                    if r["facts"] is None:
+                        determine_facts(r)  # fills the ingredient values too
+                    else:
+                        fill_estimates([r])
                 in_a_row = 0
                 with self.lock:
                     self.state["done"] += 1
@@ -846,6 +880,312 @@ def fill_all_facts():
     return facts_filler.status()
 
 
+# --- Products and nutrition from ingredients (decision 0034) -----------------------------------
+
+ESTIMATE_BATCH = 40  # ingredient names per model call
+
+
+def product_out(p):
+    p = dict(p)
+    p["portions"] = json.loads(p.get("portions") or "[]")
+    return p
+
+
+def known_values():
+    """(products, estimates) by casefolded ingredient name: the linked product rows and the generic values."""
+    with tx() as c:
+        linked = run(c, "SELECT l.key, p.* FROM ingredient_products l JOIN products p ON p.id = l.product_id")
+        estimates = run(c, "SELECT * FROM ingredient_estimates")
+    prods = {p.pop("key"): product_out(p) for p in linked}
+    ests = {e["key"]: {**e, "unit_grams": json.loads(e["unit_grams"] or "{}")} for e in estimates}
+    return prods, ests
+
+
+def needs_estimates(r, prods, ests):
+    """{key: {name, units}} for ingredients of a recipe that still lack generic values or a weight for their unit."""
+    need = {}
+    for i in r["ingredients"]:
+        name = (i.get("name") or "").strip()
+        if not name or i.get("amount") is None:
+            continue
+        key, unit = name.casefold(), i.get("unit") or "Stk."
+        product, estimate = prods.get(key), ests.get(key)
+        has_values = (product and product.get("kcal") is not None) or estimate
+        weighed = (unit not in products.COUNTED or products.ingredient_grams(i, product) is not None
+                   or (estimate and unit in estimate["unit_grams"]))
+        if not has_values or not weighed:
+            entry = need.setdefault(key, {"name": name, "units": set()})
+            if unit in products.COUNTED:
+                entry["units"].add(unit)
+    return need
+
+
+def fill_estimates(recipes):
+    """Ask the model for generic values of the ingredients of these recipes that have none yet. A name or unit
+    the model leaves open is stored as unknown, so it isn't asked for again."""
+    prods, ests = known_values()
+    need = {}
+    for r in recipes:
+        for key, e in needs_estimates(r, prods, ests).items():
+            need.setdefault(key, {"name": e["name"], "units": set()})["units"] |= e["units"]
+    items = [{"name": e["name"], "units": sorted(e["units"])} for e in need.values()]
+    for start in range(0, len(items), ESTIMATE_BATCH):
+        batch = items[start:start + ESTIMATE_BATCH]
+        answer = importer.estimate_ingredients(batch)
+        with tx() as c:
+            for item in batch:
+                key = item["name"].casefold()
+                old, new = ests.get(key), answer.get(key) or {}
+                unit_grams = {**(old or {}).get("unit_grams", {}), **dict.fromkeys(item["units"]), **new.get("unit_grams", {})}
+                values = {k: new.get(k) if new else (old or {}).get(k) for k in products.MACROS}
+                run(c, "INSERT OR REPLACE INTO ingredient_estimates(key,name,kcal,protein,carbs,fat,unit_grams) "
+                       "VALUES(?,?,?,?,?,?,?)", key, item["name"], *values.values(), json.dumps(unit_grams, ensure_ascii=False))
+    return len(items)
+
+
+def with_nutrition(r):
+    """Adds the linked product to each ingredient and r["nutrition"]: the values per serving to show.
+    Calculated from the ingredients when a product of the household is involved, or when there are no other
+    values, or when the other values are only the model's whole-dish guess and every ingredient could be counted.
+    Otherwise the values of the source (or typed in) stay. basis: ingredients, source or estimate."""
+    prods, ests = known_values()
+    for i in r["ingredients"]:
+        p = prods.get((i.get("name") or "").strip().casefold())
+        i["product"] = {k: p[k] for k in ("id", "name", "brand", "image")} if p else None
+    calc = products.recipe_nutrition(r, prods, ests)
+    facts = r.get("facts") or {}
+    given = facts.get("nutrition") if facts.get("nutrition") and any(v is not None for v in facts["nutrition"].values()) else None
+    if calc and (calc["products"] or not given or (facts.get("nutrition_estimated") and not calc["missing"])):
+        r["nutrition"] = {**calc, "basis": "ingredients"}
+    elif given:
+        r["nutrition"] = {**given, "basis": "estimate" if facts.get("nutrition_estimated") else "source"}
+    else:
+        r["nutrition"] = None
+    return r
+
+
+class PortionIn(BaseModel):
+    name: RequiredText
+    grams: float = Field(gt=0, le=10000)
+
+
+Per100 = Annotated[float, Field(ge=0, le=100)]
+
+
+class ProductIn(BaseModel):
+    """A product with its values per 100 g (or 100 ml). image_url: picture to download (Open Food Facts);
+    photo: own picture as base64 JPEG; neither: the picture stays as it is."""
+    ean: str | None = None
+    name: RequiredText
+    brand: Text | None = None
+    quantity: Text | None = None
+    package_grams: float | None = Field(None, gt=0, le=100000)
+    piece_grams: float | None = Field(None, gt=0, le=100000)
+    kcal: float | None = Field(None, ge=0, le=1000)
+    protein: Per100 | None = None
+    carbs: Per100 | None = None
+    fat: Per100 | None = None
+    saturated_fat: Per100 | None = None
+    sugar: Per100 | None = None
+    fiber: Per100 | None = None
+    salt: Per100 | None = None
+    portions: list[PortionIn] = Field(default_factory=list, max_length=10)
+    source: Literal["openfoodfacts", "photo", "manual"] = "manual"
+    image_url: str | None = None
+    photo: Annotated[str, StringConstraints(max_length=8_000_000)] | None = None
+
+    @field_validator("ean")
+    @classmethod
+    def check_ean(cls, v):
+        v = "".join((v or "").split()) or None
+        if v and not products.valid_ean(v):
+            raise ValueError("invalid EAN")
+        return v
+
+    @field_validator("brand", "quantity")
+    @classmethod
+    def empty_is_none(cls, v):
+        return v or None
+
+
+PRODUCT_COLUMNS = ("ean", "name", "brand", "quantity", "package_grams", "piece_grams", *products.NUTRIENTS)
+IMAGE_HOSTS = ("openfoodfacts.org", "openfoodfacts.net")  # pictures are only downloaded from there
+
+
+def product_values(b: ProductIn):
+    v = b.model_dump()
+    return [round(v[k], 1) if isinstance(v[k], float) else v[k] for k in PRODUCT_COLUMNS]
+
+
+def jpeg_of(b: ProductIn):
+    """The picture to store: the own photo, else the downloaded image_url; None if there is none (or it fails)."""
+    if b.photo:
+        try:
+            data = base64.b64decode(b.photo, validate=True)
+        except ValueError:
+            raise HTTPException(415, "Das Foto muss ein JPEG-Bild sein.") from None
+        if not data.startswith(b"\xff\xd8\xff"):
+            raise HTTPException(415, "Das Foto muss ein JPEG-Bild sein.")
+        if len(data) > PHOTO_MAX_BYTES:
+            raise HTTPException(413, "Das Foto ist zu groß (höchstens 5 MB).")
+        return data
+    url = urlparse(b.image_url or "")
+    if url.scheme != "https" or not (url.hostname or "").endswith(IMAGE_HOSTS):
+        return None
+    try:
+        img = requests.get(b.image_url, timeout=20, headers={"User-Agent": products.USER_AGENT})
+        img.raise_for_status()
+    except requests.RequestException:
+        return None  # the product is saved without picture
+    data = img.content
+    return data if data.startswith(b"\xff\xd8\xff") and len(data) <= PHOTO_MAX_BYTES else None
+
+
+def store_product_image(c, pid, data):
+    if data:
+        with open(f"{THUMBS}/p{pid}.jpg", "wb") as f:
+            f.write(data)
+        run(c, "UPDATE products SET image=? WHERE id=?", f"thumbs/p{pid}.jpg?v={time.time_ns() // 1_000_000}", pid)
+
+
+def get_product(pid):
+    rows = q("SELECT * FROM products WHERE id=?", pid)
+    if not rows:
+        raise HTTPException(404, "Produkt nicht gefunden")
+    p = product_out(rows[0])
+    p["ingredients"] = [r["name"] for r in q("SELECT name FROM ingredient_products WHERE product_id=? ORDER BY name", pid)]
+    return p
+
+
+def duplicate_ean(c, ean, pid=None):
+    if ean and (dup := run(c, "SELECT id, name FROM products WHERE ean=? AND id IS NOT ?", ean, pid)):
+        raise HTTPException(409, f"Dieses Produkt ist schon gespeichert: „{dup[0]['name']}“.")
+
+
+@app.get("/api/products")
+def list_products():
+    """Own products by name, each with the ingredient names it is linked to."""
+    links = {}
+    for row in q("SELECT name, product_id FROM ingredient_products ORDER BY name"):
+        links.setdefault(row["product_id"], []).append(row["name"])
+    return [{**product_out(p), "ingredients": links.get(p["id"], [])}
+            for p in q("SELECT * FROM products ORDER BY name COLLATE NOCASE, brand COLLATE NOCASE")]
+
+
+@app.get("/api/products/lookup")
+def lookup_product(ean: str):
+    """A scanned EAN: the own product ({product}), else a draft from Open Food Facts ({draft}), else 404."""
+    ean = "".join(ean.split())
+    if not products.valid_ean(ean):
+        raise HTTPException(400, "Ungültige EAN-Nummer. Bitte die Ziffern unter dem Strichcode prüfen.")
+    if own := q("SELECT id FROM products WHERE ean=?", ean):
+        return {"product": get_product(own[0]["id"])}
+    try:
+        draft = products.lookup_off(ean)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e)) from e
+    if not draft:
+        raise HTTPException(404, "Produkt nicht gefunden")
+    return {"draft": draft}
+
+
+class ProductPhotosIn(BaseModel):
+    images: list[Annotated[str, StringConstraints(max_length=4_000_000)]] = Field(min_length=1, max_length=2)
+
+
+@app.post("/api/products/read")
+def read_product_photos(b: ProductPhotosIn):
+    """Photos of the front and the nutrition table -> a draft (not saved); takes a few seconds."""
+    try:
+        d = importer.read_product(b.images)
+    except Exception as e:
+        raise HTTPException(502, f"Die Fotos konnten nicht gelesen werden: {e}") from e
+    if not d.get("found") or not (d.get("name") or "").strip():
+        raise HTTPException(422, "Auf den Fotos ist kein Produkt zu erkennen.")
+    return {"draft": {"ean": None, "name": d["name"].strip()[:200], "brand": (d.get("brand") or "").strip()[:200] or None,
+                      "quantity": (d.get("quantity") or "").strip()[:200] or None,
+                      "package_grams": products.number(d.get("package_grams"), 100000), "piece_grams": None,
+                      "portions": [], "image_url": None, "source": "photo", **products.nutrients_of(d)}}
+
+
+class BarcodePhotoIn(BaseModel):
+    image: Annotated[str, StringConstraints(max_length=4_000_000)]
+
+
+@app.post("/api/products/barcode")
+def read_barcode_photo(b: BarcodePhotoIn):
+    """Digits of a barcode on a photo, for phones whose browser can't decode barcodes itself."""
+    try:
+        code = importer.read_barcode(b.image)
+    except Exception as e:
+        raise HTTPException(502, f"Das Foto konnte nicht gelesen werden: {e}") from e
+    if not code or not products.valid_ean(code):
+        raise HTTPException(422, "Kein Strichcode zu erkennen. Bitte die Nummer eintippen.")
+    return {"ean": code}
+
+
+@app.post("/api/products")
+def create_product(b: ProductIn):
+    data = jpeg_of(b)
+    with tx() as c:
+        duplicate_ean(c, b.ean)
+        pid = run(c, f"INSERT INTO products({','.join(PRODUCT_COLUMNS)},portions,source,created) "
+                     f"VALUES({','.join('?' * (len(PRODUCT_COLUMNS) + 3))})", *product_values(b),
+                  json.dumps([p.model_dump() for p in b.portions], ensure_ascii=False), b.source, date.today().isoformat())
+        store_product_image(c, pid, data)
+    return get_product(pid)
+
+
+@app.get("/api/products/{pid}")
+def product(pid: int):
+    return get_product(pid)
+
+
+@app.put("/api/products/{pid}")
+def update_product(pid: int, b: ProductIn):
+    get_product(pid)
+    data = jpeg_of(b)
+    with tx() as c:
+        duplicate_ean(c, b.ean, pid)
+        run(c, f"UPDATE products SET {','.join(k + '=?' for k in PRODUCT_COLUMNS)},portions=?,source=? WHERE id=?",
+            *product_values(b), json.dumps([p.model_dump() for p in b.portions], ensure_ascii=False), b.source, pid)
+        store_product_image(c, pid, data)
+    return get_product(pid)
+
+
+@app.delete("/api/products/{pid}")
+def delete_product(pid: int):
+    """Delete a product; ingredients linked to it go back to the generic values."""
+    with tx() as c:
+        if not c.execute("DELETE FROM products WHERE id=?", (pid,)).rowcount:
+            raise HTTPException(404, "Produkt nicht gefunden")
+        run(c, "DELETE FROM ingredient_products WHERE product_id=?", pid)
+    try:
+        os.remove(f"{THUMBS}/p{pid}.jpg")
+    except OSError:
+        pass
+    return {"ok": True}
+
+
+class ProductLinkIn(BaseModel):
+    name: IngredientName
+    product_id: int | None = None  # None removes the link
+
+
+@app.put("/api/ingredients/product")
+def link_product(b: ProductLinkIn):
+    """The product the household uses for an ingredient name, in every recipe (case ignored)."""
+    with tx() as c:
+        if b.product_id is None:
+            run(c, "DELETE FROM ingredient_products WHERE key=?", b.name.casefold())
+        else:
+            if not run(c, "SELECT id FROM products WHERE id=?", b.product_id):
+                raise HTTPException(404, "Produkt nicht gefunden")
+            run(c, "INSERT OR REPLACE INTO ingredient_products(key,name,product_id) VALUES(?,?,?)",
+                b.name.casefold(), b.name, b.product_id)
+    return {"name": b.name, "product_id": b.product_id}
+
+
 @app.post("/api/imports")
 def start_import(b: ImportIn):
     check_import(b)
@@ -865,10 +1205,11 @@ def dismiss_import(jid: int):
 
 @app.get("/api/recipes/{rid}")
 def recipe(rid: int):
+    """One recipe; its ingredients carry the linked product, nutrition is the value to show (decision 0034)."""
     r = q("SELECT * FROM recipes WHERE id=?", rid)
     if not r:
         raise HTTPException(404, "Rezept nicht gefunden")
-    return parse_recipe(r[0])
+    return with_nutrition(parse_recipe(r[0]))
 
 
 class NotesIn(BaseModel):
@@ -1077,6 +1418,13 @@ def merge_ingredients(b: MergeIn):
             if hit:
                 run(c, "UPDATE recipes SET ingredients=? WHERE id=?", json.dumps(ings, ensure_ascii=False), rid)
                 changed += 1
+        # A product linked to one of the merged names now belongs to the target (if it has none).
+        if not run(c, "SELECT 1 FROM ingredient_products WHERE key=?", target_key):
+            linked = run(c, f"SELECT product_id FROM ingredient_products WHERE key IN ({','.join('?' * len(keys))}) "
+                            "ORDER BY rowid LIMIT 1", *keys)
+            if linked:
+                run(c, "INSERT INTO ingredient_products(key,name,product_id) VALUES(?,?,?)",
+                    target_key, b.target, linked[0]["product_id"])
         rebuild_list(c)
     return {"recipes": changed}
 
@@ -1467,11 +1815,16 @@ class BackupRecipe(RecipeIn):
     photo: str | None = None  # base64 JPEG of an own or downloaded picture
 
 
+class BackupProduct(ProductIn):
+    links: list[IngredientName] = Field(default_factory=list, max_length=500)  # linked ingredient names
+
+
 class BackupIn(BaseModel):
     format: Literal[BACKUP_FORMAT]
     recipes: list[BackupRecipe] = Field(max_length=10000)
     collections: list[Text] = Field(default_factory=list)
     pantry: list[IngredientName] = Field(default_factory=list)
+    products: list[BackupProduct] = Field(default_factory=list, max_length=10000)
 
 
 @app.get("/api/backup")
@@ -1487,9 +1840,17 @@ def export_backup():
                 photo = base64.b64encode(f.read()).decode()
         recipes_out.append({k: r[k] for k in ("title", "servings", "collection", "source_url", "ingredients",
                                                "steps", "tags", "rating", "notes", "facts")} | {"photo": photo})
+    products_out = []
+    for p in list_products():
+        path = f"{THUMBS}/p{p['id']}.jpg"
+        photo = None
+        if p["image"] and os.path.isfile(path):
+            with open(path, "rb") as f:
+                photo = base64.b64encode(f.read()).decode()
+        products_out.append({k: p[k] for k in (*PRODUCT_COLUMNS, "portions", "source")} | {"links": p["ingredients"], "photo": photo})
     data = {"format": BACKUP_FORMAT, "version": 1, "exported": date.today().isoformat(),
             "collections": [c["name"] for c in q("SELECT name FROM collections ORDER BY id")],
-            "pantry": pantry(), "recipes": recipes_out}
+            "pantry": pantry(), "recipes": recipes_out, "products": products_out}
     return Response(json.dumps(data, ensure_ascii=False, indent=1), media_type="application/json",
                     headers={"Content-Disposition": f'attachment; filename="essensplaner-{date.today().isoformat()}.json"'})
 
@@ -1529,6 +1890,23 @@ def import_backup(b: BackupIn):
                 with open(f"{THUMBS}/{rid}.jpg", "wb") as f:
                     f.write(data)
                 run(c, "UPDATE recipes SET thumbnail=? WHERE id=?", f"thumbs/{rid}.jpg?v={time.time_ns() // 1_000_000}", rid)
+        for p in b.products:  # same EAN, or same name and brand without EAN: already there, only the links are added
+            same = (run(c, "SELECT id FROM products WHERE ean=?", p.ean) if p.ean else
+                    run(c, "SELECT id FROM products WHERE ean IS NULL AND name=? COLLATE NOCASE AND "
+                           "coalesce(brand,'')=? COLLATE NOCASE", p.name, p.brand or ""))
+            if same:
+                pid = same[0]["id"]
+            else:
+                pid = run(c, f"INSERT INTO products({','.join(PRODUCT_COLUMNS)},portions,source,created) "
+                             f"VALUES({','.join('?' * (len(PRODUCT_COLUMNS) + 3))})", *product_values(p),
+                          json.dumps([x.model_dump() for x in p.portions], ensure_ascii=False), p.source,
+                          date.today().isoformat())
+                try:
+                    store_product_image(c, pid, jpeg_of(p.model_copy(update={"image_url": None})) if p.photo else None)
+                except HTTPException:
+                    pass  # broken picture in the file: product without picture
+            for name in p.links:
+                run(c, "INSERT OR IGNORE INTO ingredient_products(key,name,product_id) VALUES(?,?,?)", name.casefold(), name, pid)
     return {"added": added, "skipped": skipped}
 
 

@@ -4,6 +4,8 @@ import { $, ask, closeDialog, on, openDialog, render, state, toast } from '../co
 import { addDays, fmt, html, iso, minutes, monday, num, parseAmount, placeholder, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { importEvents, trackImport } from '../imports.js';
+import { shrinkPhoto, toBase64 } from '../photos.js';
+import { ingredientProductDialog } from './products.js';
 import { checkDialog } from './check.js';
 import { NEW_COLLECTION_MISSING, collectionPicker, currentCollection, pickedCollection } from './collections.js';
 
@@ -16,12 +18,24 @@ let shown = null; // { r, servings } of the open recipe
 
 // The variant ("light") matters when buying, the preparation ("gewürfelt") when cooking.
 const hints = (i) => [i.note, i.prep].filter(Boolean).join(', ');
+// Tapping an ingredient opens its product (decision 0034); the linked product shows below the name.
 const ingredientList = (r, servings) => {
   const factor = servings && r.servings ? servings / r.servings : 1;
-  return r.ingredients.map((i) => html`
-    <li><span class="amt">${i.amount == null ? '' : fmt(i.amount * factor, i.unit)}</span>
-      <span>${i.name}${hints(i) ? html` <small>${hints(i)}</small>` : ''}</span></li>`);
+  return r.ingredients.map((i, n) => html`
+    <li class="linkable" data-act="ingredientProduct" data-enter="ingredientProduct" data-index="${n}" tabindex="0"
+      title="Produkt wählen"><span class="amt">${i.amount == null ? '' : fmt(i.amount * factor, i.unit)}</span>
+      <span>${i.name}${hints(i) ? html` <small>${hints(i)}</small>` : ''}${i.product ? html`
+        <span class="product-name">${icon('product')}${i.product.brand ? `${i.product.brand} ` : ''}${i.product.name}</span>` : ''}</span></li>`);
 };
+
+on('ingredientProduct', (el) => {
+  const { r, servings, planned } = shown;
+  const i = r.ingredients[+el.dataset.index];
+  return ingredientProductDialog(i.name, i.product, async () => {
+    await showRecipe(r.id, planned, servings);
+    return render();
+  });
+});
 
 export async function showRecipe(id, servings, view = servings) {
   const r = await api('recipes/' + id);
@@ -99,17 +113,28 @@ on('rateRecipe', async (el) => {
 // the model; "Zeiten und Nährwerte ermitteln" / the refresh button asks the model for them.
 const NUTRIENTS = [['protein', 'Eiweiß'], ['carbs', 'Kohlenhydrate'], ['fat', 'Fett']];
 const estimated = (yes) => (yes ? html` <small class="mut">geschätzt</small>` : '');
+// r.nutrition (decision 0034): from the source, the model's whole-dish guess, or calculated from the
+// ingredients (own products, generic values for the rest); basis says which.
+function basisText(n) {
+  if (n.basis !== 'ingredients') return '';
+  const parts = [];
+  if (n.products) parts.push(`${n.products} mit eigenem Produkt`);
+  if (n.estimated) parts.push(`${n.estimated} geschätzt`);
+  if (n.missing.length) parts.push(`ohne ${n.missing.join(', ')}`);
+  return `Aus den Zutaten berechnet: ${parts.join(', ')}`;
+}
 function factsBlock(r) {
   const f = r.facts;
-  if (!f) return html`<button class="chip" data-act="fillFacts" data-id="${r.id}">${icon('nutrition')}Zeiten und Nährwerte ermitteln</button>`;
+  const n = r.nutrition;
+  if (!f && !n) return html`<button class="chip" data-act="fillFacts" data-id="${r.id}">${icon('nutrition')}Zeiten und Nährwerte ermitteln</button>`;
   const total = totalMinutes(f);
-  const n = f.nutrition;
   const values = n ? [n.kcal != null ? `${n.kcal} kcal` : '', ...NUTRIENTS.filter(([k]) => n[k] != null).map(([k, label]) => `${n[k]} g ${label}`)].filter(Boolean) : [];
   return html`<div class="facts">
     <div>
       ${total == null ? '' : html`<p>${icon('timer')}<span>${f.prep_minutes != null && f.cook_minutes
         ? `${minutes(f.prep_minutes)} Arbeitszeit · ${minutes(total)} gesamt` : `${minutes(total)} gesamt`}${estimated(f.times_estimated)}</span></p>`}
-      ${values.length ? html`<p>${icon('nutrition')}<span>${values.join(' · ')} pro Portion${estimated(f.nutrition_estimated)}</span></p>` : ''}
+      ${values.length ? html`<p>${icon('nutrition')}<span>${values.join(' · ')} pro Portion${estimated(n.basis === 'estimate')}${n.basis === 'ingredients'
+        ? html`<small class="basis">${basisText(n)}</small>` : ''}</span></p>` : ''}
     </div>
     <button class="icon-btn" data-act="fillFacts" data-id="${r.id}" title="Neu ermitteln" aria-label="Zeiten und Nährwerte neu ermitteln">${icon('refresh')}</button>
   </div>`;
@@ -269,24 +294,13 @@ let photoChange = null;
 const PHOTO_MAX_PX = 1600;
 const PHOTO_TIMEOUT_MS = 30000;
 
-// Any image the browser can open (iPhone HEIC included), scaled down and re-encoded as JPEG.
-async function shrinkPhoto(file, maxPx = PHOTO_MAX_PX) {
-  const img = await createImageBitmap(file).catch(() => null);
-  if (!img) throw new Error('Das Bild lässt sich nicht öffnen.');
-  const scale = Math.min(1, maxPx / Math.max(img.width, img.height));
-  const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
-  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve, reject) => canvas.toBlob(
-    (b) => (b ? resolve(b) : reject(new Error('Das Bild lässt sich nicht umwandeln.'))), 'image/jpeg', 0.85));
-}
-
 const photoPreview = (src, title) => (src ? html`<img src="${src}" alt="">` : placeholder(title));
 
 on('photoPicked', async (el) => {
   const file = el.files[0];
   el.value = ''; // the same file can be picked again
   if (!file) return;
-  photoChange = await shrinkPhoto(file);
+  photoChange = await shrinkPhoto(file, PHOTO_MAX_PX);
   $('#ep').innerHTML = String(photoPreview(URL.createObjectURL(photoChange)));
   $('#ep-remove').hidden = false;
 });
@@ -419,13 +433,6 @@ on('saveRecipe', async (el) => {
 let importImages = []; // base64 JPEGs picked in the import dialog
 const MAX_IMAGES = 4;
 const IMAGE_MAX_PX = 2000; // the model reads text in photos better with some resolution
-
-async function toBase64(blob) {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
 
 on('importImagesPicked', async (el) => {
   const files = [...el.files];

@@ -1172,9 +1172,11 @@ def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch
     for title in ("Suppe", "Salat"):
         seed_recipe(client, title)
     monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {"prep_minutes": 10, "cook_minutes": 0})
+    monkeypatch.setattr(importer, "estimate_ingredients", lambda items: {
+        i["name"].casefold(): {"name": i["name"], "kcal": 80, "protein": 2, "carbs": 15, "fat": 1, "unit_grams": {}} for i in items})
     pg = open_page()
     hint = pg.locator("#factsfill")
-    expect(hint).to_contain_text("2 Rezepte ohne Zeiten und Nährwerte")
+    expect(hint).to_contain_text("2 Rezepte ohne vollständige Zeiten und Nährwerte")
     pg.click("#factsfill >> text=Ermitteln")
     pg.click("#ask button[value=ok]")
     expect(pg.locator("#toast")).to_contain_text("Zeiten und Nährwerte für 2 Rezepte ermittelt.", timeout=10000)
@@ -1183,8 +1185,106 @@ def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch
 
     seed_recipe(client, "Neu")
     pg.reload()
-    expect(hint).to_contain_text("1 Rezept ohne Zeiten und Nährwerte")
+    expect(hint).to_contain_text("1 Rezept ohne vollständige Zeiten und Nährwerte")
     pg.click("#factsfill [aria-label='Hinweis ausblenden']")
     pg.reload()
     pg.wait_for_timeout(500)
     expect(hint).to_be_empty()  # closed: comes back only when more recipes are missing
+
+
+# --- Products (decision 0034) -----------------------------------------------------------
+
+EAN = "4006040000006"
+
+
+def test_scan_a_product_and_link_it(open_page, client, monkeypatch):
+    from app import products
+    seed_recipe(client, "Nudeln", ingredients=[
+        {"name": "Frischkäse", "amount": 200, "unit": "g", "category": "Milch, Käse & Eier"},
+        {"name": "Nudeln", "amount": 250, "unit": "g", "category": "Nudeln, Reis & Getreide"}])
+    monkeypatch.setattr(products, "lookup_off", lambda ean: {
+        "ean": ean, "name": "Frischkäse leicht", "brand": "Exquisa", "quantity": "200 g", "package_grams": 200,
+        "piece_grams": None, "portions": [], "image_url": None, "source": "openfoodfacts",
+        "kcal": 137, "protein": 10.5, "carbs": 4.1, "fat": 8.4, "saturated_fat": 5.6, "sugar": 4, "fiber": None, "salt": 0.85})
+    pg = open_page()
+    pg.click("text=Produkte und Nährwerte")
+    expect(pg.locator(".empty")).to_contain_text("Noch keine Produkte")
+    pg.click("text=Produkt scannen")
+    pg.fill("#se", "4006040000005")
+    pg.click("dialog >> text=Suchen")
+    expect(pg.locator("#sm")).to_contain_text("Die Nummer stimmt nicht")
+    pg.fill("#se", EAN)
+    pg.press("#se", "Enter")
+    expect(pg.locator("dialog .notice")).to_contain_text("Von Open Food Facts")
+    expect(pg.locator("#pn")).to_have_value("Frischkäse leicht")
+    expect(pg.locator("#pv-carbs")).to_have_value("4,1")
+    pg.fill("#pn", "Frischkäse light")
+    pg.click("dialog >> text=Speichern")
+    expect(pg.locator("dialog h3")).to_have_text("Für welche Zutaten?")
+    expect(pg.locator("#ll label.row").first).to_have_text("Frischkäse")  # matching name first
+    pg.locator("#ll label.row", has_text="Frischkäse").locator("input").check()
+    pg.click("dialog >> text=Fertig")
+    expect(pg.locator("#pl .row")).to_contain_text("137 kcal / 100 g · für Frischkäse")
+    [p] = client.get("/api/products").json()
+    assert (p["name"], p["ean"], p["ingredients"]) == ("Frischkäse light", EAN, ["Frischkäse"])
+
+    # scanning it again finds the own product
+    pg.click("text=Produkt scannen")
+    pg.fill("#se", EAN)
+    pg.press("#se", "Enter")
+    expect(pg.locator("dialog h3")).to_have_text("Produkt bearbeiten")
+
+
+def test_recipe_ingredient_uses_an_own_product(open_page, client):
+    rid = seed_recipe(client, "Nudeln", ingredients=[
+        {"name": "Frischkäse", "amount": 200, "unit": "g", "category": "Milch, Käse & Eier"},
+        {"name": "Nudeln", "amount": 200, "unit": "g", "category": "Nudeln, Reis & Getreide"}])
+    main.q("INSERT INTO ingredient_estimates(key,name,kcal,protein,carbs,fat,unit_grams) VALUES"
+           "('frischkäse','Frischkäse',300,6,3,30,'{}'),('nudeln','Nudeln',350,12,70,2,'{}')")
+    client.post("/api/products", json={"name": "Frischkäse light", "brand": "Exquisa", "kcal": 100, "protein": 10, "carbs": 4, "fat": 5})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    facts = pg.locator("dialog .facts")
+    expect(facts).to_contain_text("650 kcal")  # (600 + 700) / 2
+    expect(facts).to_contain_text("Aus den Zutaten berechnet: 2 geschätzt")
+    pg.locator("dialog .ingredients li", has_text="Frischkäse").click()
+    expect(pg.locator("dialog h3")).to_have_text("Frischkäse")
+    pg.click("dialog button.row.product >> text=Frischkäse light")
+    expect(pg.locator("dialog .ingredients li", has_text="Frischkäse")).to_contain_text("Exquisa Frischkäse light")
+    expect(facts).to_contain_text("450 kcal")
+    expect(facts).to_contain_text("1 mit eigenem Produkt, 1 geschätzt")
+    pg.locator("dialog .ingredients li", has_text="Frischkäse").click()
+    pg.click("dialog >> text=Lösen")
+    expect(facts).to_contain_text("650 kcal")
+    assert client.get(f"/api/recipes/{rid}").json()["ingredients"][0]["product"] is None
+
+
+def test_unknown_product_typed_in_for_an_ingredient(open_page, client, monkeypatch):
+    from app import products
+    seed_recipe(client, "Hack", ingredients=[{"name": "Hackfleisch", "amount": 500, "unit": "g", "category": "Fleisch & Fisch"}])
+    monkeypatch.setattr(products, "lookup_off", lambda ean: None)
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.locator("dialog .ingredients li", has_text="Hackfleisch").click()
+    pg.click("dialog >> text=Produkt scannen")
+    expect(pg.locator("dialog h3")).to_have_text("Produkt für „Hackfleisch“")
+    pg.fill("#se", EAN)
+    pg.press("#se", "Enter")
+    expect(pg.locator("dialog h3")).to_have_text("Unbekanntes Produkt")
+    pg.click("dialog >> text=Fotos auslesen")
+    expect(pg.locator("#sm")).to_have_text("Bitte zuerst mindestens ein Foto aufnehmen.")
+    pg.click("dialog >> text=Von Hand eingeben")
+    expect(pg.locator("#pe")).to_have_value(EAN)
+    pg.fill("#pn", "Rinderhack 5 %")
+    pg.fill("#pv-kcal", "abc")
+    pg.click("dialog >> text=Speichern")
+    expect(pg.locator("#pm")).to_have_text("Gewichte und Nährwerte müssen Zahlen sein.")
+    pg.fill("#pv-kcal", "121")
+    pg.fill("#pv-protein", "21,5")
+    pg.click("dialog >> text=Speichern")
+    expect(pg.locator("#toast")).to_contain_text("„Hackfleisch“ rechnet jetzt mit Rinderhack 5 %.")
+    expect(pg.locator("dialog .ingredients li")).to_contain_text("Rinderhack 5 %")
+    # 500 g * 121 kcal / 100 / 2 servings; carbs and fat unknown: left out instead of counted as 0
+    expect(pg.locator("dialog .facts")).to_contain_text("302 kcal · 54 g Eiweiß pro Portion")

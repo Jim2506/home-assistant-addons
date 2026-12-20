@@ -30,6 +30,7 @@ meal_planner/
   app/updater.py           keeps yt-dlp current inside the running add-on
   app/todo_sync.py         two-way sync of the shopping list with an HA to-do list
   app/similar.py           suggestions of probably identical ingredient names
+  app/products.py          products: EAN check, Open Food Facts lookup, recipe nutrition from ingredients
   app/ha_sensors.py        today's and tomorrow's meals as HA sensors
   app/static/              frontend: index.html, css/app.css, js/ (ES modules, no build step)
   tests/                   pytest suite (not shipped in the image)

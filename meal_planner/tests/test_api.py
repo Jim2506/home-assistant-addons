@@ -333,7 +333,8 @@ def test_create_manual_recipe_normalises_input(client):
         ("Linsensuppe", 4, "Unsortiert", None, None)
     assert rec["steps"] == ["Zwiebel anschwitzen.", "Linsen kochen."]
     assert rec["ingredients"][0]["note"] is None
-    assert rec["ingredients"][2] == {"name": "Salz", "amount": None, "unit": None, "note": None, "prep": None, "category": "Sonstiges"}
+    assert rec["ingredients"][2] == {"name": "Salz", "amount": None, "unit": None, "note": None, "prep": None,
+                                     "category": "Sonstiges", "product": None}
     assert client.get(f"/api/recipes/{rec['id']}").json() == rec
 
 
@@ -1043,6 +1044,12 @@ FACTS = {"prep_minutes": 20, "cook_minutes": 25, "times_estimated": False,
          "nutrition": {"kcal": 480, "protein": 22, "carbs": 55, "fat": 14}, "nutrition_estimated": True}
 
 
+def fake_estimates(items):
+    """Stand-in for importer.estimate_ingredients: the same values for every name, 100 g per counted unit."""
+    return {i["name"].casefold(): {"name": i["name"], "kcal": 50, "protein": 1, "carbs": 5, "fat": 1,
+                                   "unit_grams": {u: 100 for u in i["units"]}} for i in items}
+
+
 def test_import_stores_times_and_nutrition(client, monkeypatch):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(
         FAKE_RECIPE, prep_minutes=20, cook_minutes=25, times_from_text=True,
@@ -1093,8 +1100,10 @@ def test_fill_facts_doesnt_fetch_instagram_and_reports_failures(client, monkeypa
 
 def test_fill_all_missing_facts_in_the_background(client, monkeypatch):
     monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {"prep_minutes": len(r["title"])})
+    monkeypatch.setattr(importer, "estimate_ingredients", fake_estimates)
     ids = [client.post("/api/recipes", json=manual(title=t)).json()["id"] for t in ("A", "Bb")]
-    client.post("/api/recipes", json=manual(title="Fertig", facts=FACTS))
+    fertig = client.post("/api/recipes", json=manual(title="Fertig", facts=FACTS)).json()["id"]
+    main.fill_estimates([client.get(f"/api/recipes/{fertig}").json()])
     assert client.get("/api/facts").json() == {"missing": 2, "running": False, "done": 0, "failed": 0, "total": 0, "error": None}
     assert client.post("/api/facts").json()["total"] == 2
     main.facts_filler.join()

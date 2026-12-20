@@ -47,6 +47,7 @@ The UI is German. Code and developer docs are English. The user guide is [meal_p
 - **Sorting and filtering:** sort by newest, A–Z, rating or last cooked; filter to 4+ stars.
 - **Per recipe:** a 1–5 star rating, your own notes, and your own photo.
 - **Times and nutrition:** working and total time, and kcal, protein, carbs and fat per serving. Taken from the source when it has them, otherwise estimated (marked as such). Older recipes can be filled in with one tap.
+- **Products:** scan the barcode of what you actually buy (values from Open Food Facts, or read from photos of the package) and link it to recipe ingredients; recipe nutrition is calculated from the ingredients, so "Frischkäse" counts as your Frischkäse light.
 - **Servings:** a stepper scales all amounts.
 - **Editing:** an editor with ingredient suggestions.
 - **Cooking mode:** one step at a time in large type, and the screen stays on. A time mentioned in a step ("20 Minuten köcheln") gets a timer button. Timers can be extended or shortened, keep running across steps and after a reload, and ring and vibrate at the end.

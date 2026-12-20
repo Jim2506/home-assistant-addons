@@ -416,6 +416,98 @@ def facts_of(d):
     return facts if has_times or facts["nutrition"] else None
 
 
+# --- Products and ingredient values (decision 0034) --------------------------------------------
+
+PER_100G = {k: {"type": ["number", "null"]} for k in ("kcal", "protein", "carbs", "fat")}
+ESTIMATE_TOOL = {
+    "name": "save_values",
+    "description": "Speichert typische Nährwerte und Gewichte der Lebensmittel. Immer genau einmal aufrufen.",
+    "input_schema": {"type": "object", "required": ["ingredients"], "properties": {"ingredients": {
+        "type": "array",
+        "items": {"type": "object", "required": ["name", *PER_100G, "grams_per_unit"], "properties": {
+            "name": {"type": "string", "description": "Name genau wie angefragt."},
+            **{k: dict(v, description=d) for (k, v), d in zip(PER_100G.items(), (
+                "kcal pro 100 g", "Eiweiß in g pro 100 g", "Kohlenhydrate in g pro 100 g", "Fett in g pro 100 g"))},
+            "grams_per_unit": {
+                "type": "array", "description": "Typisches Gewicht in g für jede angefragte Einheit.",
+                "items": {"type": "object", "required": ["unit", "grams"],
+                          "properties": {"unit": {"type": "string"}, "grams": {"type": ["number", "null"]}}},
+            },
+        }},
+    }}},
+}
+ESTIMATE_SYSTEM = """Du gibst für Lebensmittel typische Nährwerte pro 100 g an, wie sie im Supermarkt gekauft werden (roh bzw. ungekocht, Standardvariante, nicht light), und typische Gewichte für Einheiten wie Stk., Bund, Dose oder Packung (z. B. Zwiebel 1 Stk. = 80 g, Dose Tomaten = 400 g).
+Antworte ausschließlich mit genau einem Aufruf des Werkzeugs save_values, ohne weiteren Text. Gib jeden angefragten Namen genau einmal zurück. Unbekanntes ist null."""
+
+
+def estimate_ingredients(items):
+    """items: [{name, units: [unit, ...]}] -> {casefolded name: {name, kcal, protein, carbs, fat, unit_grams}}."""
+    lines = [f"- {i['name']}" + (f" (Einheiten: {', '.join(i['units'])})" if i.get("units") else "") for i in items]
+    answer = call_tool(ESTIMATE_SYSTEM, ESTIMATE_TOOL, [{"type": "text", "text": "Lebensmittel:\n" + "\n".join(lines)}],
+                       "Modell hat keine Werte geliefert")
+    from .products import number
+    asked = {i["name"].strip().casefold() for i in items}
+    out = {}
+    for e in answer.get("ingredients") or []:
+        key = str(e.get("name") or "").strip().casefold()
+        if key not in asked:
+            continue
+        grams = {u["unit"]: g for u in e.get("grams_per_unit") or [] if isinstance(u, dict)
+                 and (g := number(u.get("grams"), 10000))}
+        out[key] = {"name": e["name"].strip(), **{k: number(e.get(k), 1000 if k == "kcal" else 100) for k in PER_100G},
+                    "unit_grams": grams}
+    return out
+
+
+NUTRIENT_PROPS = {k: {"type": ["number", "null"], "description": d} for k, d in (
+    ("kcal", "kcal pro 100 g"), ("protein", "Eiweiß g/100 g"), ("carbs", "Kohlenhydrate g/100 g"),
+    ("fat", "Fett g/100 g"), ("saturated_fat", "davon gesättigte Fettsäuren g/100 g"), ("sugar", "davon Zucker g/100 g"),
+    ("fiber", "Ballaststoffe g/100 g"), ("salt", "Salz g/100 g"))}
+PRODUCT_TOOL = {
+    "name": "save_product",
+    "description": "Speichert das Produkt von den Fotos. Immer genau einmal aufrufen.",
+    "input_schema": {"type": "object", "required": ["found", "name", *NUTRIENT_PROPS], "properties": {
+        "found": {"type": "boolean", "description": "true, wenn eine Nährwerttabelle oder Verpackung zu erkennen ist."},
+        "name": {"type": "string", "description": "Produktname auf Deutsch, ohne Marke, z. B. 'Frischkäse light'."},
+        "brand": {"type": ["string", "null"]},
+        "quantity": {"type": ["string", "null"], "description": "Füllmenge wie aufgedruckt, z. B. '200 g'."},
+        "package_grams": {"type": ["number", "null"], "description": "Füllmenge in g bzw. ml."},
+        **NUTRIENT_PROPS,
+    }},
+}
+PRODUCT_SYSTEM = """Du liest Lebensmittelverpackungen: Vorderseite (Name, Marke, Füllmenge) und Nährwerttabelle.
+Antworte ausschließlich mit genau einem Aufruf des Werkzeugs save_product, ohne weiteren Text.
+Regeln:
+- Nährwerte immer pro 100 g bzw. 100 ml. Steht nur ein Wert pro Portion da, rechne mit der Portionsgröße um.
+- Energie in kcal; steht nur kJ da, teile durch 4,184.
+- Erfinde nichts: was nicht zu lesen ist, ist null."""
+
+
+def read_product(images):
+    """Photos (base64 JPEG) of the front and the nutrition table -> product draft fields (not checked yet)."""
+    content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": d}} for d in images]
+    content.append({"type": "text", "text": "Fotos eines Produkts: Vorderseite und/oder Nährwerttabelle."})
+    return call_tool(PRODUCT_SYSTEM, PRODUCT_TOOL, content, "Modell hat kein Produkt geliefert")
+
+
+BARCODE_TOOL = {
+    "name": "save_barcode",
+    "description": "Speichert die Ziffern des Strichcodes. Immer genau einmal aufrufen.",
+    "input_schema": {"type": "object", "required": ["code"], "properties": {
+        "code": {"type": ["string", "null"], "description": "Nur die Ziffern unter dem Strichcode, ohne Leerzeichen; null, wenn nicht lesbar."}}},
+}
+
+
+def read_barcode(image):
+    """Photo of a barcode -> its digits as printed below it, or None (fallback where the browser can't decode)."""
+    answer = call_tool("Du liest die Ziffern unter einem EAN-Strichcode ab. Antworte nur mit einem Aufruf von save_barcode.",
+                       BARCODE_TOOL, [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": image}},
+                                      {"type": "text", "text": "Welche Ziffern stehen unter dem Strichcode?"}],
+                       "Modell hat keinen Strichcode geliefert")
+    code = "".join(c for c in str(answer.get("code") or "") if c.isdigit())
+    return code or None
+
+
 def prompt_text(caption, author, known_names, with_images=False):
     if with_images:
         text = "Das Rezept steht auf den Bildern (Foto einer Buchseite oder Screenshot)."

@@ -41,6 +41,9 @@ One container, one process. The add-on is reachable only through HA ingress (no 
 | `pantry` | `key, name` | Pantry staples ("habe ich immer da"), `key` = casefolded name; left off by default when a recipe goes on the list ([0027](decisions/0027-check-dialog-pantry.md)). |
 | `import_jobs` | `id, url, source, status, recipe_id, title, error, warnings` | Background imports (`source` app / share); running jobs become failed at start; the last 20 finished ones are kept ([0030](decisions/0030-kitchen-batch-2.md)). |
 | `manual_history` | `key, name, count` | How often an item was added by hand (`key` = casefolded name), for the "frequent" chips. |
+| `products` | `id, ean, name, brand, quantity, package_grams, piece_grams, image, kcal, protein, carbs, fat, saturated_fat, sugar, fiber, salt, portions, source, created` | The household's products, values per 100 g ([0034](decisions/0034-products-and-ingredient-nutrition.md)). `ean` UNIQUE or NULL; `image` = `thumbs/p<id>.jpg?v=…`; `portions` JSON `[{name, grams}]`; `source` openfoodfacts / photo / manual. |
+| `ingredient_products` | `key, name, product_id` | Product used for an ingredient name (`key` casefolded), in every recipe. |
+| `ingredient_estimates` | `key, name, kcal, protein, carbs, fat, unit_grams` | Generic values per 100 g for ingredient names, from the model; `unit_grams` JSON `{unit: grams or null}` (null = asked, unknown). |
 | `todo_sync` | `name, checked` | HA to-do sync: state per lowercased item name as of the last sync, for the three-way merge ([0022](decisions/0022-todo-sync.md)). |
 
 Ingredient JSON (from the LLM tool schema): `{name, amount|null, unit|null, note|null, prep|null, category}`. `note` is a variant that matters when buying ("light", "Bio") and goes on the shopping list; `prep` a preparation hint ("gewürfelt", "zimmerwarm") shown only in the recipe. Units are limited to `g kg ml l EL TL Stk. Prise Bund Dose Packung`; categories to `importer.CATEGORIES`.
@@ -55,7 +58,7 @@ All under the ingress root; JSON in/out; error `detail` strings are German (show
 |---|---|---|
 | GET | `api/recipes` | All recipes incl. ingredients/steps, newest first; each with `last_cooked` (latest planned day up to today, or null) |
 | GET | `api/meta` | `{units, categories}` for the recipe editor |
-| GET | `api/recipes/{id}` | One recipe |
+| GET | `api/recipes/{id}` | One recipe; each ingredient has `product` (linked product `{id, name, brand, image}` or null), and `nutrition` is the per-serving value to show with its `basis` (ingredients / source / estimate) and, when calculated, `products, estimated, missing, without_amount` ([0034](decisions/0034-products-and-ingredient-nutrition.md)) |
 | POST | `api/recipes` | Create a recipe manually (`title, servings, collection, source_url, ingredients, steps, tags?, facts?`) |
 | PUT | `api/recipes/{id}` | Replace a recipe's fields (thumbnail kept; `tags`/`facts` omitted = kept, `facts` null or empty = removed); rebuilds the shopping list |
 | POST | `api/recipes/import` | `{url?, caption?, collection, force?}`: run importer synchronously, store recipe, download thumbnail → `{id, title, warnings}`; 409 if the link is already saved (unless `force`) |
@@ -67,8 +70,15 @@ All under the ingress root; JSON in/out; error `detail` strings are German (show
 | PUT | `api/recipes/{id}/photo` | Raw JPEG body (≤ 5 MB; the frontend scales to 1600 px and converts): own photo, stored as `thumbs/{id}.jpg`, `thumbnail` gets `?v=<ms>` so caches load the new file → `{thumbnail}` |
 | PUT | `api/recipes/{id}/notes` | `{notes}` (≤ 2000 characters; empty = none) |
 | POST | `api/recipes/{id}/facts` | Determine times and nutrition with the model (plus the source page's schema.org data for web recipes) → `{id, facts}`; 502 with a German message on failure |
-| GET | `api/facts` | `{missing, running, done, failed, total, error}`: recipes without facts and the background fill run |
-| POST | `api/facts` | Start filling in all recipes without facts in the background (stops after 3 failures in a row) |
+| GET | `api/facts` | `{missing, running, done, failed, total, error}`: recipes without facts or with ingredients lacking values, and the background fill run |
+| POST | `api/facts` | Start filling in these recipes in the background (facts and/or ingredient values; stops after 3 failures in a row) |
+| GET | `api/products` | Own products by name, each with `ingredients` (linked names) ([0034](decisions/0034-products-and-ingredient-nutrition.md)) |
+| GET | `api/products/lookup?ean=` | `{product}` (own) or `{draft}` (Open Food Facts); 404 unknown, 400 invalid EAN, 502 Open Food Facts unreachable |
+| POST | `api/products/read` | `{images: [1–2 base64 JPEGs]}`: front and nutrition table read by the model → `{draft}`; 422 if no product is visible |
+| POST | `api/products/barcode` | `{image}`: digits of a barcode on a photo (for browsers without `BarcodeDetector`) → `{ean}`; 422 if none |
+| POST | `api/products` | Product fields plus `photo` (base64 JPEG) or `image_url` (downloaded from openfoodfacts.org only); 409 for a known EAN |
+| GET / PUT / DELETE | `api/products/{id}` | Read, replace (picture kept unless `photo`/`image_url`), delete (links go too) |
+| PUT | `api/ingredients/product` | `{name, product_id \| null}`: link or unlink an ingredient name |
 | DELETE | `api/recipes/{id}/photo` | Remove the photo → `{thumbnail: null}` |
 | GET | `api/collections` | `[{id, name, count, thumbs}]`; "Unsortiert" first (hidden while empty), then creation order |
 | POST | `api/collections` | `{name}`: create (409 if it exists, case-insensitive) |
@@ -95,8 +105,8 @@ All under the ingress root; JSON in/out; error `detail` strings are German (show
 | DELETE | `api/shopping` | Empty the whole list |
 | GET | `api/pantry` | Pantry staples (names) |
 | PUT | `api/pantry` | `{name, have}`: add or remove a staple → the list |
-| GET | `api/backup` | Download of all recipes (with photos as base64), collections and pantry as `essensplaner-DATE.json` ([0029](decisions/0029-backup-file.md)) |
-| POST | `api/backup` | Such a file: adds recipes not yet saved (same title and link = skipped) → `{added, skipped}` |
+| GET | `api/backup` | Download of all recipes (with photos as base64), collections, pantry and products (with pictures and linked names) as `essensplaner-DATE.json` ([0029](decisions/0029-backup-file.md)) |
+| POST | `api/backup` | Such a file: adds recipes not yet saved (same title and link = skipped) and products not yet saved (same EAN, or name and brand) with their links → `{added, skipped}` |
 
 ## Shopping list
 
