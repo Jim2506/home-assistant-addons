@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.5
+
+- When a product's piece, package or portion weight changes, the recipes using it are weighed anew. If a portion they used is removed, those recipe items keep their grams as an amount in g.
+- An Essensplaner recipe can only be entered in portions; another unit is refused instead of being counted as portions.
+- Photos reach Claude with their real picture type (JPEG, PNG, GIF or WebP) instead of always as JPEG; anything else is refused in German. Errors from Claude (wrong API key, quota used up, unknown model) are shown in German.
+- Odd data from Open Food Facts, from Claude's answers and from the Essensplaner is repaired where possible (overlong names cut, numbers out of range dropped) or refused with a German message instead of an error.
+
 ## 0.7.4
 
 - Built on Home Assistant's own Python base image (Python 3.14) instead of a plain Python image, with an AppArmor profile that confines the add-on. The store shows a better security rating. Nothing changes in the app.

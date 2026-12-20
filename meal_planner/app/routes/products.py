@@ -11,7 +11,7 @@ from app.models import BarcodePhotoIn, ProductIn, ProductLinkIn, ProductPhotosIn
 from app.product_store import (PRODUCT_COLUMNS, duplicate_ean, jpeg_of, local_products, product_out, product_values,
                                store_product_image)
 from app.routes.imports import claude_action
-from app.tracker_bridge import in_tracker, tracker_json, tracker_product
+from app.tracker_bridge import in_tracker, tracker_json, tracker_product, tracker_product_list
 
 router = APIRouter()
 
@@ -40,7 +40,7 @@ def list_products(request: Request):
     links = {}
     for row in q("SELECT name, product_id FROM tracker_products ORDER BY name"):
         links.setdefault(row["product_id"], []).append(row["name"])
-    return [{**tracker_product(p), "ingredients": links.get(p["id"], [])} for p in tracker_json("GET", "/api/link/products", request)]
+    return [{**p, "ingredients": links.get(p["id"], [])} for p in tracker_product_list(tracker_json("GET", "/api/link/products", request))]
 
 
 @router.get("/api/products/lookup")
@@ -51,6 +51,8 @@ def lookup_product(ean: str, request: Request):
         raise HTTPException(400, "Ungültige EAN-Nummer. Bitte die Ziffern unter dem Strichcode prüfen.")
     if in_tracker():
         found = tracker_json("GET", "/api/link/products/lookup", request, params={"ean": ean}, timeout=20)
+        if not isinstance(found, dict) or not ("product" in found or isinstance(found.get("draft"), dict)):
+            raise HTTPException(502, "Das Ernährungstagebuch hat unlesbar geantwortet.")
         if "product" in found:
             found["product"] = with_links(tracker_product(found["product"]), True)
         return found
@@ -72,12 +74,9 @@ def read_product_photos(b: ProductPhotosIn):
         d = importer.read_product(b.images)
     except Exception as e:
         raise HTTPException(502, f"Die Fotos konnten nicht gelesen werden: {e}") from e
-    if not d.get("found") or not (d.get("name") or "").strip():
+    if not (draft := products.photo_draft(d)):
         raise HTTPException(422, "Auf den Fotos ist kein Produkt zu erkennen.")
-    return {"draft": {"ean": None, "name": d["name"].strip()[:200], "brand": (d.get("brand") or "").strip()[:200] or None,
-                      "quantity": (d.get("quantity") or "").strip()[:200] or None,
-                      "package_grams": products.number(d.get("package_grams"), 100000), "piece_grams": None,
-                      "portions": [], "image_url": None, "source": "photo", **products.nutrients_of(d)}}
+    return {"draft": draft}
 
 
 @router.post("/api/products/barcode", dependencies=[Depends(claude_action)])

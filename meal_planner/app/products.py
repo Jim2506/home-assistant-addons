@@ -7,7 +7,7 @@ import requests  # noqa: F401  (tests stub products.requests.get)
 
 from app.off import (  # noqa: F401  (used as products.*)
     KJ_PER_KCAL, MACROS, NUTRIENT_LIMITS, NUTRIENTS, OFF_FIELDS, OFF_KEYS, OFF_SEARCH_URL, OFF_URL, SEARCH_RESULTS, USER_AGENT,
-    lookup_off, nutrients_of, number, off_draft, search_off, valid_ean,
+    lookup_off, nutrients_of, number, off_draft, photo_draft, search_off, text, valid_ean,
 )
 
 

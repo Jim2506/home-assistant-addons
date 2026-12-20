@@ -16,7 +16,7 @@ from datetime import date
 import requests
 from fastapi import HTTPException
 
-from app import config, link, state
+from app import config, link, products, state
 from app.db import q, run, tx
 from app.product_store import PRODUCT_COLUMNS
 
@@ -29,10 +29,41 @@ def setting(key):
     return rows[0]["value"] if rows else None
 
 
+SOURCES = ("openfoodfacts", "photo", "manual", "estimate")
+
+
+def checked_product(p):
+    """A product as the Ernährungstagebuch sent it, checked like any outside input (review ARCH-4): texts
+    cut to 200 characters, numbers out of range None, broken portions dropped. None without an id or name."""
+    if not isinstance(p, dict) or type(p.get("id")) is not int or not products.text(p.get("name")):
+        return None
+    found = p.get("portions")
+    portions = [{"name": products.text(x.get("name")), "grams": products.number(x.get("grams"), 10000)}
+                for x in (found if isinstance(found, list) else []) if isinstance(x, dict)]
+    return {**p, "ean": products.text(p.get("ean"), 14) or None, "name": products.text(p.get("name")),
+            "brand": products.text(p.get("brand")) or None, "quantity": products.text(p.get("quantity")) or None,
+            "package_grams": products.number(p.get("package_grams"), 100000) or None,
+            "piece_grams": products.number(p.get("piece_grams"), 100000) or None,
+            "portions": [x for x in portions if x["name"] and x["grams"]][:10],
+            "source": p.get("source") if p.get("source") in SOURCES else "manual",
+            "image": products.text(p.get("image"), 500) or None, **products.nutrients_of(p)}
+
+
 def tracker_product(p):
-    """A product of the Ernährungstagebuch, its picture through this add-on (the browser reaches only this one)."""
-    image = p.get("image") or ""
-    return {**p, "image": "tracker/" + image if image.startswith("thumbs/") else p.get("image")}
+    """A product of the Ernährungstagebuch, checked, its picture through this add-on (the browser reaches
+    only this one). 502 if it is unusable."""
+    if not (p := checked_product(p)):
+        raise HTTPException(502, "Das Ernährungstagebuch hat ein unbrauchbares Produkt geschickt.")
+    image = p["image"] or ""
+    return {**p, "image": "tracker/" + image if image.startswith("thumbs/") else p["image"]}
+
+
+def tracker_product_list(found):
+    """The usable products of a list from the Ernährungstagebuch (the others are left out and logged)."""
+    good = [tracker_product(p) for p in (found if isinstance(found, list) else []) if checked_product(p)]
+    if len(good) != (len(found) if isinstance(found, list) else 1):
+        logging.getLogger("meal_planner.link").warning("unusable products of the Ernährungstagebuch left out")
+    return good
 
 
 class TrackerProducts:
@@ -64,7 +95,7 @@ class TrackerProducts:
             try:
                 r = state.TRACKER.call("GET", "/api/link/products")
                 r.raise_for_status()
-                items = {p["id"]: tracker_product(p) for p in r.json()}
+                items = {p["id"]: p for p in tracker_product_list(r.json())}
             except (link.Unavailable, requests.RequestException, ValueError) as e:
                 logging.getLogger("meal_planner.link").warning("products of the Ernährungstagebuch: %s", e)
                 items = None
@@ -160,4 +191,7 @@ def tracker_json(method, path, request=None, **kwargs):
         except ValueError:
             detail = None
         raise HTTPException(r.status_code, detail or "Das Ernährungstagebuch hat die Anfrage abgelehnt.")
-    return r.json()
+    try:
+        return r.json()
+    except ValueError:
+        raise HTTPException(502, "Das Ernährungstagebuch hat unlesbar geantwortet.") from None

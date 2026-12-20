@@ -302,6 +302,8 @@ class BackupRecipe(RecipeIn):
 
 class BackupProduct(ProductIn):
     links: list[IngredientName] = Field(default_factory=list, max_length=500)  # linked ingredient names
+    # A backup made while the products live in the Ernährungstagebuch also has its estimated foods.
+    source: Literal["openfoodfacts", "photo", "manual", "estimate"] = "manual"
 
 
 class BackupIn(BaseModel):

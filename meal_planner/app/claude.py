@@ -11,6 +11,8 @@ The same file in both add-ons: tests/test_shared.py fails when the copies differ
   several calls) before it runs. At most PER_MINUTE a minute, and DAILY_LIMIT a day (0 = no limit),
   counted in the table claude_usage, which each add-on's SCHEMA creates (USAGE_TABLE).
 """
+import base64
+import binascii
 import logging
 import os
 import threading
@@ -53,6 +55,48 @@ THINKING_OFF = {
 # Without thinking, answers stay far below this (a short recipe: about 600 tokens); it limits what a runaway
 # answer can cost. Models that may still think keep the max_tokens the caller asks for.
 MAX_TOKENS_WITHOUT_THINKING = 8000
+
+
+# The picture types Claude reads, by their first bytes (review NT-8); WebP is "RIFF....WEBP".
+IMAGE_TYPES = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"), (b"GIF87a", "image/gif"),
+               (b"GIF89a", "image/gif"), (b"RIFF", "image/webp"))
+
+
+def image_block(data):
+    """A base64 picture as a content block, its type from its first bytes; a German RuntimeError for
+    anything Claude can't read (the API would answer in English)."""
+    try:
+        head = base64.b64decode(data[:24], validate=True) if isinstance(data, str) else b""
+    except (binascii.Error, ValueError):
+        head = b""
+    media = next((t for magic, t in IMAGE_TYPES if head.startswith(magic) and (t != "image/webp" or head[8:12] == b"WEBP")), None)
+    if not media:
+        raise RuntimeError("Das Bild ist kein JPEG, PNG, GIF oder WebP.")
+    return {"type": "image", "source": {"type": "base64", "media_type": media, "data": data}}
+
+
+def german_error(e):
+    """A German message for an error of the Anthropic API (its own messages are English), or None."""
+    import anthropic
+    if not isinstance(e, getattr(anthropic, "APIError", ())):
+        return None
+    if isinstance(e, anthropic.AuthenticationError):
+        return "Der Anthropic-API-Key wird nicht angenommen. Bitte in der Add-on-Konfiguration prüfen."
+    if isinstance(e, anthropic.PermissionDeniedError):
+        return "Der Anthropic-API-Key darf dieses Modell nicht nutzen. Bitte das Modell in der Add-on-Konfiguration prüfen."
+    if isinstance(e, anthropic.NotFoundError):
+        return "Das eingestellte Modell gibt es nicht. Bitte das Modell in der Add-on-Konfiguration prüfen."
+    if isinstance(e, anthropic.RateLimitError):
+        return "Das Kontingent bei Anthropic ist gerade erschöpft. Bitte später noch einmal versuchen."
+    if isinstance(e, anthropic.BadRequestError):
+        return "Claude hat die Anfrage abgelehnt, etwa ein Bild, das zu groß oder nicht lesbar ist."
+    if isinstance(e, anthropic.APITimeoutError):
+        return "Claude hat nicht rechtzeitig geantwortet. Bitte noch einmal versuchen."
+    if isinstance(e, anthropic.APIConnectionError):
+        return "Claude ist nicht erreichbar. Bitte die Internetverbindung prüfen."
+    if isinstance(e, anthropic.APIStatusError):
+        return f"Claude meldet einen Fehler (HTTP {e.status_code}). Bitte später noch einmal versuchen."
+    return None
 
 
 class LimitReached(RuntimeError):
@@ -144,6 +188,11 @@ def call_tool(system, tool, content, missing, max_tokens=8000):
             messages=[{"role": "user", "content": content}],
             **request_options(model, purpose, max_tokens),
         )
+    except Exception as e:
+        if not (german := german_error(e)):
+            raise
+        logging.getLogger("claude").warning("Claude call failed: %s", e)
+        raise RuntimeError(german) from e
     finally:
         _running.release()
     ok = False

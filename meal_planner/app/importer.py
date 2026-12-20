@@ -399,13 +399,19 @@ KNOWN_NAMES_LIMIT = 500  # most frequent names sent along; keeps the prompt smal
 def extract_recipe(caption, author="", known_names=(), images=()):
     """known_names: ingredient names already used in the app; the model reuses them for the same ingredient.
     images: base64 JPEGs (photo of a cookbook page, screenshot), read together with the text."""
-    content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}} for data in images]
+    content = [image_part(data) for data in images]
     content.append({"type": "text", "text": prompt_text(caption, author, known_names, bool(images))})
     return call_tool(SYSTEM, RECIPE_TOOL, content, "Modell hat kein Rezept geliefert")
 
 
 # Room for the answer and the thinking newer models do; a recipe or many ingredients need more (SEC-4, 0050).
 MAX_TOKENS = {"save_recipe": 16000, "save_values": 16000}
+
+
+def image_part(data):
+    """A base64 picture as a content block, its type from its first bytes (app/claude.py)."""
+    from . import claude
+    return claude.image_block(data)
 
 
 def call_tool(system, tool, content, missing):
@@ -535,7 +541,7 @@ Regeln:
 
 def read_product(images):
     """Photos (base64 JPEG) of the front and the nutrition table -> product draft fields (not checked yet)."""
-    content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": d}} for d in images]
+    content = [image_part(d) for d in images]
     content.append({"type": "text", "text": "Fotos eines Produkts: Vorderseite und/oder Nährwerttabelle."})
     return call_tool(PRODUCT_SYSTEM, PRODUCT_TOOL, content, "Modell hat kein Produkt geliefert")
 
@@ -551,7 +557,7 @@ BARCODE_TOOL = {
 def read_barcode(image):
     """Photo of a barcode -> its digits as printed below it, or None (fallback where the browser can't decode)."""
     answer = call_tool("Du liest die Ziffern unter einem EAN-Strichcode ab. Antworte nur mit einem Aufruf von save_barcode.",
-                       BARCODE_TOOL, [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": image}},
+                       BARCODE_TOOL, [image_part(image),
                                       {"type": "text", "text": "Welche Ziffern stehen unter dem Strichcode?"}],
                        "Modell hat keinen Strichcode geliefert")
     code = "".join(c for c in str(answer.get("code") or "") if c.isdigit())

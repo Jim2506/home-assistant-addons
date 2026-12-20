@@ -40,7 +40,7 @@ meal_planner/
   app/state.py             singletons read as state.X at call time (partner, to-do sync, sensors, jobs); tests patch them there
   app/recipes.py, plan.py, shopping.py, nutrition.py, jobs.py, product_store.py, tracker_bridge.py   services the routes call
   app/routes/              one APIRouter per area; routes/link.py: api/link/* for the other add-on only
-  app/db.py, off.py        SQLite + migration runner; Open Food Facts + EAN check (shared files, see below)
+  app/db.py, off.py        SQLite + migration runner; Open Food Facts + EAN check, drafts from outside input checked (shared files, see below; 0057)
   app/claude.py            Claude calls: one client, calls at once, per-person budget (shared; 0050), model and effort per purpose (0051, 0052)
   app/claude_calls.py      log of every Claude call with tokens and list-price cost, the KI-Nutzung page (shared; 0051)
   app/importer.py          Instagram/web page fetch + Claude extraction; also a standalone CLI
@@ -66,7 +66,7 @@ nutrition_tracker/         same files as above (config.yaml, Dockerfile, build.y
 
 ## Shared files
 
-Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/claude.py`, `app/claude_calls.py`, `app/routes/usage.py`, `app/db.py`, `app/ha_states.py`, `app/link.py`, `app/off.py`, `js/api.js`, `js/photos.js`, `js/theme.js`, `js/ui.js`, and `tests/test_claude.py`, `test_claude_calls.py`, `test_db.py`, `test_ha_states.py`, `test_link.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`).
+Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/claude.py`, `app/claude_calls.py`, `app/routes/usage.py`, `app/db.py`, `app/ha_states.py`, `app/link.py`, `app/off.py`, `js/api.js`, `js/photos.js`, `js/theme.js`, `js/ui.js`, and `tests/test_claude.py`, `test_claude_calls.py`, `test_db.py`, `test_ha_states.py`, `test_link.py`, `test_off.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`).
 
 ## Home Assistant rules
 

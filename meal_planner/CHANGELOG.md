@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.5
+
+- A backup made after the products moved to the Ernährungstagebuch now contains them, with their pictures and which ingredients they belong to; restoring it puts them back there. Before, such a backup had no products. If the Ernährungstagebuch refuses the restore, nothing is restored.
+- Photos reach Claude with their real picture type (JPEG, PNG, GIF or WebP) instead of always as JPEG; anything else is refused in German. Errors from Claude (wrong API key, quota used up, unknown model) are shown in German.
+- Odd data from Open Food Facts, from Claude's reading of package photos and from the Ernährungstagebuch is repaired where possible (overlong names cut, numbers out of range dropped) or refused with a German message instead of an error.
+
 ## 0.27.4
 
 - Built on Home Assistant's own Python base image (Python 3.14) instead of a plain Python image, with an AppArmor profile that confines the add-on. The store shows a better security rating. Nothing changes in the app.

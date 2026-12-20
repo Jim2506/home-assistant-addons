@@ -170,7 +170,7 @@ Das zweite Add-on dieses Repositorys, das **Ernährungstagebuch**, ist ein priva
 - **Produkte** liegen dann im Ernährungstagebuch: Eure bisherigen Produkte werden einmal dorthin übernommen, mit ihren Zutaten. Die Seite **Produkte und Nährwerte** funktioniert wie bisher, und Produkte, die im Ernährungstagebuch gescannt werden, stehen hier zur Auswahl. Wird ein Produkt hier gelöscht, ist es auch dort weg (eingetragene Mahlzeiten behalten ihre Werte).
 - Im Ernährungstagebuch stehen eure Rezepte mit ihren kcal pro Portion unter „Aus dem Essensplaner“.
 
-Ist das Ernährungstagebuch nicht installiert oder gestoppt, gibt es kein „Gegessen?“, und der Essensplaner nimmt wieder seine eigenen Produkte. Für die Verbindung braucht das Add-on Zugriff auf die Supervisor-API (`hassio_api`); damit liest es nur, ob und wo das Ernährungstagebuch läuft. Die Backup-Datei enthält die eigenen Produkte, nicht die des Ernährungstagebuchs (die sind im Home-Assistant-Backup des Ernährungstagebuchs).
+Ist das Ernährungstagebuch nicht installiert oder gestoppt, gibt es kein „Gegessen?“, und der Essensplaner nimmt wieder seine eigenen Produkte. Für die Verbindung braucht das Add-on Zugriff auf die Supervisor-API (`hassio_api`); damit liest es nur, ob und wo das Ernährungstagebuch läuft. Die Backup-Datei enthält dann die Produkte des Ernährungstagebuchs mit ihren Bildern und Zutaten-Verknüpfungen. Beim Einspielen landen sie wieder dort (ein Produkt mit derselben EAN wird nicht doppelt angelegt); dafür muss das Ernährungstagebuch laufen, sonst wird nichts eingespielt.
 
 ## Einkaufen ohne Empfang
 

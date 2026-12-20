@@ -60,6 +60,7 @@
   - [0054: Log level option, cookie file in the add-on's config folder, sensor statistics, store presentation](decisions/0054-log-level-addon-config-statistics.md)
   - [0055: Sensors as MQTT entities when the Mosquitto add-on is there](decisions/0055-sensors-as-mqtt-entities.md)
   - [0056: Home Assistant's base image and an AppArmor profile](decisions/0056-ha-base-image-and-apparmor.md)
+  - [0057: Data at the boundaries: outside input checked where it enters; backups after the move; recipe weights; picture types](decisions/0057-data-at-the-boundaries.md)
 
 ## Origin
 

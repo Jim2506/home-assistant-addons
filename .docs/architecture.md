@@ -15,7 +15,7 @@ HA sidebar tab (ingress iframe)
 
 One container, one process. The add-on is reachable only through HA ingress (no `ports:` in `config.yaml`), so HA handles authentication.
 
-Backend layers ([0049](decisions/0049-module-split-and-shared-files.md); the tracker is built the same way): `main.py` puts the app together (lifespan: thumbnail folder, `init_db()`, background tasks; middlewares; routers; static files). `routes/` has one `APIRouter` per area and calls the services (`recipes.py`, `plan.py`, `shopping.py`, `nutrition.py`, `jobs.py`, `product_store.py`, `tracker_bridge.py`), which use `db.py` (connections, migration runner), `schema.py` (tables, migrations), `models.py` (request bodies, `FIELD_LABELS`), `config.py` (options, paths) and `state.py` (singletons, read as `state.X` at call time). Nothing touches the database or the file system at import time. `claude.py`, `claude_calls.py`, `db.py`, `ha_states.py`, `link.py`, `off.py`, `routes/usage.py` and the frontend's `api.js`, `photos.js`, `theme.js`, `ui.js` are the same file in both add-ons; `tests/test_shared.py` checks that.
+Backend layers ([0049](decisions/0049-module-split-and-shared-files.md); the tracker is built the same way): `main.py` puts the app together (lifespan: thumbnail folder, `init_db()`, background tasks; middlewares; routers; static files). `routes/` has one `APIRouter` per area and calls the services (`recipes.py`, `plan.py`, `shopping.py`, `nutrition.py`, `jobs.py`, `product_store.py`, `tracker_bridge.py`), which use `db.py` (connections, migration runner), `schema.py` (tables, migrations), `models.py` (request bodies, `FIELD_LABELS`), `config.py` (options, paths) and `state.py` (singletons, read as `state.X` at call time). Nothing touches the database or the file system at import time. `claude.py`, `claude_calls.py`, `db.py`, `ha_states.py`, `link.py`, `off.py`, `routes/usage.py` and the frontend's `api.js`, `photos.js`, `theme.js`, `ui.js` are the same file in both add-ons; `tests/test_shared.py` checks that. Input from outside (Open Food Facts, Claude's answers, the other add-on) is checked where it enters: `off.off_draft`, `off.photo_draft`, `tracker_bridge.checked_product`, the tracker's `llm.food_draft` and `planner.planner_out` cut texts, drop out-of-range numbers and broken items, and refuse the unusable with a German message; pictures go to Claude with the type of their first bytes (`claude.image_block`), the SDK's errors become German (`claude.german_error`) ([0057](decisions/0057-data-at-the-boundaries.md)).
 
 ## Home Assistant integration
 
@@ -93,7 +93,7 @@ All under the ingress root; JSON in/out; error `detail` strings are German (show
 | POST | `api/products` | Product fields plus `photo` (base64 JPEG) or `image_url` (downloaded from openfoodfacts.org only); 409 for a known EAN |
 | GET / PUT / DELETE | `api/products/{id}` | Read, replace (picture kept unless `photo`/`image_url`), delete (links go too) |
 | PUT | `api/ingredients/product` | `{name, product_id \| null}`: link or unlink an ingredient name |
-| | | With the Ernährungstagebuch, once the own products moved there (`settings.products_moved`), the product endpoints above pass on to its `api/link/products...` and links go to `tracker_products`; pictures as `tracker/thumbs/...` ([0042](decisions/0042-tracker-essensplaner-link.md)) |
+| | | With the Ernährungstagebuch, once the own products moved there (`settings.products_moved`), the product endpoints above pass on to its `api/link/products...` and links go to `tracker_products`; pictures as `tracker/thumbs/...` ([0042](decisions/0042-tracker-essensplaner-link.md)). Its answers go through `tracker_bridge.checked_product`: lists drop unusable products, a single one is a German 502 ([0057](decisions/0057-data-at-the-boundaries.md)) |
 | GET | `api/tracker` | `{linked}`: the Ernährungstagebuch is installed and running |
 | GET | `api/tracker/eaten?start=&days=` | `{linked, eaten: {plan id: diary entry id}}` of the requesting HA user |
 | POST | `api/tracker/eaten` | `{plan_id}` or `{recipe_id}` (cooking mode, today), `kcal?`: one portion into the diary of the requesting HA user → the entry; 409 if no kcal are known |
@@ -126,8 +126,8 @@ All under the ingress root; JSON in/out; error `detail` strings are German (show
 | POST | `api/shopping/restore` | `{recipes?, items?}` as the deletes answer them: undo ([0048](decisions/0048-ux-quick-wins.md)). Recipes whose plan entry or recipe is gone, or that are on the list again, are skipped; manual items come back if not on the list; derived items get their checked/cleared state back |
 | GET | `api/pantry` | Pantry staples (names) |
 | PUT | `api/pantry` | `{name, have}`: add or remove a staple → the list |
-| GET | `api/backup` | Download of all recipes (with photos as base64), collections, pantry and products (with pictures and linked names) as `essensplaner-DATE.json` ([0029](decisions/0029-backup-file.md)) |
-| POST | `api/backup` | Such a file: adds recipes not yet saved (same title and link = skipped) and products not yet saved (same EAN, or name and brand) with their links → `{added, skipped}` |
+| GET | `api/backup` | Download of all recipes (with photos as base64), collections, pantry and products (with pictures and linked names) as `essensplaner-DATE.json` ([0029](decisions/0029-backup-file.md)); after the move the products come from the Ernährungstagebuch ([0057](decisions/0057-data-at-the-boundaries.md)) |
+| POST | `api/backup` | Such a file: adds recipes not yet saved (same title and link = skipped) and products not yet saved (same EAN, or name and brand) with their links → `{added, skipped}`; after the move the products go to the Ernährungstagebuch's import first (same EAN = the one there), and if it refuses nothing is restored (0057) |
 
 ## Shopping list
 
@@ -187,7 +187,7 @@ Second add-on, same shape: one container, FastAPI on port 8100 behind ingress, S
 | `favorites` | (`person_id`, `product_id`) |
 | `searched` | (`person_id`, `product_id`, `at`): the last ten products picked from a search |
 | `recipes` | own recipes (0039): `owner_id`, `name`, `servings`, `total_grams` (weight when done, NULL = sum of items), `shared_all`, `created`, `updated` |
-| `recipe_items` | (`recipe_id`, `pos`): `product_id` (NULL once the product is deleted), copied `name`/`brand`/`image`/`basis` (refreshed when the product changes), `amount`, `unit`, `portion`, `grams` |
+| `recipe_items` | (`recipe_id`, `pos`): `product_id` (NULL once the product is deleted), copied `name`/`brand`/`image`/`basis` (refreshed when the product changes, and `grams` weighed again; an item whose portion is gone becomes its grams in g, [0057](decisions/0057-data-at-the-boundaries.md)), `amount`, `unit`, `portion`, `grams` |
 | `recipe_shares` | (`recipe_id`, `person_id`): shared with chosen persons |
 | `recipe_favorites` | (`person_id`, `recipe_id`) |
 | `measurements` | (`person_id`, `kind`, `day`): `value` (`weight` in kg, `hip`/`waist` in cm), `updated`; one value per kind and day (0040) |

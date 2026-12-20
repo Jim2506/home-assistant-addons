@@ -1,4 +1,5 @@
 """Importer tests: routing, web page extraction and LLM-response handling, all offline."""
+import base64
 import os
 import sys
 import types
@@ -411,10 +412,12 @@ def test_live_simple_calls_on_the_simple_model(monkeypatch):
 
 def test_extract_sends_images_before_the_text(monkeypatch, real_extract):
     request = fake_anthropic(monkeypatch, blocks=[types.SimpleNamespace(type="tool_use", input={})])
-    importer.extract_recipe("", images=["QUJD", "REVG"])
+    jpeg, png = (base64.b64encode(raw + b"0" * 20).decode() for raw in (b"\xff\xd8\xff\xe0", b"\x89PNG\r\n\x1a\n"))
+    importer.extract_recipe("", images=[jpeg, png])
     content = request["messages"][0]["content"]
     assert [b["type"] for b in content] == ["image", "image", "text"]
-    assert content[0]["source"] == {"type": "base64", "media_type": "image/jpeg", "data": "QUJD"}
+    assert content[0]["source"] == {"type": "base64", "media_type": "image/jpeg", "data": jpeg}
+    assert content[1]["source"]["media_type"] == "image/png"  # the type from the picture itself (review NT-8)
     assert "auf den Bildern" in content[-1]["text"]
 
 

@@ -125,6 +125,45 @@ def test_an_essensplaner_recipe_is_entered_by_portions(client, planner):
     assert client.get(f"/api/diary?day={TODAY}").json()["totals"]["kcal"] == 650
 
 
+@pytest.mark.parametrize("unit, portion", [("g", None), ("ml", None), ("piece", None)])
+def test_an_essensplaner_recipe_only_by_portions(client, planner, unit, portion):
+    """Review NT-6: its "100 g" are a portion, so 150 g would silently be 1.5 portions."""
+    r = client.put(f"/api/entries/{new_id()}", json={"day": TODAY, "time": "19:00", "planner_recipe_id": 7, "amount": 150,
+                                                     "unit": unit, "portion": portion})
+    assert r.status_code == 400 and r.json()["detail"] == "Ein Rezept aus dem Essensplaner wird in Portionen eingetragen."
+
+
+# Broken recipes of the Essensplaner (review ARCH-4, TEST-3): left out of the list, refused alone, repaired when usable.
+BROKEN = [None, "x", 5, [], {"title": "ohne id"}, {"id": "9", "title": "id als Text"}, {"id": 10, "title": None},
+          {"id": True, "title": "bool"}, {"id": 11, "title": "  "}]
+MESSY = {"id": 12, "title": "x" * 1000, "servings": "4", "thumbnail": ["thumbs/12.jpg"], "collection": {"a": 1},
+         "nutrition": {"kcal": "650", "protein": "viel", "carbs": -5, "fat": 1e9, "basis": ["estimate"]}, "extra": True}
+
+
+def test_broken_essensplaner_recipes(client, planner, monkeypatch):
+    monkeypatch.setattr(planner, "call", lambda method, path, **k: Reply(200, [*BROKEN, MESSY]))
+    [r] = client.get("/api/planner/recipes").json()
+    assert (r["id"], r["name"], r["servings"], r["image"], r["collection"], r["estimated"]) == (12, "x" * 200, None, None, None, False)
+    assert (r["per_portion"]["kcal"], r["per_portion"]["protein"], r["per_portion"]["carbs"], r["per_portion"]["fat"]) == (650, None, None, None)
+    for broken in (*BROKEN, {"id": 12, "title": "Ohne Werte", "nutrition": "x"}):
+        monkeypatch.setattr(planner, "call", lambda method, path, **k: Reply(200, broken))
+        r = client.get("/api/planner/recipes/12")
+        if isinstance(broken, dict) and broken.get("id") == 12:
+            assert r.status_code == 200 and r.json()["per_portion"]["kcal"] is None
+        else:
+            assert (r.status_code, r.json()["detail"]) == (502, "Der Essensplaner hat ein unbrauchbares Rezept geschickt.")
+    # Without kcal it can't be entered (as before), with a German message.
+    r = client.put(f"/api/entries/{new_id()}", json={"day": TODAY, "time": "19:00", "planner_recipe_id": 12, "amount": 1,
+                                                     "unit": "portion", "portion": "Portion"})
+    assert r.status_code == 400 and "keine kcal" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("answer", [{"recipes": []}, "x", None])
+def test_a_recipe_list_that_is_no_list(client, planner, monkeypatch, answer):
+    monkeypatch.setattr(planner, "call", lambda method, path, **k: Reply(200, answer))
+    assert client.get("/api/planner/recipes").json() == []
+
+
 def test_an_essensplaner_recipe_without_the_essensplaner(client):
     r = client.put(f"/api/entries/{new_id()}", json={"day": TODAY, "time": "19:00", "planner_recipe_id": 7, "amount": 1,
                                                      "unit": "portion", "portion": "Portion"})

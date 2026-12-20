@@ -1,6 +1,7 @@
 """The shared Claude module (app/claude.py, decisions 0050, 0051, 0052): one client, calls at once, each
 person's budget of actions, the model and settings per purpose, and the call log. The same file in both
 add-ons (tests/test_shared.py)."""
+import base64
 import sys
 import threading
 import types
@@ -216,3 +217,60 @@ def test_a_failing_log_does_not_cost_the_answer(monkeypatch):
         raise OSError("disk full")
     monkeypatch.setattr(claude_calls, "record", broken)
     assert claude.call_tool("system", TOOL, [], "nichts") == {"ok": True}
+
+
+# --- Pictures and API errors (review NT-8) ---------------------------------------------------
+
+def b64(raw):
+    return base64.b64encode(raw).decode()
+
+
+@pytest.mark.parametrize("raw, media", [
+    (b"\xff\xd8\xff\xe0" + b"0" * 40, "image/jpeg"),
+    (b"\x89PNG\r\n\x1a\n" + b"0" * 40, "image/png"),
+    (b"GIF89a" + b"0" * 40, "image/gif"),
+    (b"RIFF\x00\x00\x00\x00WEBPVP8 " + b"0" * 40, "image/webp"),
+])
+def test_the_picture_type_comes_from_its_first_bytes(raw, media):
+    block = claude.image_block(b64(raw))
+    assert block["source"] == {"type": "base64", "media_type": media, "data": b64(raw)}
+
+
+@pytest.mark.parametrize("data", [b64(b"%PDF-1.7" + b"0" * 40), b64(b"RIFF\x00\x00\x00\x00WAVEfmt " + b"0" * 40),
+                                  "kein base64!", "", None, 42])
+def test_other_pictures_are_refused_in_german(data):
+    with pytest.raises(RuntimeError, match="kein JPEG, PNG, GIF oder WebP"):
+        claude.image_block(data)
+
+
+def api_errors():
+    import anthropic
+    import httpx
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+
+    def status(cls, code):
+        return cls("English text", response=httpx.Response(code, request=request), body=None)
+    return [
+        (status(anthropic.AuthenticationError, 401), "API-Key wird nicht angenommen"),
+        (status(anthropic.PermissionDeniedError, 403), "darf dieses Modell nicht"),
+        (status(anthropic.NotFoundError, 404), "Modell gibt es nicht"),
+        (status(anthropic.RateLimitError, 429), "Kontingent"),
+        (status(anthropic.BadRequestError, 400), "abgelehnt"),
+        (status(anthropic.InternalServerError, 529), "HTTP 529"),
+        (anthropic.APITimeoutError(request=request), "nicht rechtzeitig"),
+        (anthropic.APIConnectionError(request=request), "nicht erreichbar"),
+    ]
+
+
+@pytest.mark.parametrize("error, german", api_errors())
+def test_api_errors_reach_the_ui_in_german(monkeypatch, error, german):
+    import anthropic
+    seen = fake_anthropic(monkeypatch)
+
+    def fail(**r):
+        raise error
+    monkeypatch.setitem(sys.modules, "anthropic", anthropic)
+    monkeypatch.setattr(claude, "client", lambda: types.SimpleNamespace(messages=types.SimpleNamespace(create=fail)))
+    with pytest.raises(RuntimeError, match=german) as e:
+        claude.call_tool("system", TOOL, [], "nichts")
+    assert "English" not in str(e.value) and seen["requests"] == []
