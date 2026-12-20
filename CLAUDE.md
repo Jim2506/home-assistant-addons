@@ -49,6 +49,7 @@ meal_planner/
   app/similar.py           suggestions of probably identical ingredient names
   app/products.py          recipe nutrition from ingredients (Open Food Facts is in off.py)
   app/ha_sensors.py        today's and tomorrow's meals as HA sensors
+  app/ha_states.py         sensors as MQTT entities with the Mosquitto add-on, else REST states (shared; 0055)
   app/link.py              finds the other add-on through the Supervisor, calls it (same file in both add-ons; 0042)
   app/static/              frontend: index.html, css/app.css, js/ (ES modules, no build step)
   tests/                   pytest suite (not shipped in the image)
@@ -64,7 +65,7 @@ nutrition_tracker/         same files as above (config.yaml, Dockerfile, DOCS.md
 
 ## Shared files
 
-Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/claude.py`, `app/claude_calls.py`, `app/routes/usage.py`, `app/db.py`, `app/link.py`, `app/off.py`, `js/api.js`, `js/photos.js`, `js/theme.js`, `js/ui.js`, and `tests/test_claude.py`, `test_db.py`, `test_link.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`).
+Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/claude.py`, `app/claude_calls.py`, `app/routes/usage.py`, `app/db.py`, `app/ha_states.py`, `app/link.py`, `app/off.py`, `js/api.js`, `js/photos.js`, `js/theme.js`, `js/ui.js`, and `tests/test_claude.py`, `test_claude_calls.py`, `test_db.py`, `test_ha_states.py`, `test_link.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`).
 
 ## Home Assistant rules
 

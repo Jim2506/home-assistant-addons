@@ -5,10 +5,12 @@ sensor.ernaehrung_k_kcal_heute (attributes: goal, remaining, entries, date), _kc
 _kohlenhydrate_heute, _fett_heute (g), _gewicht (latest weight in kg, with its date and BMI).
 
 HA states can be read by every HA user, so the diary stays private unless a person switches the sensors
-on in Profil. They are set through HA's REST API like the Essensplaner's plan sensors (0031): not stored
-by HA across its restarts, so every CHECK_S the loop asks HA whether they are still there and publishes
-them again if not (decision 0046); also after every change, when the day changes and every PUBLISH_S.
-Switching off deletes them.
+on in Profil. With the Mosquitto add-on they are MQTT entities, one device per person ("Ernährung <name>"),
+renamable and kept across HA's restarts (app/ha_states.py, decision 0055). Without it they are set
+through HA's REST API like the Essensplaner's plan sensors (0031): not stored by HA across its restarts,
+so every CHECK_S the loop asks HA whether they are still there and publishes them again if not (decision
+0046). Published also after every change, when the day changes and every PUBLISH_S. Switching off
+deletes them.
 """
 import asyncio
 import logging
@@ -18,6 +20,8 @@ import time
 from datetime import date, datetime
 
 import requests
+
+from app import ha_states
 
 API = "http://supervisor/core/api"
 PUBLISH_S = 600
@@ -71,6 +75,7 @@ def sensor_states(key, name, d):
         "gewicht": (weight and weight["value"], {"measured": weight and weight["day"], "bmi": weight and weight["bmi"]}),
     }
     day_start = datetime.fromisoformat(d["day"]).astimezone().isoformat()  # local midnight, with offset
+    device = {"identifiers": [f"ernaehrungstagebuch_{key}"], "name": f"Ernährung {name}", "model": "Home Assistant add-on"}
     out = {}
     for suffix, label, unit, icon in SENSORS:
         state, extra = values[suffix]
@@ -80,13 +85,18 @@ def sensor_states(key, name, d):
             attributes |= {"state_class": "total", "last_reset": day_start}
         if suffix == "gewicht":
             attributes["device_class"] = "weight"
-        out[f"{PREFIX}{key}_{suffix}"] = {"state": "unknown" if state is None else state, "attributes": attributes}
+        out[f"{PREFIX}{key}_{suffix}"] = {"state": "unknown" if state is None else state, "attributes": attributes,
+                                          "name": label, "device": device}
     return out
 
 
 class HaApi:
-    def __init__(self, token):
+    """HA's states: reading the persons, and the sensors as MQTT entities or plain states (ha_states,
+    decision 0055)."""
+
+    def __init__(self, token, states=None):
         self.headers = {"Authorization": f"Bearer {token}"}
+        self.out = states or ha_states.States(token, "ernaehrungstagebuch")
 
     def states(self):
         r = requests.get(f"{API}/states", headers=self.headers, timeout=15)
@@ -94,21 +104,16 @@ class HaApi:
         return r.json()
 
     def post(self, entity_id, body):
-        r = requests.post(f"{API}/states/{entity_id}", json=body, headers=self.headers, timeout=15)
-        if r.status_code >= 400:
-            raise RuntimeError(f"{entity_id}: HTTP {r.status_code} {r.text[:200]}")
+        self.out.post(entity_id, body)
 
     def delete(self, entity_id):
-        r = requests.delete(f"{API}/states/{entity_id}", headers=self.headers, timeout=15)
-        if r.status_code >= 400 and r.status_code != 404:
-            raise RuntimeError(f"{entity_id}: HTTP {r.status_code}")
+        self.out.delete(entity_id)
 
     def exists(self, entity_id):
-        r = requests.get(f"{API}/states/{entity_id}", headers=self.headers, timeout=15)
-        if r.status_code == 404:
-            return False
-        r.raise_for_status()
-        return True
+        return self.out.exists(entity_id)
+
+    def batch(self):
+        return self.out.batch()
 
 
 class PersonSensors:
@@ -167,9 +172,10 @@ class PersonSensors:
             with self.lock:
                 self.gone |= gone  # next round (deleting twice is fine)
             raise
-        for p in self.persons():
-            for entity, body in sensor_states(p["key"], p["name"], self.day_of(p["id"])).items():
-                self.api.post(entity, body)
+        with self.api.batch():
+            for p in self.persons():
+                for entity, body in sensor_states(p["key"], p["name"], self.day_of(p["id"])).items():
+                    self.api.post(entity, body)
 
     async def run(self):
         self.loop = asyncio.get_running_loop()

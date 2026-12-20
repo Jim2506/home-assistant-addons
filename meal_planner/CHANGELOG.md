@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.3
+
+- With the Mosquitto add-on installed, `sensor.essensplaner_heute` and `_morgen` are real entities of a device "Essensplaner": they can be renamed, put in an area or hidden, and are there right after Home Assistant restarts. Their entity ids stay, so automations and blueprints keep working. Without Mosquitto nothing changes.
+
 ## 0.27.2
 
 - New option "Protokoll-Stufe" (log level). By default the add-on log no longer lists every single request; with `debug` it does again.

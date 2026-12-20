@@ -11,6 +11,7 @@ SHARED = (
     "app/claude.py",
     "app/claude_calls.py",
     "app/db.py",
+    "app/ha_states.py",
     "app/link.py",
     "app/off.py",
     "app/routes/usage.py",
@@ -21,6 +22,7 @@ SHARED = (
     "tests/test_claude.py",
     "tests/test_claude_calls.py",
     "tests/test_db.py",
+    "tests/test_ha_states.py",
     "tests/test_link.py",
     "tests/test_shared.py",
 )

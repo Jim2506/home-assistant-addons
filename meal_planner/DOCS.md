@@ -149,7 +149,9 @@ Danach gilt in beide Richtungen:
 
 Das Add-on legt zwei Sensoren an: `sensor.essensplaner_heute` und `sensor.essensplaner_morgen`. Ihr Zustand sind die geplanten Gerichte, z. B. „Linsensuppe, Pfannkuchen“, oder „Nichts geplant“. Die Attribute enthalten das Datum, jedes Gericht mit Mahlzeit und Portionen sowie unter `frozen` und `meat_fish` die Zutaten der Kategorien „Tiefkühl“ und „Fleisch & Fisch“ und unter `thaw` die im Planer als „Liegt im Tiefkühler“ markierten (jeweils ohne Reste-Tage).
 
-So lässt sich der Plan auf einem Dashboard anzeigen (Karte **Entität**), per Sprache abfragen oder in Automationen nutzen, z. B. als morgendliche Benachrichtigung „Heute gibt es …“. Die Sensoren werden nach jeder Änderung im Planer, um Mitternacht und alle zehn Minuten aktualisiert. Nach einem Neustart von Home Assistant fehlen sie kurz, bis das Add-on sie wieder schreibt (höchstens eine Minute). Abschalten über die Option `plan_sensors`.
+So lässt sich der Plan auf einem Dashboard anzeigen (Karte **Entität**), per Sprache abfragen oder in Automationen nutzen, z. B. als morgendliche Benachrichtigung „Heute gibt es …“. Die Sensoren werden nach jeder Änderung im Planer, um Mitternacht und alle zehn Minuten aktualisiert. Abschalten über die Option `plan_sensors`.
+
+**Mit dem Mosquitto-Add-on** (MQTT-Broker, mit der MQTT-Integration) werden die beiden Sensoren richtige Entitäten des Geräts „Essensplaner“: Sie lassen sich umbenennen, einem Bereich zuordnen oder ausblenden und sind nach einem Neustart von Home Assistant sofort wieder da. Das Add-on findet Mosquitto von selbst (innerhalb von fünf Minuten nach dessen Installation); die Namen `sensor.essensplaner_heute` und `_morgen` bleiben. **Ohne Mosquitto** sind es einfache Zustände: Nach einem Neustart von Home Assistant fehlen sie kurz, bis das Add-on sie wieder schreibt (höchstens eine Minute).
 
 ### Fertige Automationen
 

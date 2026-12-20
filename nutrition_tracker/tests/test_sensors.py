@@ -1,5 +1,6 @@
 """The day of a person as HA sensors, for persons who switched them on (decision 0043)."""
 import asyncio
+import contextlib
 import uuid
 from datetime import date, datetime
 
@@ -30,6 +31,9 @@ class FakeHa:
 
     def exists(self, entity_id):
         return entity_id in self.states_
+
+    def batch(self):
+        return contextlib.nullcontext()
 
 
 @pytest.fixture
@@ -77,6 +81,15 @@ def test_daily_sums_keep_statistics_per_day():
     for x in ("kcal_uebrig", "gewicht"):
         attributes = s[f"sensor.ernaehrung_jona_{x}"]["attributes"]
         assert attributes["state_class"] == "measurement" and "last_reset" not in attributes
+
+
+def test_each_person_is_a_device():
+    """Decision 0055: with Mosquitto, the sensors of a person are entities of the device "Ernährung <name>"."""
+    d = {"day": "2026-12-21", "totals": {"kcal": 1, "protein": 1, "carbs": 1, "fat": 1}, "goals": {}, "entries": 1, "weight": None}
+    s = sensor_states("jona", "Jona", d)
+    kcal = s["sensor.ernaehrung_jona_kcal_heute"]
+    assert kcal["name"] == "kcal heute" and kcal["device"]["identifiers"] == ["ernaehrungstagebuch_jona"]
+    assert {b["device"]["name"] for b in s.values()} == {"Ernährung Jona"}
 
 
 def test_sensors_are_off_until_switched_on(client, ha):
