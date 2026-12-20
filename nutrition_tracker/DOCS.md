@@ -2,7 +2,7 @@
 
 Kalorien und Nährwerte festhalten: Lebensmittel per Strichcode, Suche oder Schnelleintrag ins Tagebuch eintragen, mit Tageszielen für kcal, Fett, Kohlenhydrate und Eiweiß. Jede Person in Home Assistant hat ihr eigenes, privates Tagebuch; die Produkte teilen sich alle.
 
-Reiter: **Übersicht**, **Tagebuch**, **Rezepte**, **Produkte**, **Profil**.
+Reiter: **Übersicht**, **Tagebuch**, **Rezepte**, **Bericht**, **Profil** (dort auch die **Produkte**).
 
 Das Add-on funktioniert allein. Später lässt es sich mit dem Essensplaner verbinden („Gegessen?“ im Wochenplaner); das ist noch in Arbeit.
 
@@ -15,7 +15,7 @@ Das Add-on funktioniert allein. Später lässt es sich mit dem Essensplaner verb
 
 ## Personen und Privatsphäre
 
-Das Add-on erkennt, wer in Home Assistant angemeldet ist. Tagebuch, Ziele, Favoriten und die zuletzt gesuchten Produkte sieht nur diese Person. Produkte (mit ihren Nährwerten) sind für alle in diesem Home Assistant gleich. Eigene Rezepte sind privat, bis du sie teilst (siehe unten).
+Das Add-on erkennt, wer in Home Assistant angemeldet ist. Tagebuch, Ziele, Gewicht und Maße, Favoriten und die zuletzt gesuchten Produkte sieht nur diese Person. Produkte (mit ihren Nährwerten) sind für alle in diesem Home Assistant gleich. Eigene Rezepte sind privat, bis du sie teilst (siehe unten).
 
 Unter **Profil** steht, als wer du angemeldet bist. Steht dort „Kein Home-Assistant-Benutzer erkannt“, wird alles unter „Ich“ gespeichert, und alle, die das Add-on so öffnen, teilen sich ein Tagebuch.
 
@@ -23,7 +23,7 @@ Gut zu wissen: Wer Home Assistant verwaltet, kann die Datenbank des Add-ons (und
 
 ## Ziele
 
-**Profil** → Ziele pro Tag für kcal, Fett, Kohlenhydrate und Eiweiß eintragen, **Speichern**. Das Wochenziel ist 7 × das Tagesziel. Größe, Start- und Zielgewicht werden für den Bericht gebraucht, der noch kommt.
+**Profil** → Ziele pro Tag für kcal, Fett, Kohlenhydrate und Eiweiß eintragen, **Speichern**. Das Wochenziel ist 7 × das Tagesziel. Größe, Start- und Zielgewicht braucht der **Bericht** (BMI und Fortschritt).
 
 Unter **Mahlzeiten** stehen die Uhrzeiten, ab denen ein Eintrag zu Mittags bzw. Abends gehört (Standard 11 und 15 Uhr; Morgens beginnt um 0 Uhr).
 
@@ -69,9 +69,19 @@ Rezept antippen: Werte pro Portion, Zutaten, **Eintragen** (in den Tag, der im T
 
 Ändert sich ein Produkt, rechnen Rezepte mit den neuen Werten. Einträge im Tagebuch behalten ihre Werte, auch wenn das Rezept später geändert, nicht mehr geteilt oder gelöscht wird.
 
+## Bericht
+
+Reiter **Bericht**: **Gewicht**, **Hüfte** und **Taille**, jeweils ein Wert pro Tag.
+
+- Oben der letzte Wert. Beim Gewicht dazu: wie viel seit dem Start, ein Balken vom Start- zum Zielgewicht („noch 4,6 kg bis zum Ziel“) und der BMI (dafür die Größe im Profil angeben). Startgewicht ist das aus dem Profil, ohne Angabe das erste eingetragene Gewicht.
+- **Heute:** Wert eintippen oder mit **−** und **+** anpassen (0,1 kg bzw. 0,5 cm), dann **Eintragen**. Noch einmal am selben Tag ersetzt den Wert.
+- Darunter der Verlauf über 1 Monat bis 1 Jahr (gestrichelt: das Zielgewicht) und die Liste mit Datum, BMI und Veränderung zum Wert davor. Wert antippen zum Ändern (auch des Tages) oder Löschen; **+** trägt einen Wert für einen anderen Tag nach.
+
+Auch Gewicht und Maße sieht nur die eigene Person.
+
 ## Produkte
 
-Reiter **Produkte**: alle Produkte mit ihren Werten pro 100 g. **Produkt scannen** oder **Von Hand** legt eins an; antippen zum Ändern (auch Portionsgrößen wie „Scheibe = 40 g“) oder Löschen. Gelöschte Produkte bleiben in bereits eingetragenen Tagebucheinträgen und in Rezepten erhalten. Wird ein Produkt korrigiert, ändern sich die Rezepte damit.
+Unter **Profil** → **Produkte**: alle Produkte mit ihren Werten pro 100 g. **Produkt scannen** oder **Von Hand** legt eins an; antippen zum Ändern (auch Portionsgrößen wie „Scheibe = 40 g“) oder Löschen. Gelöschte Produkte bleiben in bereits eingetragenen Tagebucheinträgen und in Rezepten erhalten. Wird ein Produkt korrigiert, ändern sich die Rezepte damit.
 
 ## Daten
 

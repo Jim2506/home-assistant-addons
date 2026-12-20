@@ -16,10 +16,12 @@ registerView('profile', async () => {
       ${p.person.identified
         ? html`<p class="mut">${icon('account')}<span>Angemeldet als <b>${p.person.name}</b>. Tagebuch, Ziele und Favoriten sieht nur diese Person; die Produkte teilen sich alle.</span></p>`
         : html`<p class="notice">${icon('idea')}<span>Kein Home-Assistant-Benutzer erkannt (Aufruf außerhalb von Home Assistant). Alles wird unter „${p.person.name}“ gespeichert.</span></p>`}
+      <div class="list"><button class="row product" data-act="tab" data-tab="prod">${icon('product')}<span>Produkte<small class="note">Alle Produkte mit Nährwerten ansehen, scannen, ändern</small></span>${icon('next')}</button></div>
       <h4>Ziele pro Tag</h4>
       <div class="grid2">${GOALS.map(([k, label]) => field('g-' + k, label, p.goals[k]))}</div>
       <p class="mut small-print" id="week">${weekText(p.goals.kcal)}</p>
       <h4>Körper</h4>
+      <p class="mut small-print">Größe für den BMI, Start- und Zielgewicht für den Fortschritt im Bericht. Ohne Startgewicht zählt das erste eingetragene Gewicht.</p>
       <div class="grid2">
         ${field('height', 'Größe (cm)', p.height_cm)}
         ${field('start', 'Startgewicht (kg)', p.start_weight)}

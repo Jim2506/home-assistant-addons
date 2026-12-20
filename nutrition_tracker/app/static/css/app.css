@@ -373,3 +373,34 @@ table.days tr.mut td { color: var(--secondary-text-color); }
 .row.product > .ph { width: 44px; height: 44px; border-radius: 8px; flex: none; font-size: 18px; }
 .share-persons { margin: 4px 0 0 32px; }
 dialog .share-persons label.row.toggle { gap: 12px; align-items: center; padding: 6px 0 0; }
+
+/* Bericht (decision 0040): value card, quick entry, line chart, list */
+.page-tabs { margin: 0 16px 8px; }
+.page-tabs .chip { margin: 0; }
+.panel + .page-tabs { margin-top: 12px; }
+.big-value { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.big-value b { font-size: 32px; font-weight: 500; }
+.panel > p { margin: 6px 0; }
+.bar-track.progress { height: 10px; margin-top: 12px; border-radius: 5px; }
+.progress-ends { display: flex; justify-content: space-between; }
+.target-left, .bmi { font-weight: 500; }
+.bmi b { font-size: 18px; }
+.quick-measure { display: flex; align-items: center; gap: 4px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider-color); }
+.quick-measure > span { flex: 1; font-size: 14px; color: var(--secondary-text-color); }
+.quick-measure input { width: 76px; flex: none; text-align: center; margin: 0; }
+.quick-measure .btn { margin-left: 4px; padding: 8px 14px; }
+.quick-measure .icon-btn { color: var(--primary-color); }
+.line-chart { display: block; width: 100%; height: auto; }
+.line-chart .grid { stroke: var(--divider-color); stroke-width: 1; }
+.line-chart .tick { font-size: 10px; fill: var(--secondary-text-color); }
+.line-chart .target { stroke: var(--success-color); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.line-chart .target-text { fill: var(--success-color); }
+.line-chart polyline { fill: none; stroke: var(--primary-color); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.line-chart circle { fill: var(--primary-color); }
+button.row.measure { width: 100%; text-align: left; }
+.row.measure .q { display: flex; flex-direction: column; align-items: flex-end; color: var(--primary-text-color); }
+.row.measure .q b { font-weight: 500; }
+.row.measure .note.up { color: var(--error-color); }
+.profile-link .i:last-child { color: var(--secondary-text-color); }
+.form-page > .list { margin: 8px 0 4px; }
+.form-page .row.product > .i:first-child { color: var(--primary-color); }

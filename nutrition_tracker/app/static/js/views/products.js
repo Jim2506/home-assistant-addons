@@ -34,12 +34,12 @@ export const kcalText = (p) => (p.kcal == null ? 'ohne kcal' : `${num(p.kcal)} k
 export const productThumb = (p) => (p.image ? html`<img src="${p.image}" alt="" loading="lazy">` : placeholder(p.name));
 export const productLabel = (p) => html`${p.name}${p.brand ? html` <small>${p.brand}</small>` : ''}`;
 
-// --- Products page ------------------------------------------------------------------------------
+// --- Products page (opened from Profil, decision 0040) ---------------------------------------------
 registerView('prod', async () => {
   then = null;
   products = await api('products');
   return html`
-    <div class="hd"><h2>Produkte</h2></div>
+    <div class="hd"><button class="icon-btn" data-act="tab" data-tab="profile" aria-label="Zurück zum Profil">${icon('back')}</button><h2>Produkte</h2></div>
     <p class="row mut">Produkte mit ihren Nährwerten, für alle in diesem Home Assistant. Änderungen wirken auf neue Einträge; das Tagebuch behält die Werte, mit denen eingetragen wurde.</p>
     <div class="pad-actions">
       <button class="btn" data-act="scanProduct">${icon('barcode')}Produkt scannen</button>
@@ -47,7 +47,7 @@ registerView('prod', async () => {
     </div>
     ${products.length > 6 ? html`<div class="search">${icon('search')}<input id="pq" type="search" placeholder="Produkte filtern …" value="${filter}" data-input="filterProducts"></div>` : ''}
     <div id="pl">${productRows()}</div>`;
-});
+}, 'profile');
 
 function productRows() {
   if (!products.length) return html`<p class="empty">Noch keine Produkte. Scanne den Strichcode eines Produkts oder trage im Tagebuch etwas ein.</p>`;

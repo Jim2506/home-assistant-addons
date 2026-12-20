@@ -1,3 +1,10 @@
+## 0.3.0
+
+- **Bericht** (new tab): Gewicht, Hüfte and Taille, one value per day. A card with the latest value; for the weight also the change since the start, a progress bar from start to target weight ("noch 4,6 kg bis zum Ziel") and the BMI with its class. "Heute" with − and + (0,1 kg or 0,5 cm) to enter today's value quickly.
+- A chart over 1 Monat, 3 Monate, 6 Monate or 1 Jahr (the target weight as a dashed line) and the list of values with date, BMI and change. Tap a value to change its day or value, or to delete it; "+" adds one for another day. All with "Rückgängig".
+- The start weight comes from the profile; without one, the first weight entered counts.
+- **Produkte** moved from the bottom bar into **Profil** (to make room for Bericht).
+
 ## 0.2.0
 
 - **Übersicht** (new tab): "Dein Tag" with a gauge of eaten against the kcal goal, bars for Fett, Kohlenhydrate and Eiweiß, and where the kcal come from (grams, kcal and share per macro, with "davon Zucker"). "Deine Woche" with a bar per day against the goal, a table per day (eaten / goal, difference, %) and the week: eaten, week goal (7 × day goal), left, reached and the average per day.

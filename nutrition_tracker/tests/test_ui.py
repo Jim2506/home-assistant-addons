@@ -231,12 +231,19 @@ def test_open_food_facts_search_saves_the_picked_product(page, monkeypatch):
     page.locator("#fu").select_option("ml")
     page.get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator(".row.entry")).to_contain_text("200 ml")
-    page.get_by_role("button", name="Produkte").click()
+    open_products(page)
     expect(page.locator("#pl")).to_contain_text("Vollmilch")
 
 
-def test_product_by_hand_with_a_portion(page):
+def open_products(page):
+    """Produkte is reached from Profil (decision 0040); the nav keeps Profil marked."""
+    page.get_by_role("button", name="Profil").click()
     page.get_by_role("button", name="Produkte").click()
+    expect(page.locator("nav .on")).to_have_text("Profil")
+
+
+def test_product_by_hand_with_a_portion(page):
+    open_products(page)
     page.get_by_role("button", name="Von Hand").click()
     page.locator("#pn").fill("Skyr")
     page.locator("#pv-kcal").fill("63")
@@ -320,3 +327,43 @@ def test_recipe_from_the_add_dialog_and_again_from_recent(page, local):
     page.get_by_role("button", name="Noch einmal eintragen").click()
     expect(page.locator(".row.entry")).to_have_count(2)
     expect(page.locator(".summary")).to_contain_text("320 kcal gegessen")
+
+
+# --- Phase 3: Bericht (decision 0040) ---------------------------------------------------------------
+
+def test_weight_report_quick_entry_and_undo(page, local):
+    local.put("/api/profile", json={"height_cm": 180, "start_weight": 90, "target_weight": 80})
+    local.put(f"/api/measurements/weight/{(date.today() - timedelta(days=7)).isoformat()}", json={"value": 86})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".big-value")).to_contain_text("86,0 kg")
+    expect(page.locator(".target-left")).to_contain_text("noch 6,0 kg bis zum Ziel")
+    expect(page.locator(".bmi")).to_contain_text("26,5")
+    expect(page.locator("#mv")).to_have_value("86,0")
+    page.get_by_role("button", name="Weniger").click()
+    page.get_by_role("button", name="Weniger").click()
+    expect(page.locator("#mv")).to_have_value("85,8")
+    page.get_by_role("button", name="Eintragen").click()
+    expect(page.locator(".big-value")).to_contain_text("85,8 kg")
+    expect(page.locator(".row.measure").first).to_contain_text("−0,2 kg")
+    expect(page.locator(".line-chart circle")).to_have_count(2)
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(".row.measure")).to_have_count(1)
+
+
+def test_waist_on_another_day_edit_and_delete(page):
+    page.get_by_role("button", name="Bericht").click()
+    page.get_by_role("tab", name="Taille").click()
+    page.get_by_role("button", name="Taille für einen anderen Tag").click()
+    page.locator("#md").fill((date.today() - timedelta(days=2)).isoformat())
+    page.locator("#mx").fill("91,5")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_contain_text("91,5 cm")
+    page.locator(".row.measure").click()
+    page.locator("#mx").fill("90")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_contain_text("90,0 cm")
+    page.locator(".row.measure").click()
+    page.locator("#dlg").get_by_role("button", name="Löschen").click()
+    expect(page.locator(".row.measure")).to_have_count(0)
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(".row.measure")).to_contain_text("90,0 cm")

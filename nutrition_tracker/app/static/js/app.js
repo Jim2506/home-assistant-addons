@@ -7,6 +7,7 @@ import './views/diary.js';
 import './views/recipes.js';
 import './views/add.js';
 import './views/products.js';
+import './views/report.js';
 import './views/profile.js';
 
 followHaTheme(); // inside HA: use its colors and light/dark mode (decision 0019)

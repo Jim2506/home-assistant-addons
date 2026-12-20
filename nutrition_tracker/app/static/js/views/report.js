@@ -1,0 +1,195 @@
+// Bericht (decision 0040): Gewicht, Hüfte and Taille per person. A card with the latest value (for the
+// weight: change since the start, progress to the target, BMI), a quick entry for today with −/+, a chart
+// over a chosen period and the list of values with their change. One value per kind and day.
+import { api } from '../api.js';
+import { $, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
+import { dayLabel, html, today } from '../format.js';
+import { icon } from '../icons.js';
+
+const KINDS = [['weight', 'Gewicht', 'kg', 0.1], ['hip', 'Hüfte', 'cm', 0.5], ['waist', 'Taille', 'cm', 0.5]];
+const PERIODS = [[30, '1 Monat'], [90, '3 Monate'], [180, '6 Monate'], [365, '1 Jahr']];
+const view = { kind: 'weight', days: 30 };
+let current = null; // the report as loaded
+
+const kindOf = (k) => KINDS.find(([key]) => key === k);
+const dec = (v, digits = 1) => (v == null ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+const signed = (v, unit) => (v == null ? '' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${dec(Math.abs(v))} ${unit}`);
+const dateText = (isoDay) => new Date(isoDay + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', year: '2-digit' });
+// WHO classes for adults.
+const bmiClass = (b) => (b < 18.5 ? 'Untergewicht' : b < 25 ? 'Normalgewicht' : b < 30 ? 'Übergewicht' : 'Adipositas');
+
+registerView('report', async () => {
+  current = await api(`report?kind=${view.kind}&days=${view.days}`);
+  const [kind, label, unit] = kindOf(view.kind);
+  return html`
+    <div class="hd"><h2>Bericht</h2></div>
+    <div class="chips tabs page-tabs" role="tablist">
+      ${KINDS.map(([k, name]) => html`<button class="chip ${k === kind ? 'on' : ''}" role="tab" aria-selected="${k === kind}" data-act="reportKind" data-kind="${k}">${name}</button>`)}
+    </div>
+    <div class="panel">${kind === 'weight' ? weightCard(current) : sizeCard(current, unit)}${quickEntry(current, label, unit)}</div>
+    <div class="chips page-tabs" role="group" aria-label="Zeitraum">
+      ${PERIODS.map(([d, name]) => html`<button class="chip ${d === view.days ? 'on' : ''}" aria-pressed="${d === view.days}" data-act="reportDays" data-days="${d}">${name}</button>`)}
+    </div>
+    <div class="panel">${chart(current, unit)}</div>
+    <div class="slot-hd"><h4>Einträge</h4><small></small>
+      <button class="icon-btn" data-act="measureOther" aria-label="${label} für einen anderen Tag" title="${label} für einen anderen Tag">${icon('plus')}</button></div>
+    ${valueList(current, unit)}`;
+});
+
+function weightCard(r) {
+  if (!r.latest) return html`<p class="mut">Noch kein Gewicht eingetragen.</p>`;
+  const reached = r.to_target != null && (r.start >= r.target ? r.to_target <= 0 : r.to_target >= 0);
+  return html`
+    <div class="big-value"><b>${dec(r.latest.value)} kg</b><small>${dayLabel(r.latest.day)}</small></div>
+    ${r.since_start != null ? html`<p class="mut">${signed(r.since_start, 'kg')} seit Start (${dec(r.start)} kg)</p>` : ''}
+    ${r.progress != null ? html`
+      <div class="bar-track progress"><span style="width: ${r.progress}%"></span></div>
+      <div class="progress-ends"><small>Start ${dec(r.start)} kg</small><small>Ziel ${dec(r.target)} kg</small></div>
+      <p class="target-left">${reached ? 'Ziel erreicht' : `noch ${dec(Math.abs(r.to_target))} kg bis zum Ziel`} <small>${r.progress} %</small></p>`
+    : html`<p class="mut small-print">Mit Start- und Zielgewicht im Profil steht hier der Fortschritt. <button class="link" data-act="tab" data-tab="profile">Profil</button></p>`}
+    ${r.bmi != null ? html`<p class="bmi">BMI <b>${dec(r.bmi)}</b> <small>${bmiClass(r.bmi)}</small></p>`
+      : html`<p class="mut small-print">Mit der Größe im Profil steht hier auch der BMI.</p>`}`;
+}
+
+function sizeCard(r, unit) {
+  if (!r.latest) return html`<p class="mut">Noch nichts eingetragen.</p>`;
+  const change = r.first && r.first.day !== r.latest.day ? r.latest.value - r.first.value : null;
+  return html`
+    <div class="big-value"><b>${dec(r.latest.value)} ${unit}</b><small>${dayLabel(r.latest.day)}</small></div>
+    ${change != null ? html`<p class="mut">${signed(Math.round(change * 10) / 10, unit)} seit ${dateText(r.first.day)}</p>` : ''}`;
+}
+
+// Today's value with −/+; starts at today's value, else the latest.
+function quickEntry(r, label, unit) {
+  const todays = r.latest && r.latest.day === today() ? r.latest.value : null;
+  const start = todays ?? r.latest?.value ?? (view.kind === 'weight' ? r.start : null);
+  return html`
+    <div class="quick-measure">
+      <span>Heute</span>
+      <button class="icon-btn" data-act="stepMeasure" data-dir="-1" aria-label="Weniger">${icon('minus')}</button>
+      <input id="mv" inputmode="decimal" autocomplete="off" value="${start == null ? '' : dec(start)}" placeholder="${unit}" aria-label="${label} heute in ${unit}" data-enter="saveToday">
+      <button class="icon-btn" data-act="stepMeasure" data-dir="1" aria-label="Mehr">${icon('plus')}</button>
+      <button class="btn" data-act="saveToday">${todays == null ? 'Eintragen' : 'Ändern'}</button>
+    </div>`;
+}
+
+// Line over the period; x by date from the start of the period to today. For the weight, the target as a dashed line.
+function chart(r, unit) {
+  const pts = r.values;
+  if (!pts.length) return html`<p class="mut small-print">In diesem Zeitraum ist nichts eingetragen.</p>`;
+  const W = 320; const H = 150; const L = 36; const R = 8; const T = 10; const B = 22;
+  const target = view.kind === 'weight' ? r.target : null;
+  const ys = pts.map((p) => p.value).concat(target != null ? [target] : []);
+  let lo = Math.min(...ys); let hi = Math.max(...ys);
+  const pad = Math.max(0.5, (hi - lo) * 0.1);
+  lo -= pad; hi += pad;
+  const t0 = new Date(r.since + 'T12:00').getTime(); const t1 = new Date(today() + 'T12:00').getTime();
+  const x = (d) => L + ((new Date(d + 'T12:00').getTime() - t0) / Math.max(1, t1 - t0)) * (W - L - R);
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const line = pts.map((p) => `${x(p.day).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
+  const ticks = [hi - pad, (hi + lo) / 2, lo + pad];
+  return html`
+    <svg class="line-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf ${dec(pts[0].value)} bis ${dec(pts.at(-1).value)} ${unit}">
+      ${ticks.map((v) => html`<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"></line>
+        <text class="tick" x="${L - 4}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end">${dec(v)}</text>`)}
+      ${target != null ? html`<line class="target" x1="${L}" x2="${W - R}" y1="${y(target).toFixed(1)}" y2="${y(target).toFixed(1)}"></line>
+        <text class="tick target-text" x="${W - R}" y="${(y(target) - 4).toFixed(1)}" text-anchor="end">Ziel</text>` : ''}
+      <polyline points="${line}"></polyline>
+      ${pts.map((p) => html`<circle cx="${x(p.day).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="3"></circle>`)}
+      <text class="tick" x="${L}" y="${H - 6}">${dateText(r.since)}</text>
+      <text class="tick" x="${W - R}" y="${H - 6}" text-anchor="end">Heute</text>
+    </svg>`;
+}
+
+function valueList(r, unit) {
+  if (!r.values.length) return html`<p class="empty">Keine Einträge in diesem Zeitraum.</p>`;
+  return html`<div class="list">${[...r.values].reverse().map((v) => html`
+    <button class="row measure" data-act="editMeasure" data-day="${v.day}" data-value="${v.value}">
+      <span>${dateText(v.day)}${v.bmi != null ? html`<small class="note">BMI ${dec(v.bmi)}</small>` : ''}</span>
+      <span class="q"><b>${dec(v.value)} ${unit}</b><small class="note ${v.change > 0 ? 'up' : ''}">${signed(v.change, unit)}</small></span>
+    </button>`)}</div>`;
+}
+
+const parse = (s) => {
+  const v = s.trim().replace(',', '.');
+  return v === '' ? null : Number(v);
+};
+
+on('reportKind', (el) => { view.kind = el.dataset.kind; return render(); });
+on('reportDays', (el) => { view.days = Number(el.dataset.days); return render(); });
+
+on('stepMeasure', (el) => {
+  const [, , , step] = kindOf(view.kind);
+  const v = parse($('#mv').value) ?? current.latest?.value ?? (view.kind === 'weight' ? 70 : 90);
+  if (Number.isNaN(v)) return;
+  $('#mv').value = dec(Math.round((v + step * Number(el.dataset.dir)) * 10) / 10);
+});
+
+// Puts back a day as it was: its value, or none.
+const restore = (kind, day, value) => (value == null
+  ? api(`measurements/${kind}/${day}`, 'DELETE') : api(`measurements/${kind}/${day}`, 'PUT', { value }));
+
+// Saves a value (moved from another day: from = {day, value}); undo brings back what was there before.
+async function saveMeasure(day, value, from = null) {
+  const [kind, label] = kindOf(view.kind);
+  const before = valueOn(day);
+  if (from && from.day !== day) await api(`measurements/${kind}/${from.day}`, 'DELETE');
+  await api(`measurements/${kind}/${day}`, 'PUT', { value });
+  closeDialog();
+  await render();
+  toast(`${label} gespeichert`, { action: 'Rückgängig', run: async () => {
+    await restore(kind, day, before);
+    if (from && from.day !== day) await restore(kind, from.day, from.value);
+    return render();
+  } });
+}
+
+const valueOn = (day) => (current.latest?.day === day ? current.latest.value : current.values.find((v) => v.day === day)?.value ?? null);
+
+on('saveToday', () => {
+  const value = parse($('#mv').value);
+  if (!(value > 0)) return toast('Bitte einen Wert eingeben.');
+  return saveMeasure(today(), value);
+});
+
+function measureDialog(day, value) {
+  const [, label, unit] = kindOf(view.kind);
+  openDialog(html`
+    <h3>${label}</h3>
+    <div class="two">
+      <label>Tag<input id="md" type="date" value="${day}" max="${today()}"></label>
+      <label>${label} (${unit})<input id="mx" inputmode="decimal" autocomplete="off" value="${value == null ? '' : dec(value)}" data-enter="saveMeasureDialog"></label>
+    </div>
+    <p class="err" id="mm" role="status"></p>
+    <div class="actions sticky">
+      ${value != null ? html`<button class="btn danger" data-act="deleteMeasure" data-day="${day}" data-value="${value}">${icon('delete')}Löschen</button>` : ''}
+      <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
+      <button class="btn" data-act="saveMeasureDialog" data-day="${value != null ? day : ''}" data-value="${value ?? ''}">Speichern</button>
+    </div>`);
+  $('#mx').focus();
+}
+
+on('editMeasure', (el) => measureDialog(el.dataset.day, Number(el.dataset.value)));
+on('measureOther', () => measureDialog(today(), null));
+
+on('saveMeasureDialog', async () => {
+  const day = $('#md').value;
+  const value = parse($('#mx').value);
+  if (!day || !(value > 0)) return ($('#mm').textContent = 'Bitte Tag und Wert angeben.');
+  const old = $('#dlg [data-act=saveMeasureDialog]').dataset;
+  try {
+    await saveMeasure(day, value, old.day ? { day: old.day, value: Number(old.value) } : null);
+  } catch (e) {
+    if (e.offline) throw e;
+    $('#mm').textContent = e.message;
+  }
+});
+
+on('deleteMeasure', async (el) => {
+  const [kind, label] = kindOf(view.kind);
+  const { day, value } = el.dataset;
+  await api(`measurements/${kind}/${day}`, 'DELETE');
+  closeDialog();
+  await render();
+  toast(`${label} gelöscht`, { action: 'Rückgängig', run: () => api(`measurements/${kind}/${day}`, 'PUT', { value: Number(value) }).then(render) });
+});
