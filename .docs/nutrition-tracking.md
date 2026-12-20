@@ -1,82 +1,109 @@
 # Nutrition tracking: target picture
 
-What the Essensplaner should do for calories and macronutrients when everything is built. It replaces FDDB for the household and connects products, recipes, the planner and a food diary. It is built in phases (below); each phase gets its own decision record. Open points are listed at the end; settle them before the phase that needs them.
+What the household wants for calories, macronutrients and body measurements once everything is built. It replaces FDDB for the household and is meant to be installed by other households from this public repository as well. It is built in phases (below); each phase gets its own decision record. Open points are listed at the end.
 
-Decided with the household (2026-12-19):
+## Agreed with the household
 
-- One add-on: products, recipes, planner and diary share one database and UI.
-- Two people with their own HA user accounts, both on Android, with remote access via Nabu Casa (HTTPS).
-- No import of the FDDB history (its own recipes can't be exported); a fresh start.
-- Products first (phase 1), the diary after this picture is agreed.
+First round 2026-12-19, revised 2026-12-20 after looking at the FDDB app the household uses:
+
+- **A separate add-on**, "Ernährungstagebuch", in this repository ([0037](decisions/0037-nutrition-tracker-add-on.md)). It has its own sidebar entry, version and database. It must work **without the Essensplaner**; with it, the two are connected.
+- **The tracker owns the products** (option A): scanning, Open Food Facts, photo reading. When both add-ons are installed, the Essensplaner uses the tracker's products for ingredient links and recipe nutrition. Its own products (0.24.0) move over once. Without the tracker, the Essensplaner keeps its product page as it is.
+- **Per HA user, private:** everyone sees only their own diary, goals and measurements. Products are shared within the installation.
+- **Own recipes are private by default** and can be shared with other persons of the same installation (never beyond this Home Assistant).
+- **Offline:** entering food works without connection, with the data already on the phone; it syncs when the connection is back.
+- **Fully German** UI.
+- **Not now:** activities and burned kcal, water tracking, AI meal entry ("✨"), smart scale. They can come later, so they shouldn't be designed out.
+- **Generic foods** without a barcode ("Kartoffeln, gegart") may use values estimated by Claude, marked as such.
+- No import of the FDDB history; a fresh start.
+- FDDB serves as a reference for features and workflow; the look stays our own (Home Assistant theme, [0019](decisions/0019-visual-system.md)).
 
 ## Concepts
 
 | Concept | What it is |
 |---|---|
-| **Product** (Produkt) | Something bought: EAN (optional), name, brand, picture, package size, nutrition per 100 g, optional portion sizes ("1 Scheibe = 25 g") and weight per piece. Shared by the household. |
-| **Ingredient** (Zutat) | A name in recipes ("Frischkäse"). Linked to at most one product as the household default ("we use Philadelphia Light"). Unlinked ingredients use generic estimated values. |
-| **Recipe** (Rezept) | As today. Nutrition per serving is calculated from its ingredients (amount → grams × values per 100 g of the linked product or the estimate), never guessed as a whole dish once ingredient data exists. Also replaces FDDB's custom recipes. |
-| **Person** (Person) | An HA user who opened the app. Identified by the headers HA's ingress sets (`X-Remote-User-Id`, `X-Remote-User-Display-Name`). Has goals and a diary. |
-| **Diary entry** (Tagebucheintrag) | Per person and day, in a meal slot (Frühstück, Mittag, Abend, Snacks): a recipe portion, a product amount (grams or a portion size), or a quick entry (name + kcal, optional macros). |
-| **Goals** (Ziele) | Per person: kcal, Eiweiß, Kohlenhydrate, Fett per day. |
+| **Person** | An HA user who opened the tracker, identified by the user headers of HA's ingress (to be verified in phase 1). Has a profile, goals, a diary, favourites and measurements. Private. |
+| **Profile** | Per person: height (for BMI), start weight and target weight, the times of the meal slots. |
+| **Goals** | Per person: kcal, Fett, Kohlenhydrate, Eiweiß per day. The week goal is 7 × the day goal. Entered by hand; an optional suggestion can come from height, weight, age and activity. |
+| **Product** | Something bought or eaten: EAN (optional), name, brand, picture, package size, values per 100 g (EU nutrition table: kcal, Fett, gesättigte Fettsäuren, Kohlenhydrate, Zucker, Ballaststoffe, Eiweiß, Salz), portion sizes ("1 Scheibe = 25 g", "Stück = 34 g"). Shared within the installation. Source: Open Food Facts, photos, typed, or a generic food estimated by Claude (marked). |
+| **Own recipe** ("Meine Rezepte") | Products with amounts, number of portions or total weight. E.g. "Milch mit Proteinpulver" (one portion) or a casserole (5 portions). Belongs to the person who created it and is private by default; see "Sharing own recipes". |
+| **Diary entry** | Per person: day, time, slot, and what was eaten: a product amount (grams, ml or a portion size), portions of an own recipe or an Essensplaner recipe, or a quick entry (name + kcal, optional macros). The values are copied into the entry when it is created, so later changes to a product don't rewrite history. |
+| **Meal slot** | Morgens, Mittags, Abends (FDDB's default boundaries 00–11, 11–15, 15–24), configurable per person. An entry falls into a slot by its time; the time defaults to now. |
+| **Measurement** | Per person and day: Gewicht, Hüfte, Taille. |
 
-Nutrients: kcal, Fett, davon gesättigte Fettsäuren, Kohlenhydrate, davon Zucker, Ballaststoffe, Eiweiß, Salz (the EU nutrition table). Products store all of them per 100 g. Estimates and goals use kcal and the three macros.
+## Screens
 
-## Products (phase 1)
+Bottom navigation of the tracker: **Übersicht**, **Tagebuch**, **Rezepte**, **Bericht**, **Profil**.
 
-- **Scan** in the app ("Produkt scannen"):
-  - live with the camera where the browser allows it (BarcodeDetector API, Android);
-  - otherwise from a photo of the barcode (read in the browser, or by Claude if the browser can't);
-  - or by typing the number.
-  - EAN check digits are verified.
-- **Lookup**: own products first, then Open Food Facts (free, open database, good coverage of German supermarket products): name, brand, package size, picture, nutrition per 100 g. Stored locally; no repeated lookups.
-- **Not found**: photograph the nutrition table and the front. Claude reads name, brand, package size and the values per 100 g; the front photo becomes the picture. Everything editable before saving.
-- **Product page** (from Sammlungen, next to "Zutaten und Vorrat"): own products with picture and kcal, search, edit, delete, and the ingredients each one is linked to.
-- **Link to ingredients**:
-  - From a recipe: tap an ingredient → scan, pick one of the own products, or remove the link.
-  - After scanning: "Für welche Zutat?" with suggestions that match the product name.
-  - The link applies to every recipe with that ingredient.
-- **Recipe nutrition** from ingredients:
-  - grams from g/kg/ml/l (ml ≈ g), EL/TL (weights per spoon), Stk./Dose/Packung (product's piece or package weight, else an estimate), Prise ≈ 0.5 g; ingredients without an amount count as nothing.
-  - The recipe shows how it was calculated: "4 von 6 Zutaten mit eigenen Produkten, 2 geschätzt".
-- **Generic estimates** per ingredient name (values per 100 g, grams per piece/bunch/can), asked from Claude once per name and reused by every recipe. Fetched on import for new names and by "Zeiten und Nährwerte ermitteln".
+- **Week strip** (top of Übersicht and Tagebuch): Monday to Sunday with a ring per day showing how much of the kcal goal is reached, marked when over. Tap: that day. Calendar button for other weeks.
+- **Übersicht** ("Dein Tag", "Deine Woche"):
+  - day: eaten, remaining and goal with a gauge; bars for Fett, KH and Eiweiß against their goals; split of the macros in kcal and in grams, with sugar;
+  - week: bars per day against the goal, table per day (eaten / goal, difference, %), remaining kcal, average per day, % reached.
+- **Tagebuch** (a day):
+  - delta card: what is left or over per nutrient (kcal, Fett, KH, Eiweiß);
+  - slots with their sum (kcal and macros) and entries (picture, name, amount, macros, kcal, time);
+  - "Mahlzeit eintragen" per slot and a floating "+";
+  - tap an entry: change amount, time or slot, or delete;
+  - edit mode: select several entries, then move them to another day or slot, copy them, or delete them (with undo);
+  - copy a slot or a whole day from another day.
+- **Eintragen** (add dialog), tabs:
+  - **Suche**: one search over own products, generic foods and Open Food Facts (by name); barcode button; below the field "Kürzlich eingetragen" (recent first, per slot: at breakfast the usual breakfast items) and "Zuletzt gesucht".
+  - **Favoriten**: own favourites, searchable.
+  - **Meine Rezepte**: own recipes with kcal per portion, and, if installed, the Essensplaner's recipes ("aus dem Essensplaner").
+  - After choosing: amount with unit or portion size, live kcal/macros, slot and time, "Eintragen". "+" on a recent item adds it again with the same amount.
+- **Bericht** ("Diätbericht"):
+  - tabs Gewicht, Hüfte, Taille, each with a chart over a chosen period (1 month … 1 year);
+  - weight card: current weight, change since start, progress bar from start to target, quick +/− 0,1 kg entry;
+  - list of entries with date, BMI, value and change.
+- **Profil**: goals, height, start and target weight, slot times, and the link to the Essensplaner (status).
+- **Produkte**: own products with search, edit and delete, and "Produkt scannen" (as in the Essensplaner since 0.24.0: live camera, photo of the barcode, typed number; Open Food Facts; photos of front and nutrition table read by Claude).
 
-## Diary (phase 2)
+## Sharing own recipes
 
-- **Tagebuch** tab, per person (the HA user), a day at a time, with meal slots Frühstück, Mittag, Abend, Snacks.
-- **Adding**:
-  - **From the plan:** today's planned meals offered as "Gegessen?" with one tap (1 portion, adjustable), for one person or both ("Für beide eintragen").
-  - **Products:** scan or search own products, then amount in grams or a portion size; recently and frequently used products first.
-  - **Recipes:** search, then portions (or grams of the cooked dish, if the recipe's total weight is known).
-  - **Quick entry:** name and kcal, optional macros.
-  - Copy a meal or a whole day from yesterday; favourites (e.g. the usual breakfast).
-- **Day overview**: kcal and the three macros against the goals (eaten / remaining), per meal slot; week view with daily totals and averages.
-- **Goals** per person in a settings page.
-- Edit and delete entries; entries keep their values even if a product or recipe changes later (values are copied into the entry when it is created).
+- A new recipe is visible only to its creator.
+- "Teilen" in the recipe: with chosen persons of this installation, or with everyone ("Alle in diesem Home Assistant"). Persons are the HA users who have opened the tracker at least once. Sharing is undone the same way.
+- Shared recipes appear in the others' "Meine Rezepte" with "von <Name>". They can enter them in their diary and add them to their favourites; only the creator can change or delete them. "Als eigenes Rezept kopieren" makes a private copy to change.
+- Diary entries copy the values, so a later change, unsharing or deleting doesn't change anyone's history.
+- Nothing leaves the installation: no links, no export to other Home Assistants. The backup contains all recipes with owner and sharing.
 
-## Home Assistant (phase 3)
+## Offline
 
-- Sensors per person: kcal today, remaining, Eiweiß/Kohlenhydrate/Fett today (`sensor.essensplaner_<person>_kcal` …), for dashboards and automations.
-- Optional: weight entries per person (or reading an existing HA weight sensor) for a trend in the week view.
+Like the Essensplaner's shopping list ([0010](decisions/0010-offline-shopping-list.md)):
+
+- The phone keeps a copy of the person's recent days, goals, favourites, recent items, own and shared recipes and the products used so far.
+- Entries created, changed or deleted offline are queued with IDs made on the phone, and sent when the connection is back. Sending them twice changes nothing.
+- Offline, search covers the products and recipes on the phone. A barcode of a product not on the phone is kept as "Unbekanntes Produkt (EAN …)" with its amount, and completed online later.
+
+## With the Essensplaner
+
+When both add-ons are installed, they find each other through the Supervisor and talk over the internal network (to be verified in phase 1):
+
+- **Gegessen?** in the Essensplaner's planner (and the cooking mode) records a portion of the planned recipe in the tracker, for the person tapping it. Entries without recipe ([0035](decisions/0035-plan-entries-without-recipe.md)) can be recorded as a quick entry.
+- **Meine Rezepte** in the tracker lists the Essensplaner's recipes with their calculated nutrition per portion.
+- **Products:** the Essensplaner's ingredient links and recipe nutrition use the tracker's products. The products from Essensplaner 0.24.0 move to the tracker once, with their links.
+- Later: the planner's day total ("ca. 1.850 kcal geplant") and the linked product under an ingredient on the shopping list.
+
+## Home Assistant (later)
+
+- Per person: kcal today, remaining, Eiweiß/KH/Fett today, last weight as sensors, for dashboards and automations.
 - Blueprint: evening reminder when little was entered today.
-
-## Also connected
-
-- Shopping list: a linked product appears under the ingredient ("Philadelphia Light"), so the right one is bought.
-- Planner: day total of the planned meals per serving ("ca. 1.850 kcal geplant").
-- Backup file: products (with pictures), links, estimates; diary entries and goals once they exist.
 
 ## Phases
 
-1. **Products and calculated recipe nutrition** (0.24.0): products table, scanning, Open Food Facts, photo reading, product page, ingredient links, per-ingredient estimates, recipe nutrition from ingredients.
-2. **Diary**: persons from HA users, goals, diary entries, day and week overview, entries from the plan.
-3. **Home Assistant and extras**: per-person sensors, weight, blueprints, shopping list and planner tie-ins.
+1. **Foundation and diary:** add-on skeleton, persons from HA users, profile and goals, products (scanning, Open Food Facts incl. name search, photos, generic foods), Tagebuch with slots and times, add dialog (Suche, Kürzlich, Favoriten), edit, move, copy, delete. IDs made on the phone from the start, so phase 4 needs no data changes.
+2. **Overview and week:** week strip with rings, Übersicht (day and week), delta card, own recipes ("Meine Rezepte") with sharing.
+3. **Body:** Gewicht, Hüfte, Taille, Bericht with charts, BMI, target progress.
+4. **Offline:** copy on the phone, queue and sync.
+5. **Essensplaner link:** discovery, "Gegessen?", recipes in the tracker, products moved and used by the Essensplaner.
+6. **Home Assistant:** sensors per person, blueprint.
+
+The Essensplaner's products phase (0.24.0, [0034](decisions/0034-products-and-ingredient-nutrition.md)) is done; its code is the starting point for the tracker's products.
 
 ## Open points
 
-- **Camera in the Companion app.** Live scanning needs camera access inside HA's ingress frame. The photo fallback always works; check live scanning on the phones in phase 1.
-- **Can each of you see the other's diary?** Household app, so probably yes, with a switch between persons; decide before phase 2.
-- **Product search online.** Search Open Food Facts by name for products without a barcode at hand (useful in the diary)? Phase 2.
-- **Contributing missing products back to Open Food Facts.** Needs an account; not planned.
-- **Per-recipe product override.** E.g. one recipe uses normal Frischkäse while the household default is light. Phase 2 if needed.
-- **Offline diary entries.** The shopping list works offline; does the diary need to (entering lunch without signal)?
+- **Who can see whom:** the app shows each person only their own data. An HA administrator can still read the database or a backup; mention this in the documentation.
+- **Person identification:** verify that ingress sends the user headers in the Companion app and through Nabu Casa. Fallback: a person picker per device.
+- **Add-on discovery and calls between add-ons** through the Supervisor: verify the needed permissions in phase 5.
+- **Generic foods:** how to show estimated values in search results; whether to offer common foods (Kartoffeln, Reis, Ei …) up front.
+- **Per-recipe product override** in the Essensplaner (one recipe uses normal Frischkäse, the household default is light): phase 5 if needed.
+- **Later candidates:** activities and burned kcal (Garmin or Health Connect via the Companion app), water, AI meal entry, smart scale.
+- **Contributing products back to Open Food Facts:** needs an account; not planned.
