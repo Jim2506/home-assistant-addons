@@ -411,3 +411,7 @@ button.row.measure { width: 100%; text-align: left; }
 .off.status .i { width: 20px; height: 20px; }
 .row.entry.parked { opacity: .85; }
 .note .pending .i { width: 14px; height: 14px; }
+.form-page label.switch-row { display: flex; align-items: center; gap: 12px; margin: 4px 0; font-size: 16px; color: var(--primary-text-color); cursor: pointer; }
+.switch-row span { flex: 1; }
+.switch-row small { display: block; font-size: 13px; color: var(--secondary-text-color); }
+.switch-row input { flex: none; }

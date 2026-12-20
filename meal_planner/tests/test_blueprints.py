@@ -7,7 +7,7 @@ import yaml
 
 from app import ha_sensors
 
-BLUEPRINTS = sorted((Path(__file__).parents[2] / "blueprints").rglob("*.yaml"))
+BLUEPRINTS = sorted((Path(__file__).parents[2] / "blueprints" / "automation" / "essensplaner").glob("*.yaml"))  # the tracker tests its own
 REPO = "https://github.com/Jim2506/home-assistant-addons/blob/main/"
 
 

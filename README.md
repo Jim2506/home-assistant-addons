@@ -137,7 +137,8 @@ A separate add-on with its own sidebar tab. It works without the Essensplaner; w
 - **Offline:** the last two weeks, products and recipes stay on the phone; entries made without connection are sent later, unknown barcodes are looked up then.
 - **Editing:** change, move, copy or delete entries, one or several at once, or copy a meal or a whole day from another day; everything can be undone.
 - Entries keep the values they were entered with, so editing a product later doesn't rewrite the past.
-- Coming next: week overview, own recipes with sharing, weight and body measurements, offline entry, the Essensplaner link and sensors.
+- **Sensors (opt-in per person):** kcal today and remaining, protein, carbs and fat today, and the latest weight, for dashboards and automations.
+- **Blueprint** in [blueprints/](blueprints/automation/ernaehrungstagebuch/): an evening reminder when little was entered today. Import link in [DOCS.md](nutrition_tracker/DOCS.md#in-home-assistant).
 
 ## Installation
 

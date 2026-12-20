@@ -160,7 +160,7 @@ Markup declares behaviour with `data-act` (click), `data-change`, `data-input`, 
 
 ## Ernährungstagebuch (nutrition_tracker)
 
-Second add-on, same shape: one container, FastAPI on port 8100 behind ingress, SQLite in `/data/nutrition_tracker.db`, product pictures in `/data/thumbs/p<id>.jpg`, ES-module frontend. Decisions: [0037](decisions/0037-nutrition-tracker-add-on.md), [0038](decisions/0038-tracker-foundation-and-diary.md), [0039](decisions/0039-tracker-overview-and-own-recipes.md), [0040](decisions/0040-tracker-body-and-report.md), [0041](decisions/0041-tracker-offline.md), [0042](decisions/0042-tracker-essensplaner-link.md); target picture: [nutrition-tracking.md](nutrition-tracking.md).
+Second add-on, same shape: one container, FastAPI on port 8100 behind ingress, SQLite in `/data/nutrition_tracker.db`, product pictures in `/data/thumbs/p<id>.jpg`, ES-module frontend. Decisions: [0037](decisions/0037-nutrition-tracker-add-on.md), [0038](decisions/0038-tracker-foundation-and-diary.md), [0039](decisions/0039-tracker-overview-and-own-recipes.md), [0040](decisions/0040-tracker-body-and-report.md), [0041](decisions/0041-tracker-offline.md), [0042](decisions/0042-tracker-essensplaner-link.md), [0043](decisions/0043-tracker-ha-sensors.md); target picture: [nutrition-tracking.md](nutrition-tracking.md).
 
 **Persons:** every request resolves the person from the ingress headers `X-Remote-User-Id` and `X-Remote-User-Display-Name` (else `-Name`) in the `person` dependency; without headers it is the local person `local` ("Ich"). The person row is upserted when new or renamed.
 
@@ -179,16 +179,20 @@ Second add-on, same shape: one container, FastAPI on port 8100 behind ingress, S
 | `recipe_shares` | (`recipe_id`, `person_id`): shared with chosen persons |
 | `recipe_favorites` | (`person_id`, `recipe_id`) |
 | `measurements` | (`person_id`, `kind`, `day`): `value` (`weight` in kg, `hip`/`waist` in cm), `updated`; one value per kind and day (0040) |
+| `ha_sensors` | (`person_id`, `key` unique): persons who switched on their sensors; `key` is the entity name part (0043) |
 
 Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for products, quick entries and deleted recipes); 2 `entries.planner_recipe_id` (an Essensplaner recipe) and `entries.plan_id` (the plan entry recorded with "Gegessen?"); their basis is per portion (`per_portion`: its "100 g" are one portion, `grams` NULL) (0042).
 
 **With the Essensplaner** (0042): `app/link.py` finds it through the Supervisor (`hassio_api`); `PLANNER` in `main.py`. A middleware answers 403 to `api/link/...` unless the caller is the Essensplaner's IP.
 
+**Sensors in Home Assistant** (0043): `app/ha_sensors.py`, `SENSORS` in `main.py` (only with `SUPERVISOR_TOKEN`; `homeassistant_api`). For each person in `ha_sensors`, six states `sensor.ernaehrung_<key>_kcal_heute`, `_kcal_uebrig`, `_eiweiss_heute`, `_kohlenhydrate_heute`, `_fett_heute`, `_gewicht` are posted to `/core/api/states` every 10 minutes and right after every successful non-GET `api/...` request (the middleware wakes the loop). `key` is the name of the HA `person.*` entity whose `user_id` is the person's, else a slug of the name, made unique with `_2`. Switching off deletes the states. They are plain states, not registered entities.
+
 **API** (all private data is the requesting person's):
 
 | Endpoint | Purpose |
 |---|---|
-| `GET/PUT api/profile` | person, `llm` (API key set), body data, goals, slot times |
+| `GET/PUT api/profile` | person, `llm` (API key set), body data, goals, slot times; `sensors` `{available, on, entities}` |
+| `PUT api/sensors` `{on}` | switch this person's HA sensors on or off (0043); 400 outside HA or for the local person |
 | `GET api/products?q=` | all products, or matches of every word (most entered by this person first); `favorite` per product |
 | `GET api/products/lookup?ean=` | own product or Open Food Facts draft, 404 if unknown |
 | `GET api/products/off?text=` | Open Food Facts search by name (drafts) |
@@ -222,4 +226,4 @@ Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for p
 
 **Frontend** (`nutrition_tracker/app/static/js/`): `core.js`, `format.js` (plus `newId()`, slots, day labels), `api.js`, `theme.js`, `photos.js`, `icons.js` as in the Essensplaner; `store.js` (data on the phone, queue and sync, sums of days and weeks; 0041), `week.js` (day navigation and week strip); views `overview.js` (Übersicht: day gauge, macro bars, kcal split, week chart and table), `diary.js` (Tagebuch with delta card, edit mode, bulk dialogs, copy from another day), `add.js` (add dialog with Suche/Favoriten/Rezepte and a pick mode for recipe ingredients, amount form for products and recipes, quick entry, entry editing), `recipes.js` (Rezepte: list, recipe, editor, sharing), `report.js` (Bericht: value card, quick entry, line chart, list), `products.js` (products page, opened from Profil; scanner, photo reading, product form with portions), `profile.js` (with the Essensplaner's status); `add.js` and `recipes.js` also list the Essensplaner's recipes. Five tabs: Übersicht, Tagebuch, Rezepte, Bericht, Profil.
 
-**Tests:** `nutrition_tracker/tests/`: `test_api.py` (persons, privacy, diary, bulk, products, recent), `test_recipes.py` (recipes, sharing, recipe entries, week, migration), `test_body.py` (measurements, report), `test_planner.py` (the Essensplaner link, faked), `test_link.py` (Supervisor discovery), `test_products.py` (pure logic), `test_frontend.py`, `test_addon.py` (changelog, slug and port), `test_ui.py` (opt-in browser tests). CI runs both add-ons' suites.
+**Tests:** `nutrition_tracker/tests/`: `test_api.py` (persons, privacy, diary, bulk, products, recent), `test_recipes.py` (recipes, sharing, recipe entries, week, migration), `test_body.py` (measurements, report), `test_planner.py` (the Essensplaner link, faked), `test_link.py` (Supervisor discovery), `test_sensors.py` (HA sensors, faked HA), `test_blueprints.py`, `test_products.py` (pure logic), `test_frontend.py`, `test_addon.py` (changelog, slug and port), `test_ui.py` (opt-in browser tests). CI runs both add-ons' suites.

@@ -82,9 +82,9 @@ When both add-ons are installed, they find each other through the Supervisor and
 - **Products:** the Essensplaner's ingredient links and recipe nutrition use the tracker's products. The products from Essensplaner 0.24.0 move to the tracker once, with their links.
 - Later: the planner's day total ("ca. 1.850 kcal geplant") and the linked product under an ingredient on the shopping list.
 
-## Home Assistant (later)
+## Home Assistant
 
-- Per person: kcal today, remaining, Eiweiß/KH/Fett today, last weight as sensors, for dashboards and automations.
+- Per person, opt-in in Profil: kcal today, remaining, Eiweiß/KH/Fett today, last weight as sensors, for dashboards and automations ([0043](decisions/0043-tracker-ha-sensors.md)).
 - Blueprint: evening reminder when little was entered today.
 
 ## Phases
@@ -94,7 +94,7 @@ When both add-ons are installed, they find each other through the Supervisor and
 3. **Body** (done in 0.3.0, [0040](decisions/0040-tracker-body-and-report.md)): Gewicht, Hüfte, Taille, Bericht with charts, BMI, target progress.
 4. **Offline** (done in 0.4.0, [0041](decisions/0041-tracker-offline.md)): copy on the phone, queue and sync.
 5. **Essensplaner link** (done in 0.5.0 / Essensplaner 0.26.0, [0042](decisions/0042-tracker-essensplaner-link.md)): discovery, "Gegessen?", recipes in the tracker, products moved and used by the Essensplaner.
-6. **Home Assistant:** sensors per person, blueprint.
+6. **Home Assistant** (done in 0.6.0, [0043](decisions/0043-tracker-ha-sensors.md)): sensors per person (opt-in), reminder blueprint.
 
 The Essensplaner's products phase (0.24.0, [0034](decisions/0034-products-and-ingredient-nutrition.md)) is done; its code is the starting point for the tracker's products.
 

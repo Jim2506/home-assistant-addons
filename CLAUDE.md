@@ -3,7 +3,7 @@
 Home Assistant add-on repository with two add-ons:
 
 - **Essensplaner** in [meal_planner/](meal_planner/). It imports recipes from Instagram links, recipe web pages or pasted text (LLM extraction into structured German recipes), plans them in a weekly planner, and builds a shopping list that is checked off on the phone while shopping.
-- **Ernährungstagebuch** in [nutrition_tracker/](nutrition_tracker/): a food diary per HA user with goals, product scanning and Open Food Facts, built in phases ([.docs/nutrition-tracking.md](.docs/nutrition-tracking.md), [0037](.docs/decisions/0037-nutrition-tracker-add-on.md), [0038](.docs/decisions/0038-tracker-foundation-and-diary.md), [0039](.docs/decisions/0039-tracker-overview-and-own-recipes.md), [0040](.docs/decisions/0040-tracker-body-and-report.md), [0041](.docs/decisions/0041-tracker-offline.md), [0042](.docs/decisions/0042-tracker-essensplaner-link.md)). It works alone; with both installed they find each other through the Supervisor (`app/link.py`, the same file in both): "Gegessen?", the Essensplaner's recipes in the tracker, and the tracker's products used by the Essensplaner.
+- **Ernährungstagebuch** in [nutrition_tracker/](nutrition_tracker/): a food diary per HA user with goals, product scanning and Open Food Facts, built in phases ([.docs/nutrition-tracking.md](.docs/nutrition-tracking.md), [0037](.docs/decisions/0037-nutrition-tracker-add-on.md), [0038](.docs/decisions/0038-tracker-foundation-and-diary.md), [0039](.docs/decisions/0039-tracker-overview-and-own-recipes.md), [0040](.docs/decisions/0040-tracker-body-and-report.md), [0041](.docs/decisions/0041-tracker-offline.md), [0042](.docs/decisions/0042-tracker-essensplaner-link.md), [0043](.docs/decisions/0043-tracker-ha-sensors.md)). It works alone; with both installed they find each other through the Supervisor (`app/link.py`, the same file in both): "Gegessen?", the Essensplaner's recipes in the tracker, and the tracker's products used by the Essensplaner.
 
 Both use the same stack and conventions; everything below applies to both unless it names one. Each add-on has its own version, changelog, tests and database.
 
@@ -20,7 +20,7 @@ Architecture, data model and API: [.docs/architecture.md](.docs/architecture.md)
 
 ```
 repository.yaml            HA add-on repository manifest
-blueprints/                HA automation blueprints using the plan sensors (imported by URL from GitHub)
+blueprints/                HA automation blueprints using the sensors (essensplaner/, ernaehrungstagebuch/; imported by URL from GitHub)
 screenshots/               README screenshots (sample data, 390 px phone viewport at 2x)
 meal_planner/
   config.yaml              add-on manifest (slug, ingress, options schema, version)
@@ -44,6 +44,7 @@ nutrition_tracker/         same files as above (config.yaml, Dockerfile, DOCS.md
   app/main.py              FastAPI app: persons from ingress headers, profile, products, diary, week, own recipes with sharing, measurements and report, favourites
   app/products.py          EAN check, Open Food Facts by barcode and by name, values of an amount
   app/llm.py               Claude: package photos, barcode photos, generic food estimates
+  app/ha_sensors.py        each person's day as HA sensors, opt-in (0043)
   app/static/              frontend: store.js (offline copy and queue), views overview, diary, add (search, amount form), recipes, report, products, profile
 ```
 
