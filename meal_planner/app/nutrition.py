@@ -1,0 +1,92 @@
+"""Nutrition of recipes from their ingredients: linked products and generic values (decision 0034)."""
+import json
+
+from app import importer, products, state
+from app.db import run, tx
+from app.product_store import product_out
+from app.tracker_bridge import in_tracker
+
+ESTIMATE_BATCH = 40  # ingredient names per model call
+
+
+def known_values():
+    """(products, estimates) by casefolded ingredient name: the linked products and the generic values.
+    The products are the Ernährungstagebuch's once they moved there (decision 0042)."""
+    tracker = in_tracker()
+    with tx() as c:
+        if tracker:
+            links = run(c, "SELECT key, product_id FROM tracker_products")
+        else:
+            linked = run(c, "SELECT l.key, p.* FROM ingredient_products l JOIN products p ON p.id = l.product_id")
+        estimates = run(c, "SELECT * FROM ingredient_estimates")
+    if tracker:
+        found = state.tracker_products.get()
+        prods = {l["key"]: found[l["product_id"]] for l in links if l["product_id"] in found}
+    else:
+        prods = {p.pop("key"): product_out(p) for p in linked}
+    ests = {e["key"]: {**e, "unit_grams": json.loads(e["unit_grams"] or "{}")} for e in estimates}
+    return prods, ests
+
+
+def needs_estimates(r, prods, ests):
+    """{key: {name, units}} for ingredients of a recipe that still lack generic values or a weight for their unit."""
+    need = {}
+    for i in r["ingredients"]:
+        name = (i.get("name") or "").strip()
+        if not name or i.get("amount") is None:
+            continue
+        key, unit = name.casefold(), i.get("unit") or "Stk."
+        product, estimate = prods.get(key), ests.get(key)
+        has_values = (product and product.get("kcal") is not None) or estimate
+        weighed = (unit not in products.COUNTED or products.ingredient_grams(i, product) is not None
+                   or (estimate and unit in estimate["unit_grams"]))
+        if not has_values or not weighed:
+            entry = need.setdefault(key, {"name": name, "units": set()})
+            if unit in products.COUNTED:
+                entry["units"].add(unit)
+    return need
+
+
+def fill_estimates(recipes):
+    """Ask the model for generic values of the ingredients of these recipes that have none yet. A name or unit
+    the model leaves open is stored as unknown, so it isn't asked for again."""
+    prods, ests = known_values()
+    need = {}
+    for r in recipes:
+        for key, e in needs_estimates(r, prods, ests).items():
+            need.setdefault(key, {"name": e["name"], "units": set()})["units"] |= e["units"]
+    items = [{"name": e["name"], "units": sorted(e["units"])} for e in need.values()]
+    for start in range(0, len(items), ESTIMATE_BATCH):
+        batch = items[start:start + ESTIMATE_BATCH]
+        answer = importer.estimate_ingredients(batch)
+        with tx() as c:
+            for item in batch:
+                key = item["name"].casefold()
+                old, new = ests.get(key), answer.get(key) or {}
+                unit_grams = {**(old or {}).get("unit_grams", {}), **dict.fromkeys(item["units"]), **new.get("unit_grams", {})}
+                values = {k: new.get(k) if new else (old or {}).get(k) for k in products.MACROS}
+                run(c, "INSERT OR REPLACE INTO ingredient_estimates(key,name,kcal,protein,carbs,fat,unit_grams) "
+                       "VALUES(?,?,?,?,?,?,?)", key, item["name"], *values.values(), json.dumps(unit_grams, ensure_ascii=False))
+    return len(items)
+
+
+def with_nutrition(r, known=None):
+    """Adds the linked product to each ingredient and r["nutrition"]: the values per serving to show.
+    Calculated from the ingredients when a product of the household is involved, or when there are no other
+    values, or when the other values are only the model's whole-dish guess and every ingredient could be counted.
+    Otherwise the values of the source (or typed in) stay. basis: ingredients, source or estimate.
+    known: known_values(), when it is called for many recipes."""
+    prods, ests = known or known_values()
+    for i in r["ingredients"]:
+        p = prods.get((i.get("name") or "").strip().casefold())
+        i["product"] = {k: p[k] for k in ("id", "name", "brand", "image")} if p else None
+    calc = products.recipe_nutrition(r, prods, ests)
+    facts = r.get("facts") or {}
+    given = facts.get("nutrition") if facts.get("nutrition") and any(v is not None for v in facts["nutrition"].values()) else None
+    if calc and (calc["products"] or not given or (facts.get("nutrition_estimated") and not calc["missing"])):
+        r["nutrition"] = {**calc, "basis": "ingredients"}
+    elif given:
+        r["nutrition"] = {**given, "basis": "estimate" if facts.get("nutrition_estimated") else "source"}
+    else:
+        r["nutrition"] = None
+    return r

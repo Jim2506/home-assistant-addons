@@ -13,7 +13,7 @@ Architecture, data model and API: [.docs/architecture.md](.docs/architecture.md)
 
 - **English:** code, identifiers, comments, docstrings, commit messages, developer docs (this file, `.docs/`, root `README.md`), each add-on's `CHANGELOG.md` (UI labels in it stay German, as they appear in the app), dev-facing CLI output of `app/importer.py`.
 - **German:** everything a user sees: UI text in `app/static/index.html`, error messages returned by the API (`HTTPException` details, `RuntimeError`s raised in the importer, since they reach the UI), add-on `name`/`description`/`panel_title`, `translations/de.yaml` (`en.yaml` mirrors it in English), each add-on's `DOCS.md`, category and unit names.
-- Request validation errors are translated centrally (`german_validation_error` + `FIELD_LABELS` in `main.py`); add a label for every new request field.
+- Request validation errors are translated centrally (`german_validation_error` in `main.py`, `FIELD_LABELS` in `models.py`); add a label for every new request field.
 - The LLM system prompts and tool schemas (`importer.py`, the tracker's `llm.py`) stay German on purpose (they steer German output). See [0002](.docs/decisions/0002-language.md).
 
 ## Layout
@@ -32,24 +32,37 @@ meal_planner/
   CHANGELOG.md             shown in HA's changelog, one section per version (English)
   translations/de.yaml     option labels in the HA config UI (German; en.yaml the same in English)
   icon.png, logo.png       shown in the add-on store
-  app/main.py              FastAPI app: API, SQLite, shopping-list aggregation
+  app/main.py              FastAPI app assembly: lifespan (folders, init_db, background tasks), middlewares, routers (0049)
+  app/config.py            options (/data/options.json, env for the importer), data paths, db.DB
+  app/schema.py            SCHEMA, MIGRATIONS, init_db
+  app/models.py            Pydantic request models, FIELD_LABELS
+  app/state.py             singletons read as state.X at call time (partner, to-do sync, sensors, jobs); tests patch them there
+  app/recipes.py, plan.py, shopping.py, nutrition.py, jobs.py, product_store.py, tracker_bridge.py   services the routes call
+  app/routes/              one APIRouter per area; routes/link.py: api/link/* for the other add-on only
+  app/db.py, off.py        SQLite + migration runner; Open Food Facts + EAN check (shared files, see below)
   app/importer.py          Instagram/web page fetch + Claude extraction; also a standalone CLI
   app/share.py             imports links shared to HA from the Companion app (mobile_app.share)
   app/updater.py           keeps yt-dlp current inside the running add-on
   app/todo_sync.py         two-way sync of the shopping list with an HA to-do list
   app/similar.py           suggestions of probably identical ingredient names
-  app/products.py          products: EAN check, Open Food Facts lookup, recipe nutrition from ingredients
+  app/products.py          recipe nutrition from ingredients (Open Food Facts is in off.py)
   app/ha_sensors.py        today's and tomorrow's meals as HA sensors
   app/link.py              finds the other add-on through the Supervisor, calls it (same file in both add-ons; 0042)
   app/static/              frontend: index.html, css/app.css, js/ (ES modules, no build step)
   tests/                   pytest suite (not shipped in the image)
 nutrition_tracker/         same files as above (config.yaml, Dockerfile, DOCS.md, CHANGELOG.md, translations/, tests/)
-  app/main.py              FastAPI app: persons from ingress headers, profile, products, diary, week, own recipes with sharing, measurements and report, favourites
-  app/products.py          EAN check, Open Food Facts by barcode and by name, values of an amount
+  app/main.py, config.py, schema.py, models.py, state.py, routes/   as in the Essensplaner (0049)
+  app/persons.py           the person from the ingress headers (the Person dependency)
+  app/catalog.py, diary.py, recipes.py, nutrition.py, profiles.py, planner.py, sensor_feed.py   services the routes call
+  app/products.py          values of an amount (Open Food Facts is in off.py)
   app/llm.py               Claude: package photos, barcode photos, generic food estimates
   app/ha_sensors.py        each person's day as HA sensors, opt-in (0043)
   app/static/              frontend: store.js (offline copy and queue), views overview, diary, add (search, amount form), recipes, report, products, profile
 ```
+
+## Shared files
+
+Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/db.py`, `app/link.py`, `app/off.py`, `js/api.js`, `js/photos.js`, `js/theme.js`, `js/ui.js`, and `tests/test_db.py`, `test_link.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`).
 
 ## Home Assistant rules
 
@@ -57,7 +70,7 @@ nutrition_tracker/         same files as above (config.yaml, Dockerfile, DOCS.md
 - **Bump `version`** in the changed add-on's `config.yaml` for every change that should reach HA; otherwise HA does not rebuild. Add an entry for the new version at the top of its `CHANGELOG.md` (English, user-facing; HA shows it in the add-on's changelog). `tests/test_addon.py` checks this.
 - The UI runs behind **ingress** under a dynamic path prefix: always use **relative** URLs (`api/...`, `thumbs/...`), never leading `/`.
 - Persistent data lives in `/data` (`meal_planner.db` or `nutrition_tracker.db`, `thumbs/`); it is included in HA backups. Add-on options arrive in `/data/options.json`.
-- Schema changes: append a step to `MIGRATIONS` in `main.py` (versioned via `PRAGMA user_version`, one transaction per step, backup before migrating; [0025](.docs/decisions/0025-versioned-migrations.md)). Never change or reorder released migrations; don't edit existing `SCHEMA` tables, only add new ones. Add a test to `tests/test_migrations.py`. The tracker has the same mechanism (its tests are in `tests/test_recipes.py` until there are more).
+- Schema changes: append a step to `MIGRATIONS` in `schema.py` (versioned via `PRAGMA user_version`, one transaction per step, backup before migrating; [0025](.docs/decisions/0025-versioned-migrations.md)). Never change or reorder released migrations; don't edit existing `SCHEMA` tables, only add new ones. Add a test to `tests/test_migrations.py`. The tracker has the same mechanism (`app/db.py` runs both; its generic tests are `tests/test_db.py`).
 
 ## Running locally
 
@@ -85,7 +98,7 @@ pytest -m ui        # browser tests, as above
 ```
 
 - Every behaviour change comes with tests. API behaviour goes in `tests/test_api.py`, pure shopping rules in `tests/test_shopping_logic.py`, import logic in `tests/test_importer.py`, user flows in `tests/test_ui.py`. Run `pytest -m ui` after frontend changes.
-- `tests/conftest.py` isolates each test (temp DB via `main.DB`/`main.init_db()`) and **blocks network and LLM calls** (any `requests` call and any socket to a host other than localhost fail the test); stub `importer.extract_recipe`, `fetch_page`, `fetch_caption` etc. explicitly with `monkeypatch`. In the tracker, `products.requests.get` and `llm.call_tool` are blocked; the `client` fixture sends the ingress headers of a person "Anna", `ben` those of a second person. In both add-ons the clients come from the ingress address (`link.INGRESS_IP`): inside HA (`SUPERVISOR_TOKEN` set) every other caller gets 403 ([0044](.docs/decisions/0044-security-boundaries.md)).
+- `tests/conftest.py` isolates each test (temp DB via `db.DB` and `schema.init_db()`; API tests don't run the lifespan) and **blocks network and LLM calls** (any `requests` call and any socket to a host other than localhost fail the test); stub `importer.extract_recipe`, `fetch_page`, `fetch_caption` etc. explicitly with `monkeypatch`. In the tracker, `products.requests.get` and `llm.call_tool` are blocked; the `client` fixture sends the ingress headers of a person "Anna", `ben` those of a second person. In both add-ons the clients come from the ingress address (`link.INGRESS_IP`): inside HA (`SUPERVISOR_TOKEN` set) every other caller gets 403 ([0044](.docs/decisions/0044-security-boundaries.md)).
 - Tests are not part of the Docker image (`Dockerfile` copies only `app/`).
 - Dependencies: change pins in `requirements*.in`, then run `tools/lock-requirements.sh` (Docker); `tests/test_addon.py` fails if a lock file is stale. [.github/workflows/audit.yml](.github/workflows/audit.yml) runs `pip-audit` weekly and on requirement changes ([0047](.docs/decisions/0047-locked-dependencies.md)).
 - CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs `pytest` and `pytest -m ui` (Chromium, `UI_BROWSER_CHANNEL=""`) for both add-ons on every push and pull request, plus the add-on linter and a `docker build` whose image must answer `api/health`. Live tests stay local.

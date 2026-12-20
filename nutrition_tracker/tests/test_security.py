@@ -5,7 +5,7 @@ import io
 import pytest
 from fastapi.testclient import TestClient
 
-from app import link, main
+from app import catalog, config, link, main, state
 from conftest import ANNA
 
 ESSENSPLANER = "172.30.33.4"
@@ -26,7 +26,7 @@ class Essensplaner:
 @pytest.fixture
 def in_ha(monkeypatch):
     monkeypatch.setenv("SUPERVISOR_TOKEN", "t0ken")
-    monkeypatch.setattr(main, "PLANNER", Essensplaner())
+    monkeypatch.setattr(state, "PLANNER", Essensplaner())
 
 
 def test_inside_home_assistant_only_ingress_is_answered(client, in_ha):
@@ -58,7 +58,7 @@ def test_without_home_assistant_everything_is_answered(monkeypatch):
 
 
 def picture(status=200, content=JPEG, location=None):
-    r = main.requests.Response()
+    r = catalog.requests.Response()
     r.status_code, r.raw = status, io.BytesIO(content)
     if location:
         r.headers["Location"] = location
@@ -68,7 +68,7 @@ def picture(status=200, content=JPEG, location=None):
 def test_product_pictures_only_from_open_food_facts(monkeypatch):
     replies = {"https://images.openfoodfacts.org/a.jpg": picture(),
                "https://images.openfoodfacts.org/moved.jpg": picture(302, b"", "http://172.30.32.1/"),
-               "https://images.openfoodfacts.org/big.jpg": picture(content=JPEG + b"x" * main.PHOTO_MAX_BYTES),
+               "https://images.openfoodfacts.org/big.jpg": picture(content=JPEG + b"x" * config.PHOTO_MAX_BYTES),
                "https://images.openfoodfacts.org/text": picture(content=b"<html>")}
     asked = []
 
@@ -76,10 +76,10 @@ def test_product_pictures_only_from_open_food_facts(monkeypatch):
         assert k["allow_redirects"] is False
         asked.append(url)
         return replies[url]
-    monkeypatch.setattr(main.requests, "get", get)
-    assert main.off_image("https://images.openfoodfacts.org/a.jpg") == JPEG
+    monkeypatch.setattr(catalog.requests, "get", get)
+    assert catalog.off_image("https://images.openfoodfacts.org/a.jpg") == JPEG
     for url in list(replies)[1:]:
-        assert main.off_image(url) is None
+        assert catalog.off_image(url) is None
     for url in ("https://evilopenfoodfacts.org/a.jpg", "http://images.openfoodfacts.org/a.jpg", "https://172.30.32.1/a.jpg", None):
-        assert main.off_image(url) is None
+        assert catalog.off_image(url) is None
     assert len(asked) == 4

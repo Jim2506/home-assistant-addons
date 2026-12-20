@@ -4,7 +4,7 @@ import itertools
 
 import pytest
 
-from app import main, todo_sync
+from app import config, ha_sensors, main, share, shopping, state, todo_sync
 from app.todo_sync import COMPLETED, NEEDS_ACTION, fmt, our_items, plan_sync, their_items
 
 
@@ -177,7 +177,7 @@ def view(client):
 
 def test_full_rounds(client, make_recipe):
     ha = FakeHa()
-    sync = todo_sync.TodoSync(ha, main.TodoStore)
+    sync = todo_sync.TodoSync(ha, shopping.TodoStore)
     rid = make_recipe("Suppe", 2, [("Kartoffeln", 500, "g", "Obst & Gemüse"), ("Äpfel", 2, "Stk.", "Obst & Gemüse")])
     client.post("/api/shopping/recipes", json={"recipe_id": rid})
     client.post("/api/shopping", json={"name": "Kaffee"})
@@ -217,8 +217,8 @@ def test_failed_round_does_not_duplicate_items_from_ha(client):
     failing.list = ha.list
     client.post("/api/shopping", json={"name": "Kaffee"})  # makes an HA op that fails
     with pytest.raises(RuntimeError):
-        todo_sync.TodoSync(failing, main.TodoStore).sync_once()
-    todo_sync.TodoSync(ha, main.TodoStore).sync_once()
+        todo_sync.TodoSync(failing, shopping.TodoStore).sync_once()
+    todo_sync.TodoSync(ha, shopping.TodoStore).sync_once()
     assert [i["name"] for i in client.get("/api/shopping").json()["items"]].count("Milch") == 1
 
 
@@ -260,7 +260,7 @@ def test_run_logs_failure_once_and_syncs_on_change(caplog):
 
 def test_api_changes_wake_the_sync(client, monkeypatch):
     woken = []
-    monkeypatch.setattr(main, "todo", type("T", (), {"changed": lambda self: woken.append(1)})())
+    monkeypatch.setattr(state, "todo", type("T", (), {"changed": lambda self: woken.append(1)})())
     client.get("/api/shopping")
     client.post("/api/shopping", json={"name": "Kaffee"})
     client.post("/api/shopping", json={"name": " "})  # rejected: no sync
@@ -282,14 +282,14 @@ def test_sync_starts_only_with_todo_entity(monkeypatch):
         started.append(self.ha.entity)
         return asyncio.sleep(3600)
 
-    monkeypatch.setattr(main.share, "ShareListener", FakeListener)
+    monkeypatch.setattr(share, "ShareListener", FakeListener)
     monkeypatch.setattr(todo_sync.TodoSync, "run", fake_run)
-    monkeypatch.setattr(main.ha_sensors.PlanSensors, "run", lambda self: asyncio.sleep(3600))  # no real HA
+    monkeypatch.setattr(ha_sensors.PlanSensors, "run", lambda self: asyncio.sleep(3600))  # no real HA
     monkeypatch.setenv("SUPERVISOR_TOKEN", "tok")
     for opts in ({"update_ytdlp": False}, {"update_ytdlp": False, "todo_entity": "  "},
                  {"update_ytdlp": False, "todo_entity": "todo.einkauf"}):
-        monkeypatch.setattr(main, "OPTS", opts)
+        monkeypatch.setattr(config, "OPTS", opts)
         with TestClient(main.app):
             pass
     assert started == ["todo.einkauf"]
-    assert main.todo is None  # reset when the app stops
+    assert state.todo is None  # reset when the app stops

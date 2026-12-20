@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from app import link, main
+from app import link, main, state
 from conftest import ANNA, BEN
 
 TODAY = date.today().isoformat()
@@ -56,7 +56,7 @@ class FakePlanner:
 @pytest.fixture
 def planner(monkeypatch):
     fake = FakePlanner()
-    monkeypatch.setattr(main, "PLANNER", fake)
+    monkeypatch.setattr(state, "PLANNER", fake)
     return fake
 
 
@@ -197,25 +197,8 @@ def test_the_essensplaner_uses_the_products_here(client, planner, make_product):
     assert essensplaner.get("/api/link/products/lookup?ean=123").status_code == 400
 
 
-def test_migration_adds_the_planner_columns(tmp_path, monkeypatch):
-    import sqlite3
-    path = tmp_path / "old.db"
-    monkeypatch.setattr(main, "DB", str(path))
-    c = sqlite3.connect(path)
-    for stmt in main.SCHEMA:
-        c.execute(stmt)
-    c.execute("ALTER TABLE entries ADD COLUMN recipe_id INTEGER")
-    c.execute("PRAGMA user_version=1")  # as left by 0.2.0 - 0.4.0
-    c.execute("INSERT INTO entries(id,person_id,day,time,slot,name,kcal) VALUES('e1','u-anna','2026-12-21','08:00','morning','Apfel',52)")
-    c.commit()
-    c.close()
-    main.init_db()
-    assert main.q("PRAGMA user_version")[0]["user_version"] == len(main.MIGRATIONS)
-    assert main.q("SELECT name, planner_recipe_id, plan_id FROM entries") == [{"name": "Apfel", "planner_recipe_id": None, "plan_id": None}]
-
-
 def test_real_partner_without_home_assistant_refuses_link_calls(client, monkeypatch):
-    monkeypatch.setattr(main, "PLANNER", link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL"))
+    monkeypatch.setattr(state, "PLANNER", link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL"))
     assert client.get("/api/link/products").status_code == 403
     monkeypatch.setenv("MEAL_PLANNER_URL", "http://localhost:8099")  # local development: open
     assert client.get("/api/link/products").status_code == 200

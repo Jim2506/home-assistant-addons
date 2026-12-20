@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from app import importer, main, share
+from app import config, db, ha_sensors, importer, jobs, main, share, state, updater
 
 
 @pytest.mark.parametrize("data,url", [
@@ -147,8 +147,8 @@ def test_shared_link_is_stored_in_default_collection(monkeypatch):
         "recipe_found": True, "title": "Linsensuppe", "servings": None, "steps": ["Kochen"], "thumbnail": None,
         "ingredients": [{"name": n, "amount": 1, "unit": "Stk.", "category": "Sonstiges"} for n in "ABC"]})
     ws = FakeWS(*AUTH, share_event(url="https://www.instagram.com/reel/abc/"))
-    run_session(share.ShareListener("tok", main.import_and_store, None), ws)
-    assert main.q("SELECT title, collection, source_url FROM recipes") == [
+    run_session(share.ShareListener("tok", jobs.import_and_store, None), ws)
+    assert db.q("SELECT title, collection, source_url FROM recipes") == [
         {"title": "Linsensuppe", "collection": "Unsortiert", "source_url": "https://www.instagram.com/reel/abc/"}]
     assert notifications(ws) == ["Rezept „Linsensuppe“ importiert."]
 
@@ -158,9 +158,9 @@ def test_import_errors_reach_the_notification_in_german(monkeypatch):
         raise RuntimeError("kein Rezept im Text: Rezept in den Kommentaren")
     monkeypatch.setattr(importer, "import_one", fail)
     ws = FakeWS(*AUTH, share_event(url="https://www.instagram.com/reel/abc/"))
-    run_session(share.ShareListener("tok", main.import_and_store, None), ws)
+    run_session(share.ShareListener("tok", jobs.import_and_store, None), ws)
     assert notifications(ws)[0].startswith("Import fehlgeschlagen: kein Rezept im Text: Rezept in den Kommentaren")
-    assert main.q("SELECT COUNT(*) n FROM recipes") == [{"n": 0}]
+    assert db.q("SELECT COUNT(*) n FROM recipes") == [{"n": 0}]
 
 
 def test_listener_starts_only_inside_ha(monkeypatch):
@@ -186,9 +186,9 @@ def test_listener_starts_only_inside_ha(monkeypatch):
             await asyncio.sleep(3600)
 
     monkeypatch.setattr(share, "ShareListener", FakeListener)
-    monkeypatch.setattr(main.ha_sensors, "PlanSensors", FakeSensors)
-    monkeypatch.setattr(main.updater, "keep_ytdlp_current", fake_update)
-    monkeypatch.setattr(main, "OPTS", {})
+    monkeypatch.setattr(ha_sensors, "PlanSensors", FakeSensors)
+    monkeypatch.setattr(updater, "keep_ytdlp_current", fake_update)
+    monkeypatch.setattr(config, "OPTS", {})
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
     with TestClient(main.app):
         pass
@@ -196,10 +196,10 @@ def test_listener_starts_only_inside_ha(monkeypatch):
     monkeypatch.setenv("SUPERVISOR_TOKEN", "tok")
     with TestClient(main.app):
         pass
-    assert started == [("tok", main.import_jobs.run_shared), "sensors", "update"]
+    assert started == [("tok", state.import_jobs.run_shared), "sensors", "update"]
 
     started.clear()
-    monkeypatch.setattr(main, "OPTS", {"update_ytdlp": False, "plan_sensors": False})
+    monkeypatch.setattr(config, "OPTS", {"update_ytdlp": False, "plan_sensors": False})
     with TestClient(main.app):
         pass
-    assert started == [("tok", main.import_jobs.run_shared)]
+    assert started == [("tok", state.import_jobs.run_shared)]

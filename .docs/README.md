@@ -52,6 +52,7 @@
   - [0046: HA fit: sensors back after a restart, watchdog, cold backups, store metadata](decisions/0046-ha-fit.md)
   - [0047: Lock all Python dependencies with hashes; weekly vulnerability audit](decisions/0047-locked-dependencies.md)
   - [0048: UX quick wins: undo instead of asking, loading and error states, 44 px targets](decisions/0048-ux-quick-wins.md)
+  - [0049: Modules instead of one main.py; shared files kept identical by a test](decisions/0049-module-split-and-shared-files.md)
 
 ## Origin
 

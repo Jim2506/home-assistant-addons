@@ -2,7 +2,7 @@
 import asyncio
 from datetime import date, timedelta
 
-from app import ha_sensors, main
+from app import ha_sensors, plan, state
 from app.ha_sensors import PlanSensors, sensor_state
 
 DAY = date(2026, 12, 21)
@@ -55,7 +55,7 @@ def test_failed_publish_does_not_stop_the_loop(caplog):
 def test_plan_of_day_feeds_the_sensors(client, make_recipe):
     rid = make_recipe("Curry")
     client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid, "meal": "Abend", "servings": 3})
-    assert main.plan_of_day(date.today()) == [{"title": "Curry", "meal": "Abend", "servings": 3, "leftover": False,
+    assert plan.plan_of_day(date.today()) == [{"title": "Curry", "meal": "Abend", "servings": 3, "leftover": False,
                                                "frozen": [], "meat_fish": [], "thaw": []}]
 
 
@@ -66,8 +66,8 @@ def test_what_to_thaw_for_a_day(client, make_recipe):
     tomorrow = date.today() + timedelta(days=1)
     client.post("/api/plan", json={"days": [date.today().isoformat(), tomorrow.isoformat()], "recipe_id": rid, "meal_prep": True})
     client.post("/api/plan", json={"day": tomorrow.isoformat(), "recipe_id": other})
-    assert main.plan_of_day(date.today())[0]["frozen"] == ["Erbsen"]
-    meals = main.plan_of_day(tomorrow)
+    assert plan.plan_of_day(date.today())[0]["frozen"] == ["Erbsen"]
+    meals = plan.plan_of_day(tomorrow)
     assert [(m["title"], m["leftover"], m["meat_fish"]) for m in meals] == [("Gyros-Bowl", True, []), ("Lachs", False, ["Lachsfilet"])]
     _, attributes = sensor_state(meals + [{"title": "x", "frozen": ["Erbsen"], "meat_fish": []}])
     assert attributes["frozen"] == ["Erbsen"] and attributes["meat_fish"] == ["Lachsfilet"]  # leftovers need no thawing
@@ -75,7 +75,7 @@ def test_what_to_thaw_for_a_day(client, make_recipe):
 
 def test_plan_changes_wake_the_sensors(client, make_recipe, monkeypatch):
     woken = []
-    monkeypatch.setattr(main, "sensors", type("S", (), {"changed": lambda self: woken.append(1)})())
+    monkeypatch.setattr(state, "sensors", type("S", (), {"changed": lambda self: woken.append(1)})())
     client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": make_recipe()})
     client.post("/api/shopping", json={"name": "Kaffee"})  # not the plan
     assert woken == [1]
@@ -87,7 +87,7 @@ def test_marked_freezer_ingredients_in_the_sensors(client, make_recipe):
     rid = make_recipe("Bolognese", ings=[("Hackfleisch", 500, "g", "Fleisch & Fisch"), ("Tomaten", 1, "Dose", "Konserven")])
     pid = client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid}).json()["id"]
     client.put(f"/api/plan/{pid}", json={"thaw": ["Hackfleisch"]})
-    meals = main.plan_of_day(date.today())
+    meals = plan.plan_of_day(date.today())
     assert meals[0]["thaw"] == ["Hackfleisch"]
     assert sensor_state(meals)[1]["thaw"] == ["Hackfleisch"]
 

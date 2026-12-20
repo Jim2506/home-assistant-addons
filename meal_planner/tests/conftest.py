@@ -6,14 +6,14 @@ import tempfile
 import pytest
 import requests
 
-# Must be set before app.main is imported: it creates its data folder at import time.
+# Must be set before app.main is imported: app.config takes its data folder at import time.
 os.environ.setdefault("MEAL_PLANNER_DATA", tempfile.mkdtemp(prefix="meal_planner_test_"))
 for var in ("NUTRITION_TRACKER_URL", "SUPERVISOR_TOKEN"):  # no Ernährungstagebuch unless a test fakes one
     os.environ.pop(var, None)
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import importer, link, main  # noqa: E402
+from app import config, db, importer, link, main, schema, state, tracker_bridge  # noqa: E402
 
 REAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
 
@@ -36,11 +36,11 @@ def no_transport(*a, **k):
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     """Fresh database and thumbnail folder per test; no network, no LLM calls unless a test stubs them."""
-    monkeypatch.setattr(main, "DB", str(tmp_path / "test.db"))
-    monkeypatch.setattr(main, "THUMBS", str(tmp_path))
-    monkeypatch.setattr(main, "OPTS", {})
-    monkeypatch.setattr(main, "SESSION_COOKIES", str(tmp_path / "instagram_session.txt"))
-    main.init_db()
+    monkeypatch.setattr(db, "DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(config, "THUMBS", str(tmp_path))
+    monkeypatch.setattr(config, "OPTS", {})
+    monkeypatch.setattr(config, "SESSION_COOKIES", str(tmp_path / "instagram_session.txt"))
+    schema.init_db()
 
     # Any request through requests, and any socket to another host, fails the test (stub what you need).
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", no_transport)
@@ -51,9 +51,9 @@ def isolated(tmp_path, monkeypatch):
 
     monkeypatch.setattr(importer.requests, "get", no_network)
     monkeypatch.setattr(link.requests, "request", no_network)
-    monkeypatch.setattr(main, "TRACKER", link.Partner("meal_planner", "nutrition_tracker", 8100, "NUTRITION_TRACKER_URL"))
-    monkeypatch.setattr(main, "tracker_products", main.TrackerProducts())
-    monkeypatch.setattr(main, "move_failed", {"at": None})
+    monkeypatch.setattr(state, "TRACKER", link.Partner("meal_planner", "nutrition_tracker", 8100, "NUTRITION_TRACKER_URL"))
+    monkeypatch.setattr(state, "tracker_products", tracker_bridge.TrackerProducts())
+    monkeypatch.setattr(state, "move_failed", {"at": None})
     monkeypatch.setattr(importer, "extract_recipe", no_network)
     monkeypatch.setattr(importer, "estimate_facts", no_network)
     monkeypatch.setattr(importer, "fetch_caption", no_network)
@@ -72,7 +72,7 @@ def client():
 def make_recipe():
     """Insert a recipe directly. ings: (name, amount, unit, category) tuples."""
     def make(title="Rezept", servings=2, ings=(), steps=("Kochen",)):
-        return main.q(
+        return db.q(
             "INSERT INTO recipes(title,servings,ingredients,steps) VALUES(?,?,?,?)",
             title, servings,
             json.dumps([{"name": n, "amount": a, "unit": u, "category": c} for n, a, u, c in ings]),

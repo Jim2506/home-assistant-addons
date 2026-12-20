@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from app import importer, main, products
+from app import config, db, importer, nutrition, product_store, products, state
+from app.recipes import parse_recipe
 
 ORIGINAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
 ORIGINAL_READ_PRODUCT = importer.read_product
@@ -136,7 +137,7 @@ def test_recipe_nutrition_none_when_nothing_counts():
 
 
 def test_grams_per_spoon_table_matches_the_frontend():
-    js = (Path(main.STATIC) / "js" / "units.js").read_text(encoding="utf-8")
+    js = (Path(config.STATIC) / "js" / "units.js").read_text(encoding="utf-8")
     block = re.search(r"GRAMS_PER_EL = \{(.*?)\};", js, re.S).group(1)
     table = {k.strip("'"): int(v) for k, v in re.findall(r"('[^']+'|[\wäöüß]+): (\d+)", block)}
     assert table == products.GRAMS_PER_EL
@@ -229,10 +230,10 @@ def test_product_picture_from_open_food_facts_only(client, monkeypatch):
     def get(url, **k):
         urls.append(url)
         return FakeResponse(content=JPEG)
-    monkeypatch.setattr(main.requests, "get", get)
+    monkeypatch.setattr(product_store.requests, "get", get)
     p = client.post("/api/products", json=product_body(image_url="https://images.openfoodfacts.org/a.jpg")).json()
     assert p["image"].startswith(f"thumbs/p{p['id']}.jpg?v=")
-    assert (Path(main.THUMBS) / f"p{p['id']}.jpg").read_bytes() == JPEG
+    assert (Path(config.THUMBS) / f"p{p['id']}.jpg").read_bytes() == JPEG
     q = client.post("/api/products", json=product_body(name="B", image_url="https://example.com/a.jpg")).json()
     lookalike = client.post("/api/products", json=product_body(name="C", image_url="https://evilopenfoodfacts.org/a.jpg")).json()
     assert q["image"] is None and lookalike["image"] is None and urls == ["https://images.openfoodfacts.org/a.jpg"]
@@ -240,21 +241,21 @@ def test_product_picture_from_open_food_facts_only(client, monkeypatch):
 
 def test_product_picture_is_not_followed_elsewhere_or_too_big(monkeypatch):
     replies = {"https://images.openfoodfacts.org/moved.jpg": FakeResponse(status=302, content=b""),
-               "https://images.openfoodfacts.org/big.jpg": FakeResponse(content=JPEG + b"x" * main.PHOTO_MAX_BYTES),
+               "https://images.openfoodfacts.org/big.jpg": FakeResponse(content=JPEG + b"x" * config.PHOTO_MAX_BYTES),
                "https://images.openfoodfacts.org/a.png": FakeResponse(content=b"\x89PNG\r\n\x1a\n")}
     seen = []
 
     def get(url, **k):
         seen.append(k.get("allow_redirects"))
         return replies[url]
-    monkeypatch.setattr(main.requests, "get", get)
-    assert all(main.off_image(url) is None for url in replies)
+    monkeypatch.setattr(product_store.requests, "get", get)
+    assert all(product_store.off_image(url) is None for url in replies)
     assert seen == [False] * 3
 
 
 def test_own_product_photo(client):
     p = client.post("/api/products", json=product_body(photo=base64.b64encode(JPEG).decode())).json()
-    assert (Path(main.THUMBS) / f"p{p['id']}.jpg").read_bytes() == JPEG
+    assert (Path(config.THUMBS) / f"p{p['id']}.jpg").read_bytes() == JPEG
     r = client.post("/api/products", json=product_body(name="X", photo=base64.b64encode(b"GIF89a").decode()))
     assert r.status_code == 415
 
@@ -281,7 +282,7 @@ def test_barcode_from_photo(client, monkeypatch):
 def test_linked_product_changes_the_recipe_nutrition(client, monkeypatch):
     monkeypatch.setattr(importer, "estimate_ingredients", fake_estimates)
     rid = client.post("/api/recipes", json=recipe_body(("Frischkäse", 200, "g"), ("Nudeln", 200, "g"))).json()["id"]
-    main.fill_estimates([client.get(f"/api/recipes/{rid}").json()])
+    nutrition.fill_estimates([client.get(f"/api/recipes/{rid}").json()])
     r = client.get(f"/api/recipes/{rid}").json()
     assert (r["nutrition"]["kcal"], r["nutrition"]["basis"], r["nutrition"]["estimated"]) == (200, "ingredients", 2)
     pid = client.post("/api/products", json=product_body()).json()["id"]
@@ -308,7 +309,7 @@ SOURCE_FACTS = {"nutrition": {"kcal": 480, "protein": 22, "carbs": 55, "fat": 14
 def test_values_of_the_source_stay_until_a_product_is_linked(client, monkeypatch):
     monkeypatch.setattr(importer, "estimate_ingredients", fake_estimates)
     rid = client.post("/api/recipes", json=recipe_body(("Frischkäse", 200, "g"), facts=SOURCE_FACTS)).json()["id"]
-    main.fill_estimates([client.get(f"/api/recipes/{rid}").json()])
+    nutrition.fill_estimates([client.get(f"/api/recipes/{rid}").json()])
     assert client.get(f"/api/recipes/{rid}").json()["nutrition"] == {**SOURCE_FACTS["nutrition"], "basis": "source"}
     pid = client.post("/api/products", json=product_body()).json()["id"]
     client.put("/api/ingredients/product", json={"name": "Frischkäse", "product_id": pid})
@@ -318,7 +319,7 @@ def test_values_of_the_source_stay_until_a_product_is_linked(client, monkeypatch
 def test_whole_dish_guess_stays_while_ingredients_are_missing(client):
     facts = {**SOURCE_FACTS, "nutrition_estimated": True}
     rid = client.post("/api/recipes", json=recipe_body(("Frischkäse", 200, "g"), ("Tomaten", 1, "Dose"), facts=facts)).json()["id"]
-    main.q("INSERT INTO ingredient_estimates(key,name,kcal,protein,carbs,fat,unit_grams) VALUES('frischkäse','Frischkäse',100,1,1,1,'{}')")
+    db.q("INSERT INTO ingredient_estimates(key,name,kcal,protein,carbs,fat,unit_grams) VALUES('frischkäse','Frischkäse',100,1,1,1,'{}')")
     assert client.get(f"/api/recipes/{rid}").json()["nutrition"]["basis"] == "estimate"
 
 
@@ -331,11 +332,11 @@ def test_fill_estimates_asks_once_per_name_and_unit(client, monkeypatch):
     monkeypatch.setattr(importer, "estimate_ingredients", estimate)
     for _ in range(2):
         client.post("/api/recipes", json=recipe_body(("Zwiebel", 2, "Stk."), ("Mehl", 100, "g"), ("Salz", None, None)))
-    recipes = [main.with_nutrition(main.parse_recipe(r)) for r in main.q("SELECT * FROM recipes")]
-    assert main.fill_estimates(recipes) == 2
+    recipes = [nutrition.with_nutrition(parse_recipe(r)) for r in db.q("SELECT * FROM recipes")]
+    assert nutrition.fill_estimates(recipes) == 2
     assert sorted(asked[0], key=lambda i: i["name"]) == [{"name": "Mehl", "units": []}, {"name": "Zwiebel", "units": ["Stk."]}]
-    assert main.fill_estimates(recipes) == 0  # unknown weight and unknown "Mehl" are remembered
-    row = main.q("SELECT * FROM ingredient_estimates WHERE key='zwiebel'")[0]
+    assert nutrition.fill_estimates(recipes) == 0  # unknown weight and unknown "Mehl" are remembered
+    row = db.q("SELECT * FROM ingredient_estimates WHERE key='zwiebel'")[0]
     assert json.loads(row["unit_grams"]) == {"Stk.": None}
 
 
@@ -373,7 +374,7 @@ def test_backup_round_trip_with_products(client, tmp_path):
     client.post("/api/backup", json=backup)  # twice: no duplicate
     [p] = client.get("/api/products").json()
     assert (p["ean"], p["ingredients"]) == (EAN, ["Frischkäse"])
-    assert (Path(main.THUMBS) / f"p{p['id']}.jpg").read_bytes() == JPEG
+    assert (Path(config.THUMBS) / f"p{p['id']}.jpg").read_bytes() == JPEG
 
 
 def test_facts_status_counts_recipes_without_ingredient_values(client, monkeypatch):
@@ -381,7 +382,7 @@ def test_facts_status_counts_recipes_without_ingredient_values(client, monkeypat
     assert client.get("/api/facts").json()["missing"] == 1
     monkeypatch.setattr(importer, "estimate_ingredients", fake_estimates)
     client.post("/api/facts")
-    main.facts_filler.join()
+    state.facts_filler.join()
     assert client.get("/api/facts").json()["missing"] == 0
 
 

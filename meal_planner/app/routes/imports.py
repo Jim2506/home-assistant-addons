@@ -1,0 +1,65 @@
+"""Imports (synchronous and as background jobs) and times and nutrition of saved recipes (decision 0033)."""
+from fastapi import APIRouter, HTTPException
+
+from app import state
+from app.jobs import RecipeImportError, determine_facts, find_duplicate, import_and_store
+from app.models import ImportIn
+from app.recipes import get_recipe
+
+router = APIRouter()
+
+
+def check_import(b: ImportIn):
+    if not (b.url or b.caption or b.images):
+        raise HTTPException(400, "Link, Beschreibungstext oder Foto nötig")
+    if b.url and not b.force and (dup := find_duplicate(b.url)):
+        raise HTTPException(409, f"Dieser Link ist schon als „{dup['title']}“ gespeichert.")
+
+
+@router.post("/api/recipes/import")
+def import_recipe(b: ImportIn):
+    """Synchronous import (waits for the result); the UI uses the background jobs below."""
+    check_import(b)
+    try:
+        return import_and_store(b.url, b.caption, b.collection, b.images)
+    except RecipeImportError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.post("/api/recipes/{rid}/facts")
+def fill_recipe_facts(rid: int):
+    """Determine (again) the times and nutrition of one recipe; takes a few seconds."""
+    r = get_recipe(rid)
+    try:
+        return {"id": rid, "facts": determine_facts(r)}
+    except Exception as e:
+        raise HTTPException(502, f"Zeiten und Nährwerte konnten nicht ermittelt werden: {e}") from e
+
+
+@router.get("/api/facts")
+def facts_status():
+    """{missing, running, done, failed, total, error}: recipes without times/nutrition and the fill run."""
+    return state.facts_filler.status()
+
+
+@router.post("/api/facts")
+def fill_all_facts():
+    state.facts_filler.start()
+    return state.facts_filler.status()
+
+
+@router.post("/api/imports")
+def start_import(b: ImportIn):
+    check_import(b)
+    return state.import_jobs.start(b)
+
+
+@router.get("/api/imports")
+def list_imports():
+    return state.import_jobs.list()
+
+
+@router.delete("/api/imports/{jid}")
+def dismiss_import(jid: int):
+    state.import_jobs.dismiss(jid)
+    return {"ok": True}

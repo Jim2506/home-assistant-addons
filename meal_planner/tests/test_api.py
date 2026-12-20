@@ -5,7 +5,8 @@ from datetime import date, timedelta
 
 import pytest
 
-from app import importer, main
+from app import config, db, importer, jobs, nutrition, schema, state
+from app.plan import plan_of_day
 
 ONION = ("Zwiebel", 1, "Stk.", "Obst & Gemüse")
 FLOUR = ("Mehl", 0.5, "kg", "Nudeln, Reis & Getreide")
@@ -79,7 +80,7 @@ def login_seen(client, monkeypatch):
                         seen.update(cookies=cookies, note=cookie_note) or dict(FAKE_RECIPE))
 
     def post(**opts):
-        monkeypatch.setattr(main, "OPTS", opts)
+        monkeypatch.setattr(config, "OPTS", opts)
         assert client.post("/api/recipes/import", json={"url": "https://www.instagram.com/p/x/", "force": True}).status_code == 200
         return seen["cookies"], seen["note"]
     return post
@@ -103,7 +104,7 @@ def test_import_names_missing_cookie_file(login_seen, tmp_path):
 def test_session_id_becomes_cookie_file_and_wins(login_seen, tmp_path):
     (tmp_path / "cookies.txt").write_text("# Netscape")
     cookies, note = login_seen(instagram_sessionid=" 123%3Aabc ", instagram_cookies=str(tmp_path / "cookies.txt"))
-    assert (cookies, note) == (main.SESSION_COOKIES, None)
+    assert (cookies, note) == (config.SESSION_COOKIES, None)
     assert "\tsessionid\t123%3Aabc\n" in open(cookies, encoding="utf-8").read()
 
 
@@ -113,9 +114,9 @@ def test_invalid_session_id_is_named(login_seen):
 
 def test_cleared_session_id_removes_cookie_file(login_seen):
     login_seen(instagram_sessionid="123")
-    assert os.path.exists(main.SESSION_COOKIES)
+    assert os.path.exists(config.SESSION_COOKIES)
     login_seen()
-    assert not os.path.exists(main.SESSION_COOKIES)
+    assert not os.path.exists(config.SESSION_COOKIES)
 
 
 def test_import_passes_known_ingredient_names(client, monkeypatch, make_recipe):
@@ -165,7 +166,7 @@ def test_delete_recipe_cascades(client, make_recipe):
     rid = make_recipe(ings=[ONION])
     pid = plan(client, rid)
     client.post("/api/shopping/recipes", json={"plan_id": pid})
-    thumb = os.path.join(main.THUMBS, f"{rid}.jpg")
+    thumb = os.path.join(config.THUMBS, f"{rid}.jpg")
     open(thumb, "wb").close()
     client.delete(f"/api/recipes/{rid}")
     assert client.get(f"/api/plan?start={TODAY}").json() == []
@@ -261,8 +262,8 @@ def test_deleting_plan_entry_takes_it_off_the_list(client, make_recipe):
 
 def test_items_sorted_unchecked_first_then_store_order(client):
     for name, cat in [("Zucker", "Sonstiges"), ("Apfel", "Obst & Gemüse"), ("Unbekannt", "Gibt es nicht"), ("Brot", "Brot & Backwaren")]:
-        main.q("INSERT INTO shopping(name,category) VALUES(?,?)", name, cat)
-    main.q("INSERT INTO shopping(name,category,checked) VALUES('Milch','Milch, Käse & Eier',1)")
+        db.q("INSERT INTO shopping(name,category) VALUES(?,?)", name, cat)
+    db.q("INSERT INTO shopping(name,category,checked) VALUES('Milch','Milch, Käse & Eier',1)")
     assert [i["name"] for i in client.get("/api/shopping").json()["items"]] == ["Apfel", "Brot", "Zucker", "Unbekannt", "Milch"]
 
 
@@ -340,28 +341,28 @@ def test_restore_skips_what_is_gone(client, make_recipe):
 # --- Schema migration --------------------------------------------------------------
 
 def test_init_db_adds_missing_columns(tmp_path, monkeypatch):
-    db = tmp_path / "old.db"
-    c = sqlite3.connect(db)
+    old = tmp_path / "old.db"
+    c = sqlite3.connect(old)
     c.execute("CREATE TABLE shopping(id INTEGER PRIMARY KEY, name TEXT, amount REAL, unit TEXT, category TEXT, checked INTEGER DEFAULT 0, manual INTEGER DEFAULT 0)")
     c.execute("INSERT INTO shopping(name) VALUES('alt')")
     c.commit()
     c.close()
-    monkeypatch.setattr(main, "DB", str(db))
-    main.init_db()
-    assert main.q("SELECT name, cleared FROM shopping") == [{"name": "alt", "cleared": 0}]
+    monkeypatch.setattr(db, "DB", str(old))
+    schema.init_db()
+    assert db.q("SELECT name, cleared FROM shopping") == [{"name": "alt", "cleared": 0}]
 
 
 def test_init_db_adds_rating_to_old_recipes(tmp_path, monkeypatch):
-    db = tmp_path / "old.db"
-    c = sqlite3.connect(db)
+    old = tmp_path / "old.db"
+    c = sqlite3.connect(old)
     c.execute("CREATE TABLE recipes(id INTEGER PRIMARY KEY, title TEXT, servings INTEGER, collection TEXT, source_url TEXT, "
               "thumbnail TEXT, ingredients TEXT, steps TEXT)")
     c.execute("INSERT INTO recipes(title, servings, collection, ingredients, steps) VALUES('Alt', 2, 'Unsortiert', '[]', '[]')")
     c.commit()
     c.close()
-    monkeypatch.setattr(main, "DB", str(db))
-    main.init_db()
-    assert main.q("SELECT title, rating FROM recipes") == [{"title": "Alt", "rating": None}]
+    monkeypatch.setattr(db, "DB", str(old))
+    schema.init_db()
+    assert db.q("SELECT title, rating FROM recipes") == [{"title": "Alt", "rating": None}]
 
 
 @pytest.mark.parametrize("path", ["/", "/index.html"])
@@ -416,7 +417,7 @@ def test_update_recipe_rebuilds_shopping_list(client, make_recipe):
 
 def test_update_keeps_thumbnail(client, make_recipe):
     rid = make_recipe()
-    main.q("UPDATE recipes SET thumbnail=? WHERE id=?", f"thumbs/{rid}.jpg", rid)
+    db.q("UPDATE recipes SET thumbnail=? WHERE id=?", f"thumbs/{rid}.jpg", rid)
     assert client.put(f"/api/recipes/{rid}", json=MANUAL).json()["thumbnail"] == f"thumbs/{rid}.jpg"
 
 
@@ -493,7 +494,7 @@ def test_collections_count_recipes_default_first_then_creation_order(client):
 def test_collection_thumbnails_newest_first_max_three(client):
     ids = [new_recipe(client, "Mittag", f"R{n}")["id"] for n in range(4)]
     for rid in ids:
-        main.q("UPDATE recipes SET thumbnail=? WHERE id=?", f"thumbs/{rid}.jpg", rid)
+        db.q("UPDATE recipes SET thumbnail=? WHERE id=?", f"thumbs/{rid}.jpg", rid)
     mittag = next(c for c in client.get("/api/collections").json() if c["name"] == "Mittag")
     assert mittag["thumbs"] == [f"thumbs/{rid}.jpg" for rid in reversed(ids[1:])]
 
@@ -543,8 +544,8 @@ def test_import_registers_collection(client, monkeypatch):
 
 def test_init_db_registers_existing_collection_names(client, make_recipe):
     for name in ("B", "A", "B"):
-        main.q("INSERT INTO recipes(title,servings,collection,ingredients,steps) VALUES('t',2,?,'[]','[]')", name)
-    main.init_db()
+        db.q("INSERT INTO recipes(title,servings,collection,ingredients,steps) VALUES('t',2,?,'[]','[]')", name)
+    schema.init_db()
     assert list(colls(client)) == ["B", "A"]
 
 
@@ -708,21 +709,21 @@ def test_photo_upload_replace_and_remove(client, make_recipe):
     url = r.json()["thumbnail"]
     assert url.startswith(f"thumbs/{rid}.jpg?v=")
     assert client.get(f"/api/recipes/{rid}").json()["thumbnail"] == url
-    assert open(f"{main.THUMBS}/{rid}.jpg", "rb").read() == JPEG  # served under /thumbs (tests use a temp dir)
+    assert open(f"{config.THUMBS}/{rid}.jpg", "rb").read() == JPEG  # served under /thumbs (tests use a temp dir)
 
     url2 = client.put(f"/api/recipes/{rid}/photo", content=JPEG + b"x", headers={"Content-Type": "image/jpeg"}).json()["thumbnail"]
     assert url2 != url  # new URL, so phones don't show the cached old picture
 
     assert client.delete(f"/api/recipes/{rid}/photo").json() == {"thumbnail": None}
     assert client.get(f"/api/recipes/{rid}").json()["thumbnail"] is None
-    assert not os.path.exists(f"{main.THUMBS}/{rid}.jpg")
+    assert not os.path.exists(f"{config.THUMBS}/{rid}.jpg")
 
 
 def test_photo_validation(client, make_recipe, monkeypatch):
     rid = make_recipe("Suppe")
     r = client.put(f"/api/recipes/{rid}/photo", content=b"<html>", headers={"Content-Type": "image/jpeg"})
     assert (r.status_code, r.json()["detail"]) == (415, "Das Foto muss ein JPEG-Bild sein.")
-    monkeypatch.setattr(main, "PHOTO_MAX_BYTES", 10)
+    monkeypatch.setattr(config, "PHOTO_MAX_BYTES", 10)
     r = client.put(f"/api/recipes/{rid}/photo", content=JPEG, headers={"Content-Type": "image/jpeg"})
     assert (r.status_code, r.json()["detail"]) == (413, "Das Foto ist zu groß (höchstens 5 MB).")
     assert client.put("/api/recipes/999/photo", content=JPEG).status_code == 404
@@ -760,7 +761,7 @@ def test_background_import_job(client, monkeypatch):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: {**FAKE_RECIPE, "warnings": ["Nur 2 Zutaten erkannt, bitte prüfen."]})
     job = client.post("/api/imports", json={"url": "https://example.com/suppe", "collection": "Mittag"}).json()
     assert job["status"] == "running" and job["url"] == "https://example.com/suppe"
-    main.import_jobs.join()
+    state.import_jobs.join()
     [done] = [j for j in client.get("/api/imports").json() if j["id"] == job["id"]]
     assert (done["status"], done["title"], done["warnings"]) == ("done", "Suppe", ["Nur 2 Zutaten erkannt, bitte prüfen."])
     assert client.get(f"/api/recipes/{done['recipe_id']}").json()["collection"] == "Mittag"
@@ -773,7 +774,7 @@ def test_failed_background_import_keeps_the_message(client, monkeypatch):
         raise RuntimeError("Seite nicht abrufbar: 404")
     monkeypatch.setattr(importer, "import_one", fail)
     job = client.post("/api/imports", json={"url": "https://example.com/weg"}).json()
-    main.import_jobs.join()
+    state.import_jobs.join()
     [failed] = [j for j in client.get("/api/imports").json() if j["id"] == job["id"]]
     assert (failed["status"], failed["error"], failed["recipe_id"]) == ("failed", "Seite nicht abrufbar: 404", None)
 
@@ -965,8 +966,8 @@ def test_backup_round_trip(client, tmp_path):
 
     assert client.post("/api/backup", json=backup).json() == {"added": 0, "skipped": 1}  # already there
 
-    main.q("DELETE FROM recipes")
-    main.q("DELETE FROM pantry")
+    db.q("DELETE FROM recipes")
+    db.q("DELETE FROM pantry")
     assert client.post("/api/backup", json=backup).json() == {"added": 1, "skipped": 0}
     [new] = client.get("/api/recipes").json()
     assert (new["title"], new["rating"], new["tags"], new["collection"]) == ("Salat", 4, ["Sommer"], "Unsortiert")
@@ -981,7 +982,7 @@ def test_backup_keeps_times_and_nutrition(client):
     client.post("/api/recipes", json=manual(facts=facts))
     backup = client.get("/api/backup").json()
     assert backup["recipes"][0]["facts"] == facts
-    main.q("DELETE FROM recipes")
+    db.q("DELETE FROM recipes")
     client.post("/api/backup", json=backup)
     assert client.get("/api/recipes").json()[0]["facts"] == facts
 
@@ -1006,9 +1007,9 @@ def test_import_from_images(client, monkeypatch):
 def test_jobs_survive_a_restart(client, monkeypatch):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))
     done = client.post("/api/imports", json={"caption": "Text"}).json()
-    main.import_jobs.join()
-    stuck = main.import_jobs.create("https://example.com/haengt")  # still running when the add-on stopped
-    main.init_db()  # next start
+    state.import_jobs.join()
+    stuck = state.import_jobs.create("https://example.com/haengt")  # still running when the add-on stopped
+    schema.init_db()  # next start
     jobs = {j["id"]: j for j in client.get("/api/imports").json()}
     assert jobs[done["id"]]["status"] == "done" and jobs[done["id"]]["title"] == "Suppe"
     assert jobs[stuck]["status"] == "failed" and "neu gestartet" in jobs[stuck]["error"]
@@ -1016,23 +1017,23 @@ def test_jobs_survive_a_restart(client, monkeypatch):
 
 def test_shared_links_run_as_jobs(client, monkeypatch):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))
-    assert main.import_jobs.run_shared("https://example.com/geteilt")["title"] == "Suppe"
+    assert state.import_jobs.run_shared("https://example.com/geteilt")["title"] == "Suppe"
     [job] = client.get("/api/imports").json()
     assert (job["source"], job["status"], job["url"]) == ("share", "done", "https://example.com/geteilt")
 
     def fail(*a, **k):
         raise RuntimeError("kaputt")
     monkeypatch.setattr(importer, "import_one", fail)
-    with pytest.raises(main.RecipeImportError, match="kaputt"):
-        main.import_jobs.run_shared("https://example.com/x")
+    with pytest.raises(jobs.RecipeImportError, match="kaputt"):
+        state.import_jobs.run_shared("https://example.com/x")
 
 
 def test_only_the_last_finished_jobs_are_kept(client, monkeypatch):
-    monkeypatch.setattr(main.ImportJobs, "MAX_KEPT", 2)
+    monkeypatch.setattr(jobs.ImportJobs, "MAX_KEPT", 2)
     for n in range(4):
-        jid = main.import_jobs.create(f"https://example.com/{n}")
-        main.q("UPDATE import_jobs SET status='failed' WHERE id=?", jid)
-    main.import_jobs.create("https://example.com/neu")
+        jid = state.import_jobs.create(f"https://example.com/{n}")
+        db.q("UPDATE import_jobs SET status='failed' WHERE id=?", jid)
+    state.import_jobs.create("https://example.com/neu")
     assert [j["url"][-3:] for j in client.get("/api/imports").json()] == ["neu", "m/3", "m/2"]
 
 
@@ -1089,17 +1090,17 @@ def test_frequent_manual_items(client):
 def test_missing_picture_files_are_forgotten(client, make_recipe, tmp_path):
     gone, kept = make_recipe("Weg"), make_recipe("Da")
     (tmp_path / f"{kept}.jpg").write_bytes(b"\xff\xd8\xff")
-    main.q("UPDATE recipes SET thumbnail='thumbs/' || id || '.jpg?v=1'")
-    main.init_db()
+    db.q("UPDATE recipes SET thumbnail='thumbs/' || id || '.jpg?v=1'")
+    schema.init_db()
     assert {r["title"]: r["thumbnail"] for r in client.get("/api/recipes").json()} == {"Weg": None, "Da": f"thumbs/{kept}.jpg?v=1"}
     assert gone
 
 
 def test_startup_logs_the_instagram_login(monkeypatch, caplog):
     caplog.set_level("INFO")
-    main.log_instagram_login()
-    monkeypatch.setattr(main, "OPTS", {"instagram_cookies": "/nicht/da.txt"})
-    main.log_instagram_login()
+    config.log_instagram_login()
+    monkeypatch.setattr(config, "OPTS", {"instagram_cookies": "/nicht/da.txt"})
+    config.log_instagram_login()
     assert "Instagram login: none" in caplog.text and "not usable: Cookie-Datei /nicht/da.txt nicht gefunden" in caplog.text
 
 
@@ -1168,10 +1169,10 @@ def test_fill_all_missing_facts_in_the_background(client, monkeypatch):
     monkeypatch.setattr(importer, "estimate_ingredients", fake_estimates)
     ids = [client.post("/api/recipes", json=manual(title=t)).json()["id"] for t in ("A", "Bb")]
     fertig = client.post("/api/recipes", json=manual(title="Fertig", facts=FACTS)).json()["id"]
-    main.fill_estimates([client.get(f"/api/recipes/{fertig}").json()])
+    nutrition.fill_estimates([client.get(f"/api/recipes/{fertig}").json()])
     assert client.get("/api/facts").json() == {"missing": 2, "running": False, "done": 0, "failed": 0, "total": 0, "error": None}
     assert client.post("/api/facts").json()["total"] == 2
-    main.facts_filler.join()
+    state.facts_filler.join()
     assert client.get("/api/facts").json() == {"missing": 0, "running": False, "done": 2, "failed": 0, "total": 2, "error": None}
     assert [client.get(f"/api/recipes/{i}").json()["facts"]["prep_minutes"] for i in ids] == [1, 2]
 
@@ -1186,9 +1187,9 @@ def test_fill_all_stops_after_failures_in_a_row(client, monkeypatch):
     for t in "ABCDE":
         client.post("/api/recipes", json=manual(title=t))
     client.post("/api/facts")
-    main.facts_filler.join()
+    state.facts_filler.join()
     status = client.get("/api/facts").json()
-    assert len(calls) == main.FactsFiller.STOP_AFTER == 3
+    assert len(calls) == jobs.FactsFiller.STOP_AFTER == 3
     assert (status["missing"], status["failed"], status["running"]) == (5, 3, False)
     assert "Kein API-Key" in status["error"]
 
@@ -1238,7 +1239,7 @@ def test_plan_entry_without_recipe_edit_copy_delete(client):
 
 def test_plan_entry_without_recipe_in_the_sensors(client):
     client.post("/api/plan", json={"day": TODAY.isoformat(), "title": "Essen bei Oma", "meal": "Mittag"})
-    assert main.plan_of_day(TODAY) == [{"title": "Essen bei Oma", "meal": "Mittag", "servings": None, "leftover": False,
+    assert plan_of_day(TODAY) == [{"title": "Essen bei Oma", "meal": "Mittag", "servings": None, "leftover": False,
                                         "frozen": [], "meat_fish": [], "thaw": []}]
 
 

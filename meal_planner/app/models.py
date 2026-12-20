@@ -1,0 +1,330 @@
+"""Request bodies of the API (Pydantic) and the German labels of their fields."""
+from datetime import date
+from typing import Annotated, Literal
+from urllib.parse import urlparse
+
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+
+from app import importer, products
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+IngredientName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+TagName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
+PlanTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Per100 = Annotated[float, Field(ge=0, le=100)]
+
+MEALS = ("Frühstück", "Mittag", "Abend")  # optional slot of a plan entry, in day order
+
+
+def unique_names(names):
+    """Without empty names and case-insensitive duplicates, first spelling kept."""
+    seen, result = set(), []
+    for n in names:
+        if n and n.casefold() not in seen:
+            seen.add(n.casefold())
+            result.append(n)
+    return result
+
+
+# --- Recipes and imports -------------------------------------------------------
+
+class ImportIn(BaseModel):
+    url: str | None = None
+    caption: str | None = None
+    collection: str = "Unsortiert"
+    force: bool = False  # import even if the link is already saved
+    # Photos/screenshots of a recipe as base64 JPEGs (the frontend scales them down).
+    images: list[Annotated[str, StringConstraints(max_length=4_000_000)]] | None = Field(None, max_length=importer.MAX_IMAGES)
+
+
+class IngredientIn(BaseModel):
+    """Same shape the importer produces, so manual and imported recipes are interchangeable."""
+    name: RequiredText
+    amount: float | None = Field(None, ge=0)
+    unit: Literal[tuple(importer.UNITS)] | None = None
+    note: Text | None = None  # variant that matters when buying ("light"); shown on the shopping list
+    prep: Text | None = None  # preparation hint ("gewürfelt"); only shown in the recipe
+    category: Literal[tuple(importer.CATEGORIES)] = "Sonstiges"
+
+    @field_validator("note", "prep")
+    @classmethod
+    def empty_note_is_none(cls, v):
+        return v or None
+
+
+class NutritionIn(BaseModel):
+    """Per serving."""
+    kcal: int | None = Field(None, ge=0, le=10000)
+    protein: int | None = Field(None, ge=0, le=1000)
+    carbs: int | None = Field(None, ge=0, le=1000)
+    fat: int | None = Field(None, ge=0, le=1000)
+
+
+class FactsIn(BaseModel):
+    """Times and nutrition (decision 0033); *_estimated: guessed by the model, not from the source."""
+    prep_minutes: int | None = Field(None, ge=0, le=10000)
+    cook_minutes: int | None = Field(None, ge=0, le=10000)
+    times_estimated: bool = False
+    nutrition: NutritionIn | None = None
+    nutrition_estimated: bool = False
+
+
+class RecipeIn(BaseModel):
+    """Manual creation and full edit of a recipe (thumbnail is kept as is)."""
+    title: RequiredText
+    servings: int = Field(ge=1, le=100)
+    collection: Text = "Unsortiert"
+    source_url: str | None = None
+    ingredients: list[IngredientIn] = Field(default_factory=list, max_length=200)
+    steps: list[str] = Field(default_factory=list, max_length=100)
+    tags: list[TagName] | None = Field(None, max_length=20)  # None keeps the stored tags
+    facts: FactsIn | None = None  # omitted: kept; null or no values: removed
+
+    @field_validator("tags")
+    @classmethod
+    def clean_tags(cls, v):
+        return None if v is None else unique_names(v)
+
+    @field_validator("collection")
+    @classmethod
+    def default_collection(cls, v):
+        return v or "Unsortiert"
+
+    @field_validator("steps")
+    @classmethod
+    def drop_empty_steps(cls, v):
+        return [s.strip() for s in v if s.strip()]
+
+    @field_validator("source_url")
+    @classmethod
+    def http_only(cls, v):
+        v = (v or "").strip() or None
+        if v and urlparse(v).scheme not in ("http", "https"):
+            raise ValueError("only http(s) links")
+        return v
+
+
+class NotesIn(BaseModel):
+    notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
+
+
+class RatingIn(BaseModel):
+    rating: int | None = Field(None, ge=1, le=5)  # None removes the rating
+
+
+# --- Plan ----------------------------------------------------------------------
+
+class PlanIn(BaseModel):
+    """One day, or several days. meal_prep: cook once on the first day for all of them; the
+    other days eat the leftovers (decision 0028). servings are per day.
+    Instead of recipe_id a title: an entry without recipe, only as a reminder (decision 0035)."""
+    day: date | None = None
+    days: list[date] | None = Field(None, max_length=14)
+    recipe_id: int | None = None
+    title: PlanTitle | None = None
+    servings: int | None = Field(None, ge=1, le=100)
+    meal_prep: bool = False
+    meal: Literal[MEALS] | None = None
+    leftover_of: int | None = None  # one day only: eats the leftovers of this entry (undo of a delete)
+
+
+class PlanMoveIn(BaseModel):
+    day: date | None = None
+    title: PlanTitle | None = None  # entries without recipe only
+    # Ingredients in the freezer for this entry (decision 0036); None keeps, [] clears. Recipe entries only.
+    thaw: list[IngredientName] | None = Field(None, max_length=50)
+    servings: int | None = Field(None, ge=1, le=100)
+    meal: Literal[(*MEALS, "")] | None = None  # "" removes the slot, None keeps it
+
+
+class PlanCopyIn(BaseModel):
+    source: date  # first day of the week to copy
+    target: date  # first day it is copied to
+    days: int = Field(7, ge=1, le=31)
+
+
+# --- Shopping list and pantry ----------------------------------------------------
+
+class ListServingsIn(BaseModel):
+    servings: int | None = Field(None, ge=1, le=100)
+    excluded: list[IngredientName] | None = Field(None, max_length=200)
+
+
+class ListRecipeIn(BaseModel):
+    """Either a plan entry, or a recipe (with optional servings) without plan entry.
+    excluded: ingredient names left off the list; None = the pantry staples."""
+    plan_id: int | None = None
+    recipe_id: int | None = None
+    servings: int | None = Field(None, ge=1)
+    excluded: list[IngredientName] | None = Field(None, max_length=200)
+
+
+class PantryIn(BaseModel):
+    name: IngredientName
+    have: bool
+
+
+class RangeIn(BaseModel):
+    start: date  # inclusive
+    end: date  # exclusive
+
+
+class ItemIn(BaseModel):
+    name: str = Field(max_length=200)
+
+
+class CheckIn(BaseModel):
+    checked: bool
+
+
+class RestoreRecipeIn(BaseModel):
+    """A recipe that was on the list, as the delete answered it."""
+    plan_id: int | None = None
+    recipe_id: int
+    servings: int = Field(ge=1, le=1000)
+    excluded: list[IngredientName] = Field([], max_length=200)
+
+
+class RestoreItemIn(BaseModel):
+    """An item that was on the list. manual=False: derived from a recipe, only its state is restored."""
+    name: RequiredText
+    amount: float | None = Field(None, ge=0, le=1_000_000)
+    unit: Text | None = None
+    category: Text | None = None
+    note: Text | None = None
+    to_taste: bool = False
+    checked: bool = False
+    manual: bool = False
+    cleared: bool = False
+
+
+class RestoreIn(BaseModel):
+    """Undo of a removal from the shopping list (decision 0048)."""
+    recipes: list[RestoreRecipeIn] = Field([], max_length=200)
+    items: list[RestoreItemIn] = Field([], max_length=2000)
+
+
+class CheckByKeyIn(BaseModel):
+    """Check-off addressed by (name, unit): item ids change on every rebuild_list()."""
+    name: RequiredText
+    unit: Text | None = None
+    checked: bool
+
+
+# --- Products (decision 0034) ------------------------------------------------------
+
+class PortionIn(BaseModel):
+    name: RequiredText
+    grams: float = Field(gt=0, le=10000)
+
+
+class ProductIn(BaseModel):
+    """A product with its values per 100 g (or 100 ml). image_url: picture to download (Open Food Facts);
+    photo: own picture as base64 JPEG; neither: the picture stays as it is."""
+    ean: str | None = None
+    name: RequiredText
+    brand: Text | None = None
+    quantity: Text | None = None
+    package_grams: float | None = Field(None, gt=0, le=100000)
+    piece_grams: float | None = Field(None, gt=0, le=100000)
+    kcal: float | None = Field(None, ge=0, le=1000)
+    protein: Per100 | None = None
+    carbs: Per100 | None = None
+    fat: Per100 | None = None
+    saturated_fat: Per100 | None = None
+    sugar: Per100 | None = None
+    fiber: Per100 | None = None
+    salt: Per100 | None = None
+    portions: list[PortionIn] = Field(default_factory=list, max_length=10)
+    source: Literal["openfoodfacts", "photo", "manual"] = "manual"
+    image_url: str | None = None
+    photo: Annotated[str, StringConstraints(max_length=8_000_000)] | None = None
+
+    @field_validator("ean")
+    @classmethod
+    def check_ean(cls, v):
+        v = "".join((v or "").split()) or None
+        if v and not products.valid_ean(v):
+            raise ValueError("invalid EAN")
+        return v
+
+    @field_validator("brand", "quantity")
+    @classmethod
+    def empty_is_none(cls, v):
+        return v or None
+
+
+class ProductPhotosIn(BaseModel):
+    images: list[Annotated[str, StringConstraints(max_length=4_000_000)]] = Field(min_length=1, max_length=2)
+
+
+class BarcodePhotoIn(BaseModel):
+    image: Annotated[str, StringConstraints(max_length=4_000_000)]
+
+
+class ProductLinkIn(BaseModel):
+    name: IngredientName
+    product_id: int | None = None  # None removes the link
+
+
+# --- Ernährungstagebuch (decision 0042) ----------------------------------------------
+
+class EatenIn(BaseModel):
+    """A planned meal (plan_id) or, from the cooking mode, a recipe (recipe_id) eaten today. kcal: per
+    portion, for a meal without known values (asked in the app)."""
+    plan_id: int | None = None
+    recipe_id: int | None = None
+    kcal: float | None = Field(None, ge=0, le=20000)
+
+
+# --- Collections and ingredients -------------------------------------------------------
+
+class CollectionIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class MergeIn(BaseModel):
+    names: Annotated[list[IngredientName], Field(min_length=1)]
+    target: IngredientName
+
+
+# --- Backup (decision 0029) -------------------------------------------------------------
+
+BACKUP_FORMAT = "essensplaner"
+
+
+class BackupRecipe(RecipeIn):
+    rating: int | None = Field(None, ge=1, le=5)
+    notes: Annotated[str, StringConstraints(max_length=2000)] | None = None
+    photo: str | None = None  # base64 JPEG of an own or downloaded picture
+
+
+class BackupProduct(ProductIn):
+    links: list[IngredientName] = Field(default_factory=list, max_length=500)  # linked ingredient names
+
+
+class BackupIn(BaseModel):
+    format: Literal[BACKUP_FORMAT]
+    recipes: list[BackupRecipe] = Field(max_length=10000)
+    collections: list[Text] = Field(default_factory=list, max_length=1000)
+    pantry: list[IngredientName] = Field(default_factory=list, max_length=10000)
+    products: list[BackupProduct] = Field(default_factory=list, max_length=10000)
+
+
+# German labels for validation errors; FastAPI's default messages are English.
+FIELD_LABELS = {
+    "title": "Titel", "servings": "Portionen", "collection": "Sammlung", "source_url": "Quelle",
+    "ingredients": "Zutaten", "steps": "Zubereitung", "name": "Name", "amount": "Menge", "unit": "Einheit",
+    "note": "Hinweis", "category": "Kategorie", "day": "Datum", "recipe_id": "Rezept", "plan_id": "Planeintrag",
+    "start": "Start", "end": "Ende", "days": "Tage", "checked": "Abgehakt", "url": "Link", "caption": "Text",
+    "names": "Zutaten", "target": "Neuer Name", "rating": "Bewertung", "prep": "Zubereitungshinweis",
+    "tags": "Schlagwörter", "force": "Trotzdem importieren", "meal_prep": "Meal Prep",
+    "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen", "facts": "Zeiten und Nährwerte", "prep_minutes": "Arbeitszeit",
+    "cook_minutes": "Koch-/Backzeit", "kcal": "kcal", "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett", "excluded": "Weggelassene Zutaten", "have": "Vorrat", "recipes": "Rezepte",
+    "format": "Format", "ean": "EAN", "brand": "Marke", "quantity": "Füllmenge", "package_grams": "Packungsgewicht",
+    "piece_grams": "Gewicht pro Stück", "saturated_fat": "Gesättigte Fettsäuren", "sugar": "Zucker",
+    "fiber": "Ballaststoffe", "salt": "Salz", "portions": "Portionen", "grams": "Gramm", "image_url": "Bild",
+    "photo": "Foto", "product_id": "Produkt", "thaw": "Im Tiefkühler", "image": "Foto", "products": "Produkte", "links": "Zutaten",
+    "eid": "Eintrag", "items": "Artikel", "to_taste": "Nach Belieben", "manual": "Von Hand", "cleared": "Entfernt",
+}

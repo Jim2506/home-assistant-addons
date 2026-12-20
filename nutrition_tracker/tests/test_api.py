@@ -3,7 +3,7 @@ import uuid
 
 from fastapi.testclient import TestClient
 
-from app import llm, main, products
+from app import db, llm, main, products
 from conftest import REAL_CALL_TOOL
 
 DAY = "2026-12-21"
@@ -26,7 +26,7 @@ def enter(client, product_id=None, eid=None, **body):
 def test_person_comes_from_the_ingress_headers(client):
     me = client.get("/api/profile").json()["person"]
     assert me == {"id": "u-anna", "name": "Anna", "identified": True}
-    assert main.q("SELECT id, name FROM persons") == [{"id": "u-anna", "name": "Anna"}]
+    assert db.q("SELECT id, name FROM persons") == [{"id": "u-anna", "name": "Anna"}]
 
 
 def test_without_headers_everything_belongs_to_one_local_person():
@@ -37,7 +37,7 @@ def test_without_headers_everything_belongs_to_one_local_person():
 def test_renamed_ha_user_is_updated(client):
     client.get("/api/profile")
     TestClient(main.app, headers={"X-Remote-User-Id": "u-anna", "X-Remote-User-Name": "anna.m"}).get("/api/profile")
-    assert main.q("SELECT name FROM persons") == [{"name": "anna.m"}]
+    assert db.q("SELECT name FROM persons") == [{"name": "anna.m"}]
 
 
 def test_profile_defaults(client):
