@@ -27,8 +27,20 @@ const cartChip = (p) => html`
     data-act="toggleCart" data-plan="${p.id}" data-list="${p.list_id ?? ''}">
     ${icon(p.list_id ? 'cartCheck' : 'cartPlus')}${p.list_id ? 'Auf der Liste' : 'Einkaufsliste'}</button>`;
 
+// An entry without recipe (decision 0035): only its text, as a reminder; tapping it opens the menu.
+const freeMeal = (p) => html`
+  <div class="card meal free" data-act="mealMenu" data-id="${p.id}">
+    <span class="ph">${icon('note')}</span>
+    <div class="body">
+      <b>${p.title}</b>
+      <small>${p.meal ? `${p.meal} · ` : ''}Ohne Rezept</small>
+    </div>
+    <button class="icon-btn" data-act="mealMenu" data-id="${p.id}"
+      title="Ändern oder entfernen" aria-label="${p.title} ändern oder entfernen">${icon('more')}</button>
+  </div>`;
+
 // Leftover entries (meal prep, decision 0028) aren't shopped for: their cook day is.
-const meal = (p) => html`
+const meal = (p) => (p.recipe_id == null ? freeMeal(p) : html`
   <div class="card meal" data-act="showRecipe" data-id="${p.recipe_id}" data-servings="${p.servings}">
     ${thumb(p.thumbnail, p.title)}
     <div class="body">
@@ -38,7 +50,7 @@ const meal = (p) => html`
     </div>
     <button class="icon-btn" data-act="mealMenu" data-id="${p.id}"
       title="Ändern oder entfernen" aria-label="${p.title} ändern oder entfernen">${icon('more')}</button>
-  </div>`;
+  </div>`);
 
 registerView('plan', async () => {
   // The week before is loaded too: an empty week can take it over.
@@ -69,13 +81,13 @@ registerView('plan', async () => {
       <section class="day ${day === today ? 'today' : ''} ${meals.length ? '' : 'empty-day'}">
         <div class="day-hd">
           <h4>${dayName(d)} <span>${dayDate(d)}</span>${day === today ? html` <em>Heute</em>` : ''}</h4>
-          <button class="icon-btn" data-act="planDialog" data-day="${day}" title="Rezept planen" aria-label="Rezept planen am ${long(d)}">${icon('plus')}</button>
+          <button class="icon-btn" data-act="planDialog" data-day="${day}" title="Essen planen" aria-label="Essen planen am ${long(d)}">${icon('plus')}</button>
         </div>
         ${meals.map(meal)}
       </section>`;
     })}
-    ${entries.length ? html`<button class="btn block" data-act="weekToList">${icon('cartPlus')}Woche auf die Einkaufsliste</button>`
-      : html`<p class="empty">Für diese Woche ist noch nichts geplant. Mit + an einem Tag ein Rezept einplanen.</p>`}`;
+    ${entries.some((p) => p.recipe_id != null) ? html`<button class="btn block" data-act="weekToList">${icon('cartPlus')}Woche auf die Einkaufsliste</button>` : ''}
+    ${entries.length ? '' : html`<p class="empty">Für diese Woche ist noch nichts geplant. Mit + an einem Tag ein Rezept oder einen eigenen Eintrag einplanen.</p>`}`;
 });
 
 on('shiftWeek', (el) => {
@@ -90,9 +102,8 @@ on('thisWeek', () => {
 // + at a day: that day is preselected; more days can be picked (decision 0028).
 on('planDialog', async (el) => {
   const recipes = await api('recipes');
-  if (!recipes.length) return toast('Erst ein Rezept hinzufügen, dann kann es eingeplant werden.');
   const start = fromIso(el.dataset.day);
-  planForm({ recipes, recipeId: recipes[0].id, servings: recipes[0].servings, start, after: 'planner' });
+  planForm({ recipes, recipeId: recipes[0]?.id, servings: recipes[0]?.servings, start, after: 'planner', free: !recipes.length });
 });
 
 // --- Change, move or remove a planned meal -----------------------------------------------
@@ -106,7 +117,8 @@ on('mealMenu', (el) => {
     ${p.leftover_of ? html`<p class="mut">Reste vom ${dayShort(p.leftover_day)}.</p>` : ''}
     <div class="two">
       <label>Tag<select id="md">${days.map((d) => html`<option value="${iso(d)}" ${iso(d) === p.day ? html`selected` : ''}>${long(d)}</option>`)}</select></label>
-      <label>Portionen<input id="mp" type="number" min="1" max="100" value="${p.servings}"></label>
+      ${p.recipe_id == null ? html`<label>Was gibt es?<input id="mt" maxlength="100" value="${p.title}"></label>`
+        : html`<label>Portionen<input id="mp" type="number" min="1" max="100" value="${p.servings}"></label>`}
     </div>
     <label>Mahlzeit${mealSelect('mm', p.meal || '')}</label>
     <div class="actions">
@@ -119,7 +131,10 @@ on('mealMenu', (el) => {
 on('saveMeal', async (el) => {
   const p = byId(el.dataset.id);
   const day = $('#md').value;
-  await api('plan/' + p.id, 'PUT', { day, servings: +$('#mp').value || null, meal: $('#mm').value });
+  const free = p.recipe_id == null;
+  if (free && !$('#mt').value.trim()) return toast('Bitte eintragen, was es gibt.');
+  await api('plan/' + p.id, 'PUT', free ? { day, title: $('#mt').value.trim(), meal: $('#mm').value }
+    : { day, servings: +$('#mp').value || null, meal: $('#mm').value });
   closeDialog();
   await render();
   if (day !== p.day) toast(`„${p.title}“ verschoben auf ${long(fromIso(day))}`);
@@ -134,6 +149,10 @@ on('deletePlan', async (el) => {
   toast(`„${p.title}“ entfernt`, {
     action: 'Rückgängig',
     run: async () => {
+      if (p.recipe_id == null) {
+        await api('plan', 'POST', { day: p.day, title: p.title, meal: p.meal });
+        return render();
+      }
       const again = await api('plan', 'POST', { day: p.day, recipe_id: p.recipe_id, servings: p.servings, meal: p.meal, leftover_of: p.leftover_of })
         .catch(() => api('plan', 'POST', { day: p.day, recipe_id: p.recipe_id, servings: p.servings, meal: p.meal })); // cook day gone meanwhile
       if (p.list_id) await api('shopping/recipes', 'POST', { plan_id: again.id });

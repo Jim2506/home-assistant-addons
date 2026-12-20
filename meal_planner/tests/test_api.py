@@ -1126,3 +1126,52 @@ def test_fill_all_stops_after_failures_in_a_row(client, monkeypatch):
     assert len(calls) == main.FactsFiller.STOP_AFTER == 3
     assert (status["missing"], status["failed"], status["running"]) == (5, 3, False)
     assert "Kein API-Key" in status["error"]
+
+
+# --- Plan entries without recipe (decision 0035) ----------------------------------------------
+
+def test_plan_entry_without_recipe(client, make_recipe):
+    rid = make_recipe("Curry", ings=[ONION])
+    r = client.post("/api/plan", json={"days": [TODAY.isoformat(), (TODAY + timedelta(days=1)).isoformat()],
+                                       "title": "  Essen bei Oma ", "meal": "Mittag", "servings": 4, "meal_prep": True})
+    assert len(r.json()["ids"]) == 2
+    plan(client, rid)
+    week = client.get(f"/api/plan?start={TODAY.isoformat()}&days=2").json()
+    free = [p for p in week if p["recipe_id"] is None]
+    assert [(p["title"], p["meal"], p["servings"], p["leftover_of"]) for p in free] == [("Essen bei Oma", "Mittag", None, None)] * 2
+    assert [p["title"] for p in week if p["day"] == TODAY.isoformat()] == ["Essen bei Oma", "Curry"]  # Mittag first
+
+
+@pytest.mark.parametrize("body,status", [
+    ({}, 400), ({"recipe_id": 1, "title": "X"}, 400), ({"title": "   "}, 422), ({"title": "x" * 101}, 422),
+])
+def test_plan_entry_needs_recipe_or_text(client, make_recipe, body, status):
+    make_recipe()
+    assert client.post("/api/plan", json={"day": TODAY.isoformat(), **body}).status_code == status
+
+
+def test_plan_entry_without_recipe_is_not_shopped(client, make_recipe):
+    pid = client.post("/api/plan", json={"day": TODAY.isoformat(), "title": "Pizza bestellen"}).json()["id"]
+    r = client.post("/api/shopping/recipes", json={"plan_id": pid})
+    assert r.status_code == 400 and "ohne Rezept" in r.json()["detail"]
+    plan(client, make_recipe("Curry", ings=[ONION]))
+    end = (TODAY + timedelta(days=1)).isoformat()
+    assert client.post("/api/shopping/recipes/range", json={"start": TODAY.isoformat(), "end": end}).json() == {"added": 1}
+
+
+def test_plan_entry_without_recipe_edit_copy_delete(client):
+    pid = client.post("/api/plan", json={"day": TODAY.isoformat(), "title": "Grillen"}).json()["id"]
+    client.put(f"/api/plan/{pid}", json={"title": "Grillen bei Tom", "servings": 5, "meal": "Abend"})
+    [p] = client.get(f"/api/plan?start={TODAY.isoformat()}&days=1").json()
+    assert (p["title"], p["servings"], p["meal"]) == ("Grillen bei Tom", None, "Abend")
+    target = TODAY + timedelta(days=7)
+    client.post("/api/plan/copy", json={"source": TODAY.isoformat(), "target": target.isoformat(), "days": 1})
+    assert client.get(f"/api/plan?start={target.isoformat()}&days=1").json()[0]["title"] == "Grillen bei Tom"
+    client.delete(f"/api/plan/{pid}")
+    assert client.get(f"/api/plan?start={TODAY.isoformat()}&days=1").json() == []
+
+
+def test_plan_entry_without_recipe_in_the_sensors(client):
+    client.post("/api/plan", json={"day": TODAY.isoformat(), "title": "Essen bei Oma", "meal": "Mittag"})
+    assert main.plan_of_day(TODAY) == [{"title": "Essen bei Oma", "meal": "Mittag", "servings": None, "leftover": False,
+                                        "frozen": [], "meat_fish": []}]

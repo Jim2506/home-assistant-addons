@@ -196,6 +196,8 @@ MIGRATIONS = (
     ("shopping.to_taste", lambda c: ensure_column(c, "shopping", "to_taste", "to_taste INTEGER DEFAULT 0")),
     # Working/cooking time and nutrition per serving as JSON, NULL = not determined yet (decision 0033).
     ("recipes.facts", lambda c: ensure_column(c, "recipes", "facts", "facts TEXT")),
+    # Own text of a plan entry without recipe ("Essen bei Oma"); recipe_id is NULL then (decision 0035).
+    ("plan.title", lambda c: ensure_column(c, "plan", "title", "title TEXT")),
 )
 
 
@@ -375,12 +377,17 @@ class RecipeIn(BaseModel):
 MEALS = ("Frühstück", "Mittag", "Abend")  # optional slot of a plan entry, in day order
 
 
+PlanTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
 class PlanIn(BaseModel):
     """One day, or several days. meal_prep: cook once on the first day for all of them; the
-    other days eat the leftovers (decision 0028). servings are per day."""
+    other days eat the leftovers (decision 0028). servings are per day.
+    Instead of recipe_id a title: an entry without recipe, only as a reminder (decision 0035)."""
     day: date | None = None
     days: list[date] | None = Field(None, max_length=14)
-    recipe_id: int
+    recipe_id: int | None = None
+    title: PlanTitle | None = None
     servings: int | None = Field(None, ge=1, le=100)
     meal_prep: bool = False
     meal: Literal[MEALS] | None = None
@@ -389,6 +396,7 @@ class PlanIn(BaseModel):
 
 class PlanMoveIn(BaseModel):
     day: date | None = None
+    title: PlanTitle | None = None  # entries without recipe only
     servings: int | None = Field(None, ge=1, le=100)
     meal: Literal[(*MEALS, "")] | None = None  # "" removes the slot, None keeps it
 
@@ -498,7 +506,7 @@ def plan_of_day(day):
     meals = []
     for r in get_plan(day, 1):
         leftover = bool(r["leftover_of"])
-        ings = [] if leftover else recipe(r["recipe_id"])["ingredients"]
+        ings = [] if leftover or not r["recipe_id"] else recipe(r["recipe_id"])["ingredients"]
         meals.append({"title": r["title"], "meal": r["meal"], "servings": r["servings"], "leftover": leftover,
                       **{key: [i["name"] for i in ings if i.get("category") == cat] for key, cat in THAW_CATEGORIES.items()}})
     return meals
@@ -1434,13 +1442,16 @@ def merge_ingredients(b: MergeIn):
 @app.get("/api/plan")
 def get_plan(start: date, days: Annotated[int, Query(ge=1, le=62)] = 7):
     """Plan entries in range; list_id is the shopping_recipes id if the entry is on the list.
-    leftover_of/leftover_day: the entry eats the leftovers of that (cook day) entry."""
+    leftover_of/leftover_day: the entry eats the leftovers of that (cook day) entry.
+    recipe_id NULL: an entry without recipe, title is its own text (decision 0035)."""
     end = start + timedelta(days=days)
     return q(
-        "SELECT p.id,p.day,p.servings,p.recipe_id,p.meal,p.leftover_of,lp.day leftover_day,r.title,r.thumbnail,s.id list_id "
-        "FROM plan p JOIN recipes r ON r.id=p.recipe_id LEFT JOIN shopping_recipes s ON s.plan_id=p.id "
+        "SELECT p.id,p.day,p.servings,p.recipe_id,p.meal,p.leftover_of,lp.day leftover_day,"
+        "coalesce(r.title,p.title) title,r.thumbnail,s.id list_id "
+        "FROM plan p LEFT JOIN recipes r ON r.id=p.recipe_id LEFT JOIN shopping_recipes s ON s.plan_id=p.id "
         "LEFT JOIN plan lp ON lp.id=p.leftover_of "
-        "WHERE p.day>=? AND p.day<? ORDER BY p.day, " + MEAL_ORDER + ", p.id",
+        "WHERE p.day>=? AND p.day<? AND (p.recipe_id IS NULL OR r.id IS NOT NULL) "
+        "ORDER BY p.day, " + MEAL_ORDER + ", p.id",
         start.isoformat(), end.isoformat(),
     )
 
@@ -1449,9 +1460,9 @@ def get_plan(start: date, days: Annotated[int, Query(ge=1, le=62)] = 7):
 MEAL_ORDER = "CASE p.meal " + " ".join(f"WHEN '{m}' THEN {n}" for n, m in enumerate(MEALS)) + f" ELSE {len(MEALS)} END"
 
 
-def insert_plan(c, day, recipe_id, servings, leftover_of=None, meal=None):
-    return run(c, "INSERT INTO plan(day,recipe_id,servings,leftover_of,meal) VALUES(?,?,?,?,?)",
-               day.isoformat() if isinstance(day, date) else day, recipe_id, servings, leftover_of, meal)
+def insert_plan(c, day, recipe_id, servings, leftover_of=None, meal=None, title=None):
+    return run(c, "INSERT INTO plan(day,recipe_id,servings,leftover_of,meal,title) VALUES(?,?,?,?,?,?)",
+               day.isoformat() if isinstance(day, date) else day, recipe_id, servings, leftover_of, meal, title)
 
 
 @app.post("/api/plan")
@@ -1461,6 +1472,12 @@ def add_plan(b: PlanIn):
     days = sorted(set(b.days or ([b.day] if b.day else [])))
     if not days:
         raise HTTPException(400, "Mindestens einen Tag auswählen")
+    if (b.recipe_id is None) == (b.title is None):
+        raise HTTPException(400, "Rezept oder Text nötig")
+    if b.title is not None:  # a reminder without recipe: no servings, nothing to shop or to prep
+        with tx() as c:
+            ids = [insert_plan(c, d, None, None, meal=b.meal, title=b.title) for d in days]
+        return {"id": ids[0], "ids": ids}
     with tx() as c:
         rec = run(c, "SELECT servings FROM recipes WHERE id=?", b.recipe_id)
         if not rec:
@@ -1515,24 +1532,27 @@ def copy_plan(b: PlanCopyIn):
     if not shift:
         raise HTTPException(400, "Quell- und Zielwoche sind gleich")
     with tx() as c:
-        rows = run(c, "SELECT id,day,recipe_id,servings,leftover_of,meal FROM plan WHERE day>=? AND day<? ORDER BY day,id",
+        rows = run(c, "SELECT id,day,recipe_id,servings,leftover_of,meal,title FROM plan WHERE day>=? AND day<? ORDER BY day,id",
                    b.source.isoformat(), (b.source + timedelta(days=b.days)).isoformat())
         new_ids = {}
         for r in rows:  # cook days come before their leftovers
             new_ids[r["id"]] = insert_plan(c, date.fromisoformat(r["day"]) + shift, r["recipe_id"], r["servings"],
-                                           new_ids.get(r["leftover_of"]), r["meal"])
+                                           new_ids.get(r["leftover_of"]), r["meal"], r["title"])
     return {"added": len(rows), "ids": list(new_ids.values())}  # ids: for undo
 
 
 @app.put("/api/plan/{pid}")
 def update_plan(pid: int, b: PlanMoveIn):
-    """Move an entry to another day and/or change its servings (the list keeps its own servings)."""
+    """Move an entry to another day and/or change its servings (the list keeps its own servings),
+    or the text of an entry without recipe."""
     with tx() as c:
-        if not run(c, "SELECT id FROM plan WHERE id=?", pid):
+        if not (row := run(c, "SELECT recipe_id FROM plan WHERE id=?", pid)):
             raise HTTPException(404, "Planeintrag nicht gefunden")
+        if b.title and row[0]["recipe_id"] is None:
+            run(c, "UPDATE plan SET title=? WHERE id=?", b.title, pid)
         if b.day:
             run(c, "UPDATE plan SET day=? WHERE id=?", b.day.isoformat(), pid)
-        if b.servings:
+        if b.servings and row[0]["recipe_id"] is not None:
             run(c, "UPDATE plan SET servings=? WHERE id=?", b.servings, pid)
         if b.meal is not None:
             run(c, "UPDATE plan SET meal=? WHERE id=?", b.meal or None, pid)
@@ -1672,6 +1692,8 @@ def add_list_recipe(b: ListRecipeIn):
                 raise HTTPException(404, "Planeintrag nicht gefunden")
             if p[0]["leftover_of"]:
                 raise HTTPException(400, "Reste werden nicht eingekauft: das Rezept steht am Kochtag auf der Liste")
+            if p[0]["recipe_id"] is None:
+                raise HTTPException(400, "Ein Eintrag ohne Rezept hat nichts zum Einkaufen")
             existing = run(c, "SELECT id FROM shopping_recipes WHERE plan_id=?", b.plan_id)
             if existing:
                 return {"id": existing[0]["id"]}
@@ -1696,7 +1718,7 @@ def add_list_range(b: RangeIn):
     pantry staples. Leftover entries are skipped: their cook day buys for them."""
     with tx() as c:
         entries = run(c, "SELECT p.id,p.recipe_id,p.servings FROM plan p WHERE p.day>=? AND p.day<? "
-                         "AND p.leftover_of IS NULL AND NOT EXISTS (SELECT 1 FROM shopping_recipes s WHERE s.plan_id=p.id)",
+                         "AND p.recipe_id IS NOT NULL AND p.leftover_of IS NULL AND NOT EXISTS (SELECT 1 FROM shopping_recipes s WHERE s.plan_id=p.id)",
                       b.start.isoformat(), b.end.isoformat())
         for p in entries:
             run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(?,?,?,?)",

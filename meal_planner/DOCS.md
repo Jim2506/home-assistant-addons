@@ -108,6 +108,7 @@ Für längere Rezepte geht es oft schneller, den Text in das Textfeld beim Impor
 ## Planer
 
 - **+** an einem Tag plant ein Rezept ein. Weitere Tage lassen sich gleich mit antippen: das Rezept steht dann an jedem dieser Tage im Plan und wird für jeden Tag eingekauft.
+- **Ohne Rezept:** Beim **+** oben **Ohne Rezept** wählen und eintragen, was es gibt, z. B. „Essen bei Oma“ oder „Pizza bestellen“. Der Eintrag erinnert nur daran, dass der Tag verplant ist: ohne Portionen, ohne Einkauf, ohne Nährwerte. Über **⋮** lassen sich Text, Tag und Mahlzeit ändern.
 - **Meal Prep:** Sind mehrere Tage gewählt, einmal kochen und an den anderen Tagen die Reste essen: **Meal Prep** ankreuzen. Am ersten Tag steht das Rezept mit den Portionen für alle Tage („Meal Prep“), an den anderen Tagen „Reste vom …“. Eingekauft wird nur für den Kochtag.
 - **Mahlzeit:** Beim Einplanen oder über **⋮** lässt sich **Frühstück**, **Mittag** oder **Abend** wählen. Ein Tag zeigt die Gerichte in dieser Reihenfolge, Gerichte ohne Mahlzeit („Egal“) danach.
 - **⋮** an einem Gericht: auf einen anderen Tag verschieben, Portionen oder Mahlzeit ändern oder **Entfernen**; **Rückgängig** im Hinweis unten holt ein entferntes Gericht zurück.

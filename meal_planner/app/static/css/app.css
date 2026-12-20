@@ -186,6 +186,9 @@ label.row { cursor: pointer; }
 .card.meal .body { flex: 1; min-width: 0; padding: 10px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .card.meal .body b { padding: 0; flex: none; }
 .card.meal > img, .card.meal > .ph { width: 88px; height: auto; min-height: 96px; }
+/* Entry without recipe (decision 0035): a slim card with a note icon instead of a picture */
+.card.meal.free > .ph { width: 56px; min-height: 64px; background: var(--tint); color: var(--primary-color); }
+.card.meal.free { cursor: pointer; }
 
 /* Chips: small info labels and toggles */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }

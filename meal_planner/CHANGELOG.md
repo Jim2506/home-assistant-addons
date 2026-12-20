@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.0
+
+- Planner: entries without a recipe. "+" at a day → "Ohne Rezept" and type what there is, e.g. "Essen bei Oma" or "Pizza bestellen". A reminder that the day is taken: no servings, nothing on the shopping list, no nutrition. Text, day and meal slot can be changed via "⋮"; it is also shown in the HA plan sensors.
+
 ## 0.24.0
 
 - Produkte: scan the barcode of a product you buy (camera, photo of the barcode, or typing the number). Name, picture and nutrition per 100 g come from Open Food Facts; unknown products are read from photos of the front and the nutrition table, or typed in. New page "Produkte und Nährwerte" in Sammlungen.
