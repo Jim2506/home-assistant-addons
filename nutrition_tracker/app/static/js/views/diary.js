@@ -1,20 +1,28 @@
-// Tagebuch: one day of the person, entries by meal slot (Morgens, Mittags, Abends) with sums.
+// Tagebuch: one day of the person, entries by meal slot (Morgens, Mittags, Abends) with sums. On top the
+// week strip and the delta card: what is left or over per nutrient (decision 0039).
 // Edit mode selects entries to move, copy or delete them together (with undo); a slot or the whole
 // day can be copied from another day (decision 0038).
 import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
-import { SLOTS, addDays, dayLabel, html, iso, newId, num, round, slotName } from '../format.js';
+import { SLOTS, dayLabel, html, int, newId, num, round, slotName } from '../format.js';
 import { icon } from '../icons.js';
+import { dayNav, shiftDay, weekStrip } from '../week.js';
 import { addDialog, amountText, editEntry } from './add.js';
 import { productThumb } from './products.js';
 
 let current = null; // the day as last loaded from /api/diary
 
-const shiftDay = (isoDay, n) => iso(addDays(new Date(isoDay + 'T12:00'), n));
-const macro = (v, goal) => html`${num(Math.round(v ?? 0))}${goal ? html`<small>/${num(Math.round(goal))}</small>` : ''}`;
+// Delta per macro: eaten / goal, and below what is left or over.
+const MACROS = [['fat', 'Fett'], ['carbs', 'Kohlenhydrate'], ['protein', 'Eiweiß']];
+const delta = (v, goal) => {
+  if (!goal) return html`<em>kein Ziel</em>`;
+  const left = Math.round(goal - v);
+  return left < 0 ? html`<em class="over">${int(-left)} g zu viel</em>` : html`<em>noch ${int(left)} g</em>`;
+};
 
 registerView('diary', async () => {
-  current = await api('diary?day=' + state.day);
+  const [day, week] = await Promise.all([api('diary?day=' + state.day), api('week?day=' + state.day)]);
+  current = day;
   const { totals, goals } = current;
   const editing = state.selected != null;
   const left = goals.kcal ? Math.round(goals.kcal - totals.kcal) : null;
@@ -24,21 +32,15 @@ registerView('diary', async () => {
       ${current.entries.length ? html`<button class="icon-btn ${editing ? 'on' : ''}" data-act="toggleSelect" title="Auswählen" aria-label="Auswählen" aria-pressed="${editing}">${icon('edit')}</button>` : ''}
       <button class="icon-btn" data-act="copyFromDay" title="Von einem anderen Tag kopieren" aria-label="Von einem anderen Tag kopieren">${icon('copy')}</button>
     </div>
-    <div class="daynav">
-      <button class="icon-btn" data-act="shiftDay" data-n="-1" aria-label="Tag davor">${icon('prev')}</button>
-      <label class="daypicker"><b>${dayLabel(state.day)}</b><small>${new Date(state.day + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</small>
-        <input type="date" value="${state.day}" data-change="pickDay" aria-label="Tag wählen"></label>
-      <button class="icon-btn" data-act="shiftDay" data-n="1" aria-label="Tag danach">${icon('next')}</button>
-    </div>
+    ${dayNav(state.day, dayLabel(state.day))}
+    ${weekStrip(week, state.day)}
     <div class="summary">
-      <div class="kcal-line"><span><b>${num(round(totals.kcal))}</b> kcal gegessen</span>
+      <div class="kcal-line"><span><b>${int(totals.kcal)}</b> kcal gegessen${goals.kcal ? html` <small>von ${int(goals.kcal)}</small>` : ''}</span>
         ${left == null ? html`<button class="link" data-act="tab" data-tab="profile">Ziel festlegen</button>`
-          : html`<span class="${left < 0 ? 'over' : ''}">${left < 0 ? `${num(-left)} kcal über dem Ziel` : `${num(left)} kcal übrig`}</span>`}</div>
+          : html`<span class="${left < 0 ? 'over' : ''}">${left < 0 ? `${int(-left)} kcal zu viel` : `noch ${int(left)} kcal`}</span>`}</div>
       ${goals.kcal ? html`<div class="bar-track"><span style="width: ${Math.min(100, (totals.kcal / goals.kcal) * 100).toFixed(1)}%" class="${left < 0 ? 'over' : ''}"></span></div>` : ''}
       <div class="macros">
-        <span>Fett<b>${macro(totals.fat, goals.fat)} g</b></span>
-        <span>Kohlenhydrate<b>${macro(totals.carbs, goals.carbs)} g</b></span>
-        <span>Eiweiß<b>${macro(totals.protein, goals.protein)} g</b></span>
+        ${MACROS.map(([k, label]) => html`<span>${label}<b>${int(totals[k])}${goals[k] ? html`<small>/${int(goals[k])}</small>` : ''} g</b>${delta(totals[k], goals[k])}</span>`)}
       </div>
     </div>
     ${SLOTS.map(([slot, label]) => slotSection(slot, label))}
@@ -82,17 +84,6 @@ const selectBar = () => html`
     <button class="btn secondary" data-act="toggleSelect">Fertig</button>
   </div>`;
 
-on('shiftDay', (el) => {
-  state.day = shiftDay(state.day, Number(el.dataset.n));
-  state.selected = null;
-  return render();
-});
-on('pickDay', (el) => {
-  if (!el.value) return;
-  state.day = el.value;
-  state.selected = null;
-  return render();
-});
 on('openEntry', (el) => editEntry(current.entries.find((e) => e.id === el.dataset.id), current));
 // The plus buttons: for a slot (data-slot) or, the floating one, by the time of day.
 on('addEntry', (el) => addDialog({ day: state.day, slot: el.dataset.slot || null, times: current }));

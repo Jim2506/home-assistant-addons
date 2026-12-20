@@ -2,6 +2,8 @@
 
 Kalorien und Nährwerte festhalten: Lebensmittel per Strichcode, Suche oder Schnelleintrag ins Tagebuch eintragen, mit Tageszielen für kcal, Fett, Kohlenhydrate und Eiweiß. Jede Person in Home Assistant hat ihr eigenes, privates Tagebuch; die Produkte teilen sich alle.
 
+Reiter: **Übersicht**, **Tagebuch**, **Rezepte**, **Produkte**, **Profil**.
+
 Das Add-on funktioniert allein. Später lässt es sich mit dem Essensplaner verbinden („Gegessen?“ im Wochenplaner); das ist noch in Arbeit.
 
 ## Konfiguration
@@ -13,7 +15,7 @@ Das Add-on funktioniert allein. Später lässt es sich mit dem Essensplaner verb
 
 ## Personen und Privatsphäre
 
-Das Add-on erkennt, wer in Home Assistant angemeldet ist. Tagebuch, Ziele, Favoriten und die zuletzt gesuchten Produkte sieht nur diese Person. Produkte (mit ihren Nährwerten) sind für alle in diesem Home Assistant gleich.
+Das Add-on erkennt, wer in Home Assistant angemeldet ist. Tagebuch, Ziele, Favoriten und die zuletzt gesuchten Produkte sieht nur diese Person. Produkte (mit ihren Nährwerten) sind für alle in diesem Home Assistant gleich. Eigene Rezepte sind privat, bis du sie teilst (siehe unten).
 
 Unter **Profil** steht, als wer du angemeldet bist. Steht dort „Kein Home-Assistant-Benutzer erkannt“, wird alles unter „Ich“ gespeichert, und alle, die das Add-on so öffnen, teilen sich ein Tagebuch.
 
@@ -25,6 +27,15 @@ Gut zu wissen: Wer Home Assistant verwaltet, kann die Datenbank des Add-ons (und
 
 Unter **Mahlzeiten** stehen die Uhrzeiten, ab denen ein Eintrag zu Mittags bzw. Abends gehört (Standard 11 und 15 Uhr; Morgens beginnt um 0 Uhr).
 
+## Übersicht und Woche
+
+Oben in **Übersicht** und **Tagebuch** steht die Woche von Montag bis Sonntag. Der Ring um jeden Tag zeigt, wie viel vom kcal-Ziel gegessen ist; rot heißt: über dem Ziel. Tag antippen, um ihn anzusehen; die Pfeile gehen einen Tag weiter, der Tag in der Mitte öffnet den Kalender.
+
+- **Dein Tag:** gegessen gegen das Ziel, darunter Fett, Kohlenhydrate und Eiweiß gegen ihre Ziele, und woher die kcal kommen (Gramm, kcal und Anteil, mit „davon Zucker“).
+- **Deine Woche:** ein Balken pro Tag (die gestrichelte Linie ist das Tagesziel), eine Tabelle mit gegessen / Ziel, Differenz und Prozent pro Tag, darunter die Summe der Woche, das Wochenziel (7 × Tagesziel), was übrig ist, wie viel erreicht ist und der Durchschnitt pro Tag (über die Tage mit Einträgen).
+
+Im **Tagebuch** zeigt die Karte oben für kcal, Fett, Kohlenhydrate und Eiweiß, was noch übrig ist oder wie viel zu viel.
+
 ## Eintragen
 
 Im **Tagebuch** auf **+** neben Morgens, Mittags oder Abends tippen (oder auf das große **+**: dann nach der Uhrzeit).
@@ -33,6 +44,7 @@ Im **Tagebuch** auf **+** neben Morgens, Mittags oder Abends tippen (oder auf da
 - **Strichcode:** Das Strichcode-Symbol neben der Suche öffnet die Kamera (Chrome auf Android liest den Code live). Sonst den Strichcode fotografieren oder die Nummer eintippen. Kennt Open Food Facts das Produkt nicht, fotografierst du Vorderseite und Nährwerttabelle; Name und Werte werden ausgelesen.
 - **Kürzlich eingetragen:** Bei leerer Suche stehen die Produkte, die du zuletzt in dieser Mahlzeit gegessen hast, mit der letzten Menge. **+** trägt sie mit derselben Menge sofort noch einmal ein.
 - **Zuletzt gesucht** und **Favoriten** (Stern im Eintragen-Dialog) helfen, Produkte schnell wiederzufinden.
+- **Rezepte:** eigene und mit dir geteilte Rezepte; auch die Suche findet sie. Eingetragen wird in Portionen oder in Gramm.
 - **Schnelleintrag:** Nur ein Name und die kcal, z. B. für ein Stück Kuchen unterwegs. Fett, Kohlenhydrate und Eiweiß sind optional.
 
 Nach der Wahl eines Produkts: Menge und Einheit (g, ml, eine Portion wie „Scheibe (40 g)“, Stück oder Packung), Mahlzeit und Uhrzeit wählen, **Eintragen**. kcal und Nährwerte rechnen sich beim Tippen mit.
@@ -45,9 +57,21 @@ Ein Eintrag behält die Werte, mit denen er eingetragen wurde: Änderst du spät
 - **Stift oben:** Einträge auswählen (oder eine ganze Mahlzeit über den Kreis davor), dann **verschieben** (an einen anderen Tag oder in eine andere Mahlzeit), **kopieren** oder **löschen**. Jedes lässt sich rückgängig machen.
 - **Kopieren-Symbol oben:** einen ganzen Tag oder eine Mahlzeit von einem anderen Tag übernehmen, z. B. das Frühstück von gestern.
 
+## Rezepte
+
+Reiter **Rezepte** → **Neues Rezept**: Name, Zahl der Portionen und die Zutaten (**+ Zutat** sucht in den Produkten, bei Open Food Facts oder per Strichcode), jeweils mit Menge und Einheit. kcal pro Portion rechnen sich mit. Beispiele: „Milch mit Proteinpulver“ (1 Portion) oder ein Auflauf (5 Portionen).
+
+**Gewicht fertig:** Ändert sich das Gewicht beim Kochen (Nudeln nehmen Wasser auf, Soße kocht ein), das fertige Gericht wiegen und hier eintragen. Dann stimmt das Eintragen in Gramm; ohne Angabe gilt die Summe der Zutaten.
+
+Rezept antippen: Werte pro Portion, Zutaten, **Eintragen** (in den Tag, der im Tagebuch gewählt ist), Stern für die Favoriten, **Bearbeiten**, **Teilen**, **Löschen**.
+
+**Teilen:** Ein neues Rezept siehst nur du. Unter **Teilen** wählst du „Alle in diesem Home Assistant“ oder bestimmte Personen (alle, die das Ernährungstagebuch schon einmal geöffnet haben); „Nur ich“ nimmt das Teilen zurück. Geteilte Rezepte stehen bei den anderen unter „Mit mir geteilt“ mit „von <Name>“. Sie können sie eintragen und als Favorit merken, aber nicht ändern; **Als eigenes Rezept kopieren** macht eine eigene Kopie zum Anpassen. Nichts verlässt dein Home Assistant.
+
+Ändert sich ein Produkt, rechnen Rezepte mit den neuen Werten. Einträge im Tagebuch behalten ihre Werte, auch wenn das Rezept später geändert, nicht mehr geteilt oder gelöscht wird.
+
 ## Produkte
 
-Reiter **Produkte**: alle Produkte mit ihren Werten pro 100 g. **Produkt scannen** oder **Von Hand** legt eins an; antippen zum Ändern (auch Portionsgrößen wie „Scheibe = 40 g“) oder Löschen. Gelöschte Produkte bleiben in bereits eingetragenen Tagebucheinträgen erhalten.
+Reiter **Produkte**: alle Produkte mit ihren Werten pro 100 g. **Produkt scannen** oder **Von Hand** legt eins an; antippen zum Ändern (auch Portionsgrößen wie „Scheibe = 40 g“) oder Löschen. Gelöschte Produkte bleiben in bereits eingetragenen Tagebucheinträgen und in Rezepten erhalten. Wird ein Produkt korrigiert, ändern sich die Rezepte damit.
 
 ## Daten
 

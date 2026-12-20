@@ -11,7 +11,7 @@ import os
 import sqlite3
 import time
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import urlparse
 
@@ -94,11 +94,32 @@ SCHEMA = (
     # Products chosen from a search, for "Zuletzt gesucht".
     "CREATE TABLE IF NOT EXISTS searched(person_id TEXT NOT NULL, product_id INTEGER NOT NULL, at TEXT NOT NULL, "
     "PRIMARY KEY(person_id, product_id))",
+    # Own recipes (decision 0039), added in 0.2.0: owned by a person, private unless shared with everyone
+    # (shared_all) or with chosen persons (recipe_shares). servings: portions the recipe makes; total_grams:
+    # its weight when done (NULL = the sum of the items).
+    "CREATE TABLE IF NOT EXISTS recipes(id INTEGER PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL, "
+    "servings REAL NOT NULL, total_grams REAL, shared_all INTEGER NOT NULL DEFAULT 0, created TEXT, updated TEXT)",
+    # Items are product amounts; name/brand/image/basis are the product's, refreshed when it changes and
+    # kept when it is deleted (product_id NULL then).
+    "CREATE TABLE IF NOT EXISTS recipe_items(recipe_id INTEGER NOT NULL, pos INTEGER NOT NULL, product_id INTEGER, "
+    "name TEXT NOT NULL, brand TEXT, image TEXT, amount REAL NOT NULL, unit TEXT NOT NULL, portion TEXT, grams REAL NOT NULL, "
+    "basis TEXT NOT NULL, PRIMARY KEY(recipe_id, pos))",
+    "CREATE TABLE IF NOT EXISTS recipe_shares(recipe_id INTEGER NOT NULL, person_id TEXT NOT NULL, PRIMARY KEY(recipe_id, person_id))",
+    "CREATE TABLE IF NOT EXISTS recipe_favorites(person_id TEXT NOT NULL, recipe_id INTEGER NOT NULL, PRIMARY KEY(person_id, recipe_id))",
 )
 
-# Versioned via PRAGMA user_version as in the Essensplaner (decision 0025). Append only; SCHEMA stays
-# as the tables were at version 0.
-MIGRATIONS = ()
+
+def ensure_column(c, table, column, ddl):
+    if column not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
+        c.execute(f"ALTER TABLE {table} ADD COLUMN {ddl}")
+
+
+# Versioned via PRAGMA user_version as in the Essensplaner (decision 0025). Append only; SCHEMA keeps
+# the tables as they were created (new tables may be added there).
+MIGRATIONS = (
+    # An entry of an own recipe (decision 0039); NULL for products, quick entries and deleted recipes.
+    ("entries.recipe_id", lambda c: ensure_column(c, "entries", "recipe_id", "recipe_id INTEGER")),
+)
 
 
 def migrate():
@@ -162,7 +183,8 @@ FIELD_LABELS = {
     "amount": "Menge", "unit": "Einheit", "portion": "Portion", "action": "Aktion", "ids": "Einträge",
     "new_ids": "Neue Einträge", "eid": "Eintrag", "height_cm": "Größe", "start_weight": "Startgewicht",
     "target_weight": "Zielgewicht", "goals": "Ziele", "noon_from": "Mittags ab", "evening_from": "Abends ab",
-    "q": "Suche", "pid": "Produkt",
+    "q": "Suche", "pid": "Produkt", "recipe_id": "Rezept", "rid": "Rezept", "servings": "Portionen",
+    "total_grams": "Gesamtgewicht", "items": "Zutaten", "item": "Zutat", "all": "Alle", "persons": "Personen",
 }
 
 
@@ -203,6 +225,7 @@ Person = Annotated[dict, Depends(person)]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 ClockTime = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+Unit = Literal["g", "ml", "portion", "piece", "package"]
 EntryId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9-]{8,64}$")]
 Slot = Literal[SLOTS]
 
@@ -516,6 +539,10 @@ def update_product(pid: int, b: ProductIn, me: Person):
         run(c, f"UPDATE products SET {','.join(k + '=?' for k in PRODUCT_COLUMNS)},portions=?,source=? WHERE id=?",
             *product_values(b), json.dumps([p.model_dump() for p in b.portions], ensure_ascii=False), b.source, pid)
         store_product_image(c, pid, data)
+        p = product_out(run(c, "SELECT * FROM products WHERE id=?", pid)[0])
+        # Recipes follow the product (unlike the diary): their items get its new name, picture and values.
+        run(c, "UPDATE recipe_items SET name=?, brand=?, image=?, basis=? WHERE product_id=?",
+            p["name"], p["brand"], p["image"], json.dumps({k: p[k] for k in BASIS_KEYS}, ensure_ascii=False), pid)
     return get_product(pid, me)
 
 
@@ -528,6 +555,7 @@ def delete_product(pid: int):
         run(c, "DELETE FROM favorites WHERE product_id=?", pid)
         run(c, "DELETE FROM searched WHERE product_id=?", pid)
         run(c, "UPDATE entries SET product_id=NULL, image=NULL WHERE product_id=?", pid)
+        run(c, "UPDATE recipe_items SET product_id=NULL, image=NULL WHERE product_id=?", pid)
     try:
         os.remove(f"{THUMBS}/p{pid}.jpg")
     except OSError:
@@ -579,28 +607,36 @@ def add_searched(b: SearchedIn, me: Person):
 
 @app.get("/api/recent")
 def recent(me: Person, slot: Slot = "morning"):
-    """entered: products this person entered in this slot, most recent first, with the amount of the last
-    entry ("+" adds it again). searched: products last chosen from a search."""
-    entered = q(
-        "SELECT p.*, e.amount AS last_amount, e.unit AS last_unit, e.portion AS last_portion, max(e.day || ' ' || e.time) AS last "
-        "FROM entries e JOIN products p ON p.id = e.product_id WHERE e.person_id=? AND e.slot=? AND e.deleted=0 "
-        "GROUP BY p.id ORDER BY last DESC LIMIT ?", me["id"], slot, RECENT_SHOWN)
+    """entered: products and own recipes this person entered in this slot, most recent first, with the
+    amount of the last entry ("+" adds it again); recipes have recipe=true. searched: products last
+    chosen from a search."""
+    # SQLite takes the bare columns of a max() group from the row with the maximum: the last entry.
+    rows = q("SELECT product_id, recipe_id, amount, unit, portion, max(day || ' ' || time) AS last FROM entries "
+             "WHERE person_id=? AND slot=? AND deleted=0 AND (product_id IS NOT NULL OR recipe_id IS NOT NULL) "
+             "GROUP BY product_id, recipe_id ORDER BY last DESC LIMIT ?", me["id"], slot, RECENT_SHOWN)
+    found = {("p", p["id"]): product_out(p) for p in q(
+        f"SELECT * FROM products WHERE id IN ({','.join('?' * len(rows))})", *(r["product_id"] for r in rows))}
+    found |= {("r", r["id"]): r for r in visible_recipes(me, [r["recipe_id"] for r in rows if r["recipe_id"]])}
+    entered = [found[key] | {"last_amount": r["amount"], "last_unit": r["unit"], "last_portion": r["portion"]}
+               for r in rows if (key := ("p", r["product_id"]) if r["product_id"] else ("r", r["recipe_id"])) in found]
     searched = q("SELECT p.* FROM searched s JOIN products p ON p.id=s.product_id WHERE s.person_id=? ORDER BY s.at DESC",
                  me["id"])
-    return {"entered": [product_out(p) for p in entered], "searched": [product_out(p) for p in searched]}
+    return {"entered": entered, "searched": [product_out(p) for p in searched]}
 
 
 # --- Diary (decision 0038) ----------------------------------------------------------------------
 
 class EntryIn(BaseModel):
-    """A product amount (product_id, amount, unit, portion) or a quick entry (name and kcal, no product).
-    slot None: from the time and the person's slot times."""
+    """A product amount (product_id, amount, unit, portion), an amount of an own recipe (recipe_id; unit
+    portion "Portion" or g) or a quick entry (name and kcal, no product). slot None: from the time and the
+    person's slot times."""
     day: date
     time: ClockTime
     slot: Slot | None = None
     product_id: int | None = None
+    recipe_id: int | None = None
     amount: float | None = Field(None, gt=0, le=100000)
-    unit: Literal["g", "ml", "portion", "piece", "package"] = "g"
+    unit: Unit = "g"
     portion: Text | None = None
     name: Text | None = None
     kcal: float | None = Field(None, ge=0, le=20000)
@@ -609,8 +645,8 @@ class EntryIn(BaseModel):
     fat: float | None = Field(None, ge=0, le=2000)
 
 
-ENTRY_COLUMNS = ("person_id", "day", "time", "slot", "product_id", "name", "brand", "image", "amount", "unit", "portion",
-                 "grams", "basis", *products.NUTRIENTS)
+ENTRY_COLUMNS = ("person_id", "day", "time", "slot", "product_id", "recipe_id", "name", "brand", "image", "amount", "unit",
+                 "portion", "grams", "basis", *products.NUTRIENTS)
 BASIS_KEYS = (*products.NUTRIENTS, "portions", "piece_grams", "package_grams")
 
 
@@ -631,17 +667,25 @@ def entry_values(b: EntryIn, me, old):
     """Column values of an entry. A product's values are copied when it is first entered; later changes
     of the amount scale this copy, so editing the product doesn't rewrite the diary."""
     slot = b.slot or slot_at(b.time, profile_of(me["id"]))
-    if b.product_id is None:
+    if b.product_id is not None and b.recipe_id is not None:
+        raise HTTPException(400, "Ein Eintrag ist ein Produkt oder ein Rezept, nicht beides.")
+    # Neither product nor recipe: a quick entry, unless the entry has a copy of values to scale (its
+    # product or recipe was deleted meanwhile).
+    if b.product_id is None and b.recipe_id is None and not (old and old["basis"] and b.amount is not None):
         if not b.name or b.kcal is None:
             raise HTTPException(400, "Ein Schnelleintrag braucht einen Namen und kcal.")
         totals = {k: getattr(b, k, None) for k in products.NUTRIENTS}
-        return dict(person_id=me["id"], day=b.day.isoformat(), time=b.time, slot=slot, product_id=None, name=b.name,
-                    brand=None, image=None, amount=None, unit=None, portion=None, grams=None, basis=None,
+        return dict(person_id=me["id"], day=b.day.isoformat(), time=b.time, slot=slot, product_id=None, recipe_id=None,
+                    name=b.name, brand=None, image=None, amount=None, unit=None, portion=None, grams=None, basis=None,
                     **{k: None if v is None else round(v, 1) for k, v in totals.items()})
     if b.amount is None:
         raise HTTPException(400, "Bitte eine Menge angeben.")
-    if old and old["product_id"] == b.product_id and old["basis"]:
+    same = old and old["basis"] and (old["product_id"], old["recipe_id"]) == (b.product_id, b.recipe_id)
+    if same:
         basis, name, brand, image = json.loads(old["basis"]), old["name"], old["brand"], old["image"]
+    elif b.recipe_id is not None:
+        r = get_recipe(b.recipe_id, me)
+        basis, name, brand, image = r["basis"], r["name"], None, None
     else:
         p = get_product(b.product_id)
         basis, name, brand, image = {k: p[k] for k in BASIS_KEYS}, p["name"], p["brand"], p["image"]
@@ -651,8 +695,8 @@ def entry_values(b: EntryIn, me, old):
     if not per_unit:
         raise HTTPException(400, "Für diese Einheit ist kein Gewicht bekannt.")
     grams = round(b.amount * per_unit, 1)
-    return dict(person_id=me["id"], day=b.day.isoformat(), time=b.time, slot=slot, product_id=b.product_id, name=name,
-                brand=brand, image=image, amount=b.amount, unit=b.unit, portion=b.portion if b.unit == "portion" else None,
+    return dict(person_id=me["id"], day=b.day.isoformat(), time=b.time, slot=slot, product_id=b.product_id,
+                recipe_id=b.recipe_id, name=name, brand=brand, image=image, amount=b.amount, unit=b.unit, portion=b.portion if b.unit == "portion" else None,
                 grams=grams, basis=json.dumps(basis, ensure_ascii=False), **products.values_of(basis, grams))
 
 
@@ -747,6 +791,227 @@ def diary(day: date, me: Person):
         "noon_from": profile["noon_from"],
         "evening_from": profile["evening_from"],
     }
+
+
+@app.get("/api/week")
+def week(day: date, me: Person):
+    """The week (Monday to Sunday) around day: sums per day and for the week, and the day goals."""
+    start = day - timedelta(days=day.weekday())
+    days = [(start + timedelta(days=n)).isoformat() for n in range(7)]
+    entries = q("SELECT day, " + ",".join(products.NUTRIENTS) + " FROM entries WHERE person_id=? AND day BETWEEN ? AND ? "
+                "AND deleted=0", me["id"], days[0], days[-1])
+    per_day = [[e for e in entries if e["day"] == d] for d in days]
+    return {
+        "start": days[0],
+        "days": [{"day": d, "count": len(es), **totals(es)} for d, es in zip(days, per_day)],
+        "totals": totals(entries),
+        "goals": profile_of(me["id"])["goals"],
+    }
+
+
+# --- Persons and own recipes (decision 0039) ------------------------------------------------------
+
+@app.get("/api/persons")
+def persons(me: Person):
+    """The other persons of this installation (opened the tracker at least once), to share recipes with."""
+    return q("SELECT id, name FROM persons WHERE id<>? ORDER BY name COLLATE NOCASE", me["id"])
+
+
+class RecipeItemIn(BaseModel):
+    """A product amount. product_id None: keep item number `item` of the saved recipe as it is (its
+    product was deleted)."""
+    product_id: int | None = None
+    item: int | None = None
+    amount: float = Field(gt=0, le=100000)
+    unit: Unit = "g"
+    portion: Text | None = None
+
+
+class RecipeIn(BaseModel):
+    name: RequiredText
+    servings: float = Field(1, gt=0, le=100)
+    total_grams: float | None = Field(None, gt=0, le=100000)
+    items: list[RecipeItemIn] = Field(min_length=1, max_length=100)
+
+
+class SharingIn(BaseModel):
+    """all: everyone in this installation; else the persons listed (empty: private)."""
+    all: bool = False
+    persons: list[Annotated[str, StringConstraints(max_length=200)]] = Field(default_factory=list, max_length=100)
+
+
+VISIBLE = "(r.owner_id=? OR r.shared_all=1 OR EXISTS(SELECT 1 FROM recipe_shares s WHERE s.recipe_id=r.id AND s.person_id=?))"
+PORTION = "Portion"  # the unit name of a recipe's portion in the diary
+
+
+def recipe_out(r, items, me, shares=()):
+    """A recipe with its values: totals, per portion, and basis (per 100 g, as a product's, for the diary)."""
+    vals = [products.values_of(i["basis"], i["grams"]) for i in items]
+    total = {k: round(sum(v[k] or 0 for v in vals), 1) for k in products.NUTRIENTS}
+    grams = r["total_grams"] or round(sum(i["grams"] for i in items), 1)
+    portion_grams = round(grams / r["servings"], 1) if grams else None
+    per100 = {k: round(total[k] * 100 / grams, 3) if grams else None for k in products.NUTRIENTS}
+    mine = r["owner_id"] == me["id"]
+    return {
+        "id": r["id"], "recipe": True, "name": r["name"], "servings": r["servings"], "total_grams": r["total_grams"],
+        "grams": grams, "portion_grams": portion_grams, "owner": {"id": r["owner_id"], "name": r["owner_name"]},
+        "mine": mine, "shared_all": bool(r["shared_all"]), "shared_with": list(shares) if mine else [],
+        "favorite": bool(r["favorite"]), "updated": r["updated"],
+        "totals": total, "per_portion": {k: round(total[k] / r["servings"], 1) for k in products.NUTRIENTS},
+        "basis": {**per100, "portions": [{"name": PORTION, "grams": portion_grams}] if portion_grams else [],
+                  "piece_grams": None, "package_grams": None},
+        "items": [{**{k: i[k] for k in ("pos", "product_id", "name", "brand", "image", "amount", "unit", "portion", "grams", "basis")},
+                   **v} for i, v in zip(items, vals)],
+    }
+
+
+def visible_recipes(me, ids=None):
+    """The recipes this person may see (own and shared with them), or only those of ids."""
+    if ids is not None and not ids:
+        return []
+    only = f" AND r.id IN ({','.join('?' * len(ids))})" if ids else ""
+    rows = q("SELECT r.*, coalesce(p.name, 'Unbekannt') owner_name, "
+             "EXISTS(SELECT 1 FROM recipe_favorites f WHERE f.recipe_id=r.id AND f.person_id=?) favorite "
+             f"FROM recipes r LEFT JOIN persons p ON p.id=r.owner_id WHERE {VISIBLE}{only} ORDER BY r.name COLLATE NOCASE",
+             me["id"], me["id"], me["id"], *(ids or ()))
+    if not rows:
+        return []
+    marks = ",".join("?" * len(rows))
+    items, shares = {}, {}
+    for i in q(f"SELECT * FROM recipe_items WHERE recipe_id IN ({marks}) ORDER BY recipe_id, pos", *(r["id"] for r in rows)):
+        items.setdefault(i["recipe_id"], []).append({**i, "basis": json.loads(i["basis"])})
+    for s in q(f"SELECT recipe_id, person_id FROM recipe_shares WHERE recipe_id IN ({marks})", *(r["id"] for r in rows)):
+        shares.setdefault(s["recipe_id"], []).append(s["person_id"])
+    return [recipe_out(r, items.get(r["id"], []), me, shares.get(r["id"], ())) for r in rows]
+
+
+def get_recipe(rid, me, own=False):
+    found = visible_recipes(me, [rid])
+    if not found:
+        raise HTTPException(404, "Rezept nicht gefunden")
+    if own and not found[0]["mine"]:
+        raise HTTPException(403, f"Nur {found[0]['owner']['name']} kann dieses Rezept ändern.")
+    return found[0]
+
+
+def item_rows(b: RecipeIn, old):
+    """Column values of the items: products as they are now; an item without product as it was saved."""
+    rows = []
+    for pos, i in enumerate(b.items):
+        if i.product_id is None:
+            kept = next((o for o in old if o["pos"] == i.item and o["product_id"] is None), None)
+            if not kept:
+                raise HTTPException(400, "Bitte für jede Zutat ein Produkt wählen.")
+            name, brand, image, basis = kept["name"], kept["brand"], kept["image"], kept["basis"]
+        else:
+            p = get_product(i.product_id)
+            name, brand, image, basis = p["name"], p["brand"], p["image"], {k: p[k] for k in BASIS_KEYS}
+        if basis.get("kcal") is None:
+            raise HTTPException(400, f"Für „{name}“ sind keine kcal bekannt. Bitte im Produkt ergänzen.")
+        per_unit = products.unit_grams(basis, i.unit, i.portion)
+        if not per_unit:
+            raise HTTPException(400, f"Für „{name}“ ist für diese Einheit kein Gewicht bekannt.")
+        rows.append((pos, i.product_id, name, brand, image, i.amount, i.unit, i.portion if i.unit == "portion" else None,
+                     round(i.amount * per_unit, 1), json.dumps(basis, ensure_ascii=False)))
+    return rows
+
+
+def save_items(c, rid, rows):
+    run(c, "DELETE FROM recipe_items WHERE recipe_id=?", rid)
+    for row in rows:
+        run(c, "INSERT INTO recipe_items(recipe_id,pos,product_id,name,brand,image,amount,unit,portion,grams,basis) "
+               "VALUES(?,?,?,?,?,?,?,?,?,?,?)", rid, *row)
+
+
+@app.get("/api/recipes")
+def list_recipes(me: Person, text: Annotated[str, Query(alias="q", max_length=200)] = ""):
+    """Own recipes and those shared with this person, by name; with ?q= those containing every word."""
+    words = [w.casefold() for w in text.split()]
+    return [r for r in visible_recipes(me) if all(w in r["name"].casefold() for w in words)]
+
+
+@app.get("/api/recipes/{rid}")
+def recipe(rid: int, me: Person):
+    return get_recipe(rid, me)
+
+
+@app.post("/api/recipes")
+def create_recipe(b: RecipeIn, me: Person):
+    """A new recipe; private to its creator until shared."""
+    rows = item_rows(b, [])
+    now = datetime.now().isoformat(timespec="seconds")
+    with tx() as c:
+        rid = run(c, "INSERT INTO recipes(owner_id,name,servings,total_grams,shared_all,created,updated) VALUES(?,?,?,?,0,?,?)",
+                  me["id"], b.name, b.servings, b.total_grams, now, now)
+        save_items(c, rid, rows)
+    return get_recipe(rid, me)
+
+
+@app.put("/api/recipes/{rid}")
+def update_recipe(rid: int, b: RecipeIn, me: Person):
+    """Only the creator changes a recipe; diary entries keep the values they were entered with."""
+    old = get_recipe(rid, me, own=True)
+    old_items = [{**i, "basis": json.loads(i["basis"])} for i in q("SELECT * FROM recipe_items WHERE recipe_id=?", rid)]
+    rows = item_rows(b, old_items)
+    with tx() as c:
+        run(c, "UPDATE recipes SET name=?, servings=?, total_grams=?, updated=? WHERE id=?",
+            b.name, b.servings, b.total_grams, datetime.now().isoformat(timespec="seconds"), old["id"])
+        save_items(c, rid, rows)
+    return get_recipe(rid, me)
+
+
+@app.delete("/api/recipes/{rid}")
+def delete_recipe(rid: int, me: Person):
+    """Delete for everyone it is shared with; diary entries keep their values."""
+    get_recipe(rid, me, own=True)
+    with tx() as c:
+        for table in ("recipe_items", "recipe_shares", "recipe_favorites"):
+            run(c, f"DELETE FROM {table} WHERE recipe_id=?", rid)
+        run(c, "DELETE FROM recipes WHERE id=?", rid)
+        run(c, "UPDATE entries SET recipe_id=NULL WHERE recipe_id=?", rid)
+    return {"ok": True}
+
+
+@app.put("/api/recipes/{rid}/sharing")
+def share_recipe(rid: int, b: SharingIn, me: Person):
+    """With everyone in this installation, with chosen persons, or private again. Never beyond this HA."""
+    get_recipe(rid, me, own=True)
+    wanted = set(b.persons) - {me["id"]}
+    known = {p["id"] for p in persons(me)}
+    if wanted - known:
+        raise HTTPException(400, "Unbekannte Person.")
+    with tx() as c:
+        run(c, "UPDATE recipes SET shared_all=? WHERE id=?", int(b.all), rid)
+        run(c, "DELETE FROM recipe_shares WHERE recipe_id=?", rid)
+        for pid in sorted(wanted):
+            run(c, "INSERT INTO recipe_shares(recipe_id, person_id) VALUES(?,?)", rid, pid)
+    return get_recipe(rid, me)
+
+
+@app.post("/api/recipes/{rid}/copy")
+def copy_recipe(rid: int, me: Person):
+    """"Als eigenes Rezept kopieren": a private copy to change; the own one gets "(Kopie)" in its name."""
+    r = get_recipe(rid, me)
+    now = datetime.now().isoformat(timespec="seconds")
+    with tx() as c:
+        new = run(c, "INSERT INTO recipes(owner_id,name,servings,total_grams,shared_all,created,updated) VALUES(?,?,?,?,0,?,?)",
+                  me["id"], f"{r['name']} (Kopie)"[:200] if r["mine"] else r["name"], r["servings"], r["total_grams"], now, now)
+        run(c, "INSERT INTO recipe_items(recipe_id,pos,product_id,name,brand,image,amount,unit,portion,grams,basis) "
+               "SELECT ?,pos,product_id,name,brand,image,amount,unit,portion,grams,basis FROM recipe_items WHERE recipe_id=?", new, rid)
+    return get_recipe(new, me)
+
+
+@app.put("/api/recipes/{rid}/favorite")
+def add_recipe_favorite(rid: int, me: Person):
+    get_recipe(rid, me)
+    q("INSERT OR IGNORE INTO recipe_favorites(person_id, recipe_id) VALUES(?,?)", me["id"], rid)
+    return {"ok": True}
+
+
+@app.delete("/api/recipes/{rid}/favorite")
+def remove_recipe_favorite(rid: int, me: Person):
+    q("DELETE FROM recipe_favorites WHERE person_id=? AND recipe_id=?", me["id"], rid)
+    return {"ok": True}
 
 
 app.mount("/thumbs", StaticFiles(directory=THUMBS), name="thumbs")

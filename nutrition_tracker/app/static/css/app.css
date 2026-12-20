@@ -13,6 +13,8 @@
   --error-color: #db4437;
   --warning-color: #ffa600;
   --star-color: #ffb300;
+  --success-color: #43a047;
+  --info-color: #039be5;
   color-scheme: light;
   /* App tokens derived from the theme */
   --tint: color-mix(in srgb, var(--primary-color) 14%, transparent);
@@ -252,6 +254,9 @@ dialog label.btn.shot.done { border-color: var(--success-color, var(--primary-co
 .macros span { display: flex; flex-direction: column; }
 .macros b { font-size: 15px; font-weight: 500; color: var(--primary-text-color); }
 .macros b small { font-weight: 400; }
+.macros em { font-style: normal; font-size: 12px; }
+.macros em.over { color: var(--error-color); font-weight: 500; }
+.kcal-line small { font-size: 13px; }
 .slot-hd { display: flex; align-items: center; gap: 8px; margin: 12px 4px 4px 16px; min-height: var(--tap); }
 .slot-hd h4 { margin: 0; color: var(--primary-text-color); font-size: 15px; letter-spacing: 0; }
 .slot-hd small { flex: 1; min-width: 0; }
@@ -289,7 +294,7 @@ dialog label.btn.shot.done { border-color: var(--success-color, var(--primary-co
 .search-more .chip { margin: 0; }
 #dlg.add { min-height: 70vh; }
 .values { display: flex; align-items: baseline; gap: 12px; margin: 8px 0; padding: 10px 12px; border-radius: var(--radius); background: var(--tint); }
-.values b { font-size: 20px; font-weight: 500; }
+.values b { font-size: 20px; font-weight: 500; white-space: nowrap; }
 .input-row.portion input:first-child { flex: 2; }
 .input-row.portion { margin: 0; }
 .slot-pick { border: 0; padding: 0; margin: 12px 0 0; }
@@ -304,3 +309,67 @@ dialog .slot-pick label.row.toggle { gap: 12px; padding: 8px 0 0; }
 .form-page label input { font-size: 16px; color: var(--primary-text-color); }
 .form-page .btn.block { width: 100%; margin: 20px 0 8px; }
 .link { color: var(--primary-color); font-size: 13px; font-weight: 500; padding: 2px 8px; }
+
+/* Week strip (decision 0039): a ring per day for the share of the kcal goal */
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 0 12px 8px; }
+.wday { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0 6px; border-radius: 12px; }
+.wday small { font-size: 12px; }
+.wday.on { background: var(--tint); }
+.wday.on small, .wday.today small { color: var(--primary-color); font-weight: 500; }
+.ring-box { position: relative; display: grid; place-items: center; width: 38px; height: 38px; }
+.ring-box b { position: absolute; font-size: 13px; font-weight: 500; }
+.ring { width: 38px; height: 38px; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 3.5; }
+.ring .track { stroke: var(--secondary-background-color); }
+.ring .fill { stroke: var(--primary-color); stroke-linecap: round; }
+.ring.over .fill { stroke: var(--error-color); }
+.ring.nogoal .fill { stroke: var(--disabled-text-color); }
+
+/* Übersicht: panels, gauge, macro bars, kcal split, week chart and table */
+.panel { margin: 0 16px; padding: 12px 16px; background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: var(--radius); }
+.gauge { position: relative; max-width: 240px; margin: 0 auto; }
+.gauge svg { display: block; width: 100%; }
+.gauge path { fill: none; stroke-width: 9; stroke-linecap: round; }
+.gauge .track { stroke: var(--secondary-background-color); }
+.gauge .fill { stroke: var(--primary-color); }
+.gauge .fill.over { stroke: var(--error-color); }
+.gauge-text { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; }
+.gauge-text b { font-size: 28px; font-weight: 500; line-height: 1.1; }
+.gauge-left { text-align: center; margin: 4px 0 8px; font-weight: 500; }
+.gauge-left.over, .days .over, .week-sum .over { color: var(--error-color); }
+.mbar { margin-top: 10px; }
+.mbar-hd { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.mbar .bar-track { margin: 4px 0 0; }
+.bar-track span.fat, .stack .fat, .dot.fat { background: var(--warning-color); }
+.bar-track span.carbs, .stack .carbs, .dot.carbs { background: var(--success-color); }
+.bar-track span.protein, .stack .protein, .dot.protein { background: var(--info-color); }
+.bar-track span.over { background: var(--error-color); }
+.stack { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--secondary-background-color); margin: 4px 0 8px; }
+table.split, table.days { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.split th, table.days th { font-size: 12px; font-weight: 500; color: var(--secondary-text-color); text-align: right; padding: 4px 0; }
+table.split td, table.days td { text-align: right; padding: 5px 0; border-top: 1px solid var(--divider-color); }
+table.split th:first-child, table.split td:first-child, table.days th:first-child, table.days td:first-child { text-align: left; }
+table.split tr.sub td { border-top: 0; padding-top: 0; color: var(--secondary-text-color); font-size: 13px; }
+table.split tr.sub td:first-child { padding-left: 18px; }
+table.days tr.mut td { color: var(--secondary-text-color); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+.chart { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 140px; padding-bottom: 20px; margin-bottom: 8px; }
+.chart .col { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+.chart .bar { width: 60%; min-height: 2px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--primary-color) 55%, transparent); }
+.chart .col.on .bar { background: var(--primary-color); }
+.chart .bar.over, .chart .col.on .bar.over { background: var(--error-color); }
+.chart .col small { position: absolute; bottom: -20px; font-size: 12px; }
+.chart .goal-line { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--secondary-text-color); opacity: .6; z-index: 1; }
+.week-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 12px; font-size: 13px; color: var(--secondary-text-color); }
+.week-sum span { display: flex; flex-direction: column; }
+.week-sum b { font-size: 16px; font-weight: 500; color: var(--primary-text-color); }
+.week-sum small { font-size: 12px; }
+
+/* Recipes: editor rows with amount and unit, sharing */
+.row.ingredient { align-items: flex-start; }
+.row.ingredient > img, .row.ingredient > .ph { width: 44px; height: 44px; border-radius: 8px; object-fit: contain; flex: none; font-size: 18px; margin-top: 4px; }
+.row.ingredient .input-row input { flex: 1; margin: 6px 0 0; }
+.row.ingredient .input-row select { flex: 2; width: auto; min-width: 0; margin: 6px 0 0; }
+.row.product > .ph { width: 44px; height: 44px; border-radius: 8px; flex: none; font-size: 18px; }
+.share-persons { margin: 4px 0 0 32px; }
+dialog .share-persons label.row.toggle { gap: 12px; align-items: center; padding: 6px 0 0; }

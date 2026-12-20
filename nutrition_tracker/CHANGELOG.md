@@ -1,3 +1,13 @@
+## 0.2.0
+
+- **Übersicht** (new tab): "Dein Tag" with a gauge of eaten against the kcal goal, bars for Fett, Kohlenhydrate and Eiweiß, and where the kcal come from (grams, kcal and share per macro, with "davon Zucker"). "Deine Woche" with a bar per day against the goal, a table per day (eaten / goal, difference, %) and the week: eaten, week goal (7 × day goal), left, reached and the average per day.
+- **Week strip** on Übersicht and Tagebuch: Monday to Sunday with a ring per day for the share of the kcal goal, red when over. Tap a day to show it.
+- **Tagebuch:** the card on top now shows per nutrient what is left ("noch 36 g") or over ("12 g zu viel").
+- **Rezepte** (new tab): own recipes from products, e.g. "Milch mit Proteinpulver" or a casserole for five portions, with the values per portion. Optionally the weight when done, to enter grams of it. Recipes follow later corrections of their products.
+- **Sharing:** a recipe is private until shared, with chosen persons or with everyone in this Home Assistant. Shared recipes show "von <Name>"; only the creator changes, shares or deletes them, the others can enter them, mark them as favourite and "Als eigenes Rezept kopieren".
+- **Eintragen:** new tab "Rezepte" in the add dialog; recipes also show in the search, in "Kürzlich eingetragen" (with "+") and in the favourites. Entries keep the recipe's values when it is changed, unshared or deleted later.
+- Fixed: an entry whose product was deleted could no longer be changed.
+
 ## 0.1.1
 
 - The Ernährungstagebuch now shows in the sidebar of every Home Assistant user, not only of administrators. Each person still sees only their own diary.

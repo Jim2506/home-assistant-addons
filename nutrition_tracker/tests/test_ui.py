@@ -194,8 +194,9 @@ def test_goals_in_the_profile_show_in_the_diary(page, local):
     page.get_by_role("button", name="Speichern").click()
     expect(page.locator("#week")).to_contain_text("14000 kcal")
     page.get_by_role("button", name="Tagebuch").click()
-    expect(page.locator(".summary")).to_contain_text("1630 kcal übrig")
+    expect(page.locator(".summary")).to_contain_text("noch 1.630 kcal")
     expect(page.locator(".macros")).to_contain_text("/120")
+    expect(page.locator(".macros")).to_contain_text("noch 107 g")  # 120 - 13.5 Eiweiß
 
 
 def test_favorites(page, local):
@@ -246,3 +247,76 @@ def test_product_by_hand_with_a_portion(page):
     expect(page.locator("#pl")).to_contain_text("63 kcal / 100 g")
     page.locator("#pl").get_by_role("button", name="Skyr").click()
     expect(page.locator("#pon-0")).to_have_value("Becher")
+
+
+# --- Phase 2: week strip, Übersicht, own recipes (decision 0039) -----------------------------------
+
+def test_week_strip_and_overview(page, local):
+    p = seed_product(local)
+    local.put("/api/profile", json={"goals": {"kcal": 500, "fat": 20, "carbs": 100, "protein": 50}})
+    seed_entry(local, p["id"], amount=100)  # 370 kcal today
+    monday = date.today() - timedelta(days=date.today().weekday())
+    other = monday + timedelta(days=1 if date.today() == monday else 0)
+    seed_entry(local, p["id"], day=other.isoformat(), amount=200)  # 740 kcal: over the goal
+    page.get_by_role("button", name="Übersicht").click()
+    expect(page.locator(".gauge-text")).to_contain_text("370")
+    expect(page.locator(".gauge-left")).to_contain_text("noch 130 kcal")
+    expect(page.locator(".wday")).to_have_count(7)
+    expect(page.locator(".wday.on")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".wday .ring.over")).to_have_count(1)
+    expect(page.locator("table.split")).to_contain_text("davon Zucker")
+    expect(page.locator("table.days tr")).to_have_count(8)
+    expect(page.locator(".week-sum")).to_contain_text("1.110 kcal")
+    expect(page.locator(".week-sum")).to_contain_text("3.500 kcal")  # week goal 7 x 500
+    page.locator(f'.wday[data-day="{other.isoformat()}"]').click()
+    expect(page.locator(".gauge-left")).to_contain_text("240 kcal zu viel")
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator(".summary")).to_contain_text("240 kcal zu viel")  # the same day stays chosen
+
+
+def test_create_share_and_enter_a_recipe(page, local):
+    seed_product(local, "Milch", kcal=64, protein=3.4, carbs=4.8, fat=3.5)
+    seed_product(local, "Proteinpulver", kcal=380, protein=80, carbs=6, fat=5, portions=[{"name": "Messlöffel", "grams": 30}])
+    TestClient(main.app, headers={"X-Remote-User-Id": "u-ben", "X-Remote-User-Display-Name": "Ben"}).get("/api/profile")
+    page.get_by_role("button", name="Rezepte").click()
+    page.get_by_role("button", name="Neues Rezept").click()
+    page.locator("#rn").fill("Shake")
+    for name, amount in (("Milch", "300"), ("Proteinpulver", None)):
+        page.get_by_role("button", name="Zutat").click()
+        page.get_by_placeholder("Produkt suchen …").fill(name.lower())
+        page.locator("#ar").get_by_role("button", name=name).click()
+        if amount:
+            page.locator(".row.ingredient", has_text=name).locator("input").fill(amount)
+            page.locator(".row.ingredient", has_text=name).locator("input").dispatch_event("input")
+    expect(page.locator("#ru-1")).to_have_value("portion:Messlöffel")
+    expect(page.locator("#rv")).to_contain_text("306 kcal pro Portion")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#dlg .values")).to_contain_text("306 kcal")
+    expect(page.locator("#dlg")).to_contain_text("Nur für dich")
+    page.get_by_role("button", name="Teilen").click()
+    page.get_by_text("Bestimmte Personen").click()
+    page.locator(".share-persons").get_by_text("Ben").click()
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#dlg")).to_contain_text("Geteilt mit 1 Person")
+    assert [r["name"] for r in TestClient(main.app, headers={"X-Remote-User-Id": "u-ben"}).get("/api/recipes").json()] == ["Shake"]
+    page.locator("#dlg").get_by_role("button", name="Eintragen").click()
+    expect(page.locator("#fu")).to_have_value("portion:Portion")
+    page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True).click()
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator(".row.entry")).to_contain_text("1 Portion (330 g)")
+
+
+def test_recipe_from_the_add_dialog_and_again_from_recent(page, local):
+    milk = seed_product(local, "Milch", kcal=64, protein=3.4, carbs=4.8, fat=3.5)
+    local.post("/api/recipes", json={"name": "Kakao", "servings": 2, "items": [{"product_id": milk["id"], "amount": 500, "unit": "ml"}]})
+    page.reload()
+    page.get_by_role("button", name="Morgens eintragen").click()
+    page.locator("#dlg").get_by_role("tab", name="Rezepte").click()
+    expect(page.locator("#ar")).to_contain_text("160 kcal / Portion")
+    page.locator("#ar").get_by_role("button", name="Kakao").click()
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".row.entry")).to_contain_text("Kakao")
+    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Noch einmal eintragen").click()
+    expect(page.locator(".row.entry")).to_have_count(2)
+    expect(page.locator(".summary")).to_contain_text("320 kcal gegessen")

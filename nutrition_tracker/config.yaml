@@ -1,5 +1,5 @@
 name: Ernährungstagebuch
-version: "0.1.1"
+version: "0.2.0"
 slug: nutrition_tracker
 description: Ernährungstagebuch mit Kalorien, Makros und Produkt-Scanner, privat pro Person
 arch: [amd64, aarch64]

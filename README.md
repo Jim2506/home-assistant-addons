@@ -112,15 +112,27 @@ A separate add-on with its own sidebar tab. It works without the Essensplaner; c
     <td><img src="screenshots/tracker-amount.png" width="230" alt="Amount"></td>
   </tr>
   <tr>
-    <td align="center">Diary with goals</td>
+    <td align="center">Diary with week strip and goals</td>
     <td align="center">Add: recent, search, barcode</td>
     <td align="center">Amount with live values</td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/tracker-overview.png" width="230" alt="Overview"></td>
+    <td><img src="screenshots/tracker-recipe.png" width="230" alt="Own recipe"></td>
+    <td></td>
+  </tr>
+  <tr>
+    <td align="center">Overview of the day and the week</td>
+    <td align="center">Own recipe, shareable</td>
+    <td></td>
   </tr>
 </table>
 
 - **Per person:** each Home Assistant user gets a private diary, goals and favourites; products are shared within the installation.
 - **Diary:** Morgens, Mittags, Abends with sums, eaten and left against the day goals for kcal, fat, carbs and protein. Each entry has a time; the meal follows from it.
 - **Adding food:** search your products, Open Food Facts by name, scan a barcode, or let Claude estimate a generic food ("Kartoffeln, gekocht"). "Recently entered" per meal with one-tap repeat, recent searches, favourites, and a quick entry with just kcal.
+- **Overview:** the day as a gauge with macro bars and the kcal split; the week as a chart and a table against the goal. A week strip with a ring per day on top of overview and diary.
+- **Own recipes:** made of products, with values per portion; private until shared with chosen persons or everyone in the same Home Assistant (only the creator edits, others can copy).
 - **Editing:** change, move, copy or delete entries, one or several at once, or copy a meal or a whole day from another day; everything can be undone.
 - Entries keep the values they were entered with, so editing a product later doesn't rewrite the past.
 - Coming next: week overview, own recipes with sharing, weight and body measurements, offline entry, the Essensplaner link and sensors.

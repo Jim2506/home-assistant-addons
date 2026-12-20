@@ -32,7 +32,7 @@ First round 2026-12-19, revised 2026-12-20 after looking at the FDDB app the hou
 
 ## Screens
 
-Bottom navigation of the tracker: **Übersicht**, **Tagebuch**, **Rezepte**, **Bericht**, **Profil**.
+Bottom navigation of the tracker: **Übersicht**, **Tagebuch**, **Rezepte**, **Bericht**, **Profil**. Until phase 3 **Produkte** takes the place of Bericht; it moves when Bericht comes (0039).
 
 - **Week strip** (top of Übersicht and Tagebuch): Monday to Sunday with a ring per day showing how much of the kcal goal is reached, marked when over. Tap: that day. Calendar button for other weeks.
 - **Übersicht** ("Dein Tag", "Deine Woche"):
@@ -90,7 +90,7 @@ When both add-ons are installed, they find each other through the Supervisor and
 ## Phases
 
 1. **Foundation and diary** (done in 0.1.0, [0038](decisions/0038-tracker-foundation-and-diary.md)): add-on skeleton, persons from HA users, profile and goals, products (scanning, Open Food Facts incl. name search, photos, generic foods), Tagebuch with slots and times, add dialog (Suche, Kürzlich, Favoriten), edit, move, copy, delete. IDs made on the phone from the start, so phase 4 needs no data changes.
-2. **Overview and week:** week strip with rings, Übersicht (day and week), delta card, own recipes ("Meine Rezepte") with sharing.
+2. **Overview and week** (done in 0.2.0, [0039](decisions/0039-tracker-overview-and-own-recipes.md)): week strip with rings, Übersicht (day and week), delta card, own recipes ("Meine Rezepte") with sharing.
 3. **Body:** Gewicht, Hüfte, Taille, Bericht with charts, BMI, target progress.
 4. **Offline:** copy on the phone, queue and sync.
 5. **Essensplaner link:** discovery, "Gegessen?", recipes in the tracker, products moved and used by the Essensplaner.

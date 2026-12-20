@@ -83,6 +83,8 @@ export const slotName = (s) => Object.fromEntries(SLOTS)[s];
 // The slot a time falls into, with the person's slot times (from /api/diary or /api/profile).
 export const slotAt = (time, { noon_from: noon, evening_from: evening }) => (time >= evening ? 'evening' : time >= noon ? 'noon' : 'morning');
 export const round = (v) => (v == null ? null : Math.round(v));
+// Whole number with German thousands separator: 1850.4 -> "1.850"; null -> "–"
+export const int = (v) => (v == null ? '–' : Math.round(v).toLocaleString('de-DE'));
 export const grams = (v) => (v == null ? '–' : `${num(Math.round(v * 10) / 10)} g`);
 // "Heute", "Gestern", "Morgen" or "Mo., 21.12."
 export const dayLabel = (isoDay) => {

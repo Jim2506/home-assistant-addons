@@ -2,7 +2,9 @@
 import { installActions, render } from './core.js';
 import { icon } from './icons.js';
 import { followHaTheme } from './theme.js';
+import './views/overview.js';
 import './views/diary.js';
+import './views/recipes.js';
 import './views/add.js';
 import './views/products.js';
 import './views/profile.js';

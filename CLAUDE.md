@@ -3,7 +3,7 @@
 Home Assistant add-on repository with two add-ons:
 
 - **Essensplaner** in [meal_planner/](meal_planner/). It imports recipes from Instagram links, recipe web pages or pasted text (LLM extraction into structured German recipes), plans them in a weekly planner, and builds a shopping list that is checked off on the phone while shopping.
-- **Ernährungstagebuch** in [nutrition_tracker/](nutrition_tracker/): a food diary per HA user with goals, product scanning and Open Food Facts, built in phases ([.docs/nutrition-tracking.md](.docs/nutrition-tracking.md), [0037](.docs/decisions/0037-nutrition-tracker-add-on.md), [0038](.docs/decisions/0038-tracker-foundation-and-diary.md)). It works alone; the link to the Essensplaner comes in phase 5.
+- **Ernährungstagebuch** in [nutrition_tracker/](nutrition_tracker/): a food diary per HA user with goals, product scanning and Open Food Facts, built in phases ([.docs/nutrition-tracking.md](.docs/nutrition-tracking.md), [0037](.docs/decisions/0037-nutrition-tracker-add-on.md), [0038](.docs/decisions/0038-tracker-foundation-and-diary.md), [0039](.docs/decisions/0039-tracker-overview-and-own-recipes.md)). It works alone; the link to the Essensplaner comes in phase 5.
 
 Both use the same stack and conventions; everything below applies to both unless it names one. Each add-on has its own version, changelog, tests and database.
 
@@ -40,10 +40,10 @@ meal_planner/
   app/static/              frontend: index.html, css/app.css, js/ (ES modules, no build step)
   tests/                   pytest suite (not shipped in the image)
 nutrition_tracker/         same files as above (config.yaml, Dockerfile, DOCS.md, CHANGELOG.md, translations/, tests/)
-  app/main.py              FastAPI app: persons from ingress headers, profile, products, diary, favourites
+  app/main.py              FastAPI app: persons from ingress headers, profile, products, diary, week, own recipes with sharing, favourites
   app/products.py          EAN check, Open Food Facts by barcode and by name, values of an amount
   app/llm.py               Claude: package photos, barcode photos, generic food estimates
-  app/static/              frontend: views diary, add (search, amount form), products, profile
+  app/static/              frontend: views overview, diary, add (search, amount form), recipes, products, profile
 ```
 
 ## Home Assistant rules
@@ -52,7 +52,7 @@ nutrition_tracker/         same files as above (config.yaml, Dockerfile, DOCS.md
 - **Bump `version`** in the changed add-on's `config.yaml` for every change that should reach HA; otherwise HA does not rebuild. Add an entry for the new version at the top of its `CHANGELOG.md` (English, user-facing; HA shows it in the add-on's changelog). `tests/test_addon.py` checks this.
 - The UI runs behind **ingress** under a dynamic path prefix: always use **relative** URLs (`api/...`, `thumbs/...`), never leading `/`.
 - Persistent data lives in `/data` (`meal_planner.db` or `nutrition_tracker.db`, `thumbs/`); it is included in HA backups. Add-on options arrive in `/data/options.json`.
-- Schema changes: append a step to `MIGRATIONS` in `main.py` (versioned via `PRAGMA user_version`, one transaction per step, backup before migrating; [0025](.docs/decisions/0025-versioned-migrations.md)). Never change or reorder released migrations; don't edit existing `SCHEMA` tables, only add new ones. Add a test to `tests/test_migrations.py`. The tracker has the same mechanism, still without migrations.
+- Schema changes: append a step to `MIGRATIONS` in `main.py` (versioned via `PRAGMA user_version`, one transaction per step, backup before migrating; [0025](.docs/decisions/0025-versioned-migrations.md)). Never change or reorder released migrations; don't edit existing `SCHEMA` tables, only add new ones. Add a test to `tests/test_migrations.py`. The tracker has the same mechanism (its tests are in `tests/test_recipes.py` until there are more).
 
 ## Running locally
 

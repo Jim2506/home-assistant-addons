@@ -151,7 +151,7 @@ Markup declares behaviour with `data-act` (click), `data-change`, `data-input`, 
 
 ## Ernährungstagebuch (nutrition_tracker)
 
-Second add-on, same shape: one container, FastAPI on port 8100 behind ingress, SQLite in `/data/nutrition_tracker.db`, product pictures in `/data/thumbs/p<id>.jpg`, ES-module frontend. Decisions: [0037](decisions/0037-nutrition-tracker-add-on.md), [0038](decisions/0038-tracker-foundation-and-diary.md); target picture: [nutrition-tracking.md](nutrition-tracking.md).
+Second add-on, same shape: one container, FastAPI on port 8100 behind ingress, SQLite in `/data/nutrition_tracker.db`, product pictures in `/data/thumbs/p<id>.jpg`, ES-module frontend. Decisions: [0037](decisions/0037-nutrition-tracker-add-on.md), [0038](decisions/0038-tracker-foundation-and-diary.md), [0039](decisions/0039-tracker-overview-and-own-recipes.md); target picture: [nutrition-tracking.md](nutrition-tracking.md).
 
 **Persons:** every request resolves the person from the ingress headers `X-Remote-User-Id` and `X-Remote-User-Display-Name` (else `-Name`) in the `person` dependency; without headers it is the local person `local` ("Ich"). The person row is upserted when new or renamed.
 
@@ -165,6 +165,12 @@ Second add-on, same shape: one container, FastAPI on port 8100 behind ingress, S
 | `entries` | per person; `id` made by the app (UUID), `day`, `time`, `slot` (`morning`/`noon`/`evening`), `product_id` (NULL for a quick entry or a deleted product), copied `name`/`brand`/`image`, `amount`, `unit` (`g`, `ml`, `portion`, `piece`, `package`), `portion`, `grams`, `basis` (JSON snapshot of the product's values and weights), totals `kcal`…`salt`, `deleted`, `updated` |
 | `favorites` | (`person_id`, `product_id`) |
 | `searched` | (`person_id`, `product_id`, `at`): the last ten products picked from a search |
+| `recipes` | own recipes (0039): `owner_id`, `name`, `servings`, `total_grams` (weight when done, NULL = sum of items), `shared_all`, `created`, `updated` |
+| `recipe_items` | (`recipe_id`, `pos`): `product_id` (NULL once the product is deleted), copied `name`/`brand`/`image`/`basis` (refreshed when the product changes), `amount`, `unit`, `portion`, `grams` |
+| `recipe_shares` | (`recipe_id`, `person_id`): shared with chosen persons |
+| `recipe_favorites` | (`person_id`, `recipe_id`) |
+
+Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for products, quick entries and deleted recipes).
 
 **API** (all private data is the requesting person's):
 
@@ -179,13 +185,20 @@ Second add-on, same shape: one container, FastAPI on port 8100 behind ingress, S
 | `POST api/products/estimate` `{name}` | generic food → draft with estimated values (Claude) |
 | `POST/GET/PUT/DELETE api/products/{id}` | products; deleting keeps diary entries (without picture) |
 | `GET api/diary?day=` | entries (not deleted) by time, sums per slot and day, goals, slot times |
-| `PUT api/entries/{id}` | create or change an entry (idempotent); product amount or quick entry (`name`, `kcal`, macros) |
+| `GET api/week?day=` | Monday to Sunday around `day`: sums and entry count per day, week sums, day goals |
+| `PUT api/entries/{id}` | create or change an entry (idempotent); product amount, recipe amount (`recipe_id`, portions or g) or quick entry (`name`, `kcal`, macros) |
 | `DELETE api/entries/{id}` | mark deleted |
 | `POST api/entries/bulk` | `move` (day/slot), `copy` (day/slot, `new_ids`), `delete`, `restore` |
-| `GET api/recent?slot=` | `entered` (products of this slot, latest first, with `last_amount`/`last_unit`/`last_portion`), `searched` |
+| `GET api/recent?slot=` | `entered` (products and recipes (`recipe: true`) of this slot, latest first, with `last_amount`/`last_unit`/`last_portion`), `searched` |
 | `POST api/searched` `{product_id}` | remember a product picked from a search |
 | `GET api/favorites`, `PUT/DELETE api/favorites/{id}` | favourites |
+| `GET api/persons` | the other persons of the installation (for sharing) |
+| `GET api/recipes?q=`, `GET api/recipes/{id}` | recipes this person sees (own and shared with them) with `owner`, `mine`, `shared_all`, `shared_with` (own only), `favorite`, `totals`, `per_portion`, `portion_grams`, `basis` (per 100 g with the portion "Portion"), `items` |
+| `POST api/recipes`, `PUT/DELETE api/recipes/{id}` | create; change or delete (creator only, 403 otherwise); entries keep their values |
+| `PUT api/recipes/{id}/sharing` `{all, persons}` | share with everyone, with chosen persons, or private again (creator only) |
+| `POST api/recipes/{id}/copy` | private copy for the requesting person |
+| `PUT/DELETE api/recipes/{id}/favorite` | recipe favourites |
 
-**Frontend** (`nutrition_tracker/app/static/js/`): `core.js`, `format.js` (plus `newId()`, slots, day labels), `api.js`, `theme.js`, `photos.js`, `icons.js` as in the Essensplaner; views `diary.js` (Tagebuch, edit mode, bulk dialogs, copy from another day), `add.js` (add dialog, amount form, quick entry, entry editing), `products.js` (products page, scanner, photo reading, product form with portions), `profile.js`. Three tabs: Tagebuch, Produkte, Profil.
+**Frontend** (`nutrition_tracker/app/static/js/`): `core.js`, `format.js` (plus `newId()`, slots, day labels), `api.js`, `theme.js`, `photos.js`, `icons.js` as in the Essensplaner; `week.js` (day navigation and week strip); views `overview.js` (Übersicht: day gauge, macro bars, kcal split, week chart and table), `diary.js` (Tagebuch with delta card, edit mode, bulk dialogs, copy from another day), `add.js` (add dialog with Suche/Favoriten/Rezepte and a pick mode for recipe ingredients, amount form for products and recipes, quick entry, entry editing), `recipes.js` (Rezepte: list, recipe, editor, sharing), `products.js` (products page, scanner, photo reading, product form with portions), `profile.js`. Five tabs: Übersicht, Tagebuch, Rezepte, Produkte, Profil.
 
-**Tests:** `nutrition_tracker/tests/`: `test_api.py` (persons, privacy, diary, bulk, products, recent), `test_products.py` (pure logic), `test_frontend.py`, `test_addon.py` (changelog, slug and port), `test_ui.py` (opt-in browser tests). CI runs both add-ons' suites.
+**Tests:** `nutrition_tracker/tests/`: `test_api.py` (persons, privacy, diary, bulk, products, recent), `test_recipes.py` (recipes, sharing, recipe entries, week, migration), `test_products.py` (pure logic), `test_frontend.py`, `test_addon.py` (changelog, slug and port), `test_ui.py` (opt-in browser tests). CI runs both add-ons' suites.

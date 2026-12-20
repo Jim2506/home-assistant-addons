@@ -1,0 +1,251 @@
+"""Own recipes ("Meine Rezepte") with sharing, recipe entries in the diary, and the week sums."""
+import uuid
+
+import pytest
+
+from app import main
+
+DAY = "2026-12-21"  # a Monday
+
+
+def new_id():
+    return str(uuid.uuid4())
+
+
+@pytest.fixture
+def shake(client, make_product):
+    """Milch mit Proteinpulver: 300 ml milk (64 kcal / 100 g) + 30 g powder (380 kcal / 100 g), one portion."""
+    milk = make_product("Milch", kcal=64, protein=3.4, carbs=4.8, fat=3.5)
+    powder = make_product("Proteinpulver", kcal=380, protein=80, carbs=6, fat=5, portions=[{"name": "Messlöffel", "grams": 30}])
+    r = client.post("/api/recipes", json={"name": "Milch mit Proteinpulver", "servings": 1, "items": [
+        {"product_id": milk["id"], "amount": 300, "unit": "ml"},
+        {"product_id": powder["id"], "amount": 1, "unit": "portion", "portion": "Messlöffel"}]})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def enter_recipe(client, rid, amount=1, unit="portion", portion="Portion", eid=None, **body):
+    eid = eid or new_id()
+    r = client.put(f"/api/entries/{eid}", json={"day": DAY, "time": "08:00", "recipe_id": rid, "amount": amount, "unit": unit,
+                                                "portion": portion, **body})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+# --- Recipes ----------------------------------------------------------------------------------------
+
+def test_recipe_values_per_portion_and_per_100_g(shake):
+    assert shake["mine"] and shake["owner"]["name"] == "Anna" and not shake["shared_all"]
+    assert shake["grams"] == 330 and shake["portion_grams"] == 330
+    assert shake["totals"]["kcal"] == round(192 + 114, 1)
+    assert shake["per_portion"]["protein"] == round(10.2 + 24, 1)
+    assert shake["basis"]["portions"] == [{"name": "Portion", "grams": 330}]
+    assert shake["basis"]["kcal"] == pytest.approx(306 * 100 / 330, abs=0.01)
+    assert [(i["name"], i["grams"]) for i in shake["items"]] == [("Milch", 300), ("Proteinpulver", 30)]
+
+
+def test_servings_and_cooked_weight(client, make_product):
+    pasta = make_product("Nudeln", kcal=350, protein=12, carbs=70, fat=1.5)
+    r = client.post("/api/recipes", json={"name": "Auflauf", "servings": 5, "total_grams": 1500, "items": [
+        {"product_id": pasta["id"], "amount": 500}]}).json()
+    assert r["grams"] == 1500 and r["portion_grams"] == 300
+    assert r["per_portion"]["kcal"] == 350  # 1750 / 5
+    assert r["basis"]["kcal"] == pytest.approx(1750 * 100 / 1500, abs=0.01)
+
+
+def test_recipe_needs_items_with_kcal_and_known_units(client, make_product):
+    assert client.post("/api/recipes", json={"name": "Leer", "items": []}).status_code == 422
+    nothing = make_product("Gewürz", kcal=None)
+    r = client.post("/api/recipes", json={"name": "X", "items": [{"product_id": nothing["id"], "amount": 1}]})
+    assert r.status_code == 400 and "kcal" in r.json()["detail"]
+    oats = make_product()
+    r = client.post("/api/recipes", json={"name": "X", "items": [{"product_id": oats["id"], "amount": 1, "unit": "piece"}]})
+    assert r.status_code == 400 and "Gewicht" in r.json()["detail"]
+
+
+def test_recipe_follows_product_changes_and_keeps_deleted_products(client, shake):
+    milk = shake["items"][0]["product_id"]
+    p = client.get(f"/api/products/{milk}").json()
+    client.put(f"/api/products/{milk}", json={**p, "name": "Milch 1,5 %", "kcal": 47})
+    r = client.get(f"/api/recipes/{shake['id']}").json()
+    assert r["items"][0]["name"] == "Milch 1,5 %" and r["items"][0]["kcal"] == 141
+    client.delete(f"/api/products/{milk}")
+    r = client.get(f"/api/recipes/{shake['id']}").json()
+    assert r["items"][0]["product_id"] is None and r["items"][0]["kcal"] == 141
+    # Saving again keeps the item without product, referred to by its number.
+    items = [{"item": 0, "amount": 300, "unit": "ml"},
+             {"product_id": r["items"][1]["product_id"], "amount": 2, "unit": "portion", "portion": "Messlöffel"}]
+    saved = client.put(f"/api/recipes/{shake['id']}", json={"name": "Shake", "servings": 2, "items": items}).json()
+    assert saved["name"] == "Shake" and [i["grams"] for i in saved["items"]] == [300, 60]
+    assert client.put(f"/api/recipes/{shake['id']}", json={"name": "Shake", "items": [{"item": 1, "amount": 1}]}).status_code == 400
+
+
+def test_recipe_search_folds_umlauts(client, make_product):
+    oats = make_product()
+    client.post("/api/recipes", json={"name": "Müsli mit Äpfeln", "items": [{"product_id": oats["id"], "amount": 50}]})
+    assert [r["name"] for r in client.get("/api/recipes?q=äpfeln MÜSLI").json()] == ["Müsli mit Äpfeln"]
+    assert client.get("/api/recipes?q=birne").json() == []
+
+
+# --- Sharing ----------------------------------------------------------------------------------------
+
+def test_recipes_are_private_by_default(client, ben, shake):
+    assert ben.get("/api/recipes").json() == []
+    assert ben.get(f"/api/recipes/{shake['id']}").status_code == 404
+    r = ben.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "recipe_id": shake["id"], "amount": 1,
+                                                  "unit": "portion", "portion": "Portion"})
+    assert r.status_code == 404
+
+
+def test_share_with_everyone_shows_creator_and_only_creator_edits(client, ben, shake):
+    ben.get("/api/profile")  # Ben opened the tracker once
+    shared = client.put(f"/api/recipes/{shake['id']}/sharing", json={"all": True}).json()
+    assert shared["shared_all"]
+    seen = ben.get("/api/recipes").json()
+    assert [(r["name"], r["owner"]["name"], r["mine"], r["shared_with"]) for r in seen] == [("Milch mit Proteinpulver", "Anna", False, [])]
+    body = {"name": "Meins", "items": [{"product_id": shake["items"][0]["product_id"], "amount": 1}]}
+    r = ben.put(f"/api/recipes/{shake['id']}", json=body)
+    assert r.status_code == 403 and r.json()["detail"] == "Nur Anna kann dieses Rezept ändern."
+    assert ben.delete(f"/api/recipes/{shake['id']}").status_code == 403
+    assert ben.put(f"/api/recipes/{shake['id']}/sharing", json={"all": False}).status_code == 403
+
+
+def test_share_with_chosen_persons_and_unshare(client, ben, shake):
+    assert client.get("/api/persons").json() == []
+    ben.get("/api/profile")
+    assert client.get("/api/persons").json() == [{"id": "u-ben", "name": "Ben"}]
+    assert client.put(f"/api/recipes/{shake['id']}/sharing", json={"persons": ["u-nobody"]}).status_code == 400
+    r = client.put(f"/api/recipes/{shake['id']}/sharing", json={"persons": ["u-ben"]}).json()
+    assert r["shared_with"] == ["u-ben"] and not r["shared_all"]
+    assert [x["id"] for x in ben.get("/api/recipes").json()] == [shake["id"]]
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={})
+    assert ben.get("/api/recipes").json() == []
+
+
+def test_copy_as_own_recipe(client, ben, shake):
+    ben.get("/api/profile")
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={"all": True})
+    copy = ben.post(f"/api/recipes/{shake['id']}/copy").json()
+    assert copy["mine"] and copy["name"] == "Milch mit Proteinpulver" and not copy["shared_all"]
+    assert copy["totals"] == shake["totals"]
+    assert client.get(f"/api/recipes/{copy['id']}").status_code == 404  # Ben's copy is private
+    own_copy = client.post(f"/api/recipes/{shake['id']}/copy").json()
+    assert own_copy["name"] == "Milch mit Proteinpulver (Kopie)"
+
+
+def test_recipe_favourites_per_person(client, ben, shake):
+    ben.get("/api/profile")
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={"all": True})
+    assert ben.put(f"/api/recipes/{shake['id']}/favorite").status_code == 200
+    assert ben.get(f"/api/recipes/{shake['id']}").json()["favorite"] is True
+    assert client.get(f"/api/recipes/{shake['id']}").json()["favorite"] is False
+    ben.delete(f"/api/recipes/{shake['id']}/favorite")
+    assert ben.get(f"/api/recipes/{shake['id']}").json()["favorite"] is False
+
+
+# --- Recipe entries ---------------------------------------------------------------------------------
+
+def test_enter_portions_or_grams_of_a_recipe(client, shake):
+    e = enter_recipe(client, shake["id"])
+    assert (e["name"], e["recipe_id"], e["product_id"], e["grams"]) == ("Milch mit Proteinpulver", shake["id"], None, 330)
+    assert e["kcal"] == pytest.approx(306, abs=0.2)
+    half = enter_recipe(client, shake["id"], amount=165, unit="g", portion=None)
+    assert half["kcal"] == pytest.approx(153, abs=0.2)
+
+
+def test_entries_keep_values_when_the_recipe_changes_unshares_or_is_deleted(client, ben, shake):
+    ben.get("/api/profile")
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={"all": True})
+    e = enter_recipe(ben, shake["id"])
+    client.put(f"/api/recipes/{shake['id']}", json={"name": "Shake", "servings": 2, "items": [
+        {"product_id": shake["items"][0]["product_id"], "amount": 300, "unit": "ml"}]})
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={})
+    # Ben changes the amount: scaled from the copy taken when he entered it, though he can't see the recipe now.
+    again = enter_recipe(ben, shake["id"], amount=2, eid=e["id"])
+    assert again["name"] == "Milch mit Proteinpulver" and again["kcal"] == pytest.approx(2 * e["kcal"], abs=0.2)
+    client.delete(f"/api/recipes/{shake['id']}")
+    entry = ben.get(f"/api/diary?day={DAY}").json()["entries"][0]
+    assert entry["recipe_id"] is None and entry["kcal"] == again["kcal"]
+
+
+def test_entry_is_product_or_recipe(client, shake):
+    r = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "recipe_id": shake["id"],
+                                                     "product_id": shake["items"][0]["product_id"], "amount": 1})
+    assert r.status_code == 400
+
+
+def test_recent_lists_recipes_with_their_last_amount(client, make_product, shake):
+    oats = make_product()
+    client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "07:00", "product_id": oats["id"], "amount": 50})
+    enter_recipe(client, shake["id"], amount=1.5)
+    entered = client.get("/api/recent?slot=morning").json()["entered"]
+    assert [(x["name"], x.get("recipe", False), x["last_amount"]) for x in entered] == [
+        ("Milch mit Proteinpulver", True, 1.5), ("Haferflocken", False, 50)]
+
+
+def test_recent_leaves_out_recipes_no_longer_visible(client, ben, shake):
+    ben.get("/api/profile")
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={"all": True})
+    enter_recipe(ben, shake["id"])
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={})
+    assert ben.get("/api/recent?slot=morning").json()["entered"] == []
+
+
+def test_bulk_copy_keeps_the_recipe(client, shake):
+    e = enter_recipe(client, shake["id"])
+    copy = client.post("/api/entries/bulk", json={"action": "copy", "ids": [e["id"]], "new_ids": [new_id()], "day": "2026-12-22"}).json()
+    assert copy["entries"][0]["recipe_id"] == shake["id"]
+
+
+# --- Week -------------------------------------------------------------------------------------------
+
+def test_week_sums_per_day_from_monday(client, make_product):
+    oats = make_product()
+    client.put("/api/profile", json={"goals": {"kcal": 2000}})
+    for day, amount in (("2026-12-21", 100), ("2026-12-23", 50), ("2026-12-27", 200), ("2026-12-28", 100)):
+        client.put(f"/api/entries/{new_id()}", json={"day": day, "time": "08:00", "product_id": oats["id"], "amount": amount})
+    gone = new_id()
+    client.put(f"/api/entries/{gone}", json={"day": "2026-12-22", "time": "08:00", "product_id": oats["id"], "amount": 100})
+    client.delete(f"/api/entries/{gone}")
+    w = client.get("/api/week?day=2026-12-24").json()
+    assert w["start"] == "2026-12-21" and [d["day"] for d in w["days"]][-1] == "2026-12-27"
+    assert [d["kcal"] for d in w["days"]] == [370, 0, 185, 0, 0, 0, 740]
+    assert [d["count"] for d in w["days"]] == [1, 0, 1, 0, 0, 0, 1]
+    assert w["totals"]["kcal"] == 1295 and w["goals"]["kcal"] == 2000
+    assert w["days"][0]["sugar"] == 0
+
+
+def test_week_is_private(client, ben, make_product):
+    oats = make_product()
+    client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "product_id": oats["id"], "amount": 100})
+    assert ben.get(f"/api/week?day={DAY}").json()["totals"]["kcal"] == 0
+
+
+def test_migration_adds_recipe_id_to_entries(tmp_path, monkeypatch):
+    import sqlite3
+    path = tmp_path / "old.db"
+    monkeypatch.setattr(main, "DB", str(path))
+    c = sqlite3.connect(path)
+    for stmt in main.SCHEMA:
+        if "recipe" not in stmt:  # the tables of 0.1.x
+            c.execute(stmt)
+    c.execute("INSERT INTO entries(id,person_id,day,time,slot,name,kcal) VALUES('e1','u-anna','2026-12-21','08:00','morning','Apfel',52)")
+    c.commit()
+    c.close()
+    main.init_db()
+    assert main.q("PRAGMA user_version")[0]["user_version"] == len(main.MIGRATIONS)
+    assert main.q("SELECT name, recipe_id FROM entries") == [{"name": "Apfel", "recipe_id": None}]
+    assert (tmp_path / f"old.db.before-v{len(main.MIGRATIONS)}.bak").is_file()
+
+
+def test_entry_of_a_deleted_product_or_recipe_can_still_be_changed(client, make_product, shake):
+    oats = make_product()
+    e = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "product_id": oats["id"], "amount": 50}).json()
+    r = enter_recipe(client, shake["id"])
+    client.delete(f"/api/products/{oats['id']}")
+    client.delete(f"/api/recipes/{shake['id']}")
+    for entry, amount in ((e, 100), (r, 2)):
+        changed = client.put(f"/api/entries/{entry['id']}", json={"day": DAY, "time": "09:00", "amount": amount,
+                                                                   "unit": entry["unit"], "portion": entry["portion"]})
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["kcal"] == pytest.approx(entry["kcal"] * 2, abs=0.2) and changed.json()["name"] == entry["name"]
