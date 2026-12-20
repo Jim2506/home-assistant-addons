@@ -210,7 +210,7 @@ def test_migration_adds_the_planner_columns(tmp_path, monkeypatch):
     c.commit()
     c.close()
     main.init_db()
-    assert main.q("PRAGMA user_version")[0]["user_version"] == len(main.MIGRATIONS) == 2
+    assert main.q("PRAGMA user_version")[0]["user_version"] == len(main.MIGRATIONS)
     assert main.q("SELECT name, planner_recipe_id, plan_id FROM entries") == [{"name": "Apfel", "planner_recipe_id": None, "plan_id": None}]
 
 

@@ -397,6 +397,21 @@ def test_waist_on_another_day_edit_and_delete(page):
 
 # --- Phase 4: offline (decision 0041) ---------------------------------------------------------------
 
+def pick_day(page, day):
+    """Sets the day picker. The page may be drawn again in the background (a change was queued) just as the
+    picker is set; a change on the replaced input is lost, so it is set again until the day shows."""
+    for _ in range(10):
+        page.locator(".daypicker input").evaluate("(el, d) => { el.value = d; el.dispatchEvent(new Event('change', {bubbles: true})); }", day)
+        try:
+            expect(page.locator(".daypicker input")).to_have_value(day, timeout=1000)
+            page.wait_for_timeout(300)  # still there after a late redraw
+            if page.locator(".daypicker input").input_value() == day:
+                return
+        except AssertionError:
+            pass
+    raise AssertionError(f"day {day} not picked")
+
+
 def go_offline(page):
     page.wait_for_load_state("networkidle")  # the copy on the phone is loaded
     page.context.set_offline(True)
@@ -435,13 +450,32 @@ def test_offline_delete_with_undo_and_unknown_day(page, local):
     expect(page.locator(".row.entry")).to_have_count(0)
     page.locator("#toast").get_by_role("button", name="Rückgängig").click()
     expect(page.locator(".row.entry")).to_have_count(1)
-    page.locator(".daypicker input").evaluate("(el, d) => { el.value = d; el.dispatchEvent(new Event('change', {bubbles: true})); }",
-                                              (date.today() - timedelta(days=40)).isoformat())
+    pick_day(page, (date.today() - timedelta(days=40)).isoformat())
     expect(page.locator(".notice")).to_contain_text("nicht auf dem Handy gespeichert")
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
     expect(page.locator(".status")).to_have_count(0)
     assert len(local.get(f"/api/diary?day={TODAY}").json()["entries"]) == 1
+
+
+def test_offline_change_of_an_entry_changed_elsewhere_is_refused(page, local):
+    p = seed_product(local)
+    seed_entry(local, p["id"], amount=50)
+    e = local.get(f"/api/diary?day={TODAY}").json()["entries"][0]
+    page.reload()
+    go_offline(page)
+    page.locator(".row.entry").click()
+    page.locator("#fa").fill("80")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.entry")).to_contain_text("80 g")
+    # Meanwhile, on another phone: 120 g.
+    r = local.put(f"/api/entries/{e['id']}", json={"day": TODAY, "time": "08:00", "product_id": p["id"], "amount": 120, "base": e["updated"]})
+    assert r.status_code == 200
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Der Eintrag wurde inzwischen auf einem anderen Gerät geändert.")
+    expect(page.locator(".row.entry")).to_contain_text("120 g")  # the newer change, not the old one from this phone
+    assert [x["grams"] for x in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == [120]
 
 
 def test_unknown_barcode_offline_is_entered_later(page, local, monkeypatch):

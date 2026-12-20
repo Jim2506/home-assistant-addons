@@ -74,12 +74,16 @@ def instagram_login(opts):
 
 
 @contextmanager
-def tx():
-    """One connection, one transaction: commit on success, roll back on error."""
+def tx(immediate=False):
+    """One connection, one transaction: commit on success, roll back on error. immediate: take the write
+    lock at the start, so what is read in it can't change before it is written (check, then insert;
+    decision 0045)."""
     c = sqlite3.connect(DB, timeout=15)
     c.row_factory = sqlite3.Row
     try:
         with c:
+            if immediate:
+                c.execute("BEGIN IMMEDIATE")
             yield c
     finally:
         c.close()
@@ -171,6 +175,25 @@ def move_prep_hints(c):
         if prep:
             run(c, "UPDATE shopping SET note=? WHERE id=?", note, s["id"])
 
+def autoincrement(c, table):
+    """Rebuild a table with AUTOINCREMENT ids: without, SQLite gives the id of a deleted newest row to the
+    next one, and what pointed to the old row (the other add-on, a diary entry) points to the new one
+    (decision 0045). Columns, constraints and indexes stay as they are."""
+    sql = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+    if "AUTOINCREMENT" in sql.upper():
+        return
+    new = re.sub(rf'^CREATE TABLE "?{table}"?\s*\(', f"CREATE TABLE {table}_new(", sql, count=1)
+    assert new != sql and "id INTEGER PRIMARY KEY," in new, sql
+    c.execute(new.replace("id INTEGER PRIMARY KEY,", "id INTEGER PRIMARY KEY AUTOINCREMENT,", 1))
+    c.execute(f"INSERT INTO {table}_new SELECT * FROM {table}")
+    indexes = [r[0] for r in c.execute("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL", (table,))]
+    c.execute(f"DROP TABLE {table}")
+    c.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
+    for s in indexes:
+        c.execute(s)
+    if top := c.execute(f"SELECT max(id) FROM {table}").fetchone()[0]:
+        c.execute("INSERT INTO sqlite_sequence(name, seq) VALUES(?, ?)", (table, top))
+
 
 # --- Migrations (decision 0025) ------------------------------------------------------------
 # The schema version is SQLite's PRAGMA user_version: the number of migrations applied. At start,
@@ -206,6 +229,9 @@ MIGRATIONS = (
     ("plan.title", lambda c: ensure_column(c, "plan", "title", "title TEXT")),
     # Ingredients of this plan entry that are in the freezer at home: JSON list of names (decision 0036).
     ("plan.thaw", lambda c: ensure_column(c, "plan", "thaw", "thaw TEXT")),
+    # Ids of deleted plan entries and recipes are never given again: the Ernährungstagebuch keeps them
+    # in its entries ("Gegessen?"), the shopping list and import jobs too (decision 0045).
+    ("plan, recipes: AUTOINCREMENT", lambda c: (autoincrement(c, "plan"), autoincrement(c, "recipes"))),
 )
 
 
@@ -1625,7 +1651,7 @@ def collections():
 
 @app.post("/api/collections")
 def create_collection(b: CollectionIn):
-    with tx() as c:
+    with tx(immediate=True) as c:
         if dup := run(c, "SELECT name FROM collections WHERE name=?", b.name):
             raise HTTPException(409, f"Die Sammlung „{dup[0]['name']}“ gibt es schon")
         cid = run(c, "INSERT INTO collections(name) VALUES(?)", b.name)
@@ -1723,15 +1749,42 @@ def merge_ingredients(b: MergeIn):
             if hit:
                 run(c, "UPDATE recipes SET ingredients=? WHERE id=?", json.dumps(ings, ensure_ascii=False), rid)
                 changed += 1
-        # A product linked to one of the merged names now belongs to the target (if it has none).
-        if not run(c, "SELECT 1 FROM ingredient_products WHERE key=?", target_key):
-            linked = run(c, f"SELECT product_id FROM ingredient_products WHERE key IN ({','.join('?' * len(keys))}) "
-                            "ORDER BY rowid LIMIT 1", *keys)
-            if linked:
-                run(c, "INSERT INTO ingredient_products(key,name,product_id) VALUES(?,?,?)",
-                    target_key, b.target, linked[0]["product_id"])
+        # A product linked to one of the merged names now belongs to the target (if it has none); the same
+        # for the links to the Ernährungstagebuch's products (decision 0042).
+        for table in ("ingredient_products", "tracker_products"):
+            if not run(c, f"SELECT 1 FROM {table} WHERE key=?", target_key):
+                linked = run(c, f"SELECT product_id FROM {table} WHERE key IN ({','.join('?' * len(keys))}) "
+                                "ORDER BY rowid LIMIT 1", *keys)
+                if linked:
+                    run(c, f"INSERT INTO {table}(key,name,product_id) VALUES(?,?,?)", target_key, b.target, linked[0]["product_id"])
+        merge_left_off(c, keys - {target_key}, target_key, b.target)
         rebuild_list(c)
     return {"recipes": changed}
+
+
+def merge_left_off(c, keys, target_key, target):
+    """After a merge, what was left off or marked under a merged name applies to the target (decision 0045):
+    pantry staples, ingredients unticked for a recipe on the list, ingredients in the freezer for a plan entry."""
+    if not keys:
+        return
+    marks = ",".join("?" * len(keys))
+    if run(c, f"SELECT 1 FROM pantry WHERE key IN ({marks})", *keys):
+        run(c, f"DELETE FROM pantry WHERE key IN ({marks})", *keys)
+        run(c, "INSERT INTO pantry(key,name) VALUES(?,?) ON CONFLICT(key) DO NOTHING", target_key, target)
+
+    def renamed(names, key_of, to):
+        out = [to if key_of(n) in keys else n for n in names]
+        return list(dict.fromkeys(out)) if out != names else None  # None: nothing to change
+
+    for r in run(c, "SELECT id, excluded FROM shopping_recipes WHERE excluded IS NOT NULL"):
+        if (new := renamed(json.loads(r["excluded"]), lambda k: k, target_key)) is not None:
+            run(c, "UPDATE shopping_recipes SET excluded=? WHERE id=?", json.dumps(new, ensure_ascii=False), r["id"])
+    for r in run(c, "SELECT id, thaw FROM plan WHERE thaw IS NOT NULL"):
+        names = json.loads(r["thaw"])
+        new = renamed(names, str.casefold, target)
+        if new is not None:  # the target may already be there in another spelling
+            new = [n for i, n in enumerate(new) if n.casefold() not in {m.casefold() for m in new[:i]}]
+            run(c, "UPDATE plan SET thaw=? WHERE id=?", json.dumps(new, ensure_ascii=False), r["id"])
 
 
 # --- Plan --------------------------------------------------------------------
@@ -2008,7 +2061,7 @@ def excluded_json(c, recipe_id, names, thaw=None):
 
 @app.post("/api/shopping/recipes")
 def add_list_recipe(b: ListRecipeIn):
-    with tx() as c:
+    with tx(immediate=True) as c:  # the same plan entry twice at once (double tap): one list recipe
         if b.plan_id is not None:
             p = run(c, "SELECT id,recipe_id,servings,leftover_of,thaw FROM plan WHERE id=?", b.plan_id)
             if not p:
