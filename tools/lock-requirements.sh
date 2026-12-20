@@ -1,6 +1,6 @@
 #!/bin/sh
 # Regenerates requirements.txt and requirements-dev.txt of both add-ons from their *.in files
-# (decision 0046), inside the image's Python so markers and wheels match HA's build.
+# (decision 0047), inside the image's Python so markers and wheels match HA's build.
 # Usage: tools/lock-requirements.sh [--upgrade]   (needs Docker; run from the repository root)
 #   without --upgrade: keeps every pinned version that still fits the *.in files
 #   --upgrade:         moves indirect dependencies to their newest compatible versions

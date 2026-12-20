@@ -50,12 +50,11 @@ Ernährungstagebuch and the link (open from [nutrition-tracking.md](nutrition-tr
 14. **The linked product on the shopping list**, under the ingredient.
 15. **Backup file** (export/import) for the tracker, like the Essensplaner's.
 
-From the review of 2026-12-20 (security batch done in 0.26.1 / 0.6.1, [0044](decisions/0044-security-boundaries.md)); suggested as batches:
+From the review of 2026-12-20 (security done in 0.26.1 / 0.6.1, [0044](decisions/0044-security-boundaries.md); data integrity in 0.26.2 / 0.6.2, [0045](decisions/0045-data-integrity.md)); suggested as batches:
 
-16. **Data integrity:** "Gegessen?" twice on a double tap (unique index on `entries(person_id, plan_id)`); a stale offline edit overwrites a newer change or brings back a deleted entry (conflict check on `updated`); plan and recipe ids are reused after deleting the newest one (`AUTOINCREMENT`); merging ingredients loses exclusions, pantry and tracker links; switching sensors on can race; WAL mode and `BEGIN IMMEDIATE` for check-then-insert.
-17. **HA fit:** remove `init: false` (child processes of yt-dlp and pip); send the sensors again after an HA restart and at midnight; watchdog with a health endpoint; add-on linter and build test in CI; `icon.png`/`logo.png`, `en.yaml`, `url:`; a test pinning the Essensplaner's slug.
-18. **UX quick wins:** focus stays in the shopping-list field after adding; scroll to top and a loading state on tab changes; an error state with "Neu laden"; touch targets of 44 px; undo for the remaining removals; background re-renders must not wipe the tracker's search fields; labels and `inputmode` on remaining fields.
-19. **Later:** split `main.py` and check the shared files are identical; HA base image, AppArmor and prebuilt images; a licence; per-person limits for Claude calls; Dependabot for the Docker base image; JavaScript unit tests; faster test setup (a migrated template database).
+16. **HA fit:** remove `init: false` (child processes of yt-dlp and pip); send the sensors again after an HA restart and at midnight; watchdog with a health endpoint; add-on linter and build test in CI; `icon.png`/`logo.png`, `en.yaml`, `url:`; a test pinning the Essensplaner's slug.
+17. **UX quick wins:** focus stays in the shopping-list field after adding; scroll to top and a loading state on tab changes; an error state with "Neu laden"; touch targets of 44 px; undo for the remaining removals; background re-renders must not wipe the tracker's search fields; labels and `inputmode` on remaining fields.
+18. **Later:** WAL mode together with the backup mode (decided in 0045 not to switch alone); backups after the products moved to the tracker (MP-3); split `main.py` and check the shared files are identical; HA base image, AppArmor and prebuilt images; a licence; per-person limits for Claude calls; Dependabot for the Docker base image; JavaScript unit tests; faster test setup (a migrated template database).
 
 Considered and dropped: offering matching recipes when an item is added to the list by hand (too clever for its use), a full offline app (the app can't open without a connection to HA anyway), per-store aisle layouts (stores differ, [0030](decisions/0030-kitchen-batch-2.md)).
 
@@ -92,7 +91,7 @@ Roughly by priority.
 ## Engineering
 
 - Browser tests (`pytest -m ui`) cover the main flows but not every dialog. Live tests (`pytest -m live`) don't run in CI.
-- The Docker base image (`python:3.12-slim`) floats and is not watched by Dependabot; its Debian packages are not audited ([0046](decisions/0046-locked-dependencies.md)).
+- The Docker base image (`python:3.12-slim`) floats and is not watched by Dependabot; its Debian packages are not audited ([0047](decisions/0047-locked-dependencies.md)).
 
 ## Ernährungstagebuch
 

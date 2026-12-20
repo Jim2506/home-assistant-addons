@@ -1,6 +1,6 @@
 # 0024: Pin direct dependencies, except yt-dlp
 
-- **Status:** accepted; its last point (no lock file) superseded by [0046](0046-locked-dependencies.md)
+- **Status:** accepted; its last point (no lock file) superseded by [0047](0047-locked-dependencies.md)
 - **Date:** 2026-12-18
 
 ## Context

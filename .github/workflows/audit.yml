@@ -1,6 +1,6 @@
 name: Dependency audit
 
-# Known vulnerabilities in the locked dependencies of both add-ons (decision 0046). Weekly, because a
+# Known vulnerabilities in the locked dependencies of both add-ons (decision 0047). Weekly, because a
 # new advisory can appear without any change here; a failed scheduled run sends GitHub's usual
 # failure notification. Also on every change to a requirements file, and by hand.
 on:

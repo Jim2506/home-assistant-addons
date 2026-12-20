@@ -4,6 +4,15 @@
 
 - Every Python package of the add-on, including the ones the direct dependencies pull in, is now installed at a fixed, tested version and checked against its known hash. Before, each update installed whatever was newest that day for all but the direct dependencies.
 
+## 0.6.2
+
+Data integrity fixes from the review:
+
+- **Changed on another phone:** a change made offline is no longer saved over a newer change from another device, and an entry deleted elsewhere doesn't come back. The app says "Nicht gespeichert: Der Eintrag wurde inzwischen auf einem anderen Gerät geändert." and shows the newer state.
+- **Gegessen?** records a meal only once, also on a double tap or when the Essensplaner tries again. Doubles recorded so far are removed when updating (the first one stays).
+- A deleted product or recipe no longer passes its number on to the next new one, so the Essensplaner's links never point to the wrong product.
+- Switching the sensors on twice at once, or two persons with the same name, no longer fail.
+
 ## 0.6.1
 
 Security fixes from a review:

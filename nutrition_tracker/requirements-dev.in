@@ -1,5 +1,5 @@
 # Test tools on top of the image's dependencies; requirements-dev.txt is generated from this file
-# (decision 0046), pinned like the image but without hashes, so it also installs on Windows and
+# (decision 0047), pinned like the image but without hashes, so it also installs on Windows and
 # macOS. -c keeps every shared package at the version the image gets.
 -r requirements.in
 -c requirements.txt

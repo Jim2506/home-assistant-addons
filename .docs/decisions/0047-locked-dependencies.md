@@ -1,4 +1,4 @@
-# 0046: Lock all Python dependencies with hashes; weekly vulnerability audit
+# 0047: Lock all Python dependencies with hashes; weekly vulnerability audit
 
 - **Status:** accepted
 - **Date:** 2026-12-20

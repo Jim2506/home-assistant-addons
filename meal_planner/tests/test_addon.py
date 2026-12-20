@@ -33,7 +33,7 @@ def pins(name):
 
 
 def test_lock_files_match_their_inputs():
-    """requirements.txt and requirements-dev.txt are generated from the *.in files (decision 0046);
+    """requirements.txt and requirements-dev.txt are generated from the *.in files (decision 0047);
     after changing a pin there, run tools/lock-requirements.sh."""
     image, dev = pins("requirements.txt"), pins("requirements-dev.txt")
     for source, locked, target in (("requirements.in", image, "requirements.txt"),
