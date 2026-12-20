@@ -1,22 +1,28 @@
-"""Calls to Claude, and how much each person may use it (decisions 0002, 0044, 0050).
+"""Calls to Claude, and how much each person may use it (decisions 0002, 0044, 0050, 0051, 0052).
 
 The same file in both add-ons: tests/test_shared.py fails when the copies differ (decision 0049).
 
 - call_tool(): one request that should end in one call of a tool. One client for all calls; at most
   RUNNING calls at once (a slow API must not hold every worker thread), the others wait up to WAIT_S.
+  The tool's name gives the purpose (PURPOSES), which picks the model (the simple ones go to the cheaper
+  model_simple) and the effort, without thinking before the answer. Every answered call goes into the
+  log of app/claude_calls.py.
 - spend(person) (spend_or_429 in a route): counts one action of a person (an import, reading photos, an estimate; it may make
   several calls) before it runs. At most PER_MINUTE a minute, and DAILY_LIMIT a day (0 = no limit),
   counted in the table claude_usage, which each add-on's SCHEMA creates (USAGE_TABLE).
 """
+import logging
 import os
 import threading
 import time
 from collections import defaultdict, deque
 from datetime import date
 
-from app import db
+from app import claude_calls, db
 
 DEFAULT_MODEL = "claude-sonnet-5-5"  # the add-on option model sets ANTHROPIC_MODEL
+# For the simple calls; the option model_simple sets ANTHROPIC_MODEL_SIMPLE, empty = the model above (0051).
+DEFAULT_SIMPLE_MODEL = "claude-haiku-5-5"
 TIMEOUT_S = 180  # a hanging request must not hold a worker thread for the SDK's default of ten minutes
 RUNNING = 4  # calls at once
 WAIT_S = 60  # how long a call waits for a free place
@@ -29,6 +35,24 @@ _recent = defaultdict(deque)  # person -> time.monotonic() of their actions in t
 _recent_lock = threading.Lock()
 _client, _client_key = None, None
 _client_lock = threading.Lock()
+
+
+# What each tool is for: the purpose in the call log, and with it the model and the effort (0051, 0052).
+PURPOSES = {"save_recipe": "recipe", "save_product": "product", "save_facts": "facts", "save_values": "ingredients",
+            "save_barcode": "barcode", "save_food": "food"}
+SIMPLE = {"facts", "ingredients", "barcode", "food"}  # typical values or a few digits: the cheaper model
+# Reading a whole recipe or a nutrition table gets more care; every other purpose gets low.
+EFFORT = {"recipe": "medium", "product": "medium"}
+# The lowest thinking setting of each model: Sonnet 5.5 rejects "disabled" and has "between_tools" instead,
+# which skips thinking before the first answer (these requests all end with it). A dated id matches by prefix.
+# Other models get none of these settings: they may not accept them, and a refused value fails every call.
+THINKING_OFF = {
+    "claude-sonnet-5-5": {"type": "between_tools"},
+    "claude-haiku-5-5": {"type": "disabled"},
+}
+# Without thinking, answers stay far below this (a short recipe: about 600 tokens); it limits what a runaway
+# answer can cost. Models that may still think keep the max_tokens the caller asks for.
+MAX_TOKENS_WITHOUT_THINKING = 8000
 
 
 class LimitReached(RuntimeError):
@@ -86,29 +110,60 @@ def client():
         return _client
 
 
+def models():
+    """{main, simple}: the models in use, from the add-on options."""
+    main = os.environ.get("ANTHROPIC_MODEL") or DEFAULT_MODEL
+    return {"main": main, "simple": os.environ.get("ANTHROPIC_MODEL_SIMPLE", DEFAULT_SIMPLE_MODEL) or main}
+
+
+def request_options(model, purpose, max_tokens):
+    """The request's model-dependent part: thinking, effort and max_tokens (decision 0052)."""
+    key = max((k for k in THINKING_OFF if model.startswith(k)), key=len, default=None)
+    if key is None:
+        return {"max_tokens": max_tokens}
+    return {"max_tokens": min(max_tokens, MAX_TOKENS_WITHOUT_THINKING), "thinking": THINKING_OFF[key],
+            "output_config": {"effort": EFFORT.get(purpose, "low")}}
+
+
 def call_tool(system, tool, content, missing, max_tokens=8000):
-    """One request that should end in one call of tool; returns its input. max_tokens: room for the answer
-    and the thinking newer models do by default, sized to the task."""
+    """One request that should end in one call of tool; returns its input. max_tokens: room for the answer,
+    sized to the task (and to the thinking of models that still think first)."""
     if not available():
         raise RuntimeError("Kein Anthropic-API-Key in der Add-on-Konfiguration eingetragen")
+    purpose = PURPOSES.get(tool["name"], tool["name"])
+    model = models()["simple" if purpose in SIMPLE else "main"]
     if not _running.acquire(timeout=WAIT_S):
         raise RuntimeError("Claude ist gerade ausgelastet. Bitte gleich noch einmal versuchen.")
     try:
         msg = client().messages.create(
-            model=os.environ.get("ANTHROPIC_MODEL") or DEFAULT_MODEL,
-            max_tokens=max_tokens,
+            model=model,
             system=system,
             tools=[tool],
             # Forcing the tool ({"type": "tool"}) is rejected by models that think; the prompt asks for the call instead.
             tool_choice={"type": "auto", "disable_parallel_tool_use": True},
             messages=[{"role": "user", "content": content}],
+            **request_options(model, purpose, max_tokens),
         )
     finally:
         _running.release()
-    if msg.stop_reason == "max_tokens":
-        raise RuntimeError("Antwort des Modells abgeschnitten")
-    block = next((b for b in msg.content if b.type == "tool_use"), None)
-    if block is None:
-        text = " ".join(getattr(b, "text", "") for b in msg.content if b.type == "text").strip()
-        raise RuntimeError(missing + (f": {text[:200]}" if text else ""))
-    return block.input
+    ok = False
+    try:
+        if msg.stop_reason == "max_tokens":
+            raise RuntimeError("Antwort des Modells abgeschnitten")
+        block = next((b for b in msg.content if b.type == "tool_use"), None)
+        if block is None:
+            text = " ".join(getattr(b, "text", "") for b in msg.content if b.type == "text").strip()
+            raise RuntimeError(missing + (f": {text[:200]}" if text else ""))
+        ok = True
+        return block.input
+    finally:  # an answer without the tool call is paid for too
+        log_call(purpose, model, getattr(msg, "usage", None), ok)
+
+
+def log_call(purpose, model, usage, ok):
+    """Store the call in claude_calls; a failing write must never cost the user the answer."""
+    try:
+        with db.tx() as c:
+            claude_calls.record(c, purpose, model, usage, ok)
+    except Exception:
+        logging.getLogger("claude").exception("could not log the call")

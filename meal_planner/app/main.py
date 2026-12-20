@@ -18,7 +18,7 @@ from app import jobs, tracker_bridge  # noqa: F401  (they create state.import_jo
 from app.db import q
 from app.models import FIELD_LABELS
 from app.plan import plan_of_day
-from app.routes import backup, collections, imports, link, plan, products, recipes, shopping, tracker
+from app.routes import backup, collections, imports, link, plan, products, recipes, shopping, tracker, usage
 from app.schema import init_db
 from app.shopping import TodoStore
 
@@ -107,7 +107,7 @@ def meta():
     return {"units": importer.UNITS, "categories": importer.CATEGORIES}
 
 
-for area in (imports, recipes, products, tracker, link, collections, plan, shopping, backup):
+for area in (imports, recipes, products, tracker, link, collections, plan, shopping, backup, usage):
     app.include_router(area.router)
 
 # The thumbnail folder is created at startup (lifespan), hence no check here.

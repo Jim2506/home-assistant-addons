@@ -1497,3 +1497,25 @@ def test_taking_a_meal_off_the_list_in_the_planner_can_be_undone(open_page, clie
     pg.click("#toast >> text=Rückgängig")
     expect(pg.locator(".cart.on")).to_have_count(1)
     assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == [5]
+
+
+def test_usage_page_lists_the_calls(open_page):
+    """KI-Nutzung (decision 0051): reached from Sammlungen, every call with tokens and cost, totals per month."""
+    from types import SimpleNamespace
+
+    from app import claude
+    claude.log_call("recipe", "claude-sonnet-5-5", SimpleNamespace(input_tokens=4000, output_tokens=2000), True)
+    claude.log_call("barcode", "claude-haiku-5-5", SimpleNamespace(input_tokens=2000, output_tokens=100), False)
+    pg = open_page()
+    pg.get_by_role("button", name="KI-Nutzung und Kosten").click()
+    expect(pg.locator("h2")).to_have_text("KI-Nutzung")
+    expect(pg.locator("nav .on")).to_have_text("Sammlungen")
+    calls = pg.locator(".list").nth(1).locator(".row")
+    expect(calls).to_have_count(2)
+    expect(calls.nth(0)).to_contain_text("Strichcode-Foto")
+    expect(calls.nth(0)).to_contain_text("ohne Ergebnis")
+    expect(calls.nth(1)).to_contain_text("Rezept-Import")
+    expect(calls.nth(1)).to_contain_text("4.000 + 2.000 Tokens")
+    expect(calls.nth(1)).to_contain_text("2,80 ¢")
+    expect(pg.locator(".list").nth(0)).to_contain_text("2 Aufrufe")
+    expect(pg.locator(".list").nth(0)).to_contain_text("0,03 $")

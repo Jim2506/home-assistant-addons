@@ -7,7 +7,12 @@ configuration:
       und das Tagebuch funktionieren ohne.
   model:
     name: Modell
-    description: Claude-Modell zum Auslesen der Fotos und für Schätzungen.
+    description: Claude-Modell zum Auslesen der Packungsfotos.
+  model_simple:
+    name: Modell für einfache Aufgaben
+    description: >-
+      Günstigeres Claude-Modell für Schätzungen allgemeiner Lebensmittel und das
+      Ablesen von Strichcodes. Leer lassen, um dafür auch das Modell oben zu nehmen.
   claude_daily_limit:
     name: Claude-Anfragen pro Person und Tag
     description: >-

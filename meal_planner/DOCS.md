@@ -7,7 +7,8 @@ Rezepte aus Instagram importieren, im Wochenplaner einplanen und daraus eine Ein
 | Option | Beschreibung |
 |---|---|
 | `anthropic_api_key` | API-Key von Anthropic. Wird für das Auslesen der Rezepte benötigt. |
-| `model` | Claude-Modell für das Auslesen. Standard: `claude-sonnet-5-5`. |
+| `model` | Claude-Modell für den Rezept-Import und das Auslesen von Packungsfotos. Standard: `claude-sonnet-5-5`. |
+| `model_simple` | Günstigeres Claude-Modell für einfache Aufgaben: Zeiten und Nährwerte, Zutatenwerte, Strichcodes auf Fotos. Standard: `claude-haiku-5-5` (etwa ein Zwanzigstel des Preises). Leer lassen, um dafür auch `model` zu nehmen. |
 | `claude_daily_limit` | Höchstens so viele Anfragen an Claude pro Person und Tag (Rezept importieren, Zeiten und Nährwerte ermitteln, Packung oder Strichcode lesen). Standard: 50, 0 = keine Grenze. Unabhängig davon sind es höchstens 10 pro Minute. Über das Handy geteilte Links zählen zusammen als eine Person. |
 | `instagram_sessionid` | Optional. Instagram-Login für den Import, siehe [Instagram-Login](#instagram-login). |
 | `instagram_cookies` | Optional. Alternative zur Session-ID: Pfad zu einer `cookies.txt` (Netscape-Format) eines Browsers, in dem Instagram eingeloggt ist, z. B. `/share/instagram_cookies.txt`. Ist eine Session-ID eingetragen, hat sie Vorrang. |
@@ -177,6 +178,12 @@ Ohne Verbindung nicht möglich: die App neu öffnen (sie läuft über Home Assis
 ## Aussehen
 
 Der Essensplaner übernimmt Farben und Hell-/Dunkelmodus des in Home Assistant eingestellten Designs; ein Wechsel des Designs wirkt sofort.
+
+## KI-Nutzung und Kosten
+
+Jede Anfrage an Claude kostet Geld über den API-Key des Add-ons. In den **Sammlungen** unter **KI-Nutzung und Kosten** steht jeder Aufruf mit Zweck (z. B. Rezept-Import, Zeiten und Nährwerte), Modell, Tokens und den Kosten, dazu die Summe pro Monat. Die Kosten sind zum Listenpreis von Anthropic geschätzt; was wirklich abgerechnet wird, steht in der Anthropic Console.
+
+Ein Rezept-Import kostet mit `claude-sonnet-5-5` grob 1 bis 3 US-Cent. Die einfachen Aufgaben laufen über `model_simple` und kosten mit `claude-haiku-5-5` meist weniger als 0,1 Cent.
 
 ## Daten
 

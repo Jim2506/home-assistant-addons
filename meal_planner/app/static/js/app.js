@@ -9,6 +9,7 @@ import './views/recipe.js';
 import './views/ingredients.js';
 import './views/products.js';
 import './views/cook.js';
+import './views/usage.js';
 import { startSync } from './views/shopping.js';
 
 followHaTheme(); // inside HA: use its colors and light/dark mode (decision 0019)

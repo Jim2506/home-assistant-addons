@@ -1332,3 +1332,14 @@ def test_no_freezer_marks_for_entries_without_recipe(client):
     pid = client.post("/api/plan", json={"day": TODAY.isoformat(), "title": "Grillen"}).json()["id"]
     client.put(f"/api/plan/{pid}", json={"thaw": ["Würstchen"]})
     assert client.get(f"/api/plan?start={TODAY.isoformat()}&days=1").json()[0]["thaw"] == []
+
+
+def test_claude_usage_lists_the_calls(client):
+    """KI-Nutzung (decision 0051): the logged calls with cost, totals per month and the models."""
+    from types import SimpleNamespace
+    claude.log_call("recipe", "claude-sonnet-5-5", SimpleNamespace(input_tokens=4000, output_tokens=2000), True)
+    u = client.get("/api/claude/usage").json()
+    assert [(c["purpose"], c["ok"]) for c in u["calls"]] == [("recipe", True)]
+    assert u["calls"][0]["cost"] == pytest.approx(0.028)
+    assert u["months"][0]["calls"] == 1
+    assert u["models"] == claude.models()

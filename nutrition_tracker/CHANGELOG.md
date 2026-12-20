@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- New page **KI-Nutzung** under Profil: every call to Claude with its purpose, model, tokens and estimated cost at Anthropic's list price, and the totals per month, for the whole add-on.
+- Estimating a generic food and reading a barcode from a photo now use a cheaper model, set by the new option `model_simple` (default `claude-haiku-5-5`, about a twentieth of Sonnet's price). Package photos stay on `model`. If you had set `model` to another model and want it for everything, clear `model_simple`.
+- Calls to Claude are cheaper and faster: the model no longer thinks before answering, and the effort is set per task (medium for package photos, low for the rest).
+
 ## 0.6.7
 
 Limits for requests to Claude, so the API key can't be used up by accident:

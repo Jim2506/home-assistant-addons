@@ -17,6 +17,8 @@ if OPTS.get("anthropic_api_key"):
     os.environ["ANTHROPIC_API_KEY"] = OPTS["anthropic_api_key"]
 if OPTS.get("model"):
     os.environ["ANTHROPIC_MODEL"] = OPTS["model"]
+if "model_simple" in OPTS:  # empty: the simple calls use the model above too (decision 0051)
+    os.environ["ANTHROPIC_MODEL_SIMPLE"] = OPTS["model_simple"] or ""
 from app import claude, db, importer  # noqa: E402
 
 claude.DAILY_LIMIT = int(OPTS.get("claude_daily_limit", claude.DAILY_LIMIT))

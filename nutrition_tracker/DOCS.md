@@ -11,7 +11,8 @@ Das Add-on funktioniert allein. Ist auch der Essensplaner installiert, arbeiten 
 | Option | Beschreibung |
 |---|---|
 | `anthropic_api_key` | Optional. API-Key von Anthropic. Wird gebraucht, um Packungsfotos auszulesen, Strichcodes auf Fotos zu lesen (falls das Handy es nicht selbst kann) und Nährwerte allgemeiner Lebensmittel zu schätzen. Scannen, Open Food Facts und das Tagebuch funktionieren ohne. |
-| `model` | Claude-Modell dafür. Standard: `claude-sonnet-5-5`. |
+| `model` | Claude-Modell zum Auslesen der Packungsfotos. Standard: `claude-sonnet-5-5`. |
+| `model_simple` | Günstigeres Claude-Modell für einfache Aufgaben: Schätzungen allgemeiner Lebensmittel, Strichcodes auf Fotos. Standard: `claude-haiku-5-5` (etwa ein Zwanzigstel des Preises). Leer lassen, um dafür auch `model` zu nehmen. |
 | `claude_daily_limit` | Höchstens so viele Anfragen an Claude pro Person und Tag (Packung oder Strichcode lesen, Lebensmittel schätzen). Standard: 50, 0 = keine Grenze. Unabhängig davon sind es höchstens 10 pro Minute. |
 
 ## Personen und Privatsphäre
@@ -118,6 +119,10 @@ Die Sensoren ändern sich gleich nach jedem Eintrag, um Mitternacht und sonst al
 ## Produkte
 
 Unter **Profil** → **Produkte**: alle Produkte mit ihren Werten pro 100 g. **Produkt scannen** oder **Von Hand** legt eins an; antippen zum Ändern (auch Portionsgrößen wie „Scheibe = 40 g“) oder Löschen. Gelöschte Produkte bleiben in bereits eingetragenen Tagebucheinträgen und in Rezepten erhalten. Wird ein Produkt korrigiert, ändern sich die Rezepte damit.
+
+## KI-Nutzung und Kosten
+
+Packungsfotos, Strichcode-Fotos und Schätzungen sind Anfragen an Claude und kosten Geld über den API-Key des Add-ons. Unter **Profil → KI-Nutzung** steht jeder Aufruf mit Zweck, Modell, Tokens und den Kosten, dazu die Summe pro Monat, für alle Personen zusammen (ohne Namen). Die Kosten sind zum Listenpreis von Anthropic geschätzt; was wirklich abgerechnet wird, steht in der Anthropic Console.
 
 ## Daten
 

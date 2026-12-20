@@ -360,3 +360,13 @@ def test_entries_between_two_days_for_the_phone(client, ben, make_product):
     assert ben.get("/api/entries?from=2026-12-20&to=2026-12-24").json() == []
     assert client.get("/api/entries?from=2026-12-22&to=2026-12-20").status_code == 400
     assert client.get("/api/entries?from=2026-01-01&to=2026-12-31").status_code == 400
+
+
+def test_claude_usage_is_the_add_ons_not_a_persons(client, ben):
+    """KI-Nutzung (decision 0051): every person sees all calls; a call holds no personal data."""
+    from types import SimpleNamespace
+    claude.log_call("food", "claude-haiku-5-5", SimpleNamespace(input_tokens=1500, output_tokens=300), True)
+    for who in (client, ben):
+        calls = who.get("/api/claude/usage").json()["calls"]
+        assert [(c["purpose"], c["model"]) for c in calls] == [("food", "claude-haiku-5-5")]
+        assert "person" not in calls[0]

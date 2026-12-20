@@ -3,7 +3,7 @@ import json
 import logging
 import os
 
-from app import claude, config, db
+from app import claude, claude_calls, config, db
 from app.db import autoincrement, ensure_column, run, tx
 
 SCHEMA = (
@@ -41,6 +41,7 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)",
     # Claude actions per person and day (decision 0050), added in 0.26.7; only today's rows are kept.
     claude.USAGE_TABLE,
+    claude_calls.TABLE,  # every answered Claude call (decision 0051)
 )
 
 
