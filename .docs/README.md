@@ -47,6 +47,7 @@
   - [0041: Tracker phase 4: data on the phone, queued changes](decisions/0041-tracker-offline.md)
   - [0042: Tracker phase 5: link with the Essensplaner](decisions/0042-tracker-essensplaner-link.md)
   - [0043: Tracker phase 6: sensors in Home Assistant](decisions/0043-tracker-ha-sensors.md)
+  - [0044: Security at the boundaries: ingress only, safe fetching, cleaned model output](decisions/0044-security-boundaries.md)
 
 ## Origin
 

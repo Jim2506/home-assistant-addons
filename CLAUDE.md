@@ -72,7 +72,7 @@ uvicorn app.main:app --port 8100   # data in ./ or $NUTRITION_TRACKER_DATA; with
 
 ```sh
 cd meal_planner
-pytest              # offline: API, shopping rules, importer, frontend static checks (~6 s)
+pytest              # offline: API, shopping rules, importer, frontend static checks (about a minute)
 pytest -m ui        # opt-in browser tests (Playwright; uses installed Edge, or UI_BROWSER_CHANNEL="" + `playwright install chromium`)
 pytest -m live      # opt-in, calls the real Anthropic API (needs ANTHROPIC_API_KEY, costs money)
 
@@ -82,7 +82,7 @@ pytest -m ui        # browser tests, as above
 ```
 
 - Every behaviour change comes with tests. API behaviour goes in `tests/test_api.py`, pure shopping rules in `tests/test_shopping_logic.py`, import logic in `tests/test_importer.py`, user flows in `tests/test_ui.py`. Run `pytest -m ui` after frontend changes.
-- `tests/conftest.py` isolates each test (temp DB via `main.DB`/`main.init_db()`) and **blocks network and LLM calls**; stub `importer.extract_recipe`, `fetch_page`, `fetch_caption` etc. explicitly with `monkeypatch`. In the tracker, `products.requests.get` and `llm.call_tool` are blocked; the `client` fixture sends the ingress headers of a person "Anna", `ben` those of a second person.
+- `tests/conftest.py` isolates each test (temp DB via `main.DB`/`main.init_db()`) and **blocks network and LLM calls** (any `requests` call and any socket to a host other than localhost fail the test); stub `importer.extract_recipe`, `fetch_page`, `fetch_caption` etc. explicitly with `monkeypatch`. In the tracker, `products.requests.get` and `llm.call_tool` are blocked; the `client` fixture sends the ingress headers of a person "Anna", `ben` those of a second person. In both add-ons the clients come from the ingress address (`link.INGRESS_IP`): inside HA (`SUPERVISOR_TOKEN` set) every other caller gets 403 ([0044](.docs/decisions/0044-security-boundaries.md)).
 - Tests are not part of the Docker image (`Dockerfile` copies only `app/`).
 - CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs `pytest` and `pytest -m ui` (Chromium, `UI_BROWSER_CHANNEL=""`) for both add-ons on every push and pull request. Live tests stay local.
 

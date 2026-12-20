@@ -33,7 +33,7 @@ Recipes:
 
 Home Assistant:
 
-8. ★ **Plan sensors as real entities** via MQTT discovery: unique IDs, renamable, kept across HA restarts ([0031](decisions/0031-plan-sensors.md)). Only for installations with an MQTT broker, so next to the REST states, not instead.
+8. ★ **Sensors as real entities** via MQTT discovery: unique IDs, renamable, kept across HA restarts. Both add-ons: the plan sensors ([0031](decisions/0031-plan-sensors.md)) and the tracker's sensors ([0043](decisions/0043-tracker-ha-sensors.md)). Only for installations with an MQTT broker, so next to the REST states, not instead.
 9. **Timers on every device**: stored by the add-on instead of `localStorage` ([0032](decisions/0032-timers-to-taste-blueprints.md)), so a timer started on the phone also shows and rings on the kitchen tablet.
 
 Shopping list:
@@ -44,6 +44,19 @@ Import and engineering:
 
 11. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
 12. **Lock transitive dependencies** with hashes (lock file), not only the direct ones ([0024](decisions/0024-pinned-dependencies.md)).
+
+Ernährungstagebuch and the link (open from [nutrition-tracking.md](nutrition-tracking.md)):
+
+13. **Planned kcal per day** in the Essensplaner's planner ("ca. 1.850 kcal geplant").
+14. **The linked product on the shopping list**, under the ingredient.
+15. **Backup file** (export/import) for the tracker, like the Essensplaner's.
+
+From the review of 2026-12-20 (security batch done in 0.26.1 / 0.6.1, [0044](decisions/0044-security-boundaries.md)); suggested as batches:
+
+16. **Data integrity:** "Gegessen?" twice on a double tap (unique index on `entries(person_id, plan_id)`); a stale offline edit overwrites a newer change or brings back a deleted entry (conflict check on `updated`); plan and recipe ids are reused after deleting the newest one (`AUTOINCREMENT`); merging ingredients loses exclusions, pantry and tracker links; switching sensors on can race; WAL mode and `BEGIN IMMEDIATE` for check-then-insert.
+17. **HA fit:** remove `init: false` (child processes of yt-dlp and pip); send the sensors again after an HA restart and at midnight; watchdog with a health endpoint; add-on linter and build test in CI; `icon.png`/`logo.png`, `en.yaml`, `url:`; a test pinning the Essensplaner's slug.
+18. **UX quick wins:** focus stays in the shopping-list field after adding; scroll to top and a loading state on tab changes; an error state with "Neu laden"; touch targets of 44 px; undo for the remaining removals; background re-renders must not wipe the tracker's search fields; labels and `inputmode` on remaining fields.
+19. **Later:** split `main.py` and check the shared files are identical; HA base image, AppArmor and prebuilt images; a licence; per-person limits for Claude calls; Dependabot for the Docker base image; JavaScript unit tests; faster test setup (a migrated template database).
 
 Considered and dropped: offering matching recipes when an item is added to the list by hand (too clever for its use), a full offline app (the app can't open without a connection to HA anyway), per-store aisle layouts (stores differ, [0030](decisions/0030-kitchen-batch-2.md)).
 
@@ -84,7 +97,7 @@ Roughly by priority.
 
 ## Ernährungstagebuch
 
-Phases 2–6 are in [nutrition-tracking.md](nutrition-tracking.md#phases). Smaller items noticed in phase 1:
+All six phases are done ([nutrition-tracking.md](nutrition-tracking.md#phases)). Known gaps:
 
 - A backup file (export/import) like the Essensplaner's; until then HA's add-on backup covers the database.
 - Product search: Open Food Facts results show pictures loaded directly from Open Food Facts by the phone.
@@ -92,4 +105,3 @@ Phases 2–6 are in [nutrition-tracking.md](nutrition-tracking.md#phases). Small
 - Own recipes: no picture yet, and items are products only (no "Prise Salz" with kcal as a quick item) (0039).
 - With the Essensplaner (0042): its recipe entries don't appear in "Kürzlich eingetragen"; its backup file holds its own products as they were before the move, not the tracker's; a tracker reinstalled empty after the move isn't refilled; no per-recipe product override.
 - The tracker's sensors (0043) are plain states like the plan sensors: no unique ID, can't be renamed in the UI, gone after an HA restart for up to ten minutes; the key of a person follows the `person.*` entity at the time they were switched on.
-- The add-ons' ports are reachable from other add-ons on HA's internal network, which could send made-up user headers. Only `api/link/...` checks the caller (0042); the rest could accept only ingress (the Supervisor's IP 172.30.32.2), as HA's add-on docs recommend.

@@ -442,7 +442,7 @@ class RangeIn(BaseModel):
 
 
 class ItemIn(BaseModel):
-    name: str
+    name: str = Field(max_length=200)
 
 
 class CheckIn(BaseModel):
@@ -452,7 +452,7 @@ class CheckIn(BaseModel):
 class CheckByKeyIn(BaseModel):
     """Check-off addressed by (name, unit): item ids change on every rebuild_list()."""
     name: RequiredText
-    unit: str | None = None
+    unit: Text | None = None
     checked: bool
 
 
@@ -554,12 +554,13 @@ TRACKER = link.Partner("meal_planner", "nutrition_tracker", 8100, "NUTRITION_TRA
 
 
 @app.middleware("http")
-async def only_tracker_links(request: Request, call_next):
-    """api/link/... is for the Ernährungstagebuch's calls over the internal network, not for the browser."""
-    if request.url.path.startswith("/api/link/"):
-        caller = request.client.host if request.client else ""
-        if not await run_in_threadpool(TRACKER.calls_from, caller):
-            return JSONResponse(status_code=403, content={"detail": "Nur das Ernährungstagebuch darf das."})
+async def only_ingress(request: Request, call_next):
+    """Inside HA only through ingress; api/link/... is for the Ernährungstagebuch's calls over the
+    internal network, not for the browser (decisions 0042, 0044)."""
+    path, caller = request.url.path, request.client.host if request.client else ""
+    if not await run_in_threadpool(TRACKER.admits, path, caller):
+        detail = "Nur das Ernährungstagebuch darf das." if path.startswith("/api/link/") else "Nur über Home Assistant erreichbar."
+        return JSONResponse(status_code=403, content={"detail": detail})
     return await call_next(request)
 
 
@@ -699,14 +700,10 @@ def import_and_store(url, caption=None, collection=DEFAULT_COLLECTION, images=No
             json.dumps(r["ingredients"], ensure_ascii=False), json.dumps(r["steps"], ensure_ascii=False),
             int(not r["servings"]), facts_json(importer.facts_of(r)),
         )
-    if r.get("thumbnail"):  # Instagram image URLs expire, so store a local copy
-        try:
-            img = requests.get(r["thumbnail"], timeout=20)
-            img.raise_for_status()
-            open(f"{THUMBS}/{rid}.jpg", "wb").write(img.content)
-            q("UPDATE recipes SET thumbnail=? WHERE id=?", f"thumbs/{rid}.jpg", rid)
-        except Exception:
-            pass
+    if r.get("thumbnail") and (img := importer.fetch_image(r["thumbnail"])):  # Instagram image URLs expire: keep a copy
+        with open(f"{THUMBS}/{rid}.jpg", "wb") as out:
+            out.write(img)
+        q("UPDATE recipes SET thumbnail=? WHERE id=?", f"thumbs/{rid}.jpg", rid)
     try:  # values per ingredient for the calculated nutrition; the bulk fill catches up if this fails
         fill_estimates([{"id": rid, "ingredients": r["ingredients"]}])
     except Exception as e:
@@ -1072,16 +1069,29 @@ def jpeg_of(b: ProductIn):
         if len(data) > PHOTO_MAX_BYTES:
             raise HTTPException(413, "Das Foto ist zu groß (höchstens 5 MB).")
         return data
-    url = urlparse(b.image_url or "")
-    if url.scheme != "https" or not (url.hostname or "").endswith(IMAGE_HOSTS):
+    return off_image(b.image_url)
+
+
+def off_image(image_url):
+    """A product picture from Open Food Facts: only from its hosts, no redirects, at most 5 MB, JPEG
+    (decision 0044). None if it can't be had; the product is then saved without picture."""
+    url = urlparse(image_url or "")
+    host = (url.hostname or "").lower()
+    if url.scheme != "https" or not any(host == h or host.endswith("." + h) for h in IMAGE_HOSTS):
         return None
+    data = bytearray()
     try:
-        img = requests.get(b.image_url, timeout=20, headers={"User-Agent": products.USER_AGENT})
-        img.raise_for_status()
+        with requests.get(image_url, timeout=20, headers={"User-Agent": products.USER_AGENT},
+                          allow_redirects=False, stream=True) as img:
+            if img.status_code != 200:
+                return None
+            for chunk in img.iter_content(65536):
+                data += chunk
+                if len(data) > PHOTO_MAX_BYTES:
+                    return None
     except requests.RequestException:
-        return None  # the product is saved without picture
-    data = img.content
-    return data if data.startswith(b"\xff\xd8\xff") and len(data) <= PHOTO_MAX_BYTES else None
+        return None
+    return bytes(data) if data.startswith(b"\xff\xd8\xff") else None
 
 
 def store_product_image(c, pid, data):
@@ -2157,8 +2167,8 @@ class BackupProduct(ProductIn):
 class BackupIn(BaseModel):
     format: Literal[BACKUP_FORMAT]
     recipes: list[BackupRecipe] = Field(max_length=10000)
-    collections: list[Text] = Field(default_factory=list)
-    pantry: list[IngredientName] = Field(default_factory=list)
+    collections: list[Text] = Field(default_factory=list, max_length=1000)
+    pantry: list[IngredientName] = Field(default_factory=list, max_length=10000)
     products: list[BackupProduct] = Field(default_factory=list, max_length=10000)
 
 

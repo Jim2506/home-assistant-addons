@@ -199,12 +199,13 @@ app = FastAPI(lifespan=lifespan)
 
 
 @app.middleware("http")
-async def only_planner_links(request: Request, call_next):
-    """api/link/... is for the Essensplaner's calls over the internal network, not for the browser."""
-    if request.url.path.startswith("/api/link/"):
-        caller = request.client.host if request.client else ""
-        if not await run_in_threadpool(PLANNER.calls_from, caller):
-            return JSONResponse(status_code=403, content={"detail": "Nur der Essensplaner darf das."})
+async def only_ingress(request: Request, call_next):
+    """Inside HA only through ingress; api/link/... is for the Essensplaner's calls over the internal
+    network, not for the browser (decisions 0042, 0044)."""
+    path, caller = request.url.path, request.client.host if request.client else ""
+    if not await run_in_threadpool(PLANNER.admits, path, caller):
+        detail = "Nur der Essensplaner darf das." if path.startswith("/api/link/") else "Nur über Home Assistant erreichbar."
+        return JSONResponse(status_code=403, content={"detail": detail})
     return await call_next(request)
 
 
@@ -249,7 +250,7 @@ async def german_validation_error(request: Request, exc: RequestValidationError)
 
 # --- Persons (decision 0038) ---------------------------------------------------------------------
 # HA's ingress sends the logged-in user; the Supervisor sets these headers itself and drops ones the
-# browser sends. Without them (local development, tests without headers) everything belongs to one
+# browser sends. Inside HA only ingress requests get here (only_ingress), so they can be trusted. Without them (local development, tests without headers) everything belongs to one
 # local person.
 LOCAL_PERSON = ("local", "Ich")
 
@@ -419,16 +420,29 @@ def jpeg_of(b: ProductIn):
         if len(data) > PHOTO_MAX_BYTES:
             raise HTTPException(413, "Das Foto ist zu groß (höchstens 5 MB).")
         return data
-    url = urlparse(b.image_url or "")
-    if url.scheme != "https" or not (url.hostname or "").endswith(IMAGE_HOSTS):
+    return off_image(b.image_url)
+
+
+def off_image(image_url):
+    """A product picture from Open Food Facts: only from its hosts, no redirects, at most 5 MB, JPEG
+    (decision 0044). None if it can't be had; the product is then saved without picture."""
+    url = urlparse(image_url or "")
+    host = (url.hostname or "").lower()
+    if url.scheme != "https" or not any(host == h or host.endswith("." + h) for h in IMAGE_HOSTS):
         return None
+    data = bytearray()
     try:
-        img = requests.get(b.image_url, timeout=20, headers={"User-Agent": products.USER_AGENT})
-        img.raise_for_status()
+        with requests.get(image_url, timeout=20, headers={"User-Agent": products.USER_AGENT},
+                          allow_redirects=False, stream=True) as img:
+            if img.status_code != 200:
+                return None
+            for chunk in img.iter_content(65536):
+                data += chunk
+                if len(data) > PHOTO_MAX_BYTES:
+                    return None
     except requests.RequestException:
-        return None  # the product is saved without picture
-    data = img.content
-    return data if data.startswith(b"\xff\xd8\xff") and len(data) <= PHOTO_MAX_BYTES else None
+        return None
+    return bytes(data) if data.startswith(b"\xff\xd8\xff") else None
 
 
 def store_product_image(c, pid, data):

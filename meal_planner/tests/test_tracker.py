@@ -4,6 +4,7 @@ import base64
 from datetime import date
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app import link, main
 
@@ -36,6 +37,8 @@ class FakeTracker:
 
     def calls_from(self, ip):
         return ip == "testclient"
+
+    admits = link.Partner.admits  # the real rule, with calls_from above
 
     def call(self, method, path, request=None, json=None, params=None, **kw):
         if not self.up:
@@ -176,10 +179,11 @@ def test_recipe_nutrition_uses_the_products_there(client, tracker, make_recipe):
     assert r["nutrition"]["kcal"] == 160 and r["nutrition"]["basis"] == "ingredients"
     # The Ernährungstagebuch's recipes list: only recipes with kcal.
     make_recipe("Ohne Werte", ings=[("Unbekanntes", None, None, "Sonstiges")])
-    found = client.get("/api/link/recipes").json()
+    tracker_side = TestClient(main.app)  # the Ernährungstagebuch calls from its own address
+    found = tracker_side.get("/api/link/recipes").json()
     assert [(x["title"], x["nutrition"]["kcal"]) for x in found] == [("Brot mit Frischkäse", 160)]
     assert set(found[0]) == {"id", "title", "servings", "thumbnail", "collection", "nutrition"}
-    assert client.get(f"/api/link/recipes/{rid}").json()["title"] == "Brot mit Frischkäse"
+    assert tracker_side.get(f"/api/link/recipes/{rid}").json()["title"] == "Brot mit Frischkäse"
 
 
 def plan(client, day, recipe_id=None, title=None, meal="Abend"):

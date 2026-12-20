@@ -326,7 +326,7 @@ def fake_anthropic(monkeypatch, stop_reason="tool_use", blocks=()):
     msg = types.SimpleNamespace(stop_reason=stop_reason, content=list(blocks))
     request = {}
     client = types.SimpleNamespace(messages=types.SimpleNamespace(create=lambda **kw: request.update(kw) or msg))
-    monkeypatch.setitem(sys.modules, "anthropic", types.SimpleNamespace(Anthropic=lambda: client))
+    monkeypatch.setitem(sys.modules, "anthropic", types.SimpleNamespace(Anthropic=lambda **kw: request.update(client=kw) or client))
     return request
 
 
@@ -353,6 +353,7 @@ def test_extract_does_not_force_the_tool(monkeypatch, real_extract):
     assert request["messages"][0]["content"][-1]["text"].endswith("Zutatennamen:\nKnoblauch")
     assert [t["name"] for t in request["tools"]] == ["save_recipe"]
     assert "save_recipe" in request["system"]
+    assert request["client"] == {"timeout": importer.LLM_TIMEOUT_S}  # a hanging request gives up
 
 
 def test_extract_skips_thinking_blocks(monkeypatch, real_extract):

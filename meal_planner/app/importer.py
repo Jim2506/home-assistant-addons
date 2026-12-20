@@ -17,9 +17,11 @@ Usage (from the add-on folder):
 """
 import argparse
 import html
+import ipaddress
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -30,6 +32,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 
 MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5")
+LLM_TIMEOUT_S = 180  # a hanging request must not hold a worker thread for the SDK's default of ten minutes
 
 # Shopping categories in store-walk order; the shopping list is sorted by this.
 # User-facing, therefore German.
@@ -172,7 +175,7 @@ def via_instaloader(url, cookies=None):
 
 
 def via_html(url, cookies=None):
-    r = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9"}, timeout=30)
+    r = safe_get(url, headers={"User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9"}, timeout=30)
     r.raise_for_status()
 
     def og(name):
@@ -264,12 +267,71 @@ def normalize_url(url):
     return host + p.path.rstrip("/")
 
 
+PAGE_MAX_BYTES = 5_000_000
+IMAGE_MAX_BYTES = 5_000_000
+MAX_REDIRECTS = 5
+IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"GIF87a", b"GIF89a")  # plus RIFF....WEBP
+
+
+def resolve(host):
+    """All IP addresses of a host name (replaced in tests)."""
+    return {info[4][0] for info in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)}
+
+
+def check_public(url):
+    """Links from a recipe page (or its images) must not lead into Home Assistant's own network: the
+    add-on, HA itself and other add-ons are reachable from here (decision 0044)."""
+    p = urlparse(url)
+    if p.scheme not in ("http", "https") or not p.hostname:
+        raise RuntimeError("Nur http(s)-Links werden unterstützt")
+    try:
+        addresses = resolve(p.hostname)
+    except (OSError, UnicodeError) as e:
+        raise requests.ConnectionError(f"{p.hostname} nicht gefunden") from e
+    if not addresses or not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addresses):
+        raise RuntimeError("Der Link zeigt auf eine Adresse im eigenen Netz, die wird nicht abgerufen.")
+
+
+def safe_get(url, *, max_bytes=PAGE_MAX_BYTES, **kwargs):
+    """requests.get for links from outside: only public addresses, each redirect checked, at most
+    max_bytes read. Raises RuntimeError (German) for refused links, requests' errors otherwise."""
+    for _ in range(MAX_REDIRECTS + 1):
+        check_public(url)
+        r = requests.get(url, allow_redirects=False, stream=True, **kwargs)
+        if not r.is_redirect:
+            break
+        r.close()
+        url = urljoin(url, r.headers["Location"])
+    else:
+        raise RuntimeError("Zu viele Weiterleitungen")
+    data = bytearray()
+    for chunk in r.iter_content(65536):
+        data += chunk
+        if len(data) > max_bytes:
+            r.close()
+            raise RuntimeError("Die Seite ist zu groß.")
+    r._content, r._content_consumed = bytes(data), True
+    return r
+
+
+def fetch_image(url):
+    """The picture behind a link (a recipe's thumbnail), or None if it is none or can't be fetched."""
+    try:
+        r = safe_get(url, max_bytes=IMAGE_MAX_BYTES, headers={"User-Agent": UA}, timeout=20)
+        r.raise_for_status()
+    except (RuntimeError, requests.RequestException):
+        return None
+    data = r.content
+    is_webp = data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return data if data.startswith(IMAGE_MAGIC) or is_webp else None
+
+
 def fetch_page(url):
     """Returns (html, final URL after redirects)."""
     if urlparse(url).scheme not in ("http", "https"):
         raise RuntimeError("Nur http(s)-Links werden unterstützt")
     try:
-        r = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9"}, timeout=30)
+        r = safe_get(url, headers={"User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9"}, timeout=30)
         r.raise_for_status()
     except requests.RequestException as e:
         raise RuntimeError(f"Seite nicht abrufbar: {e}") from e
@@ -347,7 +409,7 @@ def extract_recipe(caption, author="", known_names=(), images=()):
 def call_tool(system, tool, content, missing):
     """One request that should end in one call of tool; returns its input."""
     import anthropic
-    msg = anthropic.Anthropic().messages.create(
+    msg = anthropic.Anthropic(timeout=LLM_TIMEOUT_S).messages.create(
         model=MODEL,
         max_tokens=16000,  # room for thinking, which newer models do by default
         system=system,
@@ -448,13 +510,14 @@ def estimate_ingredients(items):
     from .products import number
     asked = {i["name"].strip().casefold() for i in items}
     out = {}
-    for e in answer.get("ingredients") or []:
-        key = str(e.get("name") or "").strip().casefold()
-        if key not in asked:
+    for e in answer.get("ingredients") if isinstance(answer.get("ingredients"), list) else []:
+        name = text(e.get("name"), 100) if isinstance(e, dict) else None
+        if not name or name.casefold() not in asked:
             continue
+        key = name.casefold()
         grams = {u["unit"]: g for u in e.get("grams_per_unit") or [] if isinstance(u, dict)
-                 and (g := number(u.get("grams"), 10000))}
-        out[key] = {"name": e["name"].strip(), **{k: number(e.get(k), 1000 if k == "kcal" else 100) for k in PER_100G},
+                 and isinstance(u.get("unit"), str) and (g := number(u.get("grams"), 10000))}
+        out[key] = {"name": name, **{k: number(e.get(k), 1000 if k == "kcal" else 100) for k in PER_100G},
                     "unit_grams": grams}
     return out
 
@@ -524,6 +587,53 @@ def prompt_text(caption, author, known_names, with_images=False):
 MAX_IMAGES = 4
 
 
+def text(v, limit):
+    """A string from the model's answer, stripped and cut to limit; None for anything else or empty."""
+    return v.strip()[:limit] or None if isinstance(v, str) else None
+
+
+def amount_of(v):
+    """A non-negative amount: numbers, and strings like "1,5", "1/2" or "1 1/2"; else None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v) if 0 <= v < 1e6 else None
+    if isinstance(v, str):
+        m = re.fullmatch(r"\s*(?:(\d+)\s+)?(\d+)\s*/\s*(\d+)\s*|\s*(\d+(?:[.,]\d+)?)\s*", v)
+        if m and m.group(4):
+            return float(m.group(4).replace(",", "."))
+        if m and int(m.group(3)):
+            return int(m.group(1) or 0) + int(m.group(2)) / int(m.group(3))
+    return None
+
+
+def clean_recipe(recipe):
+    """The model's answer in the shape the app stores, whatever came back (decision 0044): the tool schema
+    is only a hint. Ingredients without a name are dropped (with a warning), other bad fields become
+    empty; so one odd answer can't break the shopping list."""
+    if not isinstance(recipe, dict):
+        raise RuntimeError("Modell hat kein Rezept geliefert")
+    ingredients, dropped = [], 0
+    for i in recipe.get("ingredients") if isinstance(recipe.get("ingredients"), list) else []:
+        name = text(i.get("name"), 100) if isinstance(i, dict) else None
+        if not name:
+            dropped += 1
+            continue
+        unit, category = i.get("unit"), i.get("category")
+        ingredients.append({"name": name, "amount": amount_of(i.get("amount")),
+                            "unit": unit if unit in UNITS else None,
+                            "note": text(i.get("note"), 200), "prep": text(i.get("prep"), 200),
+                            "category": category if category in CATEGORIES else "Sonstiges"})
+    steps = [s for s in (text(s, 5000) for s in recipe.get("steps") or [] if isinstance(recipe.get("steps"), list)) if s]
+    servings = recipe.get("servings")
+    clean = {**recipe, "title": text(recipe.get("title"), 200) or "Rezept", "ingredients": ingredients, "steps": steps,
+             "servings": servings if isinstance(servings, int) and not isinstance(servings, bool) and 1 <= servings <= 100 else None}
+    clean["warnings"] = list(recipe.get("warnings") or [])
+    if dropped:
+        clean["warnings"].append(f"{dropped} Zutat(en) ohne Namen ausgelassen, bitte prüfen.")
+    return clean
+
+
 def import_one(url=None, caption=None, cookies=None, cookie_note=None, known_names=(), images=()):
     if images:
         # Photos/screenshots: the model reads them; a link is only kept as source.
@@ -545,8 +655,8 @@ def import_one(url=None, caption=None, cookies=None, cookie_note=None, known_nam
         meta = fetch_web(url)
     else:
         raise RuntimeError("Link oder Beschreibungstext nötig")
-    recipe = extract_recipe(meta["caption"], meta["author"], known_names, **({"images": list(images)} if images else {}))
-    recipe.update(source_url=url, thumbnail=meta["thumbnail"], fetch_method=meta["method"], warnings=[])
+    recipe = clean_recipe(extract_recipe(meta["caption"], meta["author"], known_names, **({"images": list(images)} if images else {})))
+    recipe.update(source_url=url, thumbnail=meta["thumbnail"], fetch_method=meta["method"])
     if not recipe.get("recipe_found"):
         raise RuntimeError("kein Rezept im Text: " + (recipe.get("missing_reason") or "?"))
     if not recipe["ingredients"]:

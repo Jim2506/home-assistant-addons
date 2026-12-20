@@ -62,7 +62,38 @@ def test_calls_are_accepted_only_from_the_partners_ip(partner, monkeypatch):
     assert not partner.calls_from("172.30.32.2")  # ingress: the browser, not the other add-on
     # After a restart the partner has a new IP: asked again instead of refusing it for a minute.
     monkeypatch.setattr(link.requests, "get", supervisor({"self": ME, "5c53de3b_nutrition_tracker": {**OTHER, "ip_address": "172.30.33.9"}}))
+    partner.checked -= link.RECHECK_S
     assert partner.calls_from("172.30.33.9")
+
+
+def test_unknown_callers_ask_the_supervisor_at_most_every_few_seconds(partner, monkeypatch):
+    asked = []
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME, "5c53de3b_nutrition_tracker": OTHER}, asked))
+    assert partner.calls_from("172.30.33.7")
+    for _ in range(20):
+        assert not partner.calls_from("172.30.33.66")
+    assert asked == ["self", "5c53de3b_nutrition_tracker"]
+    partner.checked -= link.RECHECK_S
+    assert not partner.calls_from("172.30.33.66")
+    assert len(asked) == 4
+
+
+def test_inside_home_assistant_only_ingress_and_the_partner_are_admitted(partner, monkeypatch):
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME, "5c53de3b_nutrition_tracker": OTHER}))
+    ingress, other, stranger = link.INGRESS_IP, "172.30.33.7", "172.30.33.66"
+    for path in ("/", "/api/recipes", "/js/app.js", "/thumbs/1.jpg"):
+        assert partner.admits(path, ingress)
+        assert not partner.admits(path, stranger)
+    assert partner.admits("/thumbs/1.jpg", other)  # pictures for the other add-on
+    assert not partner.admits("/api/recipes", other)  # its other calls go to api/link/...
+    assert partner.admits("/api/link/eaten", other)
+    assert not partner.admits("/api/link/eaten", ingress)
+
+
+def test_outside_home_assistant_everyone_is_admitted_except_to_links(partner, monkeypatch):
+    monkeypatch.delenv("SUPERVISOR_TOKEN")
+    assert partner.admits("/api/recipes", "127.0.0.1")
+    assert not partner.admits("/api/link/eaten", "127.0.0.1")
 
 
 def test_outside_home_assistant_only_the_variable_links(partner, monkeypatch):

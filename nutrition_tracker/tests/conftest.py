@@ -1,7 +1,9 @@
 import os
+import socket
 import tempfile
 
 import pytest
+import requests
 
 # Must be set before app.main is imported: it creates its data folder at import time.
 os.environ.setdefault("NUTRITION_TRACKER_DATA", tempfile.mkdtemp(prefix="nutrition_tracker_test_"))
@@ -12,6 +14,21 @@ for var in ("MEAL_PLANNER_URL", "SUPERVISOR_TOKEN"):  # no Essensplaner unless a
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import link, llm, main, products  # noqa: E402
+
+
+LOOPBACK = ("127.0.0.1", "::1", "localhost")
+REAL_CONNECT = socket.socket.connect
+
+
+def local_only(sock, address):
+    """Browser tests talk to the app on localhost; everything else would be a real network call."""
+    if isinstance(address, tuple) and address[0] not in LOOPBACK:
+        raise AssertionError(f"unexpected network connection in test: {address}")
+    return REAL_CONNECT(sock, address)
+
+
+def no_transport(*a, **k):
+    raise AssertionError("unexpected HTTP request in test")
 
 ANNA = {"X-Remote-User-Id": "u-anna", "X-Remote-User-Name": "anna", "X-Remote-User-Display-Name": "Anna"}
 REAL_CALL_TOOL = llm.call_tool
@@ -25,6 +42,10 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "THUMBS", str(tmp_path))
     main.init_db()
 
+    # Any request through requests, and any socket to another host, fails the test (stub what you need).
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", no_transport)
+    monkeypatch.setattr(socket.socket, "connect", local_only)
+
     def no_network(*a, **k):
         raise AssertionError("unexpected network call in test")
 
@@ -36,13 +57,13 @@ def isolated(tmp_path, monkeypatch):
 
 @pytest.fixture
 def client():
-    """Requests as Anna (an HA user, via the ingress headers)."""
-    return TestClient(main.app, headers=ANNA)
+    """Requests as Anna (an HA user, via ingress: the Supervisor's address and its headers)."""
+    return TestClient(main.app, headers=ANNA, client=(link.INGRESS_IP, 50000))
 
 
 @pytest.fixture
 def ben():
-    return TestClient(main.app, headers=BEN)
+    return TestClient(main.app, headers=BEN, client=(link.INGRESS_IP, 50000))
 
 
 @pytest.fixture

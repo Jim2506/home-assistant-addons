@@ -284,6 +284,7 @@ def test_sync_starts_only_with_todo_entity(monkeypatch):
 
     monkeypatch.setattr(main.share, "ShareListener", FakeListener)
     monkeypatch.setattr(todo_sync.TodoSync, "run", fake_run)
+    monkeypatch.setattr(main.ha_sensors.PlanSensors, "run", lambda self: asyncio.sleep(3600))  # no real HA
     monkeypatch.setenv("SUPERVISOR_TOKEN", "tok")
     for opts in ({"update_ytdlp": False}, {"update_ytdlp": False, "todo_entity": "  "},
                  {"update_ytdlp": False, "todo_entity": "todo.einkauf"}):

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.26.1
+
+Security fixes from a review:
+
+- Inside Home Assistant the add-on now answers only requests that come through Home Assistant (ingress), and the Ernährungstagebuch for the link. Other add-ons on the internal network could reach it directly before.
+- Recipe links and their pictures are no longer fetched from addresses in your own network (Home Assistant itself, other add-ons, the router), also not after a redirect. Pages and pictures are limited to 5 MB, and a recipe picture is only kept if it is a picture.
+- An odd answer of the model no longer breaks the shopping list: ingredients without a name are left out (with a warning), amounts like "1/2" or "1,5" are understood, unknown units and categories are emptied.
+- Product pictures are only taken from Open Food Facts itself, without redirects.
+- Requests to Claude give up after three minutes instead of ten.
+
 ## 0.26.0
 
 - **With the Ernährungstagebuch** (the second add-on of this repository): if it is installed, the two find each other by themselves.
