@@ -25,7 +25,8 @@ blueprints/                HA automation blueprints using the sensors (essenspla
 screenshots/               README screenshots (sample data, 390 px phone viewport at 2x)
 meal_planner/
   config.yaml              add-on manifest (slug, ingress, options schema, version)
-  Dockerfile, requirements.in (direct dependencies, pinned; yt-dlp not, 0024), requirements-dev.in (adds pytest);
+  Dockerfile, build.yaml, apparmor.txt   HA's Python base image per architecture, AppArmor profile (0056)
+  requirements.in (direct dependencies, pinned; yt-dlp not, 0024), requirements-dev.in (adds pytest);
   requirements.txt / requirements-dev.txt are generated from them by tools/lock-requirements.sh (all packages pinned, image ones hashed; 0047)
   pytest.ini
   DOCS.md                  shown in HA's Documentation tab (German)
@@ -53,7 +54,7 @@ meal_planner/
   app/link.py              finds the other add-on through the Supervisor, calls it (same file in both add-ons; 0042)
   app/static/              frontend: index.html, css/app.css, js/ (ES modules, no build step)
   tests/                   pytest suite (not shipped in the image)
-nutrition_tracker/         same files as above (config.yaml, Dockerfile, DOCS.md, CHANGELOG.md, translations/, tests/)
+nutrition_tracker/         same files as above (config.yaml, Dockerfile, build.yaml, apparmor.txt, DOCS.md, CHANGELOG.md, translations/, tests/)
   app/main.py, config.py, schema.py, models.py, state.py, routes/   as in the Essensplaner (0049)
   app/persons.py           the person from the ingress headers (the Person dependency)
   app/catalog.py, diary.py, recipes.py, nutrition.py, profiles.py, planner.py, sensor_feed.py   services the routes call

@@ -59,6 +59,7 @@
   - [0053: No waiting behind the other add-on; backend robustness fixes](decisions/0053-no-waiting-behind-the-partner.md)
   - [0054: Log level option, cookie file in the add-on's config folder, sensor statistics, store presentation](decisions/0054-log-level-addon-config-statistics.md)
   - [0055: Sensors as MQTT entities when the Mosquitto add-on is there](decisions/0055-sensors-as-mqtt-entities.md)
+  - [0056: Home Assistant's base image and an AppArmor profile](decisions/0056-ha-base-image-and-apparmor.md)
 
 ## Origin
 

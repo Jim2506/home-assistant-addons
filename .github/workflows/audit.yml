@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"  # same as the Docker images
+          python-version: "3.14"  # same as the Docker images (HA base image, decision 0056)
       - run: pip install pip-audit==2.10.1
       # The image: every package pinned and hashed, so nothing needs to be installed to audit it.
       - name: Image dependencies

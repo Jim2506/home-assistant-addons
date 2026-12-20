@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.4
+
+- Built on Home Assistant's own Python base image (Python 3.14) instead of a plain Python image, with an AppArmor profile that confines the add-on. The store shows a better security rating. Nothing changes in the app.
+- If the add-on doesn't start after this update, its log names what AppArmor denied; please report it.
+
 ## 0.7.3
 
 - With the Mosquitto add-on installed, each person's sensors are real entities of a device "Ernährung <name>": they can be renamed, put in an area or hidden, and are there right after Home Assistant restarts. Their entity ids stay, so automations and the blueprint keep working. Without Mosquitto nothing changes.
