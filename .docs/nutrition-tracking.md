@@ -9,6 +9,7 @@ First round 2026-12-19, revised 2026-12-20 after looking at the FDDB app the hou
 - **A separate add-on**, "Ernährungstagebuch", in this repository ([0037](decisions/0037-nutrition-tracker-add-on.md)). It has its own sidebar entry, version and database. It must work **without the Essensplaner**; with it, the two are connected.
 - **The tracker owns the products** (option A): scanning, Open Food Facts, photo reading. When both add-ons are installed, the Essensplaner uses the tracker's products for ingredient links and recipe nutrition. Its own products (0.24.0) move over once. Without the tracker, the Essensplaner keeps its product page as it is.
 - **Per HA user, private:** everyone sees only their own diary, goals and measurements. Products are shared within the installation.
+- **Own recipes are private by default** and can be shared with other persons of the same installation (never beyond this Home Assistant).
 - **Offline:** entering food works without connection, with the data already on the phone; it syncs when the connection is back.
 - **Fully German** UI.
 - **Not now:** activities and burned kcal, water tracking, AI meal entry ("✨"), smart scale. They can come later, so they shouldn't be designed out.
@@ -24,7 +25,7 @@ First round 2026-12-19, revised 2026-12-20 after looking at the FDDB app the hou
 | **Profile** | Per person: height (for BMI), start weight and target weight, the times of the meal slots. |
 | **Goals** | Per person: kcal, Fett, Kohlenhydrate, Eiweiß per day. The week goal is 7 × the day goal. Entered by hand; an optional suggestion can come from height, weight, age and activity. |
 | **Product** | Something bought or eaten: EAN (optional), name, brand, picture, package size, values per 100 g (EU nutrition table: kcal, Fett, gesättigte Fettsäuren, Kohlenhydrate, Zucker, Ballaststoffe, Eiweiß, Salz), portion sizes ("1 Scheibe = 25 g", "Stück = 34 g"). Shared within the installation. Source: Open Food Facts, photos, typed, or a generic food estimated by Claude (marked). |
-| **Own recipe** ("Meine Rezepte") | Products with amounts, number of portions or total weight. E.g. "Milch mit Proteinpulver" (one portion) or a casserole (5 portions). Per person or shared: see open points. |
+| **Own recipe** ("Meine Rezepte") | Products with amounts, number of portions or total weight. E.g. "Milch mit Proteinpulver" (one portion) or a casserole (5 portions). Belongs to the person who created it and is private by default; see "Sharing own recipes". |
 | **Diary entry** | Per person: day, time, slot, and what was eaten: a product amount (grams, ml or a portion size), portions of an own recipe or an Essensplaner recipe, or a quick entry (name + kcal, optional macros). The values are copied into the entry when it is created, so later changes to a product don't rewrite history. |
 | **Meal slot** | Morgens, Mittags, Abends (FDDB's default boundaries 00–11, 11–15, 15–24), configurable per person. An entry falls into a slot by its time; the time defaults to now. |
 | **Measurement** | Per person and day: Gewicht, Hüfte, Taille. |
@@ -56,11 +57,19 @@ Bottom navigation of the tracker: **Übersicht**, **Tagebuch**, **Rezepte**, **B
 - **Profil**: goals, height, start and target weight, slot times, and the link to the Essensplaner (status).
 - **Produkte**: own products with search, edit and delete, and "Produkt scannen" (as in the Essensplaner since 0.24.0: live camera, photo of the barcode, typed number; Open Food Facts; photos of front and nutrition table read by Claude).
 
+## Sharing own recipes
+
+- A new recipe is visible only to its creator.
+- "Teilen" in the recipe: with chosen persons of this installation, or with everyone ("Alle in diesem Home Assistant"). Persons are the HA users who have opened the tracker at least once. Sharing is undone the same way.
+- Shared recipes appear in the others' "Meine Rezepte" with "von <Name>". They can enter them in their diary and add them to their favourites; only the creator can change or delete them. "Als eigenes Rezept kopieren" makes a private copy to change.
+- Diary entries copy the values, so a later change, unsharing or deleting doesn't change anyone's history.
+- Nothing leaves the installation: no links, no export to other Home Assistants. The backup contains all recipes with owner and sharing.
+
 ## Offline
 
 Like the Essensplaner's shopping list ([0010](decisions/0010-offline-shopping-list.md)):
 
-- The phone keeps a copy of the person's recent days, goals, favourites, recent items, own recipes and the products used so far.
+- The phone keeps a copy of the person's recent days, goals, favourites, recent items, own and shared recipes and the products used so far.
 - Entries created, changed or deleted offline are queued with IDs made on the phone, and sent when the connection is back. Sending them twice changes nothing.
 - Offline, search covers the products and recipes on the phone. A barcode of a product not on the phone is kept as "Unbekanntes Produkt (EAN …)" with its amount, and completed online later.
 
@@ -81,7 +90,7 @@ When both add-ons are installed, they find each other through the Supervisor and
 ## Phases
 
 1. **Foundation and diary:** add-on skeleton, persons from HA users, profile and goals, products (scanning, Open Food Facts incl. name search, photos, generic foods), Tagebuch with slots and times, add dialog (Suche, Kürzlich, Favoriten), edit, move, copy, delete. IDs made on the phone from the start, so phase 4 needs no data changes.
-2. **Overview and week:** week strip with rings, Übersicht (day and week), delta card, own recipes ("Meine Rezepte").
+2. **Overview and week:** week strip with rings, Übersicht (day and week), delta card, own recipes ("Meine Rezepte") with sharing.
 3. **Body:** Gewicht, Hüfte, Taille, Bericht with charts, BMI, target progress.
 4. **Offline:** copy on the phone, queue and sync.
 5. **Essensplaner link:** discovery, "Gegessen?", recipes in the tracker, products moved and used by the Essensplaner.
@@ -92,7 +101,6 @@ The Essensplaner's products phase (0.24.0, [0034](decisions/0034-products-and-in
 ## Open points
 
 - **Who can see whom:** the app shows each person only their own data. An HA administrator can still read the database or a backup; mention this in the documentation.
-- **Own recipes per person or shared?** Shared fits a household (the casserole you both eat); per person keeps them private. Decide in phase 2.
 - **Person identification:** verify that ingress sends the user headers in the Companion app and through Nabu Casa. Fallback: a person picker per device.
 - **Add-on discovery and calls between add-ons** through the Supervisor: verify the needed permissions in phase 5.
 - **Generic foods:** how to show estimated values in search results; whether to offer common foods (Kartoffeln, Reis, Ei …) up front.
