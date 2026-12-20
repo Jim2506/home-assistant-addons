@@ -1,0 +1,213 @@
+"""Work that takes a while: imports (decisions 0026, 0030) and times and nutrition of saved recipes
+(decision 0033), each also as a background job."""
+import json
+import logging
+import threading
+
+from app import config, importer, nutrition, state
+from app.db import q, run, tx
+from app.models import ImportIn
+from app.recipes import facts_json, known_ingredient_names, parse_recipe
+from app.schema import DEFAULT_COLLECTION, ensure_collection
+
+DEFAULT_SERVINGS = 2  # assumed when an imported recipe doesn't say
+
+
+class RecipeImportError(Exception):
+    """Fetching or extracting failed; the message is German and meant for the user."""
+
+
+def find_duplicate(url):
+    """The saved recipe with the same link (normalized: www, Instagram /reel/ vs /p/ ...), or None."""
+    key = importer.normalize_url(url)
+    if not key:
+        return None
+    return next((r for r in q("SELECT id,title,source_url FROM recipes WHERE source_url IS NOT NULL ORDER BY id")
+                 if importer.normalize_url(r["source_url"]) == key), None)
+
+
+def import_and_store(url, caption=None, collection=DEFAULT_COLLECTION, images=None):
+    """Import a link, pasted text or images and save the recipe; used by the import dialog and the share listener."""
+    try:
+        cookies, note = config.instagram_login(config.OPTS)
+        r = importer.import_one(url, caption, cookies, cookie_note=note, known_names=known_ingredient_names(),
+                                **({"images": images} if images else {}))
+    except Exception as e:  # any fetch/LLM failure; importer messages are German
+        raise RecipeImportError(str(e)) from e
+    with tx() as c:
+        rid = run(
+            c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,servings_guessed,facts) "
+               "VALUES(?,?,?,?,?,?,?,?)",
+            r["title"], r["servings"] or DEFAULT_SERVINGS, ensure_collection(c, collection), r.get("source_url") or url,
+            json.dumps(r["ingredients"], ensure_ascii=False), json.dumps(r["steps"], ensure_ascii=False),
+            int(not r["servings"]), facts_json(importer.facts_of(r)),
+        )
+    if r.get("thumbnail") and (img := importer.fetch_image(r["thumbnail"])):  # Instagram image URLs expire: keep a copy
+        with open(f"{config.THUMBS}/{rid}.jpg", "wb") as out:
+            out.write(img)
+        q("UPDATE recipes SET thumbnail=? WHERE id=?", f"thumbs/{rid}.jpg", rid)
+    try:  # values per ingredient for the calculated nutrition; the bulk fill catches up if this fails
+        nutrition.fill_estimates([{"id": rid, "ingredients": r["ingredients"]}])
+    except Exception as e:
+        logging.getLogger("meal_planner.facts").warning("ingredient values after import failed: %s", e)
+    return {"id": rid, "title": r["title"], "warnings": r.get("warnings") or []}
+
+
+class ImportJobs:
+    """Imports running in the background (decisions 0026, 0030): the dialog closes at once and the
+    UI polls GET api/imports. Stored in import_jobs, so a restart doesn't lose finished results
+    (running ones are marked failed at startup); finished jobs stay until dismissed or MAX_KEPT.
+    Links shared from the Companion app run as jobs too (source "share")."""
+    MAX_KEPT = 20
+
+    def __init__(self):
+        self.threads = []
+
+    def create(self, url, source="app"):
+        with tx() as c:
+            jid = run(c, "INSERT INTO import_jobs(url,source,status) VALUES(?,?,'running')", url, source)
+            run(c, "DELETE FROM import_jobs WHERE status<>'running' AND id NOT IN "
+                   "(SELECT id FROM import_jobs WHERE status<>'running' ORDER BY id DESC LIMIT ?)", self.MAX_KEPT)
+        return jid
+
+    def finish(self, jid, do_import):
+        """Run the import and record its outcome; returns the result or raises RecipeImportError."""
+        try:
+            r = do_import()
+        except Exception as e:
+            if not isinstance(e, RecipeImportError):
+                logging.getLogger("meal_planner.import").exception("import failed")
+                e = RecipeImportError(f"Unerwarteter Fehler: {e}")
+            q("UPDATE import_jobs SET status='failed', error=? WHERE id=?", str(e), jid)
+            raise e from None
+        q("UPDATE import_jobs SET status='done', recipe_id=?, title=?, warnings=? WHERE id=?",
+          r["id"], r["title"], json.dumps(r["warnings"], ensure_ascii=False), jid)
+        return r
+
+    def start(self, b: ImportIn):
+        jid = self.create(b.url)
+
+        def work():
+            try:
+                self.finish(jid, lambda: import_and_store(b.url, b.caption, b.collection, b.images))
+            except RecipeImportError:
+                pass  # recorded in the job
+        t = threading.Thread(target=work, daemon=True)
+        self.threads.append(t)
+        t.start()
+        return self.get(jid)
+
+    def run_shared(self, url):
+        """For the share listener (runs in a worker thread): import now, visible as a job."""
+        return self.finish(self.create(url, "share"), lambda: import_and_store(url))
+
+    @staticmethod
+    def parse(j):
+        j["warnings"] = json.loads(j["warnings"] or "[]")
+        return j
+
+    def get(self, jid):
+        return self.parse(q("SELECT * FROM import_jobs WHERE id=?", jid)[0])
+
+    def list(self):
+        return [self.parse(j) for j in q("SELECT * FROM import_jobs ORDER BY id DESC")]
+
+    def dismiss(self, jid):
+        q("DELETE FROM import_jobs WHERE id=? AND status<>'running'", jid)
+
+    def join(self):
+        """Wait for all started jobs (tests)."""
+        for t in list(self.threads):
+            t.join(10)
+
+
+state.import_jobs = ImportJobs()
+
+
+# --- Times and nutrition for saved recipes (decision 0033) ------------------------------------
+
+def determine_facts(r):
+    """Ask the model for a saved recipe's times and nutrition. For a recipe web page its recipe data
+    (often with times and nutrition) goes along; Instagram isn't fetched again (slow, often blocked)."""
+    page = None
+    url = r.get("source_url")
+    if url and not importer.is_instagram(url):
+        try:
+            web = importer.fetch_web(url)
+            page = web["caption"] if web.get("method") == "schema.org" else None
+        except Exception:  # page gone or blocked: estimate from the recipe alone
+            pass
+    facts = importer.facts_of(importer.estimate_facts(r, page))
+    if not facts:
+        raise RuntimeError("Das Modell hat keine Werte geliefert.")
+    q("UPDATE recipes SET facts=? WHERE id=?", facts_json(facts), r["id"])
+    try:
+        nutrition.fill_estimates([r])
+    except Exception as e:  # the times and the whole-dish values are saved; the bulk fill catches up
+        logging.getLogger("meal_planner.facts").warning("ingredient values for recipe %s failed: %s", r["id"], e)
+    return facts
+
+
+class FactsFiller:
+    """Fills in times and nutrition for all recipes without, one after the other, in a thread."""
+    STOP_AFTER = 3  # failures in a row (no API key, no credit): stop instead of trying every recipe
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.state = {"running": False, "done": 0, "failed": 0, "total": 0, "error": None}
+        self.thread = None
+
+    @staticmethod
+    def incomplete():
+        """Ids of recipes without times/nutrition or with ingredients that have no values yet, newest first."""
+        rows = [parse_recipe(r) for r in q("SELECT * FROM recipes ORDER BY id DESC")]
+        values = nutrition.known_values()
+        return [r["id"] for r in rows if r["facts"] is None or nutrition.needs_estimates(r, *values)]
+
+    def status(self):
+        missing = len(self.incomplete())
+        with self.lock:
+            return {**self.state, "missing": missing}
+
+    def start(self):
+        with self.lock:
+            if self.state["running"]:
+                return
+            ids = self.incomplete()
+            self.state = {"running": bool(ids), "done": 0, "failed": 0, "total": len(ids), "error": None}
+            if ids:
+                self.thread = threading.Thread(target=self.run, args=(ids,), daemon=True)
+                self.thread.start()
+
+    def run(self, ids):
+        in_a_row = 0
+        for rid in ids:
+            rows = q("SELECT * FROM recipes WHERE id=?", rid)  # deleted meanwhile
+            try:
+                if rows:
+                    r = parse_recipe(rows[0])
+                    if r["facts"] is None:
+                        determine_facts(r)  # fills the ingredient values too
+                    else:
+                        nutrition.fill_estimates([r])
+                in_a_row = 0
+                with self.lock:
+                    self.state["done"] += 1
+            except Exception as e:
+                in_a_row += 1
+                logging.getLogger("meal_planner.facts").warning("times/nutrition for recipe %s failed: %s", rid, e)
+                with self.lock:
+                    self.state["failed"] += 1
+                    self.state["error"] = str(e)
+                if in_a_row >= self.STOP_AFTER:
+                    break
+        with self.lock:
+            self.state["running"] = False
+
+    def join(self):
+        """Wait for the run (tests)."""
+        if self.thread:
+            self.thread.join(30)
+
+
+state.facts_filler = FactsFiller()

@@ -1,0 +1,127 @@
+"""Products in the Ernährungstagebuch (decision 0042).
+
+Once both add-ons are installed, the products live in the Ernährungstagebuch: the own ones move there
+once (with their links), the product endpoints pass on to it, and the links point to its ids
+(tracker_products). Reading photos stays here (the Essensplaner has the API key). Without it, or while
+it isn't installed, the own products are used as before.
+"""
+import base64
+import json
+import logging
+import os
+import threading
+import time
+from datetime import date
+
+import requests
+from fastapi import HTTPException
+
+from app import config, link, state
+from app.db import q, run, tx
+from app.product_store import PRODUCT_COLUMNS
+
+MOVE_BATCH = 20  # products per call (with their pictures)
+MOVE_RETRY = 600  # seconds after a failed move before it is tried again
+
+
+def setting(key):
+    rows = q("SELECT value FROM settings WHERE key=?", key)
+    return rows[0]["value"] if rows else None
+
+
+def tracker_product(p):
+    """A product of the Ernährungstagebuch, its picture through this add-on (the browser reaches only this one)."""
+    image = p.get("image") or ""
+    return {**p, "image": "tracker/" + image if image.startswith("thumbs/") else p.get("image")}
+
+
+class TrackerProducts:
+    """The Ernährungstagebuch's products by id, for recipe nutrition; asked again after TTL seconds or a change.
+    If it doesn't answer, the last list is used (empty before the first)."""
+    TTL = 30
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.items, self.at = {}, None
+
+    def get(self):
+        with self.lock:
+            if self.at is None or time.monotonic() - self.at > self.TTL:
+                try:
+                    r = state.TRACKER.call("GET", "/api/link/products")
+                    r.raise_for_status()
+                    self.items = {p["id"]: tracker_product(p) for p in r.json()}
+                except (link.Unavailable, requests.RequestException, ValueError) as e:
+                    logging.getLogger("meal_planner.link").warning("products of the Ernährungstagebuch: %s", e)
+                self.at = time.monotonic()
+            return self.items
+
+    def changed(self):
+        with self.lock:
+            self.at = None
+
+
+state.tracker_products = TrackerProducts()
+
+
+def move_products():
+    """Moves the own products to the Ernährungstagebuch, once: same EAN (or name and brand) there means the
+    one there is used. The links go along; the own products and their links stay as they were."""
+    with state.move_lock:
+        if setting("products_moved"):
+            return
+        own = q("SELECT * FROM products ORDER BY id")
+        ids = {}
+        for start in range(0, len(own), MOVE_BATCH):
+            body = []
+            for p in own[start:start + MOVE_BATCH]:
+                path, photo = f"{config.THUMBS}/p{p['id']}.jpg", None
+                if p["image"] and os.path.isfile(path):
+                    with open(path, "rb") as f:
+                        photo = base64.b64encode(f.read()).decode()
+                body.append({**{k: p[k] for k in PRODUCT_COLUMNS}, "portions": json.loads(p["portions"] or "[]"),
+                             "source": p["source"] or "manual", "ref": p["id"], "photo": photo})
+            r = state.TRACKER.call("POST", "/api/link/products/import", json={"products": body}, timeout=60)
+            r.raise_for_status()
+            ids |= r.json()["ids"]
+        with tx() as c:
+            for l in run(c, "SELECT * FROM ingredient_products"):
+                if str(l["product_id"]) in ids:
+                    run(c, "INSERT OR REPLACE INTO tracker_products(key,name,product_id) VALUES(?,?,?)",
+                        l["key"], l["name"], ids[str(l["product_id"])])
+            run(c, "INSERT OR REPLACE INTO settings(key,value) VALUES('products_moved',?)", date.today().isoformat())
+        state.tracker_products.changed()
+        logging.getLogger("meal_planner.link").info("%d products moved to the Ernährungstagebuch", len(own))
+
+
+def in_tracker():
+    """True if the products live in the Ernährungstagebuch: it is installed and running, and the own
+    products moved there (now, the first time)."""
+    if not state.TRACKER.available():
+        return False
+    if setting("products_moved"):
+        return True
+    if state.move_failed["at"] and time.monotonic() - state.move_failed["at"] < MOVE_RETRY:
+        return False
+    try:
+        move_products()
+        return True
+    except (link.Unavailable, requests.RequestException, ValueError, KeyError) as e:
+        logging.getLogger("meal_planner.link").warning("moving the products to the Ernährungstagebuch failed: %s", e)
+        state.move_failed["at"] = time.monotonic()
+        return False
+
+
+def tracker_json(method, path, request=None, **kwargs):
+    """A call to the Ernährungstagebuch; its errors (German) are passed on."""
+    try:
+        r = state.TRACKER.call(method, path, request=request, **kwargs)
+    except link.Unavailable:
+        raise HTTPException(424, "Das Ernährungstagebuch ist gerade nicht erreichbar.") from None
+    if not r.ok:
+        try:
+            detail = r.json().get("detail")
+        except ValueError:
+            detail = None
+        raise HTTPException(r.status_code, detail or "Das Ernährungstagebuch hat die Anfrage abgelehnt.")
+    return r.json()

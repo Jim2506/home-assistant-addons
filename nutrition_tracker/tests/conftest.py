@@ -5,7 +5,7 @@ import tempfile
 import pytest
 import requests
 
-# Must be set before app.main is imported: it creates its data folder at import time.
+# Must be set before app.config is imported: it takes the data folder from it.
 os.environ.setdefault("NUTRITION_TRACKER_DATA", tempfile.mkdtemp(prefix="nutrition_tracker_test_"))
 os.environ.pop("ANTHROPIC_API_KEY", None)
 for var in ("MEAL_PLANNER_URL", "SUPERVISOR_TOKEN"):  # no Essensplaner unless a test fakes one
@@ -13,8 +13,10 @@ for var in ("MEAL_PLANNER_URL", "SUPERVISOR_TOKEN"):  # no Essensplaner unless a
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import db, link, llm, main, products  # noqa: E402
+from app import config, db, link, llm, main, products, schema, state  # noqa: E402
 
+# What the app's startup (main.lifespan) makes; API tests use TestClient without it.
+os.makedirs(config.THUMBS, exist_ok=True)
 
 LOOPBACK = ("127.0.0.1", "::1", "localhost")
 REAL_CONNECT = socket.socket.connect
@@ -39,8 +41,8 @@ BEN = {"X-Remote-User-Id": "u-ben", "X-Remote-User-Name": "ben", "X-Remote-User-
 def isolated(tmp_path, monkeypatch):
     """Fresh database and picture folder per test; no network, no LLM calls unless a test stubs them."""
     monkeypatch.setattr(db, "DB", str(tmp_path / "test.db"))
-    monkeypatch.setattr(main, "THUMBS", str(tmp_path))
-    main.init_db()
+    monkeypatch.setattr(config, "THUMBS", str(tmp_path))
+    schema.init_db()
 
     # Any request through requests, and any socket to another host, fails the test (stub what you need).
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", no_transport)
@@ -51,7 +53,7 @@ def isolated(tmp_path, monkeypatch):
 
     monkeypatch.setattr(products.requests, "get", no_network)
     monkeypatch.setattr(link.requests, "request", no_network)
-    monkeypatch.setattr(main, "PLANNER", link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL"))
+    monkeypatch.setattr(state, "PLANNER", link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL"))
     monkeypatch.setattr(llm, "call_tool", no_network)
 
 

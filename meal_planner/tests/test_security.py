@@ -5,7 +5,7 @@ import io
 import pytest
 from fastapi.testclient import TestClient
 
-from app import importer, main
+from app import importer, main, nutrition
 from conftest import REAL_ESTIMATE_INGREDIENTS
 
 JPEG = b"\xff\xd8\xff\xe0fake"
@@ -182,7 +182,7 @@ def test_unusable_model_answers_give_a_german_error(monkeypatch, answer):
 
 def test_an_odd_answer_does_not_break_the_shopping_list(client, monkeypatch):
     monkeypatch.setattr(importer, "extract_recipe", lambda *a, **k: dict(ODD_ANSWER))
-    monkeypatch.setattr(main, "fill_estimates", lambda recipes: 0)
+    monkeypatch.setattr(nutrition, "fill_estimates", lambda recipes: 0)
     r = client.post("/api/recipes/import", json={"caption": "Linsensuppe"})
     assert r.status_code == 200, r.text
     assert client.post("/api/shopping/recipes", json={"recipe_id": r.json()["id"]}).status_code == 200

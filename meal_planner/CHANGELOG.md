@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.6
+
+Inside work, nothing changes in the app:
+
+- The code is split into smaller parts (one per area), and the parts both add-ons need are kept the same in both, checked by the tests.
+- Open Food Facts sees one name for both add-ons when it is asked for a product.
+
 ## 0.26.5
 
 Small things that make the app nicer to use:

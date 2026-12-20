@@ -1,0 +1,118 @@
+"""Recipes: list, create, edit, notes, rating, photo, delete."""
+import json
+import os
+import time
+from datetime import date
+
+from fastapi import APIRouter, HTTPException, Request
+
+from app import config
+from app.db import q, run, tx
+from app.models import NotesIn, RatingIn, RecipeIn
+from app.recipes import facts_json, get_recipe, parse_recipe, recipe_values
+from app.schema import ensure_collection
+from app.shopping import rebuild_list
+
+router = APIRouter()
+
+
+@router.get("/api/recipes")
+def recipes():
+    """Newest first. last_cooked: the latest planned day up to today (None: never planned so far)."""
+    return [parse_recipe(r) for r in q(
+        "SELECT r.*, (SELECT MAX(p.day) FROM plan p WHERE p.recipe_id=r.id AND p.day<=?) last_cooked "
+        "FROM recipes r ORDER BY r.id DESC", date.today().isoformat())]
+
+
+@router.post("/api/recipes")
+def create_recipe(b: RecipeIn):
+    with tx() as c:
+        rid = run(c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags,facts) VALUES(?,?,?,?,?,?,?,?)",
+                  *recipe_values(b, ensure_collection(c, b.collection)), json.dumps(b.tags or [], ensure_ascii=False),
+                  facts_json(b.facts))
+    return get_recipe(rid)
+
+
+@router.put("/api/recipes/{rid}")
+def update_recipe(rid: int, b: RecipeIn):
+    with tx() as c:
+        cur = c.execute("UPDATE recipes SET title=?,servings=?,collection=?,source_url=?,ingredients=?,steps=?,servings_guessed=0 WHERE id=?",
+                        (*recipe_values(b, ensure_collection(c, b.collection)), rid))
+        if not cur.rowcount:
+            raise HTTPException(404, "Rezept nicht gefunden")
+        if b.tags is not None:
+            run(c, "UPDATE recipes SET tags=? WHERE id=?", json.dumps(b.tags, ensure_ascii=False), rid)
+        if "facts" in b.model_fields_set:
+            run(c, "UPDATE recipes SET facts=? WHERE id=?", facts_json(b.facts), rid)
+        rebuild_list(c)  # ingredients or servings may have changed for recipes on the list
+    return get_recipe(rid)
+
+
+@router.get("/api/recipes/{rid}")
+def recipe(rid: int):
+    """One recipe; its ingredients carry the linked product, nutrition is the value to show (decision 0034)."""
+    return get_recipe(rid)
+
+
+@router.put("/api/recipes/{rid}/notes")
+def set_notes(rid: int, b: NotesIn):
+    """The household's own notes ("nächstes Mal weniger Salz"); kept apart from the editor like the rating."""
+    with tx() as c:
+        if not c.execute("UPDATE recipes SET notes=? WHERE id=?", (b.notes or None, rid)).rowcount:
+            raise HTTPException(404, "Rezept nicht gefunden")
+    return {"id": rid, "notes": b.notes or None}
+
+
+@router.put("/api/recipes/{rid}/rating")
+def rate_recipe(rid: int, b: RatingIn):
+    """Set the household's 1-5 star rating; kept separate so the editor doesn't overwrite it."""
+    with tx() as c:
+        if not c.execute("UPDATE recipes SET rating=? WHERE id=?", (b.rating, rid)).rowcount:
+            raise HTTPException(404, "Rezept nicht gefunden")
+    return {"id": rid, "rating": b.rating}
+
+
+@router.put("/api/recipes/{rid}/photo")
+async def set_photo(rid: int, request: Request):
+    """Own photo for a recipe: the raw JPEG as body (the frontend scales and converts it).
+    Replaces the imported picture. The ?v= in the stored URL makes phones load the new file."""
+    if not q("SELECT id FROM recipes WHERE id=?", rid):
+        raise HTTPException(404, "Rezept nicht gefunden")
+    data = await request.body()
+    if len(data) > config.PHOTO_MAX_BYTES:
+        raise HTTPException(413, "Das Foto ist zu groß (höchstens 5 MB).")
+    if not data.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(415, "Das Foto muss ein JPEG-Bild sein.")
+    tmp = f"{config.THUMBS}/{rid}.jpg.tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, f"{config.THUMBS}/{rid}.jpg")
+    url = f"thumbs/{rid}.jpg?v={time.time_ns() // 1_000_000}"
+    q("UPDATE recipes SET thumbnail=? WHERE id=?", url, rid)
+    return {"thumbnail": url}
+
+
+@router.delete("/api/recipes/{rid}/photo")
+def del_photo(rid: int):
+    if not q("SELECT id FROM recipes WHERE id=?", rid):
+        raise HTTPException(404, "Rezept nicht gefunden")
+    q("UPDATE recipes SET thumbnail=NULL WHERE id=?", rid)
+    try:
+        os.remove(f"{config.THUMBS}/{rid}.jpg")
+    except OSError:
+        pass
+    return {"thumbnail": None}
+
+
+@router.delete("/api/recipes/{rid}")
+def del_recipe(rid: int):
+    with tx() as c:
+        run(c, "DELETE FROM shopping_recipes WHERE recipe_id=?", rid)
+        run(c, "DELETE FROM plan WHERE recipe_id=?", rid)
+        run(c, "DELETE FROM recipes WHERE id=?", rid)
+        rebuild_list(c)
+    try:
+        os.remove(f"{config.THUMBS}/{rid}.jpg")
+    except OSError:
+        pass
+    return {"ok": True}

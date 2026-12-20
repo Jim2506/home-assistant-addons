@@ -1,0 +1,160 @@
+"""Products: the shared list, scanning, Open Food Facts, reading photos and estimates. Some handlers
+are also registered for the Essensplaner (routes/link.py)."""
+import json
+import os
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import Field
+
+from app import config, llm, products  # config before llm: it sets ANTHROPIC_MODEL
+from app.catalog import (
+    PRODUCT_COLUMNS, duplicate_ean, get_product, insert_product, jpeg_of, product_out, product_values, store_product_image,
+)
+from app.db import q, run, tx
+from app.models import BarcodePhotoIn, EstimateIn, OffPickIn, ProductIn, ProductPhotosIn
+from app.nutrition import BASIS_KEYS
+from app.persons import Person
+
+router = APIRouter()
+
+SEARCH_SHOWN = 30
+
+
+@router.get("/api/products")
+def list_products(me: Person, text: Annotated[str, Query(alias="q", max_length=200)] = ""):
+    """All products by name, or with ?q= the ones whose name or brand contains every word, those this
+    person entered most often first. favorite: in this person's favourites."""
+    words = [w.casefold() for w in text.split()]
+    rows = q("SELECT p.*, (SELECT count(*) FROM entries e WHERE e.product_id=p.id AND e.person_id=? AND e.deleted=0) used, "
+             "EXISTS(SELECT 1 FROM favorites f WHERE f.product_id=p.id AND f.person_id=?) favorite "
+             "FROM products p ORDER BY p.name COLLATE NOCASE, p.brand COLLATE NOCASE", me["id"], me["id"])
+    if words:  # in Python: SQLite's lower() and LIKE only fold ASCII, not Ä/Ö/Ü
+        rows = [r for r in rows if all(w in f"{r['name']} {r['brand'] or ''}".casefold() for w in words)]
+        rows = sorted(rows, key=lambda r: -r["used"])[:SEARCH_SHOWN]
+    return [product_out(r) | {"favorite": bool(r["favorite"])} for r in rows]
+
+
+@router.get("/api/products/lookup")
+def lookup_product(ean: str, me: Person):
+    """A scanned EAN: the own product ({product}), else a draft from Open Food Facts ({draft}), else 404."""
+    ean = "".join(ean.split())
+    if not products.valid_ean(ean):
+        raise HTTPException(400, "Ungültige EAN-Nummer. Bitte die Ziffern unter dem Strichcode prüfen.")
+    if own := q("SELECT id FROM products WHERE ean=?", ean):
+        return {"product": get_product(own[0]["id"], me)}
+    try:
+        draft = products.lookup_off(ean)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e)) from e
+    if not draft:
+        raise HTTPException(404, "Produkt nicht gefunden")
+    return {"draft": draft}
+
+
+@router.get("/api/products/off")
+def search_off(text: Annotated[str, Field(min_length=2, max_length=100)]):
+    """Open Food Facts products by name (drafts, not saved). Open Food Facts allows only a few searches a
+    minute, so the app searches there only on request."""
+    try:
+        return products.search_off(text.strip())
+    except RuntimeError as e:
+        raise HTTPException(502, str(e)) from e
+
+
+@router.post("/api/products/off")
+def save_off_product(b: OffPickIn, me: Person):
+    """A product picked from the Open Food Facts search: the own one with this EAN, else saved from Open Food Facts."""
+    if own := q("SELECT id FROM products WHERE ean=?", b.ean):
+        return get_product(own[0]["id"], me)
+    try:
+        draft = products.lookup_off(b.ean)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e)) from e
+    if not draft or not draft["name"]:
+        raise HTTPException(404, "Produkt nicht gefunden")
+    draft.pop("thumb_url", None)
+    return get_product(insert_product(ProductIn(**draft)), me)
+
+
+@router.post("/api/products/read")
+def read_product_photos(b: ProductPhotosIn):
+    """Photos of the front and the nutrition table -> a draft (not saved); takes a few seconds."""
+    try:
+        d = llm.read_product(b.images)
+    except Exception as e:
+        raise HTTPException(502, f"Die Fotos konnten nicht gelesen werden: {e}") from e
+    if not d.get("found") or not (d.get("name") or "").strip():
+        raise HTTPException(422, "Auf den Fotos ist kein Produkt zu erkennen.")
+    return {"draft": {"ean": None, "name": d["name"].strip()[:200], "brand": (d.get("brand") or "").strip()[:200] or None,
+                      "quantity": (d.get("quantity") or "").strip()[:200] or None,
+                      "package_grams": products.number(d.get("package_grams"), 100000), "piece_grams": None,
+                      "portions": [], "image_url": None, "source": "photo", **products.nutrients_of(d)}}
+
+
+@router.post("/api/products/barcode")
+def read_barcode_photo(b: BarcodePhotoIn):
+    """Digits of a barcode on a photo, for phones whose browser can't decode barcodes itself."""
+    try:
+        code = llm.read_barcode(b.image)
+    except Exception as e:
+        raise HTTPException(502, f"Das Foto konnte nicht gelesen werden: {e}") from e
+    if not code or not products.valid_ean(code):
+        raise HTTPException(422, "Kein Strichcode zu erkennen. Bitte die Nummer eintippen.")
+    return {"ean": code}
+
+
+@router.post("/api/products/estimate")
+def estimate_food(b: EstimateIn):
+    """A generic food without package ("Kartoffeln") -> a draft with values estimated by the model (not saved)."""
+    try:
+        draft = llm.food_draft(llm.estimate_food(b.name))
+    except Exception as e:
+        raise HTTPException(502, f"Die Werte konnten nicht geschätzt werden: {e}") from e
+    if not draft or draft["kcal"] is None:
+        raise HTTPException(422, f"Für „{b.name}“ lassen sich keine Werte schätzen.")
+    return {"draft": draft}
+
+
+@router.post("/api/products")
+def create_product(b: ProductIn, me: Person):
+    return get_product(insert_product(b), me)
+
+
+@router.get("/api/products/{pid}")
+def product(pid: int, me: Person):
+    return get_product(pid, me)
+
+
+@router.put("/api/products/{pid}")
+def update_product(pid: int, b: ProductIn, me: Person):
+    """Changes the product; diary entries keep the values they were entered with."""
+    get_product(pid)
+    data = jpeg_of(b)
+    with tx() as c:
+        duplicate_ean(c, b.ean, pid)
+        run(c, f"UPDATE products SET {','.join(k + '=?' for k in PRODUCT_COLUMNS)},portions=?,source=? WHERE id=?",
+            *product_values(b), json.dumps([p.model_dump() for p in b.portions], ensure_ascii=False), b.source, pid)
+        store_product_image(c, pid, data)
+        p = product_out(run(c, "SELECT * FROM products WHERE id=?", pid)[0])
+        # Recipes follow the product (unlike the diary): their items get its new name, picture and values.
+        run(c, "UPDATE recipe_items SET name=?, brand=?, image=?, basis=? WHERE product_id=?",
+            p["name"], p["brand"], p["image"], json.dumps({k: p[k] for k in BASIS_KEYS}, ensure_ascii=False), pid)
+    return get_product(pid, me)
+
+
+@router.delete("/api/products/{pid}")
+def delete_product(pid: int):
+    """Delete a product for everyone; diary entries keep their copied values (without the picture)."""
+    with tx() as c:
+        if not c.execute("DELETE FROM products WHERE id=?", (pid,)).rowcount:
+            raise HTTPException(404, "Produkt nicht gefunden")
+        run(c, "DELETE FROM favorites WHERE product_id=?", pid)
+        run(c, "DELETE FROM searched WHERE product_id=?", pid)
+        run(c, "UPDATE entries SET product_id=NULL, image=NULL WHERE product_id=?", pid)
+        run(c, "UPDATE recipe_items SET product_id=NULL, image=NULL WHERE product_id=?", pid)
+    try:
+        os.remove(f"{config.THUMBS}/p{pid}.jpg")
+    except OSError:
+        pass
+    return {"ok": True}

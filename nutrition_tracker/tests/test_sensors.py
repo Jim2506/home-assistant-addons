@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from app import ha_sensors, main
+from app import ha_sensors, main, sensor_feed, state
 from app.ha_sensors import PersonSensors, sensor_states, slug
 
 TODAY = date.today().isoformat()
@@ -35,7 +35,7 @@ class FakeHa:
 @pytest.fixture
 def ha(monkeypatch):
     fake = FakeHa({"jona": "u-anna"})  # Anna's HA person entity is person.jona
-    monkeypatch.setattr(main, "SENSORS", PersonSensors(fake, main.sensor_persons, main.sensor_day))
+    monkeypatch.setattr(state, "SENSORS", PersonSensors(fake, sensor_feed.sensor_persons, sensor_feed.sensor_day))
     return fake
 
 
@@ -67,7 +67,7 @@ def test_states_of_a_day():
 def test_sensors_are_off_until_switched_on(client, ha):
     assert client.get("/api/profile").json()["sensors"] == {"available": True, "on": False, "entities": []}
     ha.states_.clear()
-    main.SENSORS.publish()
+    state.SENSORS.publish()
     assert ha.states_ == {}  # nobody switched them on
 
 
@@ -79,21 +79,21 @@ def test_switching_on_publishes_the_day_of_that_person(client, ben, ha, make_pro
     ben.put(f"/api/entries/{uuid.uuid4()}", json={"day": TODAY, "time": "08:00", "name": "Kuchen", "kcal": 500})
     r = client.put("/api/sensors", json={"on": True}).json()
     assert r["on"] and r["entities"][0] == "sensor.ernaehrung_jona_kcal_heute"  # from Anna's HA person entity
-    main.SENSORS.publish()
+    state.SENSORS.publish()
     assert ha.states_["sensor.ernaehrung_jona_kcal_heute"]["state"] == 370
     assert ha.states_["sensor.ernaehrung_jona_kcal_uebrig"]["state"] == 1630
     assert ha.states_["sensor.ernaehrung_jona_gewicht"]["attributes"]["bmi"] == 25
     assert not any("ben" in e for e in ha.states_)  # Ben didn't switch them on
     assert ben.put("/api/sensors", json={"on": True}).json()["entities"][0] == "sensor.ernaehrung_ben_kcal_heute"  # by name
-    main.SENSORS.publish()
+    state.SENSORS.publish()
     assert ha.states_["sensor.ernaehrung_ben_kcal_heute"]["state"] == 500
 
 
 def test_switching_off_deletes_the_sensors(client, ha):
     client.put("/api/sensors", json={"on": True})
-    main.SENSORS.publish()
+    state.SENSORS.publish()
     assert client.put("/api/sensors", json={"on": False}).json() == {"available": True, "on": False, "entities": []}
-    main.SENSORS.publish()
+    state.SENSORS.publish()
     assert sorted(ha.deleted) == sorted(ha_sensors.entity_ids("jona"))
     assert not any(e.startswith("sensor.") for e in ha.states_)
 
@@ -103,7 +103,7 @@ def test_keys_stay_unique(ha, monkeypatch):
     for uid in ("u-1", "u-2"):
         r = TestClient(main.app, headers={"X-Remote-User-Id": uid, "X-Remote-User-Display-Name": "Kim"}).put("/api/sensors", json={"on": True})
         assert r.status_code == 200
-    assert [p["key"] for p in main.sensor_persons()] == ["kim", "kim_2"]
+    assert [p["key"] for p in sensor_feed.sensor_persons()] == ["kim", "kim_2"]
 
 
 def test_only_inside_home_assistant_and_for_ha_users(client):
@@ -142,7 +142,7 @@ def test_a_change_publishes_soon_and_failures_are_retried(caplog):
 
 
 def test_the_middleware_wakes_the_sensors_after_a_change(client, ha, make_product):
-    ha_wake = main.SENSORS.wake
+    ha_wake = state.SENSORS.wake
     assert not ha_wake.is_set()
     client.put(f"/api/entries/{uuid.uuid4()}", json={"day": TODAY, "time": "08:00", "name": "Apfel", "kcal": 52})
     assert ha_wake.is_set()

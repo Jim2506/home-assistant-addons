@@ -3,15 +3,15 @@ import sqlite3
 
 import pytest
 
-from app import db, main
+from app import db, recipes, schema
 
 
 def columns(table):
-    return {r["name"] for r in main.q(f"PRAGMA table_info({table})")}
+    return {r["name"] for r in db.q(f"PRAGMA table_info({table})")}
 
 
 def version():
-    return main.q("PRAGMA user_version")[0]["user_version"]
+    return db.q("PRAGMA user_version")[0]["user_version"]
 
 
 @pytest.fixture
@@ -20,7 +20,7 @@ def old_db(tmp_path, monkeypatch):
     path = tmp_path / "old.db"
     monkeypatch.setattr(db, "DB", str(path))
     c = sqlite3.connect(path)
-    for stmt in main.SCHEMA:
+    for stmt in schema.SCHEMA:
         c.execute(stmt)
     c.execute("ALTER TABLE recipes ADD COLUMN rating INTEGER")  # had some ensure_column()s already
     c.execute("INSERT INTO recipes(title,servings,collection,ingredients,steps,rating) VALUES('Suppe',2,'Mittag','[]','[]',4)")
@@ -30,7 +30,7 @@ def old_db(tmp_path, monkeypatch):
 
 
 def test_fresh_database_gets_all_migrations():
-    assert version() == len(main.MIGRATIONS)
+    assert version() == len(schema.MIGRATIONS)
     assert {"cleared", "note", "to_taste"} <= columns("shopping")
     assert {"rating", "servings_guessed", "tags", "notes", "facts"} <= columns("recipes")
     assert {"leftover_of", "meal", "title", "thaw"} <= columns("plan")
@@ -39,17 +39,17 @@ def test_fresh_database_gets_all_migrations():
 
 
 def test_old_rows_get_empty_new_columns(old_db):
-    main.init_db()
-    rid = main.q("SELECT id FROM recipes")[0]["id"]
-    assert main.q("SELECT tags FROM recipes") == [{"tags": None}]
-    assert main.recipe(rid)["tags"] == []
+    schema.init_db()
+    rid = db.q("SELECT id FROM recipes")[0]["id"]
+    assert db.q("SELECT tags FROM recipes") == [{"tags": None}]
+    assert recipes.get_recipe(rid)["tags"] == []
 
 
 def test_old_database_is_migrated_with_data_and_backup(old_db):
-    main.init_db()
-    assert version() == len(main.MIGRATIONS)
-    assert main.q("SELECT title, rating, servings_guessed FROM recipes") == [{"title": "Suppe", "rating": 4, "servings_guessed": 0}]
-    backup = sqlite3.connect(f"{old_db}.before-v{len(main.MIGRATIONS)}.bak")
+    schema.init_db()
+    assert version() == len(schema.MIGRATIONS)
+    assert db.q("SELECT title, rating, servings_guessed FROM recipes") == [{"title": "Suppe", "rating": 4, "servings_guessed": 0}]
+    backup = sqlite3.connect(f"{old_db}.before-v{len(schema.MIGRATIONS)}.bak")
     assert backup.execute("PRAGMA user_version").fetchone()[0] == 0  # the state before migrating
     assert backup.execute("SELECT title FROM recipes").fetchall() == [("Suppe",)]
     backup.close()
@@ -65,8 +65,8 @@ def test_preparation_hints_move_out_of_the_note(old_db):
     c.execute("INSERT INTO shopping(name,note,manual) VALUES('Zwiebel','rot, fein gehackt',0)")
     c.commit()
     c.close()
-    main.init_db()
-    after = json.loads(main.q("SELECT ingredients FROM recipes")[0]["ingredients"])
+    schema.init_db()
+    after = json.loads(db.q("SELECT ingredients FROM recipes")[0]["ingredients"])
     assert [(i["note"], i.get("prep")) for i in after] == [
         ("rot", "fein gehackt"), (None, "zimmerwarm"), ("gemahlen", None), ("light", "gerieben")]
-    assert main.q("SELECT note FROM shopping") == [{"note": "rot"}]
+    assert db.q("SELECT note FROM shopping") == [{"note": "rot"}]

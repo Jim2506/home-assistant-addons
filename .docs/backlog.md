@@ -50,9 +50,9 @@ Ernährungstagebuch and the link (open from [nutrition-tracking.md](nutrition-tr
 14. **The linked product on the shopping list**, under the ingredient.
 15. **Backup file** (export/import) for the tracker, like the Essensplaner's.
 
-From the review of 2026-12-20 (security done in 0.26.1 / 0.6.1, [0044](decisions/0044-security-boundaries.md); data integrity in 0.26.2 / 0.6.2, [0045](decisions/0045-data-integrity.md); HA fit in 0.26.3 / 0.6.3, [0046](decisions/0046-ha-fit.md); UX quick wins in 0.26.5 / 0.6.5, [0048](decisions/0048-ux-quick-wins.md)); suggested as batches:
+From the review of 2026-12-20 (security done in 0.26.1 / 0.6.1, [0044](decisions/0044-security-boundaries.md); data integrity in 0.26.2 / 0.6.2, [0045](decisions/0045-data-integrity.md); HA fit in 0.26.3 / 0.6.3, [0046](decisions/0046-ha-fit.md); UX quick wins in 0.26.5 / 0.6.5, [0048](decisions/0048-ux-quick-wins.md); refactor in 0.26.6 / 0.6.6, [0049](decisions/0049-module-split-and-shared-files.md)); suggested as batches:
 
-16. **Later:** the back gesture closes sheets (UX-4); timers that ring with the app closed (UX-5); the remaining polish of the review (UX-7, UX-11 to UX-13, FE-3 to FE-7, FE-9 to FE-11); backups after the products moved to the tracker (MP-3); split `main.py` and check the shared files are identical; HA base image, AppArmor and prebuilt images; a licence; per-person limits for Claude calls; Dependabot for the Docker base image; JavaScript unit tests; faster test setup (a migrated template database).
+16. **Later:** the back gesture closes sheets (UX-4); timers that ring with the app closed (UX-5); the remaining polish of the review (UX-7, UX-11 to UX-13, FE-3 to FE-7, FE-9 to FE-11); backups after the products moved to the tracker (MP-3); HA base image, AppArmor and prebuilt images; a licence; per-person limits for Claude calls; Dependabot for the Docker base image; JavaScript unit tests; faster test setup (a migrated template database).
 
 Considered and dropped: offering matching recipes when an item is added to the list by hand (too clever for its use), a full offline app (the app can't open without a connection to HA anyway), per-store aisle layouts (stores differ, [0030](decisions/0030-kitchen-batch-2.md)).
 

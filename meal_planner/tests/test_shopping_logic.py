@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from app.main import aggregate, needs_more
+from app.shopping import aggregate, needs_more
 
 
 def entry(wanted, recipe_servings, *ings):

@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from app import link, main
+from app import link, main, state
 from conftest import ANNA, BEN
 
 TODAY = date.today().isoformat()
@@ -56,7 +56,7 @@ class FakePlanner:
 @pytest.fixture
 def planner(monkeypatch):
     fake = FakePlanner()
-    monkeypatch.setattr(main, "PLANNER", fake)
+    monkeypatch.setattr(state, "PLANNER", fake)
     return fake
 
 
@@ -198,7 +198,7 @@ def test_the_essensplaner_uses_the_products_here(client, planner, make_product):
 
 
 def test_real_partner_without_home_assistant_refuses_link_calls(client, monkeypatch):
-    monkeypatch.setattr(main, "PLANNER", link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL"))
+    monkeypatch.setattr(state, "PLANNER", link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL"))
     assert client.get("/api/link/products").status_code == 403
     monkeypatch.setenv("MEAL_PLANNER_URL", "http://localhost:8099")  # local development: open
     assert client.get("/api/link/products").status_code == 200

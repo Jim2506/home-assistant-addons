@@ -14,7 +14,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from app import main
+from app import config, db, main, state
 
 pytestmark = pytest.mark.ui
 playwright_api = pytest.importorskip("playwright.sync_api")
@@ -674,7 +674,7 @@ def test_own_photo_for_a_recipe(open_page, client):
     pg.click("dialog >> text=Speichern")
 
     expect(pg.locator(".hero img")).to_have_attribute("src", re.compile(rf"^thumbs/{rid}\.jpg\?v=\d+$"))
-    with open(f"{main.THUMBS}/{rid}.jpg", "rb") as f:
+    with open(f"{config.THUMBS}/{rid}.jpg", "rb") as f:
         assert f.read(3) == b"\xff\xd8\xff"  # converted to JPEG in the browser
     pg.click("dialog [aria-label=Schließen]")
     expect(pg.locator(".card img")).to_have_count(1)
@@ -719,7 +719,7 @@ def test_sort_and_filter_a_collection(open_page, client):
 
 def test_guessed_servings_are_flagged_until_checked(open_page, client):
     rid = seed_recipe(client, "Linsensuppe", collection="Mittag")
-    main.q("UPDATE recipes SET servings_guessed=1 WHERE id=?", rid)  # as after an import without servings
+    db.q("UPDATE recipes SET servings_guessed=1 WHERE id=?", rid)  # as after an import without servings
     pg = open_page()
     pg.locator(".tile", has_text="Mittag").click()
     pg.locator(".card").click()
@@ -1239,7 +1239,7 @@ def test_recipe_ingredient_uses_an_own_product(open_page, client):
     rid = seed_recipe(client, "Nudeln", ingredients=[
         {"name": "Frischkäse", "amount": 200, "unit": "g", "category": "Milch, Käse & Eier"},
         {"name": "Nudeln", "amount": 200, "unit": "g", "category": "Nudeln, Reis & Getreide"}])
-    main.q("INSERT INTO ingredient_estimates(key,name,kcal,protein,carbs,fat,unit_grams) VALUES"
+    db.q("INSERT INTO ingredient_estimates(key,name,kcal,protein,carbs,fat,unit_grams) VALUES"
            "('frischkäse','Frischkäse',300,6,3,30,'{}'),('nudeln','Nudeln',350,12,70,2,'{}')")
     client.post("/api/products", json={"name": "Frischkäse light", "brand": "Exquisa", "kcal": 100, "protein": 10, "carbs": 4, "fat": 5})
     pg = open_page()
@@ -1360,9 +1360,9 @@ def test_mark_ingredients_in_the_freezer(open_page, client):
 def test_gegessen_in_the_planner_and_the_cooking_mode(open_page, client, monkeypatch):
     from test_tracker import FakeTracker
     fake = FakeTracker()
-    monkeypatch.setattr(main, "TRACKER", fake)
+    monkeypatch.setattr(state, "TRACKER", fake)
     rid = seed_recipe(client, "Lasagne")
-    main.q("UPDATE recipes SET facts=? WHERE id=?", '{"nutrition": {"kcal": 650, "protein": 32, "carbs": 55, "fat": 30}}', rid)
+    db.q("UPDATE recipes SET facts=? WHERE id=?", '{"nutrition": {"kcal": 650, "protein": 32, "carbs": 55, "fat": 30}}', rid)
     today = date.today().isoformat()
     client.post("/api/plan", json={"day": today, "recipe_id": rid, "servings": 2, "meal": "Abend"})
     client.post("/api/plan", json={"day": today, "title": "Essen bei Oma"})

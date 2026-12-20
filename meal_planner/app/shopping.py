@@ -1,0 +1,177 @@
+"""Shopping list rules and the pantry staples.
+
+The list is driven by shopping_recipes; see .docs/decisions/0007-per-recipe-shopping-list.md.
+"""
+import json
+
+from app import importer
+from app.db import q, run, tx
+
+TO_BASE = {"kg": ("g", 1000), "l": ("ml", 1000)}
+CAT_ORDER = {c: n for n, c in enumerate(importer.CATEGORIES)}
+
+FREQUENT_MIN = 2  # added at least this often to count as a regular item
+FREQUENT_LIMIT = 8
+
+LIST_RECIPE_COLUMNS = "plan_id,recipe_id,servings,excluded"
+ITEM_COLUMNS = "name,amount,unit,category,note,to_taste,checked,manual,cleared"
+
+
+def aggregate(entries):
+    """Sum ingredients over entries {ps: wanted servings, rs: recipe servings, ingredients, excluded};
+    kg/l become g/ml. Keyed by (lowercased name, unit). Notes ("light", "Bio") are collected
+    without duplicates, so variants moved to the note stay visible on the list. to_taste: an amount
+    plus at least one "n.B." in the same unit, so the hint isn't swallowed by the sum."""
+    agg = {}
+    for p in entries:
+        f = (p["ps"] or p["rs"] or 1) / (p["rs"] or 1)
+        excluded = set(json.loads(p.get("excluded") or "[]"))
+        for i in json.loads(p["ingredients"]):
+            if i["name"].strip().casefold() in excluded:  # unticked in the check dialog / pantry
+                continue
+            amt, unit = i.get("amount"), i.get("unit")
+            if amt is not None and unit in TO_BASE:
+                unit, m = TO_BASE[unit]
+                amt *= m
+            e = agg.setdefault(
+                (i["name"].strip().lower(), unit),
+                {"name": i["name"].strip(), "amount": None, "unit": unit,
+                 "category": i.get("category") or "Sonstiges", "note": None, "to_taste": False},
+            )
+            if amt is not None:
+                e["amount"] = round((e["amount"] or 0) + amt * f, 1)
+            else:
+                e["to_taste"] = True
+            note = (i.get("note") or "").strip()
+            if note and note.lower() not in [n.lower() for n in (e["note"] or "").split(", ") if n]:
+                e["note"] = f'{e["note"]}, {note}' if e["note"] else note
+    for e in agg.values():
+        e["to_taste"] = e["to_taste"] and e["amount"] is not None  # only "n.B." anyway: nothing to add
+    return agg
+
+
+def needs_more(old_amount, new_amount):
+    """True if the list now asks for more than when the item was checked."""
+    if new_amount is None:
+        return False
+    return old_amount is None or new_amount > old_amount + 1e-9
+
+
+def rebuild_list(c):
+    """Recompute derived items from shopping_recipes. Manual items are untouched.
+
+    Checked/cleared state carries over per (name, unit), unless the required amount
+    grew (a newly added recipe needs more than what was already bought).
+    """
+    entries = run(
+        c,
+        "SELECT s.servings ps, r.servings rs, r.ingredients, s.excluded FROM shopping_recipes s "
+        "JOIN recipes r ON r.id=s.recipe_id",
+    )
+    agg = aggregate(entries)
+    old = {(r["name"].lower(), r["unit"]): r
+           for r in run(c, "SELECT name,unit,amount,checked,cleared FROM shopping WHERE manual=0")}
+    run(c, "DELETE FROM shopping WHERE manual=0")
+    for k, e in agg.items():
+        o = old.get(k)
+        keep = o is not None and not needs_more(o["amount"], e["amount"])
+        run(c, "INSERT INTO shopping(name,amount,unit,category,note,to_taste,checked,cleared) VALUES(?,?,?,?,?,?,?,?)",
+            e["name"], e["amount"], e["unit"], e["category"], e["note"], int(e["to_taste"]),
+            o["checked"] if keep else 0, o["cleared"] if keep else 0)
+
+
+def pantry_names(c):
+    """Pantry staples: casefolded name -> name."""
+    return {r["key"]: r["name"] for r in run(c, "SELECT key,name FROM pantry")}
+
+
+def pantry_list():
+    """Pantry staples (decision 0027), sorted: unticked by default when a recipe goes on the list."""
+    with tx() as c:
+        return sorted(pantry_names(c).values(), key=str.casefold)
+
+
+def excluded_json(c, recipe_id, names, thaw=None):
+    """Stored form of the left-off ingredients: given names, or (None) the recipe's pantry staples plus the
+    ingredients in the freezer for this plan entry (thaw: JSON list of names, decision 0036)."""
+    if names is None:
+        staples = pantry_names(c)
+        ings = json.loads(run(c, "SELECT ingredients FROM recipes WHERE id=?", recipe_id)[0]["ingredients"])
+        keys = [i["name"].strip().casefold() for i in ings if i["name"].strip().casefold() in staples]
+        keys += [n.casefold() for n in json.loads(thaw or "[]")]
+    else:
+        keys = [n.casefold() for n in names]
+    keys = list(dict.fromkeys(keys))
+    return json.dumps(keys, ensure_ascii=False) if keys else None
+
+
+def removed_recipes(rows):
+    """shopping_recipes rows as POST /api/shopping/restore takes them back."""
+    return [{**r, "excluded": json.loads(r["excluded"] or "[]")} for r in rows]
+
+
+def remember_manual(c, name):
+    """Count an item added by hand, for the "Häufig" suggestions."""
+    run(c, "INSERT INTO manual_history(key,name,count) VALUES(?,?,1) "
+           "ON CONFLICT(key) DO UPDATE SET count=count+1, name=excluded.name", name.casefold(), name)
+
+
+def merge_left_off(c, keys, target_key, target):
+    """After a merge, what was left off or marked under a merged name applies to the target (decision 0045):
+    pantry staples, ingredients unticked for a recipe on the list, ingredients in the freezer for a plan entry."""
+    if not keys:
+        return
+    marks = ",".join("?" * len(keys))
+    if run(c, f"SELECT 1 FROM pantry WHERE key IN ({marks})", *keys):
+        run(c, f"DELETE FROM pantry WHERE key IN ({marks})", *keys)
+        run(c, "INSERT INTO pantry(key,name) VALUES(?,?) ON CONFLICT(key) DO NOTHING", target_key, target)
+
+    def renamed(names, key_of, to):
+        out = [to if key_of(n) in keys else n for n in names]
+        return list(dict.fromkeys(out)) if out != names else None  # None: nothing to change
+
+    for r in run(c, "SELECT id, excluded FROM shopping_recipes WHERE excluded IS NOT NULL"):
+        if (new := renamed(json.loads(r["excluded"]), lambda k: k, target_key)) is not None:
+            run(c, "UPDATE shopping_recipes SET excluded=? WHERE id=?", json.dumps(new, ensure_ascii=False), r["id"])
+    for r in run(c, "SELECT id, thaw FROM plan WHERE thaw IS NOT NULL"):
+        names = json.loads(r["thaw"])
+        new = renamed(names, str.casefold, target)
+        if new is not None:  # the target may already be there in another spelling
+            new = [n for i, n in enumerate(new) if n.casefold() not in {m.casefold() for m in new[:i]}]
+            run(c, "UPDATE plan SET thaw=? WHERE id=?", json.dumps(new, ensure_ascii=False), r["id"])
+
+
+class TodoStore:
+    """The shopping list as todo_sync.TodoSync sees it. Names are compared lowercased in Python:
+    SQLite's lower() only knows ASCII ("Äpfel")."""
+
+    @staticmethod
+    def read():
+        return q("SELECT name,amount,unit,note,to_taste,checked,manual FROM shopping WHERE cleared=0")
+
+    @staticmethod
+    def check(lname, checked):
+        with tx() as c:
+            for r in run(c, "SELECT id,name FROM shopping WHERE cleared=0"):
+                if r["name"].strip().lower() == lname:
+                    run(c, "UPDATE shopping SET checked=? WHERE id=?", int(checked), r["id"])
+
+    @staticmethod
+    def add(name):
+        """Manual item from HA; skipped if the name is already on the list (a retried sync)."""
+        with tx() as c:
+            if any(r["name"].strip().lower() == name.strip().lower() for r in run(c, "SELECT name FROM shopping WHERE cleared=0")):
+                return
+            run(c, "INSERT INTO shopping(name,category,manual) VALUES(?,?,1)", name.strip(), "Sonstiges")
+            remember_manual(c, name.strip())
+
+    @staticmethod
+    def last():
+        return {r["name"]: bool(r["checked"]) for r in q("SELECT name,checked FROM todo_sync")}
+
+    @staticmethod
+    def save_last(mapping):
+        with tx() as c:
+            run(c, "DELETE FROM todo_sync")
+            for name, checked in mapping.items():
+                run(c, "INSERT INTO todo_sync(name,checked) VALUES(?,?)", name, int(checked))

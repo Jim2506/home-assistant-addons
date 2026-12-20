@@ -1,7 +1,7 @@
 """Body measurements (Gewicht, Hüfte, Taille) and the Bericht: change, BMI, start and target."""
 from datetime import date, timedelta
 
-from app import main
+from app import db
 
 
 def ago(n):
@@ -18,7 +18,7 @@ def test_one_value_per_day_and_kind(client):
     measure(client, "weight", ago(0), 82.4)
     measure(client, "weight", ago(0), 82.1)
     measure(client, "waist", ago(0), 90)
-    assert main.q("SELECT kind, value FROM measurements ORDER BY kind") == [{"kind": "waist", "value": 90}, {"kind": "weight", "value": 82.1}]
+    assert db.q("SELECT kind, value FROM measurements ORDER BY kind") == [{"kind": "waist", "value": 90}, {"kind": "weight", "value": 82.1}]
 
 
 def test_values_are_checked(client):

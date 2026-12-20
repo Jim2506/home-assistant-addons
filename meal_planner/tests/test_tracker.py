@@ -1,12 +1,13 @@
 """With the Ernährungstagebuch (decision 0042): products moved there and used from there, its link
 calls for recipes, and "Gegessen?". The Ernährungstagebuch is faked (FakeTracker)."""
 import base64
+import time
 from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import link, main
+from app import config, db, link, main, state, tracker_bridge
 
 JPEG = b"\xff\xd8\xff\xe0fake"
 ANNA = {"X-Remote-User-Id": "u-anna", "X-Remote-User-Display-Name": "Anna"}
@@ -92,7 +93,7 @@ class FakeTracker:
 @pytest.fixture
 def tracker(monkeypatch):
     fake = FakeTracker()
-    monkeypatch.setattr(main, "TRACKER", fake)
+    monkeypatch.setattr(state, "TRACKER", fake)
     return fake
 
 
@@ -120,13 +121,13 @@ def test_link_calls_only_from_the_ernaehrungstagebuch(client):
 
 def test_own_products_move_once_with_their_links(client, make_recipe, monkeypatch):
     cheese = own_product(client, ean="4006381333931")
-    with open(f"{main.THUMBS}/p{cheese['id']}.jpg", "wb") as f:
+    with open(f"{config.THUMBS}/p{cheese['id']}.jpg", "wb") as f:
         f.write(JPEG)
-    main.q("UPDATE products SET image=? WHERE id=?", f"thumbs/p{cheese['id']}.jpg?v=1", cheese["id"])
+    db.q("UPDATE products SET image=? WHERE id=?", f"thumbs/p{cheese['id']}.jpg?v=1", cheese["id"])
     butter = own_product(client, "Butter", kcal=740, portions=[{"name": "Stück", "grams": 10}])
     client.put("/api/ingredients/product", json={"name": "Frischkäse", "product_id": cheese["id"]})
     fake = FakeTracker()
-    monkeypatch.setattr(main, "TRACKER", fake)
+    monkeypatch.setattr(state, "TRACKER", fake)
     listed = client.get("/api/products").json()  # the first look finds the Ernährungstagebuch: the move
     assert [(p["name"], p["ingredients"]) for p in listed] == [("Butter", []), ("Frischkäse light", ["Frischkäse"])]
     sent = {p["ref"]: p for p in fake.imported}
@@ -134,7 +135,7 @@ def test_own_products_move_once_with_their_links(client, make_recipe, monkeypatc
     assert sent[butter["id"]]["portions"] == [{"name": "Stück", "grams": 10}] and sent[cheese["id"]]["ean"] == "4006381333931"
     assert listed[1]["image"] == "tracker/thumbs/p100.jpg?v=1"  # its picture comes through this add-on
     assert client.get("/tracker/thumbs/p100.jpg").content == JPEG
-    assert main.setting("products_moved") == date.today().isoformat()
+    assert tracker_bridge.setting("products_moved") == date.today().isoformat()
     client.get("/api/products")
     assert len(fake.imported) == 2  # only once
     # The own products and links stay as they were, for a time without the Ernährungstagebuch.
@@ -146,11 +147,11 @@ def test_own_products_move_once_with_their_links(client, make_recipe, monkeypatc
 def test_a_failed_move_is_tried_again_later(client, monkeypatch):
     own_product(client)
     fake = FakeTracker()
-    monkeypatch.setattr(main, "TRACKER", fake)
+    monkeypatch.setattr(state, "TRACKER", fake)
     monkeypatch.setattr(fake, "call", lambda *a, **k: Reply(422, {"detail": "Ungültige Eingabe"}))
     assert [p["name"] for p in client.get("/api/products").json()] == ["Frischkäse light"]  # still the own ones
-    assert main.setting("products_moved") is None and main.move_failed["at"]
-    monkeypatch.setattr(main, "move_failed", {"at": main.time.monotonic() - main.MOVE_RETRY - 1})
+    assert tracker_bridge.setting("products_moved") is None and state.move_failed["at"]
+    monkeypatch.setattr(state, "move_failed", {"at": time.monotonic() - tracker_bridge.MOVE_RETRY - 1})
     monkeypatch.setattr(fake, "call", FakeTracker.call.__get__(fake))
     assert client.get("/api/products").json()[0]["id"] == 100
 
@@ -164,8 +165,8 @@ def test_products_are_kept_in_the_ernaehrungstagebuch(client, tracker):
     changed = client.put("/api/products/100", json={"name": "Magerquark", "kcal": 67}).json()
     assert changed["name"] == "Magerquark" and changed["ingredients"] == ["Quark"]
     assert client.delete("/api/products/100").status_code == 200
-    assert 100 not in tracker.products and main.q("SELECT * FROM tracker_products") == []
-    assert main.q("SELECT * FROM products") == []  # nothing stored here
+    assert 100 not in tracker.products and db.q("SELECT * FROM tracker_products") == []
+    assert db.q("SELECT * FROM products") == []  # nothing stored here
 
 
 def test_recipe_nutrition_uses_the_products_there(client, tracker, make_recipe):
@@ -190,12 +191,12 @@ def plan(client, day, recipe_id=None, title=None, meal="Abend"):
     body = {"day": day, "meal": meal, **({"recipe_id": recipe_id, "servings": 2} if recipe_id else {"title": title})}
     r = client.post("/api/plan", json=body)
     assert r.status_code == 200, r.text
-    return main.q("SELECT id FROM plan ORDER BY id DESC LIMIT 1")[0]["id"]
+    return db.q("SELECT id FROM plan ORDER BY id DESC LIMIT 1")[0]["id"]
 
 
 def test_gegessen_records_a_portion_for_the_tapping_person(client, tracker, make_recipe):
     rid = make_recipe("Lasagne", servings=4)
-    main.q("UPDATE recipes SET facts=?, thumbnail='thumbs/1.jpg' WHERE id=?",
+    db.q("UPDATE recipes SET facts=?, thumbnail='thumbs/1.jpg' WHERE id=?",
            '{"nutrition": {"kcal": 650, "protein": 32, "carbs": 55, "fat": 30}}', rid)
     pid = plan(client, "2026-12-15", rid)
     assert client.get("/api/tracker").json() == {"linked": True}
