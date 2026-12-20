@@ -65,10 +65,20 @@ const timerRows = () => html`${timers.map((t) => html`
     <button class="icon-btn" data-act="stopTimer" data-id="${t.id}" title="Timer beenden" aria-label="Timer ${t.label} beenden">${icon('close')}</button>
   </div>`)}`;
 
+// One AudioContext for all rings, made on the tap that starts a timer: iOS keeps a context made
+// without a tap silent, and a new one per ring was never closed (review FE-3).
+let audio = null;
+function unlockAudio() {
+  try {
+    audio ||= new AudioContext();
+    if (audio.state === 'suspended') audio.resume();
+  } catch { /* no audio */ }
+}
 function ring() {
   navigator.vibrate?.([300, 150, 300, 150, 300]);
   try {
-    const ctx = new AudioContext();
+    const ctx = audio || (audio = new AudioContext()); // timers from before a reload: no tap yet
+    if (ctx.state === 'suspended') ctx.resume();
     for (let i = 0; i < 3; i++) {
       const tone = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -119,6 +129,7 @@ const runTimers = () => {
   tick();
 };
 on('startTimer', (el) => {
+  unlockAudio();
   timers.push({ id: nextTimer++, label: el.dataset.label, end: Date.now() + el.dataset.seconds * 1000 });
   saveTimers();
   renderTimers();
@@ -133,6 +144,7 @@ on('stopTimer', (el) => {
 // Shorter or longer, e.g. "10–15 Minuten" started at 10 and not done yet; never below a few seconds.
 const MIN_LEFT_MS = 5000;
 on('adjustTimer', (el) => {
+  unlockAudio();
   const t = timers.find((x) => x.id === +el.dataset.id);
   if (!t) return;
   t.end = Math.max(t.end + +el.dataset.delta * 1000, Date.now() + MIN_LEFT_MS);

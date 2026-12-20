@@ -174,13 +174,13 @@ export const cookedText = (r) => {
 };
 
 const recipeCard = (r, showCollection) => html`
-  <div class="card" data-act="showRecipe" data-id="${r.id}">
+  <div class="card" data-act="showRecipe" data-enter="showRecipe" data-id="${r.id}" role="button" tabindex="0">
     ${thumb(r.thumbnail, r.title)}<b>${r.title}<small>${r.rating ? html`${ratingStars(r.rating)} · ` : ''}${
       sort === 'cooked' || sort === 'long' ? cookedText(r) : `${r.servings} Portionen · ${r.ingredients.length} Zutaten${totalMinutes(r.facts) ? ` · ${minutes(totalMinutes(r.facts))}` : ''}`}${showCollection ? ' · ' + r.collection : ''}</small></b>
   </div>`;
 
 const tile = (c) => html`
-  <div class="tile" data-act="openCollection" data-name="${c.name}">
+  <div class="tile" data-act="openCollection" data-enter="openCollection" data-name="${c.name}" role="button" tabindex="0">
     <div class="collage">${c.thumbs.length ? c.thumbs.map((t) => html`<img src="${t}" loading="lazy" alt="">`) : placeholder(c.label || c.name)}</div>
     <b>${c.label || c.name}</b><small>${recipeCount(c.count)}</small>
   </div>`;
@@ -195,7 +195,7 @@ function overview() {
   }
   const all = { name: '*', label: 'Alle Rezepte', count: recipes.length, thumbs: recipes.filter((r) => r.thumbnail).slice(0, 3).map((r) => r.thumbnail) };
   return html`<div class="grid">${[all, ...collections].map(tile)}
-    <div class="tile new" data-act="newCollection">${icon('newFolder')}Sammlung erstellen</div></div>`;
+    <button class="tile new" data-act="newCollection">${icon('newFolder')}Sammlung erstellen</button></div>`;
 }
 
 function collectionView() {

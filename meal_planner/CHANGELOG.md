@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.27.6
+
+- Fixes 0.27.4: the app again sees what Home Assistant passes to it (its access token and the time zone). Without them it didn't find the other add-on, ignored the ingress-only check, and counted days in UTC.
+- The phone's back gesture closes an open sheet or question instead of leaving the app, and leaves a collection, Zutaten, Produkte or KI-Nutzung for the tab it belongs to.
+- A page left open during an add-on update says "Das Add-on wurde aktualisiert" and offers "Neu laden".
+- The barcode scanner turns the camera off while the app is in the background and back on when you return.
+- Dialogs are named after their heading for screen readers and start there instead of on their first button.
+- Recipe cards, meal cards and collections open with the keyboard (Tab, then Enter or Space).
+- Cooking timers ring on iPhones too, through one sound channel set up when a timer is started.
+
 ## 0.27.5
 
 - A backup made after the products moved to the Ernährungstagebuch now contains them, with their pictures and which ingredients they belong to; restoring it puts them back there. Before, such a backup had no products. If the Ernährungstagebuch refuses the restore, nothing is restored.

@@ -65,7 +65,9 @@ async def revalidate_static(request: Request, call_next):
     response = await call_next(request)
     if not request.url.path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-cache")
-    elif request.method != "GET" and response.status_code < 400 and state.SENSORS:
+        return response
+    response.headers["X-Addon-Version"] = config.VERSION
+    if request.method != "GET" and response.status_code < 400 and state.SENSORS:
         state.SENSORS.changed()  # an entry, measurement or goal may have changed: publish the sensors now
     return response
 

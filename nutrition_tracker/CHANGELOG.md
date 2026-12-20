@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.6
+
+- Fixes 0.7.4: the app again sees what Home Assistant passes to it (its access token and the time zone). Without them it didn't find the Essensplaner, didn't publish its sensors, ignored the ingress-only check, and counted days in UTC.
+- The phone's back gesture closes an open sheet or question instead of leaving the app, and leaves Produkte or KI-Nutzung for the tab it belongs to.
+- A page left open during an add-on update says "Das Add-on wurde aktualisiert" and offers "Neu laden".
+- The barcode scanner turns the camera off while the app is in the background and back on when you return.
+- Dialogs are named after their heading for screen readers and start there instead of on their first button.
+- The tabs Suche, Favoriten and Rezepte in the add dialog tell screen readers which one is selected.
+
 ## 0.7.5
 
 - When a product's piece, package or portion weight changes, the recipes using it are weighed anew. If a portion they used is removed, those recipe items keep their grams as an amount in g.

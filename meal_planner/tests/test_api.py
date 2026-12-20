@@ -1438,3 +1438,11 @@ def test_claude_usage_lists_the_calls(client):
     assert u["calls"][0]["cost"] == pytest.approx(0.028)
     assert u["months"][0]["calls"] == 1
     assert u["models"] == claude.models()
+
+
+def test_api_answers_carry_the_add_on_version(client, monkeypatch):
+    """Review FE-10: an open page compares it with the version it was loaded with."""
+    monkeypatch.setattr(config, "VERSION", "1.2.3")
+    assert client.get("/api/health").headers["x-addon-version"] == "1.2.3"
+    assert client.get("/api/does-not-exist").headers["x-addon-version"] == "1.2.3"
+    assert "x-addon-version" not in client.get("/").headers

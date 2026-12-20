@@ -77,7 +77,9 @@ async def revalidate_static(request: Request, call_next):
     response = await call_next(request)
     if not request.url.path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-cache")
-    elif request.method != "GET" and response.status_code < 400:
+        return response
+    response.headers["X-Addon-Version"] = config.VERSION
+    if request.method != "GET" and response.status_code < 400:
         if state.todo:
             state.todo.changed()  # any change may touch the shopping list: sync it to HA now, not in 15 s
         if state.sensors and request.url.path.startswith(("/api/plan", "/api/recipes")):

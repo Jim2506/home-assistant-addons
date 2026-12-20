@@ -40,6 +40,9 @@ BASE = os.environ.get("NUTRITION_TRACKER_DATA") or ("/data" if os.path.isdir("/d
 db.DB = f"{BASE}/nutrition_tracker.db"
 THUMBS = f"{BASE}/thumbs"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
+# The add-on version (the Dockerfile has it from HA's build); "dev" outside an image. Every API answer
+# carries it as X-Addon-Version, so a page left open notices an update (review FE-10).
+VERSION = os.environ.get("ADDON_VERSION") or "dev"
 PHOTO_MAX_BYTES = 5 * 1024 * 1024
 
 

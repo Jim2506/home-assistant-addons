@@ -76,12 +76,18 @@ jobs:
         with:
           path: ./${{ matrix.addon }}
       - name: Build the image HA builds
-        run: docker build -t addon ./${{ matrix.addon }}
-      - name: The image starts and answers the watchdog's health check
+        run: docker build --build-arg BUILD_VERSION=ci-check -t addon ./${{ matrix.addon }}
+      - name: The image starts, answers the watchdog's health check, and the app sees the container's environment
+        # The version comes from the environment: s6-overlay starts the CMD with an empty one unless
+        # with-contenv passes it on (decision 0058), and then SUPERVISOR_TOKEN and TZ would be missing too.
         run: |
           docker run -d --name addon -p ${{ matrix.port }}:${{ matrix.port }} addon
           for i in $(seq 1 30); do
-            curl -fsS http://localhost:${{ matrix.port }}/api/health && exit 0
+            if curl -fsS -D headers.txt http://localhost:${{ matrix.port }}/api/health; then
+              grep -i "^x-addon-version: ci-check" headers.txt && exit 0
+              cat headers.txt
+              exit 1
+            fi
             sleep 1
           done
           docker logs addon
