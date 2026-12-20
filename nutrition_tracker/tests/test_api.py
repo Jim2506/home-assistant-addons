@@ -1,6 +1,8 @@
 """API: persons, profile, products, diary, favourites and recent items."""
+import logging
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import claude, config, db, llm, main, products
@@ -379,4 +381,23 @@ def test_broken_options_are_logged(tmp_path, caplog):
     assert config.read_options(str(broken)) == {}
     assert "holds no options" in caplog.text
     assert config.read_options(str(tmp_path / "missing.json")) == {}
+
+
+@pytest.fixture
+def logging_restored():
+    root, access = logging.getLogger(), logging.getLogger("uvicorn.access")
+    levels = root.level, access.level
+    yield
+    root.setLevel(levels[0])
+    access.setLevel(levels[1])
+
+
+def test_log_level_option(logging_restored):
+    """Review HA-6: the option sets the level; uvicorn's line per request only at debug."""
+    access = logging.getLogger("uvicorn.access")
+    assert config.setup_logging({}) == logging.INFO and access.level == logging.WARNING
+    assert config.setup_logging({"log_level": "debug"}) == logging.DEBUG and access.level == logging.DEBUG
+    assert config.setup_logging({"log_level": "warning"}) == logging.WARNING
+    assert logging.getLogger().level == logging.WARNING and access.level == logging.WARNING
+    assert config.setup_logging({"log_level": "laut"}) == logging.INFO
 

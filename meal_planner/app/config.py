@@ -45,8 +45,24 @@ THUMBS = f"{BASE}/thumbs"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 
 SESSION_COOKIES = f"{BASE}/instagram_session.txt"  # generated from the instagram_sessionid option
+# map: addon_config, /addon_configs/<slug>/ on the host; used without the instagram_cookies option.
+ADDON_CONFIG_COOKIES = "/config/instagram_cookies.txt"
 
 PHOTO_MAX_BYTES = 5 * 1024 * 1024
+
+
+LOG_LEVELS = ("debug", "info", "warning", "error")
+
+
+def setup_logging(opts=None):
+    """The add-on option log_level (default info). Uvicorn's line per request only at debug: it fills the
+    add-on log otherwise (review HA-6). Called when the app is imported, after uvicorn set up its loggers."""
+    level = str((OPTS if opts is None else opts).get("log_level") or "info").lower()
+    level = getattr(logging, (level if level in LOG_LEVELS else "info").upper())
+    logging.basicConfig(level=level, format="%(levelname)s %(name)s: %(message)s")
+    logging.getLogger().setLevel(level)
+    logging.getLogger("uvicorn.access").setLevel(logging.DEBUG if level == logging.DEBUG else logging.WARNING)
+    return level
 
 
 def instagram_login(opts):
@@ -63,8 +79,8 @@ def instagram_login(opts):
     if os.path.exists(SESSION_COOKIES):  # option was cleared: don't keep the session around
         os.remove(SESSION_COOKIES)
     path = (opts.get("instagram_cookies") or "").strip()
-    if not path:
-        return None, None
+    if not path:  # the add-on's own config folder, where DOCS.md suggests it (review HA-7)
+        return (ADDON_CONFIG_COOKIES, None) if os.path.isfile(ADDON_CONFIG_COOKIES) else (None, None)
     if os.path.isfile(path):
         return path, None
     return None, f"Cookie-Datei {path} nicht gefunden"

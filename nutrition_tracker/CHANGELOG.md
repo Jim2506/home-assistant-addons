@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2
+
+- New option "Protokoll-Stufe" (log level). By default the add-on log no longer lists every single request; with `debug` it does again.
+- The sensors for kcal, protein, carbs and fat today count as daily sums in Home Assistant's statistics (they start again at midnight), so the history shows one sum per day.
+
 ## 0.7.1
 
 More robust in the background:

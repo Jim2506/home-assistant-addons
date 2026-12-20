@@ -40,6 +40,7 @@ def isolated(tmp_path, monkeypatch, request):
     monkeypatch.setattr(config, "THUMBS", str(tmp_path))
     monkeypatch.setattr(config, "OPTS", {})
     monkeypatch.setattr(config, "SESSION_COOKIES", str(tmp_path / "instagram_session.txt"))
+    monkeypatch.setattr(config, "ADDON_CONFIG_COOKIES", str(tmp_path / "addon_config" / "instagram_cookies.txt"))
     schema.init_db()
     claude._recent.clear()  # each test starts with a fresh minute of Claude actions
 

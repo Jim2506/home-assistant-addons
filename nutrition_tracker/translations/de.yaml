@@ -19,3 +19,8 @@ configuration:
       Höchstens so viele Anfragen an Claude (Packung lesen, Strichcode lesen,
       Lebensmittel schätzen) pro Person und Tag; 0 = keine Grenze. Unabhängig
       davon höchstens 10 pro Minute.
+  log_level:
+    name: Protokoll-Stufe
+    description: >-
+      Wie ausführlich das Protokoll des Add-ons ist. Erst bei debug steht dort
+      auch jede einzelne Anfrage.

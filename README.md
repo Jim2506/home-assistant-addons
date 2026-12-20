@@ -142,7 +142,9 @@ A separate add-on with its own sidebar tab. It works without the Essensplaner; w
 
 ## Installation
 
-1. Settings → Add-ons → Add-on Store → ⋮ → Repositories → add this repository's URL
+[![Add the repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJim2506%2Fhome-assistant-addons)
+
+1. Click the button above, or: Settings → Add-ons → Add-on Store → ⋮ → Repositories → add this repository's URL
 2. Install "Essensplaner" and/or "Ernährungstagebuch"
 3. On the "Configuration" tab, enter the Anthropic API key and start the add-on (optional for the Ernährungstagebuch: needed only to read package photos and estimate generic foods)
 4. Enable "Show in sidebar"
