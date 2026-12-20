@@ -1,5 +1,5 @@
 name: Ernährungstagebuch
-version: "0.1.0"
+version: "0.1.1"
 slug: nutrition_tracker
 description: Ernährungstagebuch mit Kalorien, Makros und Produkt-Scanner, privat pro Person
 arch: [amd64, aarch64]
@@ -8,6 +8,7 @@ ingress: true
 ingress_port: 8100
 panel_icon: mdi:nutrition
 panel_title: Ernährung
+panel_admin: false  # every HA user keeps their own diary, so all must see the panel
 options:
   anthropic_api_key: ""
   model: "claude-sonnet-5-5"

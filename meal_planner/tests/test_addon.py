@@ -10,3 +10,7 @@ def test_changelog_has_entry_for_current_version():
     headings = re.findall(r"^## (\S+)", (ADDON / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
     assert headings and headings[0] == version, f"CHANGELOG.md must start with ## {version}"
     assert len(headings) == len(set(headings)), "duplicate version in CHANGELOG.md"
+
+def test_panel_is_visible_to_every_user():
+    """HA shows add-on panels to administrators only unless panel_admin is false."""
+    assert re.search(r"^panel_admin: false\b", (ADDON / "config.yaml").read_text(encoding="utf-8"), re.M)

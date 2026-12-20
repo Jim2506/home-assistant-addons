@@ -1,3 +1,7 @@
+## 0.1.1
+
+- The Ernährungstagebuch now shows in the sidebar of every Home Assistant user, not only of administrators. Each person still sees only their own diary.
+
 ## 0.1.0
 
 First version of the Ernährungstagebuch (food diary), a separate add-on next to the Essensplaner.

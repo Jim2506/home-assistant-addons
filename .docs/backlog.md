@@ -86,6 +86,5 @@ Roughly by priority.
 
 Phases 2–6 are in [nutrition-tracking.md](nutrition-tracking.md#phases). Smaller items noticed in phase 1:
 
-- Check the ingress user headers on the household's phones (Companion app, Nabu Casa); Profil shows who is recognised.
 - A backup file (export/import) like the Essensplaner's; until then HA's add-on backup covers the database.
 - Product search: Open Food Facts results show pictures loaded directly from Open Food Facts by the phone.

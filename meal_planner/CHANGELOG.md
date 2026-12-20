@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.1
+
+- The Essensplaner now shows in the sidebar of every Home Assistant user, not only of administrators.
+
 ## 0.25.0
 
 - Planner: entries without a recipe. "+" at a day → "Ohne Rezept" and type what there is, e.g. "Essen bei Oma" or "Pizza bestellen". A reminder that the day is taken: no servings, nothing on the shopping list, no nutrition. Text, day and meal slot can be changed via "⋮"; it is also shown in the HA plan sensors.

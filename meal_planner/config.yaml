@@ -1,5 +1,5 @@
 name: Essensplaner
-version: "0.25.0"
+version: "0.25.1"
 slug: meal_planner
 description: Rezepte aus Instagram importieren, Wochenplaner und Einkaufsliste
 arch: [amd64, aarch64]
@@ -9,6 +9,7 @@ homeassistant_api: true  # share listener (mobile_app.share events, notification
 ingress_port: 8099
 panel_icon: mdi:food
 panel_title: Essensplaner
+panel_admin: false  # every HA user sees the panel, not only administrators
 map:
   - share:ro
 options:
