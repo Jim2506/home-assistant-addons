@@ -7,6 +7,7 @@ import { $, ask, closeDialog, on, openDialog, registerView, render, toast } from
 import { html, num, placeholder } from '../format.js';
 import { icon } from '../icons.js';
 import { shrinkPhoto, toBase64 } from '../photos.js';
+import { cached, copyOf } from '../store.js';
 
 export const LOOKUP_MS = 20000; // Open Food Facts
 export const MODEL_MS = 90000; // reading photos, estimating with the model
@@ -37,7 +38,7 @@ export const productLabel = (p) => html`${p.name}${p.brand ? html` <small>${p.br
 // --- Products page (opened from Profil, decision 0040) ---------------------------------------------
 registerView('prod', async () => {
   then = null;
-  products = await api('products');
+  products = await cached('products');
   return html`
     <div class="hd"><button class="icon-btn" data-act="tab" data-tab="profile" aria-label="Zurück zum Profil">${icon('back')}</button><h2>Produkte</h2></div>
     <p class="row mut">Produkte mit ihren Nährwerten, für alle in diesem Home Assistant. Änderungen wirken auf neue Einträge; das Tagebuch behält die Werte, mit denen eingetragen wurde.</p>
@@ -93,8 +94,11 @@ async function barcodeDetector() {
 }
 
 // onProduct(product): called with the product found or saved (add dialog); without, the products page.
-export async function scanDialog(onProduct = null) {
+// onUnknownOffline(ean): offline, for a barcode the phone doesn't know (decision 0041).
+let unknownOffline = null;
+export async function scanDialog(onProduct = null, onUnknownOffline = null) {
   then = onProduct;
+  unknownOffline = onUnknownOffline;
   const detector = await barcodeDetector();
   const live = !!(detector && navigator.mediaDevices?.getUserMedia);
   openDialog(html`
@@ -175,8 +179,12 @@ async function found(ean) {
     res = await api('products/lookup?ean=' + ean, 'GET', undefined, { timeout: LOOKUP_MS });
   } catch (e) {
     if (e.status === 404) return photoDialog(ean);
-    if (e.offline) throw e;
-    return scanMessage(e.message);
+    if (!e.offline) return scanMessage(e.message);
+    // Offline: a product already on the phone, else park the barcode (add dialog).
+    const own = copyOf('products', []).find((p) => p.ean === ean);
+    if (own && then) return then(own);
+    if (unknownOffline) return unknownOffline(ean);
+    throw e;
   }
   if (res.product && then) return then(res.product);
   return productForm(res.product || res.draft);
@@ -203,6 +211,12 @@ function photoDialog(ean = null) {
     </div>`);
 }
 on('productWithoutCode', () => { stopCamera(); photoDialog(); });
+
+// A parked barcode Open Food Facts doesn't know: photos or by hand, then onSaved(product).
+export function unknownProduct(ean, onSaved) {
+  then = onSaved;
+  photoDialog(ean);
+}
 
 on('productShot', async (el) => {
   const file = el.files[0];
@@ -333,6 +347,7 @@ on('saveProduct', async (el) => {
     el.disabled = false;
     return ($('#pm').textContent = e.message);
   }
+  cached('products').catch(() => {}); // the copy on the phone, for offline search
   if (then) return then(saved);
   closeDialog();
   toast('Produkt gespeichert');

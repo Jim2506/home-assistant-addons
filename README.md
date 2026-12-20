@@ -134,6 +134,7 @@ A separate add-on with its own sidebar tab. It works without the Essensplaner; c
 - **Overview:** the day as a gauge with macro bars and the kcal split; the week as a chart and a table against the goal. A week strip with a ring per day on top of overview and diary.
 - **Own recipes:** made of products, with values per portion; private until shared with chosen persons or everyone in the same Home Assistant (only the creator edits, others can copy).
 - **Report:** weight, hip and waist with charts over up to a year; progress from start to target weight and BMI; quick entry with −/+.
+- **Offline:** the last two weeks, products and recipes stay on the phone; entries made without connection are sent later, unknown barcodes are looked up then.
 - **Editing:** change, move, copy or delete entries, one or several at once, or copy a meal or a whole day from another day; everything can be undone.
 - Entries keep the values they were entered with, so editing a product later doesn't rewrite the past.
 - Coming next: week overview, own recipes with sharing, weight and body measurements, offline entry, the Essensplaner link and sensors.

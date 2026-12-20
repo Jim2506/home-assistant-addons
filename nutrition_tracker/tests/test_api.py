@@ -332,3 +332,17 @@ def test_last_searched_keeps_the_latest_ten(client, make_product):
     client.post("/api/searched", json={"product_id": ids[5]})
     searched = [p["id"] for p in client.get("/api/recent").json()["searched"]]
     assert searched[0] == ids[5] and len(searched) == 10 and ids[0] not in searched
+
+
+def test_entries_between_two_days_for_the_phone(client, ben, make_product):
+    oats = make_product()
+    a = enter(client, oats["id"], day="2026-12-20")
+    enter(client, oats["id"], day="2026-12-22")
+    enter(client, oats["id"], day="2026-12-24")
+    gone = enter(client, oats["id"], day="2026-12-21")
+    client.delete(f"/api/entries/{gone['id']}")
+    got = client.get("/api/entries?from=2026-12-20&to=2026-12-22").json()
+    assert [e["day"] for e in got] == ["2026-12-20", "2026-12-22"] and got[0]["basis"]["kcal"] == 370 and got[0]["id"] == a["id"]
+    assert ben.get("/api/entries?from=2026-12-20&to=2026-12-24").json() == []
+    assert client.get("/api/entries?from=2026-12-22&to=2026-12-20").status_code == 400
+    assert client.get("/api/entries?from=2026-01-01&to=2026-12-31").status_code == 400

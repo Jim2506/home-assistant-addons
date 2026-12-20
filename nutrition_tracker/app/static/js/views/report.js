@@ -1,10 +1,10 @@
 // Bericht (decision 0040): Gewicht, Hüfte and Taille per person. A card with the latest value (for the
 // weight: change since the start, progress to the target, BMI), a quick entry for today with −/+, a chart
 // over a chosen period and the list of values with their change. One value per kind and day.
-import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
 import { dayLabel, html, today } from '../format.js';
 import { icon } from '../icons.js';
+import { cached, change, queue } from '../store.js';
 
 const KINDS = [['weight', 'Gewicht', 'kg', 0.1], ['hip', 'Hüfte', 'cm', 0.5], ['waist', 'Taille', 'cm', 0.5]];
 const PERIODS = [[30, '1 Monat'], [90, '3 Monate'], [180, '6 Monate'], [365, '1 Jahr']];
@@ -19,7 +19,7 @@ const dateText = (isoDay) => new Date(isoDay + 'T12:00').toLocaleDateString('de-
 const bmiClass = (b) => (b < 18.5 ? 'Untergewicht' : b < 25 ? 'Normalgewicht' : b < 30 ? 'Übergewicht' : 'Adipositas');
 
 registerView('report', async () => {
-  current = await api(`report?kind=${view.kind}&days=${view.days}`);
+  current = await cached(`report?kind=${view.kind}&days=${view.days}`);
   const [kind, label, unit] = kindOf(view.kind);
   return html`
     <div class="hd"><h2>Bericht</h2></div>
@@ -30,6 +30,7 @@ registerView('report', async () => {
     <div class="chips page-tabs" role="group" aria-label="Zeitraum">
       ${PERIODS.map(([d, name]) => html`<button class="chip ${d === view.days ? 'on' : ''}" aria-pressed="${d === view.days}" data-act="reportDays" data-days="${d}">${name}</button>`)}
     </div>
+    ${waitingValues(kind, unit)}
     <div class="panel">${chart(current, unit)}</div>
     <div class="slot-hd"><h4>Einträge</h4><small></small>
       <button class="icon-btn" data-act="measureOther" aria-label="${label} für einen anderen Tag" title="${label} für einen anderen Tag">${icon('plus')}</button></div>
@@ -101,6 +102,16 @@ function chart(r, unit) {
     </svg>`;
 }
 
+// Values entered offline that are not on the server yet (decision 0041); the report shows them once sent.
+function waitingValues(kind, unit) {
+  const ops = queue().filter((op) => op.req.path.startsWith(`measurements/${kind}/`));
+  if (!ops.length) return '';
+  return html`<p class="notice">${icon('pending')}<span>Noch nicht übertragen: ${ops.map((op) => {
+    const day = op.req.path.split('/').pop();
+    return op.req.method === 'DELETE' ? `${dateText(day)} gelöscht` : `${dateText(day)} ${dec(op.req.body.value)} ${unit}`;
+  }).join(', ')}</span></p>`;
+}
+
 function valueList(r, unit) {
   if (!r.values.length) return html`<p class="empty">Keine Einträge in diesem Zeitraum.</p>`;
   return html`<div class="list">${[...r.values].reverse().map((v) => html`
@@ -126,15 +137,16 @@ on('stepMeasure', (el) => {
 });
 
 // Puts back a day as it was: its value, or none.
-const restore = (kind, day, value) => (value == null
-  ? api(`measurements/${kind}/${day}`, 'DELETE') : api(`measurements/${kind}/${day}`, 'PUT', { value }));
+const restore = (kind, day, value) => (value == null ? send(kind, day, 'DELETE') : send(kind, day, 'PUT', { value }));
+// Measurements are queued like entries and sent in order (decision 0041).
+const send = (kind, day, method, body) => change({ path: `measurements/${kind}/${day}`, method, body });
 
 // Saves a value (moved from another day: from = {day, value}); undo brings back what was there before.
 async function saveMeasure(day, value, from = null) {
   const [kind, label] = kindOf(view.kind);
   const before = valueOn(day);
-  if (from && from.day !== day) await api(`measurements/${kind}/${from.day}`, 'DELETE');
-  await api(`measurements/${kind}/${day}`, 'PUT', { value });
+  if (from && from.day !== day) send(kind, from.day, 'DELETE');
+  send(kind, day, 'PUT', { value });
   closeDialog();
   await render();
   toast(`${label} gespeichert`, { action: 'Rückgängig', run: async () => {
@@ -188,8 +200,8 @@ on('saveMeasureDialog', async () => {
 on('deleteMeasure', async (el) => {
   const [kind, label] = kindOf(view.kind);
   const { day, value } = el.dataset;
-  await api(`measurements/${kind}/${day}`, 'DELETE');
+  send(kind, day, 'DELETE');
   closeDialog();
   await render();
-  toast(`${label} gelöscht`, { action: 'Rückgängig', run: () => api(`measurements/${kind}/${day}`, 'PUT', { value: Number(value) }).then(render) });
+  toast(`${label} gelöscht`, { action: 'Rückgängig', run: () => { send(kind, day, 'PUT', { value: Number(value) }); return render(); } });
 });

@@ -3,11 +3,12 @@ import { api } from '../api.js';
 import { $, on, registerView, toast } from '../core.js';
 import { html, num } from '../format.js';
 import { icon } from '../icons.js';
+import { profile } from '../store.js';
 
 const GOALS = [['kcal', 'kcal'], ['fat', 'Fett (g)'], ['carbs', 'Kohlenhydrate (g)'], ['protein', 'Eiweiß (g)']];
 
 registerView('profile', async () => {
-  const p = await api('profile');
+  const p = await profile();
   const field = (id, label, value, attrs = html`inputmode="decimal" autocomplete="off"`) =>
     html`<label>${label}<input id="${id}" value="${value == null ? '' : num(value)}" ${attrs}></label>`;
   return html`
@@ -60,6 +61,7 @@ on('saveProfile', async (el) => {
   } finally {
     el.disabled = false;
   }
+  profile().catch(() => {}); // the copy on the phone gets the new goals
   $('#pm').textContent = '';
   $('#week').textContent = weekText(body.goals.kcal);
   toast('Profil gespeichert');

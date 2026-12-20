@@ -1,16 +1,19 @@
 // Übersicht (decision 0039): "Dein Tag" with a gauge of the kcal goal, bars for the macros and the split
 // of the kcal into Fett, Kohlenhydrate and Eiweiß; "Deine Woche" with a bar per day against the goal, a
 // table per day and the week's sums. The week goal is 7 x the day goal.
-import { api } from '../api.js';
 import { registerView, state } from '../core.js';
 import { dayLabel, html, int, today } from '../format.js';
+import { dayData, loadWeek, profile, weekData } from '../store.js';
 import { dayNav, weekStrip } from '../week.js';
 
 const MACROS = [['fat', 'Fett', 9], ['carbs', 'Kohlenhydrate', 4], ['protein', 'Eiweiß', 4]]; // kcal per gram
 const pct = (v, goal) => Math.round((v / goal) * 100);
 
 registerView('overview', async () => {
-  const [day, week] = await Promise.all([api('diary?day=' + state.day), api('week?day=' + state.day)]);
+  await profile().catch(() => null);
+  await loadWeek(state.day);
+  const day = dayData(state.day);
+  const week = weekData(state.day);
   const { totals, goals } = day;
   return html`
     <div class="hd"><h2>Übersicht</h2></div>

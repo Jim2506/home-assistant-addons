@@ -189,7 +189,7 @@ FIELD_LABELS = {
     "target_weight": "Zielgewicht", "goals": "Ziele", "noon_from": "Mittags ab", "evening_from": "Abends ab",
     "q": "Suche", "pid": "Produkt", "recipe_id": "Rezept", "rid": "Rezept", "servings": "Portionen",
     "total_grams": "Gesamtgewicht", "items": "Zutaten", "item": "Zutat", "all": "Alle", "persons": "Personen",
-    "kind": "Art", "value": "Wert", "days": "Zeitraum",
+    "kind": "Art", "value": "Wert", "days": "Zeitraum", "from": "Von", "to": "Bis",
 }
 
 
@@ -796,6 +796,18 @@ def diary(day: date, me: Person):
         "noon_from": profile["noon_from"],
         "evening_from": profile["evening_from"],
     }
+
+
+ENTRIES_MAX_DAYS = 92
+
+
+@app.get("/api/entries")
+def entries_between(me: Person, start: Annotated[date, Query(alias="from")], end: Annotated[date, Query(alias="to")]):
+    """This person's entries (not deleted) from one day to another, for the copy on the phone (decision 0041)."""
+    if end < start or (end - start).days >= ENTRIES_MAX_DAYS:
+        raise HTTPException(400, f"Bitte höchstens {ENTRIES_MAX_DAYS} Tage auf einmal.")
+    return [entry_out(e) for e in q("SELECT * FROM entries WHERE person_id=? AND day BETWEEN ? AND ? AND deleted=0 "
+                                    "ORDER BY day, time, rowid", me["id"], start.isoformat(), end.isoformat())]
 
 
 @app.get("/api/week")

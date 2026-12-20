@@ -1,3 +1,11 @@
+## 0.4.0
+
+- **Offline:** the diary keeps working without connection to Home Assistant, e.g. in the canteen or on the train. The app keeps your last two weeks, products, recipes, favourites and recent items on the phone. Entering, changing, moving, copying and deleting work offline and are sent once Home Assistant is reachable again; sums, Übersicht and the week strip are up to date meanwhile.
+- A line on top says "Offline" and how many changes are waiting; entries not sent yet show a clock.
+- **Scanning offline:** a product already on the phone is found as usual. An unknown barcode is kept as "Unbekanntes Produkt (EAN …)" with its amount and entered from Open Food Facts as soon as there is a connection (or, if Open Food Facts doesn't know it, can be created from photos or by hand).
+- Gewicht, Hüfte and Taille can be entered offline too; the Bericht lists them until they are sent.
+- Open Food Facts search, estimating, reading photos, and changing products, recipes, sharing or the profile still need a connection.
+
 ## 0.3.0
 
 - **Bericht** (new tab): Gewicht, Hüfte and Taille, one value per day. A card with the latest value; for the weight also the change since the start, a progress bar from start to target weight ("noch 4,6 kg bis zum Ziel") and the BMI with its class. "Heute" with − and + (0,1 kg or 0,5 cm) to enter today's value quickly.

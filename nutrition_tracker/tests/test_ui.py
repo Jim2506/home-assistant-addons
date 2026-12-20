@@ -367,3 +367,74 @@ def test_waist_on_another_day_edit_and_delete(page):
     expect(page.locator(".row.measure")).to_have_count(0)
     page.locator("#toast").get_by_role("button", name="Rückgängig").click()
     expect(page.locator(".row.measure")).to_contain_text("90,0 cm")
+
+
+# --- Phase 4: offline (decision 0041) ---------------------------------------------------------------
+
+def go_offline(page):
+    page.wait_for_load_state("networkidle")  # the copy on the phone is loaded
+    page.context.set_offline(True)
+
+
+def test_offline_entry_is_kept_and_sent_later(page, local):
+    seed_product(local)
+    page.reload()
+    go_offline(page)
+    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").click()
+    page.locator("#fa").fill("60")
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".status")).to_contain_text("Offline")
+    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".row.entry")).to_contain_text("60 g")
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    expect(page.locator(".summary")).to_contain_text("222 kcal gegessen")
+    expect(page.locator(".wday.on .ring")).to_be_visible()
+    assert local.get(f"/api/diary?day={TODAY}").json()["entries"] == []
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".status")).to_have_count(0)
+    expect(page.locator(".row.entry .pending")).to_have_count(0)
+    assert [e["grams"] for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == [60]
+
+
+def test_offline_delete_with_undo_and_unknown_day(page, local):
+    p = seed_product(local)
+    seed_entry(local, p["id"])
+    page.reload()
+    go_offline(page)
+    page.locator(".row.entry").click()
+    page.get_by_role("button", name="Löschen").click()
+    expect(page.locator(".row.entry")).to_have_count(0)
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(".row.entry")).to_have_count(1)
+    page.locator(".daypicker input").evaluate("(el, d) => { el.value = d; el.dispatchEvent(new Event('change', {bubbles: true})); }",
+                                              (date.today() - timedelta(days=40)).isoformat())
+    expect(page.locator(".notice")).to_contain_text("nicht auf dem Handy gespeichert")
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".status")).to_have_count(0)
+    assert len(local.get(f"/api/diary?day={TODAY}").json()["entries"]) == 1
+
+
+def test_unknown_barcode_offline_is_entered_later(page, local, monkeypatch):
+    draft = {"ean": "40084060", "name": "Vollmilch", "brand": None, "quantity": None, "package_grams": None,
+             "piece_grams": None, "portions": [], "image_url": None, "thumb_url": None, "source": "openfoodfacts",
+             **products.nutrients_of({"kcal": 64, "protein": 3.4, "carbs": 4.8, "fat": 3.5})}
+    monkeypatch.setattr(products, "lookup_off", lambda ean: dict(draft))
+    go_offline(page)
+    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Strichcode scannen").click()
+    page.locator("#se").fill("40084060")
+    page.locator("#dlg").get_by_role("button", name="Suchen").click()
+    page.locator("#pa").fill("250")
+    page.locator("#fs").select_option("morning")
+    page.get_by_role("button", name="Merken").click()
+    expect(page.locator(".row.parked")).to_contain_text("EAN 40084060")
+    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".row.parked")).to_have_count(0)
+    expect(page.locator(".row.entry")).to_contain_text("Vollmilch")
+    expect(page.locator(".summary")).to_contain_text("160 kcal gegessen")

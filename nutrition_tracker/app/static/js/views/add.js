@@ -2,10 +2,13 @@
 // or an own recipe, and the quick entry. The amount form also edits an existing entry (opened from the
 // diary). Entries get their id here (decision 0038), so sending one twice changes nothing.
 // The recipe editor opens the same dialog to pick an ingredient (pick mode: no recipes, no quick entry).
+// Offline (decision 0041) search, favourites, recipes and recent items come from the copy on the phone,
+// entries are queued, and an unknown barcode is parked with its amount.
 import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, render, state, toast } from '../core.js';
 import { SLOTS, dayLabel, html, int, newId, num, nowTime, round, slotAt, slotName, today } from '../format.js';
 import { icon } from '../icons.js';
+import { basisOf, cached, change, copyOf, entry as entryNow, entryOf, isOnline, park, profile, searchCopy } from '../store.js';
 import { LOOKUP_MS, MODEL_MS, SOURCE_NOTE, kcalText, productForm, productLabel, productThumb, scanDialog } from './products.js';
 
 const SEARCH_DELAY = 250;
@@ -32,8 +35,8 @@ export const recipeNote = (r) => `${int(r.per_portion.kcal)} kcal / Portion${r.m
 // --- Add dialog ---------------------------------------------------------------------------------
 // times: { noon_from, evening_from } of the person; slot: null = by the current time.
 export async function addDialog({ day, slot, times, pick = null, back = null }) {
-  const profile = await api('profile');
-  ctx = { day, slot: slot || slotAt(day === today() ? nowTime() : '12:00', times), times, llm: profile.llm, pick, back };
+  const me = await profile().catch(() => copyOf('profile', {}));
+  ctx = { day, slot: slot || slotAt(day === today() ? nowTime() : '12:00', times), times, llm: !!me.llm, pick, back };
   tab = 'search';
   query = '';
   offResults = null;
@@ -87,26 +90,51 @@ const itemRow = (p, { act = 'pickProduct', extra = '', again = null } = {}) => {
 
 const matches = (words, ...texts) => texts.join(' ').toLowerCase().includes(words.toLowerCase());
 
+// Own products matching words: from Home Assistant, offline from the copy on the phone.
+async function searchProducts(words) {
+  if (isOnline()) {
+    try {
+      return await api('products?q=' + encodeURIComponent(words));
+    } catch (e) {
+      if (!e.offline) throw e;
+    }
+  }
+  return searchCopy(copyOf('products', []), words).slice(0, 30);
+}
+const recipesMatching = async (words) => (await cached('recipes')).filter((r) => !words || searchCopy([r], words).length);
+// A product or recipe by id: from Home Assistant, offline from the copy.
+async function fetchOr(path, list, id) {
+  const copy = () => copyOf(list, []).find((x) => String(x.id) === String(id));
+  if (!isOnline() && copy()) return copy();
+  try {
+    return await api(path);
+  } catch (e) {
+    if (!e.offline || !copy()) throw e;
+    return copy();
+  }
+}
+const remember = (id) => api('searched', 'POST', { product_id: Number(id) }).catch(() => {}); // only a convenience
+
 async function showResults() {
   const box = $('#ar');
   if (!box) return;
   recent = {};
   const words = query.trim();
   if (tab === 'fav') {
-    const [favs, recipes] = await Promise.all([api('favorites'), ctx.pick ? [] : api('recipes')]);
+    const [favs, recipes] = await Promise.all([cached('favorites'), ctx.pick ? [] : cached('recipes')]);
     const shown = [...recipes.filter((r) => r.favorite), ...favs].filter((p) => !words || matches(words, p.name, p.brand || ''));
     box.innerHTML = String(shown.length ? html`<div class="list">${shown.map((p) => itemRow(p))}</div>`
       : html`<p class="empty">${words ? 'Kein Favorit gefunden.' : 'Noch keine Favoriten. Beim Eintragen mit dem Stern merken.'}</p>`);
     return;
   }
   if (tab === 'recipes') {
-    const recipes = await api('recipes?q=' + encodeURIComponent(words));
+    const recipes = await recipesMatching(words);
     box.innerHTML = String(recipes.length ? html`<div class="list">${recipes.map((r) => itemRow(r))}</div>`
       : html`<p class="empty">${words ? 'Kein Rezept gefunden.' : 'Noch keine Rezepte. Unter „Rezepte“ lassen sich eigene anlegen, z. B. „Milch mit Proteinpulver“.'}</p>`);
     return;
   }
   if (!words) {
-    const { entered, searched } = await api('recent?slot=' + ctx.slot);
+    const { entered, searched } = await cached('recent?slot=' + ctx.slot);
     const again = ctx.pick ? [] : entered;
     box.innerHTML = String(html`
       ${again.length ? html`<h4>Kürzlich eingetragen · ${slotName(ctx.slot)}</h4><div class="list">${again.map((p) => itemRow(p, {
@@ -116,12 +144,12 @@ async function showResults() {
       ${!again.length && !searched.length ? html`<p class="empty">Suche ein Lebensmittel oder scanne einen Strichcode.</p>` : ''}`);
     return;
   }
-  const [own, recipes] = await Promise.all([api('products?q=' + encodeURIComponent(words)),
-    ctx.pick ? [] : api('recipes?q=' + encodeURIComponent(words))]);
+  const [own, recipes] = await Promise.all([searchProducts(words), ctx.pick ? [] : recipesMatching(words)]);
   if (query.trim() !== words) return; // typed on meanwhile
   const found = [...recipes, ...own];
   box.innerHTML = String(html`
     ${found.length ? html`<div class="list">${found.map((p) => itemRow(p, { act: 'pickSearched' }))}</div>` : html`<p class="empty">Nichts Eigenes gefunden.</p>`}
+    ${isOnline() ? '' : html`<p class="mut small-print">Ohne Verbindung: nur Produkte und Rezepte, die schon auf dem Handy sind.</p>`}
     <div class="search-more">
       <button class="chip" data-act="searchOff">${icon('search')}Bei Open Food Facts suchen</button>
       ${ctx.llm ? html`<button class="chip" data-act="estimateFood">${icon('idea')}„${words}“ allgemein schätzen</button>` : ''}
@@ -155,7 +183,7 @@ const chosen = (product) => (ctx.pick ? ctx.pick(product) : amountForm({ product
 on('pickOff', async (el) => {
   el.disabled = true;
   const product = await api('products/off', 'POST', { ean: el.dataset.ean }, { timeout: LOOKUP_MS });
-  await api('searched', 'POST', { product_id: product.id });
+  remember(product.id);
   return chosen(product);
 });
 
@@ -171,24 +199,56 @@ on('estimateFood', async (el) => {
   }
 });
 
-on('pickProduct', async (el) => chosen(await api('products/' + el.dataset.id)));
+on('pickProduct', async (el) => chosen(await fetchOr('products/' + el.dataset.id, 'products', el.dataset.id)));
 on('pickSearched', async (el) => {
-  await api('searched', 'POST', { product_id: Number(el.dataset.id) });
-  return chosen(await api('products/' + el.dataset.id));
+  remember(el.dataset.id);
+  return chosen(await fetchOr('products/' + el.dataset.id, 'products', el.dataset.id));
 });
-on('pickRecipe', async (el) => amountForm({ recipe: await api('recipes/' + el.dataset.id) }));
-on('addScan', () => scanDialog(chosen));
+on('pickRecipe', async (el) => amountForm({ recipe: await fetchOr('recipes/' + el.dataset.id, 'recipes', el.dataset.id) }));
+on('addScan', () => scanDialog(chosen, ctx.pick ? null : parkDialog));
+
+// --- Unknown barcode while offline ----------------------------------------------------------------
+let parkEan = null;
+function parkDialog(ean) {
+  parkEan = ean;
+  openDialog(html`
+    <h3>Unbekanntes Produkt</h3>
+    <p class="mut">EAN ${ean} ist nicht auf dem Handy, und ohne Verbindung lässt es sich nicht nachschlagen. Die Menge wird gemerkt; sobald Home Assistant erreichbar ist, wird das Produkt bei Open Food Facts gesucht und eingetragen.</p>
+    <label>Menge (g)<input id="pa" inputmode="decimal" autocomplete="off" value="100" data-enter="parkEntry"></label>
+    ${whenFields(ctx.slot, ctx.day === today() ? nowTime() : defaultTime(ctx.slot))}
+    <p class="err" id="fm" role="status"></p>
+    <div class="actions sticky">
+      <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
+      <button class="btn" data-act="parkEntry">Merken</button>
+    </div>`);
+  $('#pa').select();
+}
+on('parkEntry', async () => {
+  const amount = Number($('#pa').value.trim().replace(',', '.'));
+  if (!(amount > 0)) return ($('#fm').textContent = 'Bitte eine Menge eingeben.');
+  if (!$('#ft').value) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
+  park({ id: newId(), ean: parkEan, day: ctx.day, time: $('#ft').value, slot: $('#fs').value, amount, unknown: false });
+  closeDialog();
+  await render();
+  toast('Gemerkt, wird mit Verbindung eingetragen');
+});
+
+// An entry (PUT), queued with its effect on the copy on the phone; undo deletes it.
+function saveEntryOf(id, body, from) {
+  change({ path: 'entries/' + id, method: 'PUT', body }, [{ set: entryOf(id, body, from) }]);
+}
+const deleteEntryNow = (id) => change({ path: 'entries/' + id, method: 'DELETE' }, [{ remove: id }]);
 
 // "+" on a recent item: the same amount again, now, without a dialog.
 on('enterAgain', async (el) => {
   const p = recent[el.dataset.key];
   const id = newId();
   const time = ctx.day === today() ? nowTime() : defaultTime(ctx.slot);
-  await api('entries/' + id, 'PUT', { day: ctx.day, time, slot: ctx.slot, [p.recipe ? 'recipe_id' : 'product_id']: p.id,
-    amount: p.last_amount, unit: p.last_unit, portion: p.last_portion });
+  saveEntryOf(id, { day: ctx.day, time, slot: ctx.slot, [p.recipe ? 'recipe_id' : 'product_id']: p.id,
+    amount: p.last_amount, unit: p.last_unit, portion: p.last_portion }, { ...p, basis: p.recipe ? p.basis : basisOf(p) });
   el.disabled = true;
   await render();
-  toast(`${p.name} eingetragen`, { action: 'Rückgängig', run: () => api('entries/' + id, 'DELETE').then(render) });
+  toast(`${p.name} eingetragen`, { action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); } });
 });
 
 // A time inside the slot, for entries on other days than today.
@@ -209,8 +269,8 @@ export function unitOptions(basis, recipe = false) {
 
 // Entering a recipe from the Rezepte page: into the day shown in the diary, the slot by the time.
 export async function enterRecipe(recipe) {
-  const profile = await api('profile');
-  ctx = { ...ctx, day: state.day, slot: slotAt(state.day === today() ? nowTime() : '12:00', profile), times: profile, pick: null, back: null };
+  const me = await profile().catch(() => copyOf('profile', { noon_from: '11:00', evening_from: '15:00' }));
+  ctx = { ...ctx, day: state.day, slot: slotAt(state.day === today() ? nowTime() : '12:00', me), times: me, pick: null, back: null };
   return amountForm({ recipe });
 }
 
@@ -229,6 +289,7 @@ export function amountForm({ product = null, recipe = null, entry = null }) {
   };
   const p = entry ? { name: entry.name, brand: entry.brand, image: entry.image } : item;
   form.name = p.name;
+  form.from = { name: p.name, brand: p.brand, image: p.image, basis: basisOf(basis) };
   const favId = form.productId ?? form.recipeId;
   const about = recipe ? html`${int(recipe.per_portion.kcal)} kcal pro Portion (${num(recipe.portion_grams)} g)${recipe.mine ? '' : ` · von ${recipe.owner.name}`}`
     : isRecipe ? 'Eigenes Rezept' : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
@@ -293,7 +354,7 @@ on('saveEntry', async () => {
   const time = $('#ft').value;
   if (!time) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
   const day = form.entry ? form.entry.day : ctx.day;
-  await api('entries/' + form.id, 'PUT', { day, time, slot: $('#fs').value, product_id: form.productId, recipe_id: form.recipeId, amount, unit, portion });
+  saveEntryOf(form.id, { day, time, slot: $('#fs').value, product_id: form.productId, recipe_id: form.recipeId, amount, unit, portion }, form.from);
   closeDialog();
   await render();
   toast(form.entry ? 'Gespeichert' : `${form.name} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(day)}`}`);
@@ -324,7 +385,7 @@ on('saveQuick', async () => {
   if (!body.name || body.kcal == null) return ($('#fm').textContent = 'Bitte angeben, was es war, und die kcal.');
   if (Object.values(body).some((v) => Number.isNaN(v) || v < 0)) return ($('#fm').textContent = 'kcal und Nährwerte müssen Zahlen sein.');
   if (!$('#ft').value) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
-  await api('entries/' + form.id, 'PUT', { ...body, day: form.entry ? form.entry.day : ctx.day, time: $('#ft').value, slot: $('#fs').value });
+  saveEntryOf(form.id, { ...body, day: form.entry ? form.entry.day : ctx.day, time: $('#ft').value, slot: $('#fs').value }, null);
   closeDialog();
   await render();
   toast(form.entry ? 'Gespeichert' : `${body.name} eingetragen`);
@@ -338,8 +399,12 @@ export function editEntry(entry, times) {
 
 on('deleteEntry', async (el) => {
   const id = el.dataset.id;
-  await api('entries/' + id, 'DELETE');
+  const before = entryNow(id);
+  deleteEntryNow(id);
   closeDialog();
   await render();
-  toast('Eintrag gelöscht', { action: 'Rückgängig', run: () => api('entries/bulk', 'POST', { action: 'restore', ids: [id] }).then(render) });
+  toast('Eintrag gelöscht', { action: 'Rückgängig', run: () => {
+    change({ path: 'entries/bulk', method: 'POST', body: { action: 'restore', ids: [id] } }, before ? [{ set: before }] : []);
+    return render();
+  } });
 });

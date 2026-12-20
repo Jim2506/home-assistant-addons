@@ -79,6 +79,18 @@ Reiter **Bericht**: **Gewicht**, **Hüfte** und **Taille**, jeweils ein Wert pro
 
 Auch Gewicht und Maße sieht nur die eigene Person.
 
+## Ohne Verbindung
+
+Das Ernährungstagebuch merkt sich auf dem Handy deine letzten zwei Wochen, die Produkte, Rezepte, Favoriten und was du zuletzt eingetragen hast. Bricht die Verbindung zu Home Assistant ab (Kantine, Zug, Keller), geht es weiter:
+
+- **Eintragen, ändern, verschieben, kopieren, löschen** funktionieren wie sonst. Oben steht „Offline“ und wie viele Änderungen warten; noch nicht übertragene Einträge haben eine kleine Uhr. Sobald Home Assistant wieder erreichbar ist, wird alles übertragen.
+- **Suche** findet dann nur, was schon auf dem Handy ist (eigene Produkte und Rezepte).
+- **Strichcode:** Ist das Produkt schon bekannt, geht es normal weiter. Sonst merkt sich die App den Strichcode mit der Menge als „Unbekanntes Produkt“ und trägt es mit Verbindung über Open Food Facts ein. Kennt Open Food Facts es nicht, antippen und mit Fotos oder von Hand anlegen.
+- **Gewicht und Maße** lassen sich offline eintragen; der Bericht zeigt sie, sobald sie übertragen sind.
+- **Nur mit Verbindung:** Suche bei Open Food Facts, Schätzen, Fotos auslesen, Produkte und Rezepte anlegen oder ändern, Teilen, Favoriten und das Profil.
+
+Die App selbst lässt sich nur mit Verbindung zu Home Assistant öffnen; offline weiter geht es, solange sie offen ist. Was noch nicht übertragen ist, bleibt auch nach dem Schließen auf dem Handy und wird beim nächsten Öffnen gesendet.
+
 ## Produkte
 
 Unter **Profil** → **Produkte**: alle Produkte mit ihren Werten pro 100 g. **Produkt scannen** oder **Von Hand** legt eins an; antippen zum Ändern (auch Portionsgrößen wie „Scheibe = 40 g“) oder Löschen. Gelöschte Produkte bleiben in bereits eingetragenen Tagebucheinträgen und in Rezepten erhalten. Wird ein Produkt korrigiert, ändern sich die Rezepte damit.

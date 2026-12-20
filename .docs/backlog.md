@@ -88,4 +88,5 @@ Phases 2–6 are in [nutrition-tracking.md](nutrition-tracking.md#phases). Small
 
 - A backup file (export/import) like the Essensplaner's; until then HA's add-on backup covers the database.
 - Product search: Open Food Facts results show pictures loaded directly from Open Food Facts by the phone.
+- Offline (0041): products, recipes, favourites and the profile can't be changed offline; the Bericht isn't recomputed offline (waiting values are listed); a day older than two weeks that was never opened online isn't on the phone.
 - Own recipes: no picture yet, and items are products only (no "Prise Salz" with kcal as a quick item) (0039).

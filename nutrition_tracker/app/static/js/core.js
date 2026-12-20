@@ -1,6 +1,7 @@
 // App state, rendering, dialogs and the action dispatcher shared by all views.
 import { html, today } from './format.js';
 import { icon } from './icons.js';
+import { isOnline, waiting } from './store.js';
 
 export const $ = (s) => document.querySelector(s);
 
@@ -16,7 +17,17 @@ const views = {};
 export const registerView = (tab, fn, navTab = tab) => { views[tab] = { fn, navTab }; };
 export const setApp = (markup) => { $('#app').innerHTML = String(markup); };
 
-const OFFLINE_NOTICE = () => html`<h2>Keine Verbindung</h2><div class="off">${icon('offline')}<span>Home Assistant ist gerade nicht erreichbar.</span></div>`;
+const OFFLINE_NOTICE = () => html`<h2>Keine Verbindung</h2><div class="off">${icon('offline')}<span>Home Assistant ist gerade nicht erreichbar, und diese Seite ist nicht auf dem Handy gespeichert.</span></div>`;
+
+// Offline or changes still to send (decision 0041): a line on top of every view.
+export function statusLine() {
+  const n = waiting();
+  const changes = n === 1 ? '1 Änderung' : `${n} Änderungen`;
+  if (!isOnline()) {
+    return html`<div class="off status">${icon('offline')}<span>Offline. Einträge werden auf dem Handy gespeichert${n ? html` <b>(${changes} warten)</b>` : ''}.</span></div>`;
+  }
+  return n ? html`<div class="off status sending">${icon('pending')}<span>${changes} ${n === 1 ? 'wird' : 'werden'} übertragen …</span></div>` : '';
+}
 
 // Renders can overlap (tab tapped while the previous one still loads); only the latest one is shown.
 let renderSeq = 0;
@@ -32,7 +43,7 @@ export async function render() {
     if (!e.offline) throw e;
     markup = OFFLINE_NOTICE();
   }
-  if (seq === renderSeq) setApp(markup);
+  if (seq === renderSeq) setApp(html`${statusLine()}${markup}`);
 }
 
 // --- Dialog ---------------------------------------------------------------------------

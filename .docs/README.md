@@ -44,6 +44,7 @@
   - [0038: Tracker phase 1: persons, diary with client-made IDs, products and search](decisions/0038-tracker-foundation-and-diary.md)
   - [0039: Tracker phase 2: week strip, Übersicht, own recipes with sharing](decisions/0039-tracker-overview-and-own-recipes.md)
   - [0040: Tracker phase 3: body measurements and Bericht](decisions/0040-tracker-body-and-report.md)
+  - [0041: Tracker phase 4: data on the phone, queued changes](decisions/0041-tracker-offline.md)
 
 ## Origin
 

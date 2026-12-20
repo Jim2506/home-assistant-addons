@@ -8,12 +8,13 @@ import { html, int, num, placeholder, today } from '../format.js';
 import { icon } from '../icons.js';
 import { addDialog, amountText, enterRecipe, recipeNote, unitOptions } from './add.js';
 import { productLabel, productThumb } from './products.js';
+import { cached, copyOf, isOnline } from '../store.js';
 
 let recipes = [];
 let filter = '';
 
 registerView('recipes', async () => {
-  recipes = await api('recipes');
+  recipes = await cached('recipes');
   return html`
     <div class="hd"><h2>Rezepte</h2></div>
     <p class="row mut">Eigene Rezepte aus Produkten, mit Nährwerten pro Portion. Nur für dich, bis du sie teilst.</p>
@@ -75,7 +76,11 @@ export function recipeDialog(r) {
     </div>`);
 }
 
-on('openRecipe', async (el) => recipeDialog(await api('recipes/' + el.dataset.id)));
+// Offline from the copy on the phone; changing, sharing and copying need a connection.
+on('openRecipe', async (el) => {
+  const copy = copyOf('recipes', []).find((r) => String(r.id) === el.dataset.id);
+  return recipeDialog(!isOnline() && copy ? copy : await api('recipes/' + el.dataset.id).catch((e) => { if (e.offline && copy) return copy; throw e; }));
+});
 on('enterShownRecipe', () => enterRecipe(shown));
 
 on('recipeFavorite', async (el) => {

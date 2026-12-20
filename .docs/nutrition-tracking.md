@@ -92,7 +92,7 @@ When both add-ons are installed, they find each other through the Supervisor and
 1. **Foundation and diary** (done in 0.1.0, [0038](decisions/0038-tracker-foundation-and-diary.md)): add-on skeleton, persons from HA users, profile and goals, products (scanning, Open Food Facts incl. name search, photos, generic foods), Tagebuch with slots and times, add dialog (Suche, Kürzlich, Favoriten), edit, move, copy, delete. IDs made on the phone from the start, so phase 4 needs no data changes.
 2. **Overview and week** (done in 0.2.0, [0039](decisions/0039-tracker-overview-and-own-recipes.md)): week strip with rings, Übersicht (day and week), delta card, own recipes ("Meine Rezepte") with sharing.
 3. **Body** (done in 0.3.0, [0040](decisions/0040-tracker-body-and-report.md)): Gewicht, Hüfte, Taille, Bericht with charts, BMI, target progress.
-4. **Offline:** copy on the phone, queue and sync.
+4. **Offline** (done in 0.4.0, [0041](decisions/0041-tracker-offline.md)): copy on the phone, queue and sync.
 5. **Essensplaner link:** discovery, "Gegessen?", recipes in the tracker, products moved and used by the Essensplaner.
 6. **Home Assistant:** sensors per person, blueprint.
 

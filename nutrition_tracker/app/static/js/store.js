@@ -1,0 +1,318 @@
+// Data on the phone (decision 0041): the person's diary, profile, products, recipes, favourites and
+// recent items are kept in localStorage, so the app keeps working in a dead spot. No DOM code here.
+//
+// - Entries: the server's entries by day (entries[day]) plus a queue of changes. Each queued change has
+//   the request to send and its effects on the entries ({set: entry} or {remove: id}); views see the
+//   server state with the effects of everything not yet sent. Sums are computed here, so the diary,
+//   Übersicht and week strip work the same with and without connection.
+// - Other reads (cached()): the last response per path; offline that is shown instead.
+// - Barcodes scanned offline that the phone doesn't know are parked with their amount and entered once
+//   Home Assistant can look them up.
+// Everything is kept per HA user (the key has the person id), as a phone may be shared.
+import { api } from './api.js';
+import { addDays, iso, monday, slotAt, today } from './format.js';
+
+const ROOT = 'nutrition_tracker.';
+const KEEP_DAYS = 62; // days of entries kept on the phone (before today)
+const FRESH_MS = 1500; // a view waits this long for fresh data when it has a copy
+export const NUTRIENTS = ['kcal', 'protein', 'carbs', 'fat', 'saturated_fat', 'sugar', 'fiber', 'salt'];
+
+let person = localStorage.getItem(ROOT + 'person') || 'local';
+const key = (k) => `${ROOT}${person}.${k}`;
+const get = (k, fallback) => {
+  try {
+    return JSON.parse(localStorage.getItem(key(k))) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+const put = (k, value) => {
+  try {
+    localStorage.setItem(key(k), JSON.stringify(value));
+  } catch (e) {
+    console.warn('Speicher auf dem Handy voll', e); // the app still works online
+  }
+};
+
+let online = true;
+let flushing = null;
+let sent = 0; // requests sent so far: a fetch that raced with one is stale
+const listeners = new Set();
+const updated = () => listeners.forEach((fn) => fn());
+// fn: called when data changed in the background (fresh data arrived, a change was sent or rejected).
+export const onUpdate = (fn) => listeners.add(fn);
+export const isOnline = () => online;
+
+const offline = (e) => {
+  if (!e.offline) throw e;
+  if (online) {
+    online = false;
+    updated();
+  }
+};
+const reachable = () => {
+  if (!online) {
+    online = true;
+    updated();
+  }
+};
+
+// --- Cached reads -------------------------------------------------------------------------------
+// The response of path, fresh if Home Assistant answers in time, else the copy on the phone. Without
+// a copy it waits for the answer (and throws when offline).
+export async function cached(path, { wait = FRESH_MS } = {}) {
+  const copy = get('get:' + path, undefined);
+  const fresh = api(path).then((v) => {
+    reachable();
+    const before = JSON.stringify(copy);
+    put('get:' + path, v);
+    if (before !== JSON.stringify(v) && copy !== undefined) updated();
+    return v;
+  });
+  if (copy === undefined) return fresh.catch((e) => { offline(e); throw e; });
+  fresh.catch(offline);
+  if (!online) return copy;
+  return Promise.race([fresh.catch(() => copy), new Promise((r) => setTimeout(() => r(copy), wait))]);
+}
+export const copyOf = (path, fallback = null) => get('get:' + path, fallback);
+
+// The person's profile; also decides whose data is on the phone.
+export async function profile() {
+  const p = await cached('profile');
+  if (p.person.id !== person) {
+    person = p.person.id;
+    localStorage.setItem(ROOT + 'person', person);
+    put('get:profile', p);
+  }
+  return p;
+}
+
+// --- Entries ------------------------------------------------------------------------------------
+export const queue = () => get('queue', []);
+const known = () => get('fetched', {});
+
+function allEntries() {
+  const map = new Map();
+  for (const list of Object.values(get('entries', {}))) for (const e of list) map.set(e.id, e);
+  for (const op of queue()) {
+    for (const ef of op.effects || []) {
+      if (ef.remove) map.delete(ef.remove);
+      if (ef.set) map.set(ef.set.id, { ...ef.set, pending: true });
+    }
+  }
+  return map;
+}
+
+// Loads the entries from..to (ISO days) into the phone's copy.
+async function fetchRange(from, to) {
+  const before = sent;
+  const list = await api(`entries?from=${from}&to=${to}`);
+  if (before !== sent) return fetchRange(from, to); // a change was sent meanwhile: this answer may miss it
+  reachable();
+  const entries = get('entries', {});
+  const fetched = known();
+  const oldSig = JSON.stringify(days(from, to).map((d) => entries[d] || []));
+  for (const d of days(from, to)) {
+    entries[d] = list.filter((e) => e.day === d);
+    fetched[d] = true;
+  }
+  const oldest = iso(addDays(new Date(today() + 'T12:00'), -KEEP_DAYS));
+  for (const d of Object.keys(entries)) {
+    if (d < oldest) {
+      delete entries[d];
+      delete fetched[d];
+    }
+  }
+  put('entries', entries);
+  put('fetched', fetched);
+  return oldSig !== JSON.stringify(days(from, to).map((d) => entries[d]));
+}
+
+const days = (from, to) => {
+  const out = [];
+  for (let d = new Date(from + 'T12:00'); iso(d) <= to; d = addDays(d, 1)) out.push(iso(d));
+  return out;
+};
+export const weekOf = (day) => days(iso(monday(new Date(day + 'T12:00'))), iso(addDays(monday(new Date(day + 'T12:00')), 6)));
+
+// Makes sure the week around day is on the phone; returns whether the day is (false: never loaded, offline).
+export async function loadWeek(day) {
+  const week = weekOf(day);
+  const have = week.every((d) => known()[d]);
+  const fresh = fetchRange(week[0], week[6]).then((changed) => { if (changed && have) updated(); });
+  fresh.catch(offline);
+  if (have && !online) return true;
+  await (have ? Promise.race([fresh.catch(() => {}), new Promise((r) => setTimeout(r, FRESH_MS))]) : fresh.catch(() => {}));
+  return !!known()[day];
+}
+export const hasDay = (day) => !!known()[day];
+
+const sum = (list) => Object.fromEntries(NUTRIENTS.map((k) => [k, Math.round(list.reduce((s, e) => s + (e[k] || 0), 0) * 10) / 10]));
+
+// One day as /api/diary gives it, from the phone's copy with the waiting changes.
+export function dayData(day, p = copyOf('profile')) {
+  const entries = [...allEntries().values()].filter((e) => e.day === day).sort((a, b) => a.time.localeCompare(b.time));
+  const parkedHere = parked().filter((x) => x.day === day);
+  return {
+    day, entries, parked: parkedHere,
+    slots: Object.fromEntries(['morning', 'noon', 'evening'].map((s) => [s, sum(entries.filter((e) => e.slot === s))])),
+    totals: sum(entries),
+    goals: p?.goals || { kcal: null, protein: null, carbs: null, fat: null },
+    noon_from: p?.noon_from || '11:00', evening_from: p?.evening_from || '15:00',
+  };
+}
+
+// The week around day as /api/week gives it.
+export function weekData(day, p = copyOf('profile')) {
+  const all = [...allEntries().values()];
+  const week = weekOf(day);
+  const list = week.map((d) => all.filter((e) => e.day === d));
+  return {
+    start: week[0],
+    days: week.map((d, i) => ({ day: d, count: list[i].length, ...sum(list[i]) })),
+    totals: sum(list.flat()),
+    goals: p?.goals || { kcal: null },
+  };
+}
+
+// --- Values of an entry, as the server computes them ---------------------------------------------
+const r1 = (v) => Math.round(v * 10) / 10;
+export function unitGrams(basis, unit, portion) {
+  if (unit === 'g' || unit === 'ml') return 1;
+  if (unit === 'portion') return (basis.portions || []).find((x) => x.name === portion)?.grams ?? null;
+  if (unit === 'piece') return basis.piece_grams || null;
+  if (unit === 'package') return basis.package_grams || null;
+  return null;
+}
+const BASIS_KEYS = [...NUTRIENTS, 'portions', 'piece_grams', 'package_grams'];
+export const basisOf = (p) => Object.fromEntries(BASIS_KEYS.map((k) => [k, p[k] ?? null]));
+
+// The entry an entry body (PUT api/entries/{id}) gives. from: { name, brand, image, basis } of the
+// product or recipe (or the entry being changed); none for a quick entry.
+export function entryOf(id, body, from = null) {
+  const p = copyOf('profile');
+  const base = { id, day: body.day, time: body.time, slot: body.slot || slotAt(body.time, p || { noon_from: '11:00', evening_from: '15:00' }),
+    product_id: body.product_id ?? null, recipe_id: body.recipe_id ?? null, deleted: false };
+  if (!from) {
+    return { ...base, name: body.name, brand: null, image: null, amount: null, unit: null, portion: null, grams: null, basis: null,
+      ...Object.fromEntries(NUTRIENTS.map((k) => [k, body[k] == null ? null : r1(body[k])])) };
+  }
+  const grams = r1(body.amount * unitGrams(from.basis, body.unit, body.portion));
+  return { ...base, name: from.name, brand: from.brand ?? null, image: from.image ?? null, amount: body.amount, unit: body.unit,
+    portion: body.unit === 'portion' ? body.portion : null, grams, basis: from.basis,
+    ...Object.fromEntries(NUTRIENTS.map((k) => [k, from.basis[k] == null ? null : r1((from.basis[k] * grams) / 100)])) };
+}
+export const entry = (id) => allEntries().get(id) || null;
+
+// --- Changes ------------------------------------------------------------------------------------
+// req: { path, method, body } as for api(); effects: what it does to the entries on the phone.
+// Shown at once; sent in order in the background.
+export function change(req, effects = []) {
+  put('queue', [...queue(), { req, effects }]);
+  flush();
+}
+
+// Sends the queue in order; stops at the first connection problem. A change the server refuses is
+// dropped (its effect disappears) and reported to the listeners via rejected().
+let rejectedFn = (op, e) => console.warn('Änderung abgelehnt', op, e);
+export const onRejected = (fn) => { rejectedFn = fn; };
+
+export function flush() {
+  flushing ||= (async () => {
+    let did = false;
+    while (queue().length) {
+      const op = queue()[0];
+      try {
+        sent++;
+        await api(op.req.path, op.req.method, op.req.body);
+        reachable();
+        settle(op);
+      } catch (e) {
+        if (e.offline) {
+          offline(e);
+          break;
+        }
+        rejectedFn(op, e);
+      }
+      put('queue', queue().slice(1));
+      did = true;
+    }
+    if (did) updated();
+  })().finally(() => { flushing = null; });
+  return flushing;
+}
+
+// After a change was sent: write its effects into the server copy, so nothing flickers until the next fetch.
+function settle(op) {
+  if (!op.effects?.length) return;
+  const entries = get('entries', {});
+  for (const ef of op.effects) {
+    const id = ef.remove || ef.set.id;
+    for (const d of Object.keys(entries)) entries[d] = entries[d].filter((e) => e.id !== id);
+    if (ef.set && known()[ef.set.day]) (entries[ef.set.day] ||= []).push(ef.set);
+  }
+  put('entries', entries);
+}
+
+// --- Barcodes scanned offline ---------------------------------------------------------------------
+// { id (the entry id to use), ean, day, time, slot, amount, unknown (Open Food Facts doesn't know it) }
+export const parked = () => get('parked', []);
+export const park = (item) => { put('parked', [...parked(), item]); updated(); };
+export const unpark = (id) => { put('parked', parked().filter((x) => x.id !== id)); updated(); };
+
+// Enters parked barcodes: the product from Open Food Facts (saved for everyone), then the entry.
+async function resolveParked() {
+  for (const x of parked().filter((p) => !p.unknown)) {
+    let product;
+    try {
+      product = await api('products/off', 'POST', { ean: x.ean }, { timeout: 20000 });
+    } catch (e) {
+      if (e.offline) return offline(e);
+      put('parked', parked().map((p) => (p.id === x.id ? { ...p, unknown: true } : p)));
+      updated();
+      continue;
+    }
+    enterParked(x, product);
+  }
+}
+export function enterParked(x, product) {
+  const body = { day: x.day, time: x.time, slot: x.slot, product_id: product.id, amount: x.amount, unit: 'g', portion: null };
+  change({ path: 'entries/' + x.id, method: 'PUT', body }, [{ set: entryOf(x.id, body, { ...product, basis: basisOf(product) }) }]);
+  unpark(x.id);
+}
+
+// --- Sync ---------------------------------------------------------------------------------------
+export const waiting = () => queue().length + parked().length;
+
+export async function sync() {
+  await flush();
+  if (!online && !queue().length) {
+    // Try once: a light request tells whether Home Assistant is back.
+    try {
+      put('get:profile', await api('profile'));
+      reachable();
+    } catch (e) {
+      offline(e);
+    }
+  }
+  if (online) await resolveParked();
+}
+
+// At start: the person's data for the last two weeks and what search needs offline.
+export async function prefetch() {
+  const p = await profile().catch(() => null);
+  if (!p) return;
+  const end = today();
+  const start = iso(addDays(new Date(end + 'T12:00'), -13));
+  await Promise.all([
+    fetchRange(start, end).catch(offline),
+    ...['products', 'recipes', 'favorites', 'recent?slot=morning', 'recent?slot=noon', 'recent?slot=evening'].map((path) => cached(path).catch(() => {})),
+  ]);
+  await sync();
+}
+
+// Offline search over the products on the phone (all words in name or brand).
+export function searchCopy(list, words) {
+  const ws = words.toLowerCase().split(/\s+/).filter(Boolean);
+  return list.filter((p) => ws.every((w) => `${p.name} ${p.brand || ''}`.toLowerCase().includes(w)));
+}

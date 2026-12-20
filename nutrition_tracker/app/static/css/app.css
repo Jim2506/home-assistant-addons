@@ -404,3 +404,10 @@ button.row.measure { width: 100%; text-align: left; }
 .profile-link .i:last-child { color: var(--secondary-text-color); }
 .form-page > .list { margin: 8px 0 4px; }
 .form-page .row.product > .i:first-child { color: var(--primary-color); }
+
+/* Offline (decision 0041): status line on top, entries not sent yet, parked barcodes */
+.off.status { margin: 8px 16px 0; font-size: 14px; }
+.off.status.sending { background: var(--tint); }
+.off.status .i { width: 20px; height: 20px; }
+.row.entry.parked { opacity: .85; }
+.note .pending .i { width: 14px; height: 14px; }
