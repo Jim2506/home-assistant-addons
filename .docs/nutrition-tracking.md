@@ -21,7 +21,7 @@ First round 2026-12-19, revised 2026-12-20 after looking at the FDDB app the hou
 
 | Concept | What it is |
 |---|---|
-| **Person** | An HA user who opened the tracker, identified by the user headers of HA's ingress (to be verified in phase 1). Has a profile, goals, a diary, favourites and measurements. Private. |
+| **Person** | An HA user who opened the tracker, identified by the user headers of HA's ingress (verified in HA, also through Nabu Casa). Has a profile, goals, a diary, favourites and measurements. Private. |
 | **Profile** | Per person: height (for BMI), start weight and target weight, the times of the meal slots. |
 | **Goals** | Per person: kcal, Fett, Kohlenhydrate, Eiweiß per day. The week goal is 7 × the day goal. Entered by hand; an optional suggestion can come from height, weight, age and activity. |
 | **Product** | Something bought or eaten: EAN (optional), name, brand, picture, package size, values per 100 g (EU nutrition table: kcal, Fett, gesättigte Fettsäuren, Kohlenhydrate, Zucker, Ballaststoffe, Eiweiß, Salz), portion sizes ("1 Scheibe = 25 g", "Stück = 34 g"). Shared within the installation. Source: Open Food Facts, photos, typed, or a generic food estimated by Claude (marked). |
@@ -101,7 +101,7 @@ The Essensplaner's products phase (0.24.0, [0034](decisions/0034-products-and-in
 ## Open points
 
 - **Who can see whom:** the app shows each person only their own data. An HA administrator can still read the database or a backup; mention this in the documentation.
-- **Person identification:** built on the ingress user headers ([0038](decisions/0038-tracker-foundation-and-diary.md)); still to check on the household's phones in the Companion app and through Nabu Casa (Profil shows who is recognised). Fallback if they are missing: a person picker per device.
+- **Person identification:** built on the ingress user headers ([0038](decisions/0038-tracker-foundation-and-diary.md)); verified in HA, also through Nabu Casa. Both add-ons set `panel_admin: false` (since 0.1.1 / 0.25.1), so non-admin users see the panels too.
 - **Add-on discovery and calls between add-ons** through the Supervisor: verify the needed permissions in phase 5.
 - **Generic foods:** estimated on request and saved as products marked "geschätzt" (0038). Open: whether to offer common foods (Kartoffeln, Reis, Ei …) up front.
 - **Per-recipe product override** in the Essensplaner (one recipe uses normal Frischkäse, the household default is light): phase 5 if needed.

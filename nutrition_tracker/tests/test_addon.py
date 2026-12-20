@@ -20,3 +20,7 @@ def test_slug_and_port_differ_from_the_essensplaner():
     port = re.compile(r"^ingress_port: (\d+)$", re.M)
     assert port.search(ours)[1] != port.search(theirs)[1]
     assert port.search(ours)[1] in (ADDON / "Dockerfile").read_text(encoding="utf-8")
+
+def test_panel_is_visible_to_every_user():
+    """HA shows add-on panels to administrators only unless panel_admin is false."""
+    assert re.search(r"^panel_admin: false\b", (ADDON / "config.yaml").read_text(encoding="utf-8"), re.M)
