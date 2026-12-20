@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Path, Query
 from fastapi.responses import Response
 
 from app import link, state
-from app.planner import planner_call, planner_out, planner_recipe
+from app.planner import planner_json, planner_out, planner_recipe
 
 router = APIRouter()
 
@@ -19,7 +19,7 @@ def planner_recipes(text: Annotated[str, Query(alias="q", max_length=200)] = "")
     if not state.PLANNER.available():
         return []
     words = [w.casefold() for w in text.split()]
-    found = [planner_out(r) for r in planner_call("GET", "/api/link/recipes").json()]
+    found = [planner_out(r) for r in planner_json("GET", "/api/link/recipes")]
     return [r for r in found if all(w in r["name"].casefold() for w in words)]
 
 

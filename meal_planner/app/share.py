@@ -30,7 +30,9 @@ def shared_url(data):
     return None
 
 
-def result_message(url, title=None, error=None):
+def result_message(url, title=None, error=None, duplicate=False):
+    if duplicate:
+        return f"Rezept „{title}“ ist schon gespeichert."
     if error is None:
         return f"Rezept „{title}“ importiert."
     return (f"Import fehlgeschlagen: {error}\n\n{url}\n\n"
@@ -45,6 +47,8 @@ class ShareListener:
         self.token, self.import_fn, self.connect, self.url, self.retry_s = token, import_fn, connect, url, retry_s
         self.ids = itertools.count(1)
         self.tasks = set()
+        self.ws = None  # the current connection; an import can outlast the one it came on (review MP-9)
+        self.pending = []  # notifications that found no connection, sent after the next login
 
     async def run(self):
         """Stay subscribed for the add-on's lifetime; reconnect after errors (HA restarts etc.)."""
@@ -66,12 +70,20 @@ class ShareListener:
             raise RuntimeError(f"auth failed: {reply.get('message') or reply.get('type')}")
         await ws.send(json.dumps({"id": next(self.ids), "type": "subscribe_events", "event_type": EVENT}))
         log.info("share listener: subscribed to %s", EVENT)
-        async for raw in ws:
-            msg = json.loads(raw)
-            if msg.get("type") == "event" and msg.get("event", {}).get("event_type") == EVENT:
-                task = asyncio.create_task(self.handle(ws, msg["event"].get("data") or {}))
-                self.tasks.add(task)  # keep a reference until done
-                task.add_done_callback(self.tasks.discard)
+        self.ws = ws
+        try:
+            pending, self.pending = self.pending, []
+            for message in pending:
+                await self.notify(ws, message)
+            async for raw in ws:
+                msg = json.loads(raw)
+                if msg.get("type") == "event" and msg.get("event", {}).get("event_type") == EVENT:
+                    task = asyncio.create_task(self.handle(ws, msg["event"].get("data") or {}))
+                    self.tasks.add(task)  # keep a reference until done
+                    task.add_done_callback(self.tasks.discard)
+        finally:
+            if self.ws is ws:
+                self.ws = None
 
     async def handle(self, ws, data):
         url = shared_url(data)
@@ -80,12 +92,21 @@ class ShareListener:
         log.info("share listener: importing %s", url)
         try:
             recipe = await asyncio.to_thread(self.import_fn, url)
-            message = result_message(url, title=recipe["title"])
+            message = result_message(url, title=recipe["title"], duplicate=recipe.get("duplicate", False))
         except Exception as e:  # shown to the user, like the import dialog's errors
             message = result_message(url, error=e)
         await self.notify(ws, message)
 
     async def notify(self, ws, message):
+        """Sends on the current connection (ws: the one the share came on, if none is open now); without
+        one, the message waits for the next login."""
+        try:
+            await self.send_notification(self.ws or ws, message)
+        except Exception as e:  # connection closed while importing
+            log.warning("share listener: notification kept for the next connection: %s", e)
+            self.pending.append(message)
+
+    async def send_notification(self, ws, message):
         msg_id = next(self.ids)
         await ws.send(json.dumps({
             "id": msg_id, "type": "call_service", "domain": "persistent_notification", "service": "create",

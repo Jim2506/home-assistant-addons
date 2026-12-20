@@ -8,11 +8,26 @@ import json
 import logging
 import os
 
+
+def read_options(path="/data/options.json"):
+    """The add-on options; {} outside HA. A broken file starts the add-on with the defaults and says so
+    in the log (review MP-15)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            opts = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        logging.getLogger("config").warning("%s not readable, using the defaults: %s", path, e)
+        return {}
+    if not isinstance(opts, dict):
+        logging.getLogger("config").warning("%s holds no options, using the defaults", path)
+        return {}
+    return opts
+
+
 # The importer, also run alone as a CLI, takes the key and the model from the environment.
-try:
-    OPTS = json.load(open("/data/options.json"))
-except Exception:
-    OPTS = {}
+OPTS = read_options()
 if OPTS.get("anthropic_api_key"):
     os.environ["ANTHROPIC_API_KEY"] = OPTS["anthropic_api_key"]
 if OPTS.get("model"):

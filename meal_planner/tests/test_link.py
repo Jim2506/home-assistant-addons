@@ -1,5 +1,8 @@
 """Finding the other add-on through the Supervisor (app/link.py, decision 0042). The same module is in
 both add-ons; this test is too."""
+import threading
+import time
+
 import pytest
 
 from app import link
@@ -137,3 +140,27 @@ def test_the_watchdog_reaches_the_health_check_from_anywhere(partner, monkeypatc
     monkeypatch.setattr(link.requests, "get", supervisor({"self": ME}))
     assert partner.admits(link.HEALTH_PATH, "172.30.32.1")
     assert not partner.admits("/api/health/x", "172.30.32.1")
+
+
+def test_while_one_asks_the_supervisor_the_others_get_the_last_answer(partner, monkeypatch):
+    """No caller waits behind another's Supervisor call (review MP-5); only the first answer is awaited."""
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME, "5c53de3b_nutrition_tracker": OTHER}))
+    assert partner.available()
+    entered, release = threading.Event(), threading.Event()
+    answer = supervisor({"self": ME})  # meanwhile stopped
+
+    def slow(url, headers=None, timeout=None):
+        entered.set()
+        release.wait(5)
+        return answer(url, headers, timeout)
+    monkeypatch.setattr(link.requests, "get", slow)
+    partner.checked -= link.FOUND_TTL + 1
+    asking = threading.Thread(target=partner.address)
+    asking.start()
+    assert entered.wait(5)
+    started = time.monotonic()
+    assert partner.address() == {"url": "http://172.30.33.7:8100", "ip": "172.30.33.7"}  # the last answer
+    assert time.monotonic() - started < 1
+    release.set()
+    asking.join(5)
+    assert partner.address() is None  # the new answer

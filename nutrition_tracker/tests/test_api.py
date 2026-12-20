@@ -3,7 +3,7 @@ import uuid
 
 from fastapi.testclient import TestClient
 
-from app import claude, db, llm, main, products
+from app import claude, config, db, llm, main, products
 from conftest import REAL_CALL_TOOL
 
 DAY = "2026-12-21"
@@ -370,3 +370,13 @@ def test_claude_usage_is_the_add_ons_not_a_persons(client, ben):
         calls = who.get("/api/claude/usage").json()["calls"]
         assert [(c["purpose"], c["model"]) for c in calls] == [("food", "claude-haiku-5-5")]
         assert "person" not in calls[0]
+
+
+def test_broken_options_are_logged(tmp_path, caplog):
+    """Review MP-15: the add-on starts with the defaults and the log says why."""
+    broken = tmp_path / "options.json"
+    broken.write_text("[]", encoding="utf-8")
+    assert config.read_options(str(broken)) == {}
+    assert "holds no options" in caplog.text
+    assert config.read_options(str(tmp_path / "missing.json")) == {}
+

@@ -37,28 +37,51 @@ def tracker_product(p):
 
 class TrackerProducts:
     """The Ernährungstagebuch's products by id, for recipe nutrition; asked again after TTL seconds or a change.
-    If it doesn't answer, the last list is used (empty before the first)."""
+    If it doesn't answer, the last list is used (empty before the first). One caller asks; the others get
+    the last list meanwhile instead of waiting for the HTTP call (review MP-5)."""
     TTL = 30
 
     def __init__(self):
-        self.lock = threading.Lock()
-        self.items, self.at = {}, None
+        self.lock = threading.Lock()  # guards the fields below; never held during a request
+        self.asking = threading.Lock()
+        self.items, self.at, self.loaded, self.version = {}, None, False, 0
+
+    def fresh(self):
+        return self.at is not None and time.monotonic() - self.at <= self.TTL
 
     def get(self):
         with self.lock:
-            if self.at is None or time.monotonic() - self.at > self.TTL:
-                try:
-                    r = state.TRACKER.call("GET", "/api/link/products")
-                    r.raise_for_status()
-                    self.items = {p["id"]: tracker_product(p) for p in r.json()}
-                except (link.Unavailable, requests.RequestException, ValueError) as e:
-                    logging.getLogger("meal_planner.link").warning("products of the Ernährungstagebuch: %s", e)
-                self.at = time.monotonic()
+            if self.fresh():
+                return self.items
+            wait, version = not self.loaded, self.version
+        if not self.asking.acquire(blocking=wait):
             return self.items
+        try:
+            with self.lock:
+                if self.fresh():  # loaded while this call waited
+                    return self.items
+                version = self.version
+            try:
+                r = state.TRACKER.call("GET", "/api/link/products")
+                r.raise_for_status()
+                items = {p["id"]: tracker_product(p) for p in r.json()}
+            except (link.Unavailable, requests.RequestException, ValueError) as e:
+                logging.getLogger("meal_planner.link").warning("products of the Ernährungstagebuch: %s", e)
+                items = None
+            with self.lock:
+                if items is not None:
+                    self.items = items
+                self.loaded = True
+                if self.version == version:  # a change during the call: ask again next time
+                    self.at = time.monotonic()
+                return self.items
+        finally:
+            self.asking.release()
 
     def changed(self):
         with self.lock:
             self.at = None
+            self.version += 1
 
 
 state.tracker_products = TrackerProducts()
@@ -94,13 +117,17 @@ def move_products():
         logging.getLogger("meal_planner.link").info("%d products moved to the Ernährungstagebuch", len(own))
 
 
-def in_tracker():
+def in_tracker(move=True):
     """True if the products live in the Ernährungstagebuch: it is installed and running, and the own
-    products moved there (now, the first time)."""
+    products moved there (with move: now, the first time). Read paths (recipes, the facts poll, sensors)
+    pass move=False: the move uploads pictures and must not hold them up (review MP-5); it runs at startup
+    (move_at_startup) and from the product endpoints."""
     if not state.TRACKER.available():
         return False
     if setting("products_moved"):
         return True
+    if not move:
+        return False
     if state.move_failed["at"] and time.monotonic() - state.move_failed["at"] < MOVE_RETRY:
         return False
     try:
@@ -110,6 +137,15 @@ def in_tracker():
         logging.getLogger("meal_planner.link").warning("moving the products to the Ernährungstagebuch failed: %s", e)
         state.move_failed["at"] = time.monotonic()
         return False
+
+
+def move_at_startup(delay=30):
+    """Thread target (main.lifespan): the move once the Ernährungstagebuch had time to start too."""
+    time.sleep(delay)
+    try:
+        in_tracker()
+    except Exception:  # never let the thread die loudly; the product endpoints try again
+        logging.getLogger("meal_planner.link").exception("moving the products at startup")
 
 
 def tracker_json(method, path, request=None, **kwargs):

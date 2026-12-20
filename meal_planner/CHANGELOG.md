@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.27.1
+
+More robust in the background:
+
+- With the Ernährungstagebuch slow to answer, recipes, the plan sensors and the "Zeiten und Nährwerte" progress no longer wait for it. The products move to it shortly after the start, not when a recipe is opened.
+- A link shared from the phone that is saved already is not imported again; the notification says "ist schon gespeichert". Notifications are no longer lost when Home Assistant reconnects during an import.
+- A change to the shopping list during a sync with the HA to-do list reaches HA at once, not up to 15 s later.
+- Large own photos are refused as soon as they pass 5 MB.
+- An unreadable add-on configuration is named in the log.
+
 ## 0.27.0
 
 - New page **KI-Nutzung und Kosten** (button in Sammlungen): every call to Claude with its purpose, model, tokens and estimated cost at Anthropic's list price, and the totals per month.

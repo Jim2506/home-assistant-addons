@@ -5,6 +5,7 @@ import time
 from datetime import date
 
 from fastapi import APIRouter, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 
 from app import config
 from app.db import q, run, tx
@@ -75,12 +76,23 @@ def rate_recipe(rid: int, b: RatingIn):
 @router.put("/api/recipes/{rid}/photo")
 async def set_photo(rid: int, request: Request):
     """Own photo for a recipe: the raw JPEG as body (the frontend scales and converts it).
-    Replaces the imported picture. The ?v= in the stored URL makes phones load the new file."""
-    if not q("SELECT id FROM recipes WHERE id=?", rid):
+    Replaces the imported picture. The ?v= in the stored URL makes phones load the new file.
+    Reads the body in pieces and stops at the limit; the database and the file are written in a worker
+    thread, not on the event loop (review MP-7)."""
+    if not await run_in_threadpool(q, "SELECT id FROM recipes WHERE id=?", rid):
         raise HTTPException(404, "Rezept nicht gefunden")
-    data = await request.body()
-    if len(data) > config.PHOTO_MAX_BYTES:
-        raise HTTPException(413, "Das Foto ist zu groß (höchstens 5 MB).")
+    too_big = HTTPException(413, "Das Foto ist zu groß (höchstens 5 MB).")
+    if int("0" + "".join(c for c in request.headers.get("content-length", "") if c.isdigit())) > config.PHOTO_MAX_BYTES:
+        raise too_big
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > config.PHOTO_MAX_BYTES:
+            raise too_big
+    return await run_in_threadpool(store_photo, rid, bytes(data))
+
+
+def store_photo(rid, data):
     if not data.startswith(b"\xff\xd8\xff"):
         raise HTTPException(415, "Das Foto muss ein JPEG-Bild sein.")
     tmp = f"{config.THUMBS}/{rid}.jpg.tmp"

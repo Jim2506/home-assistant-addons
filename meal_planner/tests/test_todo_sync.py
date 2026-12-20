@@ -258,6 +258,27 @@ def test_run_logs_failure_once_and_syncs_on_change(caplog):
     assert messages == ["to-do sync with todo.x failed: entity not found", "to-do sync: working again"]
 
 
+def test_a_change_during_a_sync_is_not_lost():
+    """Review MP-11: a change while a sync runs wakes the next sync at once, not after the interval."""
+    async def scenario():
+        sync = todo_sync.TodoSync(None, None, interval=60)
+        runs = []
+
+        def sync_once():
+            runs.append(1)
+            if len(runs) == 1:
+                sync.changed()  # the shopping list changed while this sync ran
+        sync.sync_once = sync_once
+        task = asyncio.create_task(sync.run())
+        for _ in range(200):
+            if len(runs) >= 2:
+                break
+            await asyncio.sleep(0.005)
+        task.cancel()
+        return len(runs)
+    assert asyncio.run(scenario()) >= 2
+
+
 def test_api_changes_wake_the_sync(client, monkeypatch):
     woken = []
     monkeypatch.setattr(state, "todo", type("T", (), {"changed": lambda self: woken.append(1)})())

@@ -33,10 +33,22 @@ def planner_call(method, path, **kwargs):
     except link.Unavailable:
         raise HTTPException(502, "Der Essensplaner ist gerade nicht erreichbar.") from None
     if not r.ok:
-        detail = r.json().get("detail") if r.headers.get("content-type", "").startswith("application/json") else None
-        raise HTTPException(r.status_code, detail or "Der Essensplaner hat die Anfrage abgelehnt.")
+        try:
+            detail = r.json().get("detail")
+        except (ValueError, AttributeError):  # an HTML error page, or not an object
+            detail = None
+        raise HTTPException(r.status_code, detail if isinstance(detail, str) else "Der Essensplaner hat die Anfrage abgelehnt.")
     return r
 
 
+def planner_json(method, path, **kwargs):
+    """planner_call's answer as JSON; one that isn't becomes a German 502, not a 500 (review NT-10)."""
+    r = planner_call(method, path, **kwargs)
+    try:
+        return r.json()
+    except ValueError:
+        raise HTTPException(502, "Der Essensplaner hat unerwartet geantwortet.") from None
+
+
 def planner_recipe(rid):
-    return planner_out(planner_call("GET", f"/api/link/recipes/{rid}").json())
+    return planner_out(planner_json("GET", f"/api/link/recipes/{rid}"))

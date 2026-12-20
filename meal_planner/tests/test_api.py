@@ -730,6 +730,16 @@ def test_photo_validation(client, make_recipe, monkeypatch):
     assert client.delete("/api/recipes/999/photo").status_code == 404
 
 
+def test_a_photo_is_cut_off_at_the_limit_without_its_length(client, make_recipe, monkeypatch):
+    """Sent in pieces without Content-Length: reading stops at the limit (review MP-7)."""
+    rid = make_recipe("Suppe")
+    monkeypatch.setattr(config, "PHOTO_MAX_BYTES", 10)
+    r = client.put(f"/api/recipes/{rid}/photo", content=iter([JPEG, b"x" * 20, b"never read"]))
+    assert r.status_code == 413
+    monkeypatch.setattr(config, "PHOTO_MAX_BYTES", 5 * 1024 * 1024)
+    assert client.put(f"/api/recipes/{rid}/photo", content=iter([JPEG[:4], JPEG[4:]])).status_code == 200
+
+
 def test_editor_save_keeps_own_photo(client, make_recipe):
     rid = make_recipe("Suppe")
     url = client.put(f"/api/recipes/{rid}/photo", content=JPEG, headers={"Content-Type": "image/jpeg"}).json()["thumbnail"]
@@ -1028,6 +1038,36 @@ def test_shared_links_run_as_jobs(client, monkeypatch):
         state.import_jobs.run_shared("https://example.com/x")
 
 
+def test_a_shared_link_that_is_saved_already_is_not_imported_again(client, monkeypatch):
+    """Review MP-9: sharing the same reel twice gives one recipe."""
+    calls = []
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: calls.append(1) or {**FAKE_RECIPE, "source_url": a[0]})
+    first = state.import_jobs.run_shared("https://www.instagram.com/reel/abc/")
+    again = state.import_jobs.run_shared("https://instagram.com/p/abc/")
+    assert again == {"id": first["id"], "title": "Suppe", "duplicate": True}
+    assert len(calls) == 1 and len(client.get("/api/recipes").json()) == 1
+
+
+def test_only_running_import_threads_are_kept(client, monkeypatch):
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))
+    for _ in range(3):
+        client.post("/api/imports", json={"caption": "Text"})
+        state.import_jobs.join()
+    assert len(state.import_jobs.threads) == 1  # review MP-10: the finished ones are let go
+
+
+def test_broken_options_are_logged(tmp_path, caplog):
+    """Review MP-15: the add-on starts with the defaults and the log says why."""
+    broken = tmp_path / "options.json"
+    broken.write_text("{nicht json", encoding="utf-8")
+    assert config.read_options(str(broken)) == {}
+    assert "not readable" in caplog.text
+    assert config.read_options(str(tmp_path / "missing.json")) == {}
+    good = tmp_path / "good.json"
+    good.write_text('{"model": "x"}', encoding="utf-8")
+    assert config.read_options(str(good)) == {"model": "x"}
+
+
 # --- Claude budget (decision 0050) -------------------------------------------------
 
 def test_claude_actions_are_capped_per_person(client, monkeypatch):
@@ -1233,6 +1273,18 @@ def test_fill_all_stops_after_failures_in_a_row(client, monkeypatch):
     assert "Kein API-Key" in status["error"]
 
 
+def test_the_facts_poll_doesnt_scan_the_recipes_during_a_run(client, monkeypatch):
+    """GET api/facts is polled every few seconds during a run (review MP-5)."""
+    scans = []
+    monkeypatch.setattr(jobs.FactsFiller, "incomplete", staticmethod(lambda: scans.append(1) or []))
+    state.facts_filler.state = {"running": True, "done": 3, "failed": 1, "total": 10, "error": None}
+    try:
+        assert client.get("/api/facts").json()["missing"] == 7
+        assert scans == []
+    finally:
+        state.facts_filler.state = {"running": False, "done": 0, "failed": 0, "total": 0, "error": None}
+
+
 # --- Plan entries without recipe (decision 0035) ----------------------------------------------
 
 def test_plan_entry_without_recipe(client, make_recipe):
@@ -1280,6 +1332,18 @@ def test_plan_entry_without_recipe_in_the_sensors(client):
     client.post("/api/plan", json={"day": TODAY.isoformat(), "title": "Essen bei Oma", "meal": "Mittag"})
     assert plan_of_day(TODAY) == [{"title": "Essen bei Oma", "meal": "Mittag", "servings": None, "leftover": False,
                                         "frozen": [], "meat_fish": [], "thaw": []}]
+
+
+def test_the_sensors_read_the_ingredients_without_nutrition(client, make_recipe, monkeypatch):
+    """One query for the day's recipes; no product or tracker lookups (review MP-6)."""
+    rid = make_recipe("Gulasch", ings=[("Rindfleisch", 500, "g", "Fleisch & Fisch"), ("Erbsen", 200, "g", "Tiefkühl")])
+    plan(client, rid)
+
+    def no_lookup():
+        raise AssertionError("plan_of_day looked up nutrition")
+    monkeypatch.setattr(nutrition, "known_values", no_lookup)
+    [meal] = plan_of_day(TODAY)
+    assert (meal["title"], meal["meat_fish"], meal["frozen"]) == ("Gulasch", ["Rindfleisch"], ["Erbsen"])
 
 
 # --- Ingredients in the freezer for one plan entry (decision 0036) -------------------------------
