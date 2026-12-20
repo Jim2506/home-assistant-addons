@@ -1,0 +1,56 @@
+"""Static checks of the frontend modules (no browser): served correctly, imports resolve,
+and every action named in markup has a handler registered with on()."""
+import re
+from pathlib import Path
+
+import pytest
+
+STATIC = Path(__file__).resolve().parents[1] / "app" / "static"
+JS = sorted(STATIC.rglob("*.js"))
+SOURCES = {p: p.read_text(encoding="utf-8") for p in [*JS, STATIC / "index.html"]}
+
+
+@pytest.mark.parametrize("path", ["/", "/css/app.css", *[f"/{p.relative_to(STATIC).as_posix()}" for p in JS]])
+def test_static_files_served_with_type_and_no_cache(client, path):
+    r = client.get(path)
+    assert r.status_code == 200
+    expected = {".js": "text/javascript", ".css": "text/css"}.get(Path(path).suffix, "text/html")
+    assert r.headers["content-type"].startswith(expected)
+    assert r.headers["cache-control"] == "no-cache"
+
+
+def test_api_responses_are_not_marked_no_cache(client):
+    assert "cache-control" not in client.get("/api/profile").headers
+
+
+@pytest.mark.parametrize("module", JS, ids=lambda p: p.relative_to(STATIC).as_posix())
+def test_relative_imports_resolve(module):
+    for target in re.findall(r"""from\s+'(\.[^']+)'|import\s+'(\.[^']+)'""", SOURCES[module]):
+        target = next(t for t in target if t)
+        assert (module.parent / target).resolve().is_file(), f"{module.name}: {target} not found"
+
+
+def test_every_action_in_markup_is_registered():
+    registered = re.findall(r"""\bon\('([\w]+)'""", "\n".join(SOURCES[p] for p in JS))
+    assert len(registered) == len(set(registered)), "action registered twice"
+    used = set()
+    for text in SOURCES.values():
+        used |= set(re.findall(r'data-(?:act|change|input|enter|toggle)="(\w+)"', text))
+    assert used, "no actions found - did the markup convention change?"
+    assert used <= set(registered), f"actions without handler: {sorted(used - set(registered))}"
+
+
+def test_no_inline_event_handlers():
+    """ES modules have no globals; inline on...= handlers would silently fail."""
+    for path, text in SOURCES.items():
+        assert not re.search(r"""\son(click|change|input|keydown|toggle)=""", text), path.name
+
+
+def test_every_icon_used_exists():
+    defined = set(re.findall(r"^  (\w+): \"M", SOURCES[STATIC / "js" / "icons.js"], re.M))
+    used = set()
+    for text in SOURCES.values():
+        used |= set(re.findall(r"""\bicon\('(\w+)'\)""", text)) | set(re.findall(r'data-icon="(\w+)"', text))
+        used |= {name for pair in re.findall(r"""\bicon\([^)]*\?\s*'(\w+)'\s*:\s*'(\w+)'\)""", text) for name in pair}
+    assert used, "no icons found - did the icon convention change?"
+    assert used <= defined, f"unknown icons: {sorted(used - defined)}"

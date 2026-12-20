@@ -148,3 +148,44 @@ Markup declares behaviour with `data-act` (click), `data-change`, `data-input`, 
 ## Tests
 
 `meal_planner/tests/`, run with `pytest` from `meal_planner/`. `conftest.py` gives every test a fresh SQLite file and blocks network and LLM calls; tests stub what they need. `test_frontend.py` checks the frontend statically (served types, imports, action handlers, icon names). Opt-in: `pytest -m ui` runs browser tests (Playwright, app in a background thread), `pytest -m live` runs tests against the real Anthropic API. CI (`.github/workflows/tests.yml`) runs the offline suite and the browser tests (Playwright Chromium) on every push and pull request; live tests never run in CI.
+
+## Ernährungstagebuch (nutrition_tracker)
+
+Second add-on, same shape: one container, FastAPI on port 8100 behind ingress, SQLite in `/data/nutrition_tracker.db`, product pictures in `/data/thumbs/p<id>.jpg`, ES-module frontend. Decisions: [0037](decisions/0037-nutrition-tracker-add-on.md), [0038](decisions/0038-tracker-foundation-and-diary.md); target picture: [nutrition-tracking.md](nutrition-tracking.md).
+
+**Persons:** every request resolves the person from the ingress headers `X-Remote-User-Id` and `X-Remote-User-Display-Name` (else `-Name`) in the `person` dependency; without headers it is the local person `local` ("Ich"). The person row is upserted when new or renamed.
+
+**Data model:**
+
+| Table | Contents |
+|---|---|
+| `persons` | `id` (HA user id), `name`, `first_seen`, `last_seen` |
+| `profiles` | per person: `height_cm`, `start_weight`, `target_weight`, day goals `kcal`/`protein`/`carbs`/`fat`, `noon_from`, `evening_from` (`HH:MM`) |
+| `products` | shared; as in the Essensplaner (values per 100 g, `portions` JSON, `image`), `source` also `estimate` (generic food, model's values) |
+| `entries` | per person; `id` made by the app (UUID), `day`, `time`, `slot` (`morning`/`noon`/`evening`), `product_id` (NULL for a quick entry or a deleted product), copied `name`/`brand`/`image`, `amount`, `unit` (`g`, `ml`, `portion`, `piece`, `package`), `portion`, `grams`, `basis` (JSON snapshot of the product's values and weights), totals `kcal`…`salt`, `deleted`, `updated` |
+| `favorites` | (`person_id`, `product_id`) |
+| `searched` | (`person_id`, `product_id`, `at`): the last ten products picked from a search |
+
+**API** (all private data is the requesting person's):
+
+| Endpoint | Purpose |
+|---|---|
+| `GET/PUT api/profile` | person, `llm` (API key set), body data, goals, slot times |
+| `GET api/products?q=` | all products, or matches of every word (most entered by this person first); `favorite` per product |
+| `GET api/products/lookup?ean=` | own product or Open Food Facts draft, 404 if unknown |
+| `GET api/products/off?text=` | Open Food Facts search by name (drafts) |
+| `POST api/products/off` `{ean}` | own product with that EAN, else saved from Open Food Facts |
+| `POST api/products/read`, `POST api/products/barcode` | package photos → draft, barcode photo → EAN (Claude) |
+| `POST api/products/estimate` `{name}` | generic food → draft with estimated values (Claude) |
+| `POST/GET/PUT/DELETE api/products/{id}` | products; deleting keeps diary entries (without picture) |
+| `GET api/diary?day=` | entries (not deleted) by time, sums per slot and day, goals, slot times |
+| `PUT api/entries/{id}` | create or change an entry (idempotent); product amount or quick entry (`name`, `kcal`, macros) |
+| `DELETE api/entries/{id}` | mark deleted |
+| `POST api/entries/bulk` | `move` (day/slot), `copy` (day/slot, `new_ids`), `delete`, `restore` |
+| `GET api/recent?slot=` | `entered` (products of this slot, latest first, with `last_amount`/`last_unit`/`last_portion`), `searched` |
+| `POST api/searched` `{product_id}` | remember a product picked from a search |
+| `GET api/favorites`, `PUT/DELETE api/favorites/{id}` | favourites |
+
+**Frontend** (`nutrition_tracker/app/static/js/`): `core.js`, `format.js` (plus `newId()`, slots, day labels), `api.js`, `theme.js`, `photos.js`, `icons.js` as in the Essensplaner; views `diary.js` (Tagebuch, edit mode, bulk dialogs, copy from another day), `add.js` (add dialog, amount form, quick entry, entry editing), `products.js` (products page, scanner, photo reading, product form with portions), `profile.js`. Three tabs: Tagebuch, Produkte, Profil.
+
+**Tests:** `nutrition_tracker/tests/`: `test_api.py` (persons, privacy, diary, bulk, products, recent), `test_products.py` (pure logic), `test_frontend.py`, `test_addon.py` (changelog, slug and port), `test_ui.py` (opt-in browser tests). CI runs both add-ons' suites.

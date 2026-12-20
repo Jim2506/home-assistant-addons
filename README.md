@@ -1,8 +1,13 @@
 # Home Assistant Add-ons: Meal Planner
 
-Home Assistant add-on repository with one add-on, **Essensplaner** ([meal_planner/](meal_planner/)). It turns recipes from Instagram reels, recipe web pages, cookbook photos or pasted text into structured German recipes, lets you plan them in a weekly planner and builds a shopping list. You check off that list on your phone while shopping, even where there's no signal. It runs as its own tab in the Home Assistant sidebar.
+Home Assistant add-on repository with two add-ons:
 
-The UI is German. Code and developer docs are English. The user guide is [meal_planner/DOCS.md](meal_planner/DOCS.md) (German, also shown in the add-on's Documentation tab). Conventions are in [CLAUDE.md](CLAUDE.md); architecture and decisions are in [.docs/](.docs/README.md).
+- **Essensplaner** ([meal_planner/](meal_planner/)): recipes, weekly planner and shopping list (most of this page).
+- **Ernährungstagebuch** ([nutrition_tracker/](nutrition_tracker/)): a private food diary per Home Assistant user, with goals, barcode scanning and Open Food Facts. New, built in phases; see [below](#ernährungstagebuch-food-diary).
+
+The Essensplaner turns recipes from Instagram reels, recipe web pages, cookbook photos or pasted text into structured German recipes, lets you plan them in a weekly planner and builds a shopping list. You check off that list on your phone while shopping, even where there's no signal. It runs as its own tab in the Home Assistant sidebar.
+
+The UI is German. Code and developer docs are English. The user guides are [meal_planner/DOCS.md](meal_planner/DOCS.md) and [nutrition_tracker/DOCS.md](nutrition_tracker/DOCS.md) (German, also shown in each add-on's Documentation tab). Conventions are in [CLAUDE.md](CLAUDE.md); architecture and decisions are in [.docs/](.docs/README.md).
 
 <table>
   <tr>
@@ -96,11 +101,35 @@ The UI is German. Code and developer docs are English. The user guide is [meal_p
 - **Share target:** links shared to Home Assistant from the Companion app are imported.
 - **Backups:** data lives in the add-on's `/data` folder and is included in Home Assistant backups. The database is copied before every schema migration.
 
+## Ernährungstagebuch (food diary)
+
+A separate add-on with its own sidebar tab. It works without the Essensplaner; connecting the two ("eaten" from the planner, shared products) is planned. The target picture and the phases are in [.docs/nutrition-tracking.md](.docs/nutrition-tracking.md).
+
+<table>
+  <tr>
+    <td><img src="screenshots/tracker-diary.png" width="230" alt="Diary"></td>
+    <td><img src="screenshots/tracker-add.png" width="230" alt="Adding food"></td>
+    <td><img src="screenshots/tracker-amount.png" width="230" alt="Amount"></td>
+  </tr>
+  <tr>
+    <td align="center">Diary with goals</td>
+    <td align="center">Add: recent, search, barcode</td>
+    <td align="center">Amount with live values</td>
+  </tr>
+</table>
+
+- **Per person:** each Home Assistant user gets a private diary, goals and favourites; products are shared within the installation.
+- **Diary:** Morgens, Mittags, Abends with sums, eaten and left against the day goals for kcal, fat, carbs and protein. Each entry has a time; the meal follows from it.
+- **Adding food:** search your products, Open Food Facts by name, scan a barcode, or let Claude estimate a generic food ("Kartoffeln, gekocht"). "Recently entered" per meal with one-tap repeat, recent searches, favourites, and a quick entry with just kcal.
+- **Editing:** change, move, copy or delete entries, one or several at once, or copy a meal or a whole day from another day; everything can be undone.
+- Entries keep the values they were entered with, so editing a product later doesn't rewrite the past.
+- Coming next: week overview, own recipes with sharing, weight and body measurements, offline entry, the Essensplaner link and sensors.
+
 ## Installation
 
 1. Settings → Add-ons → Add-on Store → ⋮ → Repositories → add this repository's URL
-2. Install "Essensplaner"
-3. On the "Configuration" tab, enter the Anthropic API key and start the add-on
+2. Install "Essensplaner" and/or "Ernährungstagebuch"
+3. On the "Configuration" tab, enter the Anthropic API key and start the add-on (optional for the Ernährungstagebuch: needed only to read package photos and estimate generic foods)
 4. Enable "Show in sidebar"
 
 ## Configuration
@@ -114,14 +143,14 @@ The UI is German. Code and developer docs are English. The user guide is [meal_p
 | `update_ytdlp` | Keeps the Instagram downloader (yt-dlp) current. Default on. |
 | `plan_sensors` | Today's and tomorrow's meals as sensors. Default on. |
 
-Details for each option, in German: [meal_planner/DOCS.md](meal_planner/DOCS.md).
+Details for each option, in German: [meal_planner/DOCS.md](meal_planner/DOCS.md). The Ernährungstagebuch has only `anthropic_api_key` (optional) and `model`: [nutrition_tracker/DOCS.md](nutrition_tracker/DOCS.md).
 
 ## Updates
 
-After changing the add-on, bump `version` in [meal_planner/config.yaml](meal_planner/config.yaml), add an entry to [meal_planner/CHANGELOG.md](meal_planner/CHANGELOG.md), push, and check for updates in the add-on store. Without a version bump Home Assistant does not rebuild the image.
+After changing an add-on, bump `version` in its `config.yaml` (e.g. [meal_planner/config.yaml](meal_planner/config.yaml)), add an entry to its `CHANGELOG.md`, push, and check for updates in the add-on store. Without a version bump Home Assistant does not rebuild the image.
 
 ## Development
 
-The add-on is a FastAPI backend with SQLite and a plain ES-module frontend with no build step. Running it locally and the tests (offline, browser, live) are described in [CLAUDE.md](CLAUDE.md#running-locally).
+Both add-ons are a FastAPI backend with SQLite and a plain ES-module frontend with no build step. Running it locally and the tests (offline, browser, live) are described in [CLAUDE.md](CLAUDE.md#running-locally).
 
 The screenshots in [screenshots/](screenshots/) show sample data with placeholder pictures.

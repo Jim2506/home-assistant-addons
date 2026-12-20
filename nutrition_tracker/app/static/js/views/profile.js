@@ -1,0 +1,64 @@
+// Profil: day goals (the week goal is 7 x), body data and where the meal slots start. Private per person.
+import { api } from '../api.js';
+import { $, on, registerView, toast } from '../core.js';
+import { html, num } from '../format.js';
+import { icon } from '../icons.js';
+
+const GOALS = [['kcal', 'kcal'], ['fat', 'Fett (g)'], ['carbs', 'Kohlenhydrate (g)'], ['protein', 'Eiweiß (g)']];
+
+registerView('profile', async () => {
+  const p = await api('profile');
+  const field = (id, label, value, attrs = html`inputmode="decimal" autocomplete="off"`) =>
+    html`<label>${label}<input id="${id}" value="${value == null ? '' : num(value)}" ${attrs}></label>`;
+  return html`
+    <div class="hd"><h2>Profil</h2></div>
+    <div class="form-page">
+      ${p.person.identified
+        ? html`<p class="mut">${icon('account')}<span>Angemeldet als <b>${p.person.name}</b>. Tagebuch, Ziele und Favoriten sieht nur diese Person; die Produkte teilen sich alle.</span></p>`
+        : html`<p class="notice">${icon('idea')}<span>Kein Home-Assistant-Benutzer erkannt (Aufruf außerhalb von Home Assistant). Alles wird unter „${p.person.name}“ gespeichert.</span></p>`}
+      <h4>Ziele pro Tag</h4>
+      <div class="grid2">${GOALS.map(([k, label]) => field('g-' + k, label, p.goals[k]))}</div>
+      <p class="mut small-print" id="week">${weekText(p.goals.kcal)}</p>
+      <h4>Körper</h4>
+      <div class="grid2">
+        ${field('height', 'Größe (cm)', p.height_cm)}
+        ${field('start', 'Startgewicht (kg)', p.start_weight)}
+        ${field('target', 'Zielgewicht (kg)', p.target_weight)}
+      </div>
+      <h4>Mahlzeiten</h4>
+      <p class="mut small-print">Ein Eintrag landet nach seiner Uhrzeit in einer Mahlzeit; Morgens beginnt um 0 Uhr.</p>
+      <div class="two">
+        ${field('noon', 'Mittags ab', p.noon_from, html`type="time"`)}
+        ${field('evening', 'Abends ab', p.evening_from, html`type="time"`)}
+      </div>
+      <p class="err" id="pm" role="status"></p>
+      <button class="btn block" data-act="saveProfile">Speichern</button>
+      ${p.llm ? '' : html`<p class="mut small-print">Ohne Anthropic-API-Key in der Add-on-Konfiguration lassen sich Packungsfotos nicht auslesen und allgemeine Lebensmittel nicht schätzen. Scannen und Open Food Facts gehen auch so.</p>`}
+    </div>`;
+});
+
+const weekText = (kcal) => (kcal ? `Wochenziel: ${num(Math.round(kcal * 7))} kcal (7 × Tagesziel)` : 'Das Wochenziel ist 7 × das Tagesziel.');
+
+on('saveProfile', async (el) => {
+  const value = (id) => { const v = $('#' + id).value.trim().replace(',', '.'); return v === '' ? null : Number(v); };
+  const body = {
+    goals: Object.fromEntries(GOALS.map(([k]) => [k, value('g-' + k)])),
+    height_cm: value('height'), start_weight: value('start'), target_weight: value('target'),
+    noon_from: $('#noon').value, evening_from: $('#evening').value,
+  };
+  if ([...Object.values(body.goals), body.height_cm, body.start_weight, body.target_weight].some((v) => Number.isNaN(v))) {
+    return ($('#pm').textContent = 'Ziele, Größe und Gewichte müssen Zahlen sein.');
+  }
+  el.disabled = true;
+  try {
+    await api('profile', 'PUT', body);
+  } catch (e) {
+    $('#pm').textContent = e.message;
+    return;
+  } finally {
+    el.disabled = false;
+  }
+  $('#pm').textContent = '';
+  $('#week').textContent = weekText(body.goals.kcal);
+  toast('Profil gespeichert');
+});
