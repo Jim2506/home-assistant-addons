@@ -3,13 +3,14 @@ import json
 import os
 from datetime import date
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app import config, importer, products, state
 from app.db import q, run, tx
 from app.models import BarcodePhotoIn, ProductIn, ProductLinkIn, ProductPhotosIn
 from app.product_store import (PRODUCT_COLUMNS, duplicate_ean, jpeg_of, local_products, product_out, product_values,
                                store_product_image)
+from app.routes.imports import claude_action
 from app.tracker_bridge import in_tracker, tracker_json, tracker_product
 
 router = APIRouter()
@@ -64,7 +65,7 @@ def lookup_product(ean: str, request: Request):
     return {"draft": draft}
 
 
-@router.post("/api/products/read")
+@router.post("/api/products/read", dependencies=[Depends(claude_action)])
 def read_product_photos(b: ProductPhotosIn):
     """Photos of the front and the nutrition table -> a draft (not saved); takes a few seconds."""
     try:
@@ -79,7 +80,7 @@ def read_product_photos(b: ProductPhotosIn):
                       "portions": [], "image_url": None, "source": "photo", **products.nutrients_of(d)}}
 
 
-@router.post("/api/products/barcode")
+@router.post("/api/products/barcode", dependencies=[Depends(claude_action)])
 def read_barcode_photo(b: BarcodePhotoIn):
     """Digits of a barcode on a photo, for phones whose browser can't decode barcodes itself."""
     try:

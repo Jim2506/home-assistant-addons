@@ -53,6 +53,7 @@
   - [0047: Lock all Python dependencies with hashes; weekly vulnerability audit](decisions/0047-locked-dependencies.md)
   - [0048: UX quick wins: undo instead of asking, loading and error states, 44 px targets](decisions/0048-ux-quick-wins.md)
   - [0049: Modules instead of one main.py; shared files kept identical by a test](decisions/0049-module-split-and-shared-files.md)
+  - [0050: Limits for Claude calls: per-person budget, calls at once, one client](decisions/0050-claude-limits.md)
 
 ## Origin
 

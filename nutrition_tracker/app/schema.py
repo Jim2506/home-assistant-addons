@@ -3,7 +3,7 @@ import logging
 import os
 from datetime import datetime
 
-from app import config, db, persons
+from app import claude, config, db, persons
 from app.db import autoincrement, ensure_column, run, tx
 
 SCHEMA = (
@@ -48,6 +48,8 @@ SCHEMA = (
     # Persons who show their day as HA sensors (decision 0043), added in 0.6.0; key: the part of the entity
     # ids (sensor.ernaehrung_<key>_kcal_heute), fixed when switched on.
     "CREATE TABLE IF NOT EXISTS ha_sensors(person_id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE)",
+    # Claude actions per person and day (decision 0050), added in 0.6.7; only today's rows are kept.
+    claude.USAGE_TABLE,
 )
 
 

@@ -13,7 +13,7 @@ for var in ("NUTRITION_TRACKER_URL", "SUPERVISOR_TOKEN"):  # no Ernährungstageb
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import config, db, importer, link, main, schema, state, tracker_bridge  # noqa: E402
+from app import claude, config, db, importer, link, main, schema, state, tracker_bridge  # noqa: E402
 
 REAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
 
@@ -41,6 +41,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "OPTS", {})
     monkeypatch.setattr(config, "SESSION_COOKIES", str(tmp_path / "instagram_session.txt"))
     schema.init_db()
+    claude._recent.clear()  # each test starts with a fresh minute of Claude actions
 
     # Any request through requests, and any socket to another host, fails the test (stub what you need).
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", no_transport)

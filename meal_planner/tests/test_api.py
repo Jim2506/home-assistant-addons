@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from app import config, db, importer, jobs, nutrition, schema, state
+from app import claude, config, db, importer, jobs, nutrition, schema, state
 from app.plan import plan_of_day
 
 ONION = ("Zwiebel", 1, "Stk.", "Obst & Gemüse")
@@ -1026,6 +1026,45 @@ def test_shared_links_run_as_jobs(client, monkeypatch):
     monkeypatch.setattr(importer, "import_one", fail)
     with pytest.raises(jobs.RecipeImportError, match="kaputt"):
         state.import_jobs.run_shared("https://example.com/x")
+
+
+# --- Claude budget (decision 0050) -------------------------------------------------
+
+def test_claude_actions_are_capped_per_person(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: calls.append(1) or dict(FAKE_RECIPE))
+    monkeypatch.setattr(importer, "read_barcode", lambda image: calls.append(1) or "4006040000006")
+    monkeypatch.setattr(claude, "DAILY_LIMIT", 2)
+    anna = {"x-remote-user-id": "anna"}
+    assert client.post("/api/recipes/import", json={"caption": "Text"}, headers=anna).status_code == 200
+    assert client.post("/api/products/barcode", json={"image": "eA=="}, headers=anna).status_code == 200
+    for path, body in (("/api/recipes/import", {"caption": "Text"}), ("/api/imports", {"caption": "Text"}),
+                       ("/api/products/barcode", {"image": "eA=="}), ("/api/products/read", {"images": ["eA=="]}),
+                       ("/api/recipes/1/facts", None), ("/api/facts", None)):
+        r = client.post(path, json=body, headers=anna)
+        assert r.status_code == 429 and "aufgebraucht" in r.json()["detail"], path
+    assert len(calls) == 2  # refused before Claude was asked
+    assert client.post("/api/recipes/import", json={"caption": "Text"}, headers={"x-remote-user-id": "ben"}).status_code == 200
+    assert claude.used_today("anna") == 2 and claude.used_today("ben") == 1
+
+
+def test_claude_actions_per_minute(client, monkeypatch):
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))
+    for _ in range(claude.PER_MINUTE):
+        assert client.post("/api/recipes/import", json={"caption": "Text"}).status_code == 200
+    r = client.post("/api/recipes/import", json={"caption": "Text"})
+    assert r.status_code == 429 and "Minute" in r.json()["detail"]
+    assert claude.used_today("local") == claude.PER_MINUTE  # without ingress header: one person "local"
+
+
+def test_shared_links_count_as_their_own_person(client, monkeypatch):
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))
+    monkeypatch.setattr(claude, "DAILY_LIMIT", 1)
+    state.import_jobs.run_shared("https://example.com/a")
+    with pytest.raises(jobs.RecipeImportError, match="aufgebraucht"):
+        state.import_jobs.run_shared("https://example.com/b")
+    failed = next(j for j in client.get("/api/imports").json() if j["url"] == "https://example.com/b")
+    assert failed["status"] == "failed" and "aufgebraucht" in failed["error"]
 
 
 def test_only_the_last_finished_jobs_are_kept(client, monkeypatch):

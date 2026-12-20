@@ -8,6 +8,7 @@ Rezepte aus Instagram importieren, im Wochenplaner einplanen und daraus eine Ein
 |---|---|
 | `anthropic_api_key` | API-Key von Anthropic. Wird für das Auslesen der Rezepte benötigt. |
 | `model` | Claude-Modell für das Auslesen. Standard: `claude-sonnet-5-5`. |
+| `claude_daily_limit` | Höchstens so viele Anfragen an Claude pro Person und Tag (Rezept importieren, Zeiten und Nährwerte ermitteln, Packung oder Strichcode lesen). Standard: 50, 0 = keine Grenze. Unabhängig davon sind es höchstens 10 pro Minute. Über das Handy geteilte Links zählen zusammen als eine Person. |
 | `instagram_sessionid` | Optional. Instagram-Login für den Import, siehe [Instagram-Login](#instagram-login). |
 | `instagram_cookies` | Optional. Alternative zur Session-ID: Pfad zu einer `cookies.txt` (Netscape-Format) eines Browsers, in dem Instagram eingeloggt ist, z. B. `/share/instagram_cookies.txt`. Ist eine Session-ID eingetragen, hat sie Vorrang. |
 | `todo_entity` | Optional. To-do-Liste in Home Assistant, mit der die Einkaufsliste abgeglichen wird, z. B. `todo.einkaufsliste` (siehe [Einkaufsliste in Home Assistant](#einkaufsliste-in-home-assistant)). |

@@ -31,8 +31,6 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
-MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5")
-LLM_TIMEOUT_S = 180  # a hanging request must not hold a worker thread for the SDK's default of ten minutes
 
 # Shopping categories in store-walk order; the shopping list is sorted by this.
 # User-facing, therefore German.
@@ -406,25 +404,14 @@ def extract_recipe(caption, author="", known_names=(), images=()):
     return call_tool(SYSTEM, RECIPE_TOOL, content, "Modell hat kein Rezept geliefert")
 
 
+# Room for the answer and the thinking newer models do; a recipe or many ingredients need more (SEC-4, 0050).
+MAX_TOKENS = {"save_recipe": 16000, "save_values": 16000}
+
+
 def call_tool(system, tool, content, missing):
-    """One request that should end in one call of tool; returns its input."""
-    import anthropic
-    msg = anthropic.Anthropic(timeout=LLM_TIMEOUT_S).messages.create(
-        model=MODEL,
-        max_tokens=16000,  # room for thinking, which newer models do by default
-        system=system,
-        tools=[tool],
-        # Forcing the tool ({"type": "tool"}) is rejected by models that think; the prompt asks for the call instead.
-        tool_choice={"type": "auto", "disable_parallel_tool_use": True},
-        messages=[{"role": "user", "content": content}],
-    )
-    if msg.stop_reason == "max_tokens":
-        raise RuntimeError("Antwort des Modells abgeschnitten (Rezept zu lang)")
-    block = next((b for b in msg.content if b.type == "tool_use"), None)
-    if block is None:
-        text = " ".join(getattr(b, "text", "") for b in msg.content if b.type == "text").strip()
-        raise RuntimeError(missing + (f": {text[:200]}" if text else ""))
-    return block.input
+    """One request that should end in one call of tool; returns its input (app/claude.py)."""
+    from . import claude
+    return claude.call_tool(system, tool, content, missing, MAX_TOKENS.get(tool["name"], 8000))
 
 
 # --- Times and nutrition for a saved recipe (decision 0033) -----------------------------------

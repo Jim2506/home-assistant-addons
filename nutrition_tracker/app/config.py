@@ -1,13 +1,12 @@
-"""Add-on options and paths. Import this before llm: the options must be in the environment first (llm
-reads ANTHROPIC_MODEL when it is imported). Nothing is created here; the app's startup makes the
+"""Add-on options and paths. The key and the model go into the environment, where
+app/claude.py reads them. Nothing is created here; the app's startup makes the
 picture folder and the database (main.lifespan).
 """
 import json
 import os
 
-from app import db
+from app import claude, db
 
-# Add-on options must be in the environment before llm is imported (it reads ANTHROPIC_MODEL).
 try:
     OPTS = json.load(open("/data/options.json"))
 except Exception:
@@ -16,6 +15,7 @@ if OPTS.get("anthropic_api_key"):
     os.environ["ANTHROPIC_API_KEY"] = OPTS["anthropic_api_key"]
 if OPTS.get("model"):
     os.environ["ANTHROPIC_MODEL"] = OPTS["model"]
+claude.DAILY_LIMIT = int(OPTS.get("claude_daily_limit", claude.DAILY_LIMIT))
 
 # NUTRITION_TRACKER_DATA overrides the data folder (tests, local dev); in HA it is /data.
 BASE = os.environ.get("NUTRITION_TRACKER_DATA") or ("/data" if os.path.isdir("/data") else ".")

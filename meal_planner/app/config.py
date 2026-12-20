@@ -1,15 +1,14 @@
 """Add-on options, paths and the Instagram login.
 
-Imported first by app.main: the options must be in the environment before the importer is imported
-(it reads ANTHROPIC_MODEL at import time). Nothing here creates folders or opens the database; the
+Imported first by app.main: the options go into the environment (ANTHROPIC_API_KEY, ANTHROPIC_MODEL), where
+the importer and app/claude.py read them. Nothing here creates folders or opens the database; the
 app's lifespan does that at startup.
 """
 import json
 import logging
 import os
 
-# Add-on options must be in the environment before the importer is imported
-# (it reads ANTHROPIC_MODEL at import time).
+# The importer, also run alone as a CLI, takes the key and the model from the environment.
 try:
     OPTS = json.load(open("/data/options.json"))
 except Exception:
@@ -18,7 +17,9 @@ if OPTS.get("anthropic_api_key"):
     os.environ["ANTHROPIC_API_KEY"] = OPTS["anthropic_api_key"]
 if OPTS.get("model"):
     os.environ["ANTHROPIC_MODEL"] = OPTS["model"]
-from app import db, importer  # noqa: E402
+from app import claude, db, importer  # noqa: E402
+
+claude.DAILY_LIMIT = int(OPTS.get("claude_daily_limit", claude.DAILY_LIMIT))
 
 # MEAL_PLANNER_DATA overrides the data folder (tests, local dev); in HA it is /data.
 BASE = os.environ.get("MEAL_PLANNER_DATA") or ("/data" if os.path.isdir("/data") else ".")

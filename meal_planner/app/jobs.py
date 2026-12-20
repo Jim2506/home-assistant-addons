@@ -4,7 +4,7 @@ import json
 import logging
 import threading
 
-from app import config, importer, nutrition, state
+from app import claude, config, importer, nutrition, state
 from app.db import q, run, tx
 from app.models import ImportIn
 from app.recipes import facts_json, known_ingredient_names, parse_recipe
@@ -15,6 +15,14 @@ DEFAULT_SERVINGS = 2  # assumed when an imported recipe doesn't say
 
 class RecipeImportError(Exception):
     """Fetching or extracting failed; the message is German and meant for the user."""
+
+
+def spend_for_share():
+    """Links shared from the Companion app count as the person "share" (decision 0050)."""
+    try:
+        claude.spend("share")
+    except claude.LimitReached as e:
+        raise RecipeImportError(str(e)) from None
 
 
 def find_duplicate(url):
@@ -99,7 +107,7 @@ class ImportJobs:
 
     def run_shared(self, url):
         """For the share listener (runs in a worker thread): import now, visible as a job."""
-        return self.finish(self.create(url, "share"), lambda: import_and_store(url))
+        return self.finish(self.create(url, "share"), lambda: spend_for_share() or import_and_store(url))
 
     @staticmethod
     def parse(j):

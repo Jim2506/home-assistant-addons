@@ -5,6 +5,12 @@ configuration:
   model:
     name: Model
     description: Claude model used to extract recipes.
+  claude_daily_limit:
+    name: Claude requests per person and day
+    description: >-
+      At most this many requests to Claude (importing a recipe, filling in
+      values, reading a package) per person and day; 0 = no limit. Independent
+      of it, at most 10 a minute.
   instagram_sessionid:
     name: Instagram session ID
     description: >-
