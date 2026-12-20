@@ -357,6 +357,13 @@ def sensors_of(pid):
     return {"available": SENSORS is not None, "on": bool(key), "entities": ha_sensors.entity_ids(key) if key else []}
 
 
+@app.get("/api/health")
+def health():
+    """For the Supervisor's watchdog (config.yaml, decision 0046): the app answers and the database opens."""
+    q("SELECT 1")
+    return {"ok": True}
+
+
 @app.get("/api/profile")
 def get_profile(me: Person):
     return {"person": me, "llm": llm.available(), "planner": PLANNER.available(), "sensors": sensors_of(me["id"]),
