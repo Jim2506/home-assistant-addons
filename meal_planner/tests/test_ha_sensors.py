@@ -90,3 +90,71 @@ def test_marked_freezer_ingredients_in_the_sensors(client, make_recipe):
     meals = main.plan_of_day(date.today())
     assert meals[0]["thaw"] == ["Hackfleisch"]
     assert sensor_state(meals)[1]["thaw"] == ["Hackfleisch"]
+
+
+def run_rounds(sensors, rounds):
+    """Runs the loop of sensors for rounds checks (check_s is tiny in these tests)."""
+    async def scenario():
+        task = asyncio.create_task(sensors.run())
+        await asyncio.sleep(sensors.check_s * rounds + 0.05)
+        task.cancel()
+    asyncio.run(scenario())
+
+
+def test_publishes_again_when_home_assistant_lost_the_states():
+    """HA forgets states set over its API when it restarts: the next check publishes them again (0046)."""
+    states, asked, calls = {}, [], []
+    exists = lambda entity: asked.append(entity) or entity in states
+    post = lambda entity, body: (calls.append(entity), states.__setitem__(entity, body))
+    sensors = PlanSensors("tok", lambda d: [], post=post, interval_s=3600, exists=exists, check_s=0.02)
+    async def scenario():
+        task = asyncio.create_task(sensors.run())
+        await asyncio.sleep(0.05)
+        assert len(calls) == 2 and asked  # published once, then only asked
+        states.clear()  # HA restarted
+        await asyncio.sleep(0.05)
+        task.cancel()
+    asyncio.run(scenario())
+    assert len(calls) == 4 and "sensor.essensplaner_heute" in states
+
+
+def test_publishes_again_when_the_day_changes():
+    days, sent = [DAY], []
+    sensors = PlanSensors("tok", lambda d: [], post=lambda e, b: sent.append(b["attributes"]["date"]),
+                          today=lambda: days[0], interval_s=3600, exists=lambda e: True, check_s=0.02)
+    async def scenario():
+        task = asyncio.create_task(sensors.run())
+        await asyncio.sleep(0.05)
+        days[0] = DAY + timedelta(days=1)  # midnight
+        await asyncio.sleep(0.05)
+        task.cancel()
+    asyncio.run(scenario())
+    assert sent == ["2026-12-21", "2026-12-22", "2026-12-22", "2026-12-23"]
+
+
+def test_a_failed_publish_is_retried_at_the_next_check():
+    tries = []
+    def flaky(entity, body):
+        tries.append(entity)
+        if len(tries) == 1:
+            raise RuntimeError("HA starting")
+    sensors = PlanSensors("tok", lambda d: [], post=flaky, interval_s=3600, exists=lambda e: True, check_s=0.02)
+    run_rounds(sensors, 2)
+    assert len(tries) == 3  # failed at once, then both sensors
+
+
+def test_a_change_from_a_worker_thread_wakes_the_loop():
+    """Endpoints run in worker threads; asyncio.Event must be set from the loop's thread (0046)."""
+    import threading
+    sent = []
+    sensors = PlanSensors("tok", lambda d: [], post=lambda e, b: sent.append(e), interval_s=3600,
+                          exists=lambda e: True)
+    async def scenario():
+        task = asyncio.create_task(sensors.run())
+        await asyncio.sleep(0.05)
+        worker = threading.Thread(target=sensors.changed)
+        worker.start(); worker.join()
+        await asyncio.sleep(0.05)
+        task.cancel()
+    asyncio.run(scenario())
+    assert len(sent) == 4

@@ -146,7 +146,7 @@ Danach gilt in beide Richtungen:
 
 Das Add-on legt zwei Sensoren an: `sensor.essensplaner_heute` und `sensor.essensplaner_morgen`. Ihr Zustand sind die geplanten Gerichte, z. B. „Linsensuppe, Pfannkuchen“, oder „Nichts geplant“. Die Attribute enthalten das Datum, jedes Gericht mit Mahlzeit und Portionen sowie unter `frozen` und `meat_fish` die Zutaten der Kategorien „Tiefkühl“ und „Fleisch & Fisch“ und unter `thaw` die im Planer als „Liegt im Tiefkühler“ markierten (jeweils ohne Reste-Tage).
 
-So lässt sich der Plan auf einem Dashboard anzeigen (Karte **Entität**), per Sprache abfragen oder in Automationen nutzen, z. B. als morgendliche Benachrichtigung „Heute gibt es …“. Die Sensoren werden nach jeder Änderung im Planer und alle zehn Minuten aktualisiert. Nach einem Neustart von Home Assistant fehlen sie kurz, bis das Add-on sie wieder schreibt (höchstens zehn Minuten). Abschalten über die Option `plan_sensors`.
+So lässt sich der Plan auf einem Dashboard anzeigen (Karte **Entität**), per Sprache abfragen oder in Automationen nutzen, z. B. als morgendliche Benachrichtigung „Heute gibt es …“. Die Sensoren werden nach jeder Änderung im Planer, um Mitternacht und alle zehn Minuten aktualisiert. Nach einem Neustart von Home Assistant fehlen sie kurz, bis das Add-on sie wieder schreibt (höchstens eine Minute). Abschalten über die Option `plan_sensors`.
 
 ### Fertige Automationen
 
@@ -179,6 +179,6 @@ Der Essensplaner übernimmt Farben und Hell-/Dunkelmodus des in Home Assistant e
 
 ## Daten
 
-Rezepte, Plan und Liste liegen im Add-on-Datenordner und sind in Home-Assistant-Backups enthalten. Bevor ein Update die Datenbank umbaut, legt das Add-on daneben eine Kopie an (`meal_planner.db.before-vN.bak`).
+Rezepte, Plan und Liste liegen im Add-on-Datenordner und sind in Home-Assistant-Backups enthalten. Während eines Backups hält Home Assistant das Add-on kurz an, damit die Datenbank vollständig gesichert wird; danach startet es von selbst wieder. Bevor ein Update die Datenbank umbaut, legt das Add-on daneben eine Kopie an (`meal_planner.db.before-vN.bak`).
 
 **Sichern und wiederherstellen** (unten in den Sammlungen) lädt alle Rezepte mit Fotos, Bewertungen und Schlagwörtern als eine Datei herunter, z. B. für einen Umzug auf eine andere Home-Assistant-Installation. **Aus Datei wiederherstellen** fügt die Rezepte einer solchen Datei hinzu; Rezepte, die es schon gibt (gleicher Titel und Link), werden übersprungen, nichts wird überschrieben. Plan und Einkaufsliste sind nicht in der Datei.

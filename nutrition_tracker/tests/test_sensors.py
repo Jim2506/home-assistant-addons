@@ -28,6 +28,9 @@ class FakeHa:
         self.deleted.append(entity_id)
         self.states_.pop(entity_id, None)
 
+    def exists(self, entity_id):
+        return entity_id in self.states_
+
 
 @pytest.fixture
 def ha(monkeypatch):
@@ -143,3 +146,57 @@ def test_the_middleware_wakes_the_sensors_after_a_change(client, ha, make_produc
     assert not ha_wake.is_set()
     client.put(f"/api/entries/{uuid.uuid4()}", json={"day": TODAY, "time": "08:00", "name": "Apfel", "kcal": 52})
     assert ha_wake.is_set()
+
+
+def test_publishes_again_when_home_assistant_lost_the_states():
+    """HA forgets states set over its API when it restarts: the next check publishes them again (0046)."""
+    fake = FakeHa()
+    day = {"day": TODAY, "totals": {"kcal": 0, "protein": 0, "carbs": 0, "fat": 0}, "goals": {}, "entries": 0, "weight": None}
+    sensors = PersonSensors(fake, lambda: [{"id": "p", "name": "Anna", "key": "anna"}], lambda pid: day,
+                            interval_s=3600, check_s=0.02)
+    async def scenario():
+        task = asyncio.create_task(sensors.run())
+        await asyncio.sleep(0.05)
+        assert "sensor.ernaehrung_anna_kcal_heute" in fake.states_
+        fake.states_.clear()  # HA restarted
+        await asyncio.sleep(0.05)
+        task.cancel()
+    asyncio.run(scenario())
+    assert "sensor.ernaehrung_anna_kcal_heute" in fake.states_
+
+
+def test_publishes_again_when_the_day_changes():
+    days, dates = [date(2026, 12, 21)], []
+    class Counting(FakeHa):
+        def post(self, entity_id, body):
+            dates.append(body["attributes"]["date"])
+            super().post(entity_id, body)
+    day_of = lambda pid: {"day": days[0].isoformat(), "totals": {"kcal": 0, "protein": 0, "carbs": 0, "fat": 0},
+                          "goals": {}, "entries": 0, "weight": None}
+    sensors = PersonSensors(Counting(), lambda: [{"id": "p", "name": "Anna", "key": "anna"}], day_of,
+                            interval_s=3600, check_s=0.02, today=lambda: days[0])
+    async def scenario():
+        task = asyncio.create_task(sensors.run())
+        await asyncio.sleep(0.05)
+        days[0] = date(2026, 12, 22)  # midnight
+        await asyncio.sleep(0.05)
+        task.cancel()
+    asyncio.run(scenario())
+    n = len(ha_sensors.SENSORS)
+    assert dates == ["2026-12-21"] * n + ["2026-12-22"] * n
+
+
+def test_a_change_from_a_worker_thread_wakes_the_loop():
+    """Endpoints run in worker threads; asyncio.Event must be set from the loop's thread (0046)."""
+    import threading
+    rounds = []
+    sensors = PersonSensors(FakeHa(), lambda: rounds.append(1) or [], lambda pid: None, interval_s=3600)
+    async def scenario():
+        task = asyncio.create_task(sensors.run())
+        await asyncio.sleep(0.05)
+        worker = threading.Thread(target=sensors.changed)
+        worker.start(); worker.join()
+        await asyncio.sleep(0.05)
+        task.cancel()
+    asyncio.run(scenario())
+    assert len(rounds) == 2

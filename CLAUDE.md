@@ -12,7 +12,7 @@ Architecture, data model and API: [.docs/architecture.md](.docs/architecture.md)
 ## Language convention
 
 - **English:** code, identifiers, comments, docstrings, commit messages, developer docs (this file, `.docs/`, root `README.md`), each add-on's `CHANGELOG.md` (UI labels in it stay German, as they appear in the app), dev-facing CLI output of `app/importer.py`.
-- **German:** everything a user sees: UI text in `app/static/index.html`, error messages returned by the API (`HTTPException` details, `RuntimeError`s raised in the importer, since they reach the UI), add-on `name`/`description`/`panel_title`, `translations/de.yaml`, each add-on's `DOCS.md`, category and unit names.
+- **German:** everything a user sees: UI text in `app/static/index.html`, error messages returned by the API (`HTTPException` details, `RuntimeError`s raised in the importer, since they reach the UI), add-on `name`/`description`/`panel_title`, `translations/de.yaml` (`en.yaml` mirrors it in English), each add-on's `DOCS.md`, category and unit names.
 - Request validation errors are translated centrally (`german_validation_error` + `FIELD_LABELS` in `main.py`); add a label for every new request field.
 - The LLM system prompts and tool schemas (`importer.py`, the tracker's `llm.py`) stay German on purpose (they steer German output). See [0002](.docs/decisions/0002-language.md).
 
@@ -30,7 +30,8 @@ meal_planner/
   pytest.ini
   DOCS.md                  shown in HA's Documentation tab (German)
   CHANGELOG.md             shown in HA's changelog, one section per version (English)
-  translations/de.yaml     option labels in the HA config UI (German)
+  translations/de.yaml     option labels in the HA config UI (German; en.yaml the same in English)
+  icon.png, logo.png       shown in the add-on store
   app/main.py              FastAPI app: API, SQLite, shopping-list aggregation
   app/importer.py          Instagram/web page fetch + Claude extraction; also a standalone CLI
   app/share.py             imports links shared to HA from the Companion app (mobile_app.share)
@@ -87,7 +88,7 @@ pytest -m ui        # browser tests, as above
 - `tests/conftest.py` isolates each test (temp DB via `main.DB`/`main.init_db()`) and **blocks network and LLM calls** (any `requests` call and any socket to a host other than localhost fail the test); stub `importer.extract_recipe`, `fetch_page`, `fetch_caption` etc. explicitly with `monkeypatch`. In the tracker, `products.requests.get` and `llm.call_tool` are blocked; the `client` fixture sends the ingress headers of a person "Anna", `ben` those of a second person. In both add-ons the clients come from the ingress address (`link.INGRESS_IP`): inside HA (`SUPERVISOR_TOKEN` set) every other caller gets 403 ([0044](.docs/decisions/0044-security-boundaries.md)).
 - Tests are not part of the Docker image (`Dockerfile` copies only `app/`).
 - Dependencies: change pins in `requirements*.in`, then run `tools/lock-requirements.sh` (Docker); `tests/test_addon.py` fails if a lock file is stale. [.github/workflows/audit.yml](.github/workflows/audit.yml) runs `pip-audit` weekly and on requirement changes ([0047](.docs/decisions/0047-locked-dependencies.md)).
-- CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs `pytest` and `pytest -m ui` (Chromium, `UI_BROWSER_CHANNEL=""`) for both add-ons on every push and pull request. Live tests stay local.
+- CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs `pytest` and `pytest -m ui` (Chromium, `UI_BROWSER_CHANNEL=""`) for both add-ons on every push and pull request, plus the add-on linter and a `docker build` whose image must answer `api/health`. Live tests stay local.
 
 ## Frontend conventions
 

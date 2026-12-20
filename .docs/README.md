@@ -49,6 +49,7 @@
   - [0043: Tracker phase 6: sensors in Home Assistant](decisions/0043-tracker-ha-sensors.md)
   - [0044: Security at the boundaries: ingress only, safe fetching, cleaned model output](decisions/0044-security-boundaries.md)
   - [0045: Data integrity: no doubles, no reused ids, stale offline changes refused](decisions/0045-data-integrity.md)
+  - [0046: HA fit: sensors back after a restart, watchdog, cold backups, store metadata](decisions/0046-ha-fit.md)
   - [0047: Lock all Python dependencies with hashes; weekly vulnerability audit](decisions/0047-locked-dependencies.md)
 
 ## Origin

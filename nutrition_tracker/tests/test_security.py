@@ -38,6 +38,12 @@ def test_inside_home_assistant_only_ingress_is_answered(client, in_ha):
     assert client.get("/api/profile").status_code == 200
 
 
+def test_the_watchdog_reaches_the_health_check(in_ha):
+    """The Supervisor's watchdog (config.yaml) calls from the internal network, not through ingress (0046)."""
+    supervisor = TestClient(main.app, client=("172.30.32.1", 50000))
+    assert supervisor.get("/api/health").json() == {"ok": True}
+
+
 def test_the_essensplaner_may_fetch_pictures_and_links_only(client, in_ha):
     essensplaner = TestClient(main.app, client=(ESSENSPLANER, 50000))
     assert essensplaner.get("/thumbs/p1.jpg").status_code == 404  # let through (there is no such picture)

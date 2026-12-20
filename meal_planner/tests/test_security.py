@@ -24,6 +24,13 @@ def test_inside_home_assistant_only_ingress_is_answered(client, monkeypatch):
     assert client.get("/api/recipes").status_code == 200  # the browser through ingress
 
 
+def test_the_watchdog_reaches_the_health_check(monkeypatch):
+    """The Supervisor's watchdog (config.yaml) calls from the internal network, not through ingress (0046)."""
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "t0ken")
+    supervisor = TestClient(main.app, client=("172.30.32.1", 50000))
+    assert supervisor.get("/api/health").json() == {"ok": True}
+
+
 def test_outside_home_assistant_everything_is_answered(monkeypatch):
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
     assert TestClient(main.app, client=("192.168.1.20", 50000)).get("/api/recipes").status_code == 200

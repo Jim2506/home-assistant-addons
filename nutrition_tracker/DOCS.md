@@ -110,7 +110,7 @@ Unter **Profil** → **In Home Assistant** macht **Meine Werte als Sensoren** se
 - `sensor.ernaehrung_jona_eiweiss_heute`, `_kohlenhydrate_heute`, `_fett_heute`: Gramm heute
 - `sensor.ernaehrung_jona_gewicht`: zuletzt eingetragenes Gewicht, mit Datum und BMI
 
-Die Sensoren ändern sich gleich nach jedem Eintrag und sonst alle zehn Minuten (zum Beispiel um Mitternacht). Sie sind aus, bis du sie einschaltest, denn **Sensoren kann jeder Benutzer dieses Home Assistant sehen**; das Tagebuch selbst bleibt privat. Ausschalten entfernt sie wieder. Dafür braucht das Add-on Zugriff auf die API von Home Assistant (`homeassistant_api`); es schreibt damit nur diese Sensoren.
+Die Sensoren ändern sich gleich nach jedem Eintrag, um Mitternacht und sonst alle zehn Minuten. Nach einem Neustart von Home Assistant fehlen sie höchstens eine Minute. Sie sind aus, bis du sie einschaltest, denn **Sensoren kann jeder Benutzer dieses Home Assistant sehen**; das Tagebuch selbst bleibt privat. Ausschalten entfernt sie wieder. Dafür braucht das Add-on Zugriff auf die API von Home Assistant (`homeassistant_api`); es schreibt damit nur diese Sensoren.
 
 **Ans Eintragen erinnern:** Abends (Standard 20 Uhr) eine Benachrichtigung aufs Handy, wenn heute weniger als eine Grenze (Standard 800 kcal) eingetragen ist, z. B. „Heute erst 450 kcal eingetragen. Fehlt noch etwas?“. Braucht den Sensor „kcal heute“. [Blueprint übernehmen](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJim2506%2Fhome-assistant-addons%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fernaehrungstagebuch%2Feintragen.yaml)
 
@@ -120,4 +120,4 @@ Unter **Profil** → **Produkte**: alle Produkte mit ihren Werten pro 100 g. **P
 
 ## Daten
 
-Alles liegt in `/data` des Add-ons (Datenbank `nutrition_tracker.db`, Produktbilder in `thumbs/`) und ist in den Backups von Home Assistant enthalten.
+Alles liegt in `/data` des Add-ons (Datenbank `nutrition_tracker.db`, Produktbilder in `thumbs/`) und ist in den Backups von Home Assistant enthalten. Während eines Backups hält Home Assistant das Add-on kurz an, damit die Datenbank vollständig gesichert wird; danach startet es von selbst wieder.

@@ -1,8 +1,17 @@
 # Changelog
 
-## 0.26.3
+## 0.26.4
 
 - Every Python package of the add-on, including the ones the direct dependencies pull in, is now installed at a fixed, tested version and checked against its known hash. Before, each update installed whatever was newest that day for all but the direct dependencies. yt-dlp stays unpinned and keeps updating itself.
+
+## 0.26.3
+
+Fits Home Assistant better:
+
+- After Home Assistant restarts, the plan sensors are back within a minute (before: up to ten minutes), and they switch to the new day at midnight.
+- Home Assistant restarts the add-on if it stops answering (watchdog).
+- Backups stop the add-on for a moment, so the database is always saved whole; it starts again by itself.
+- Own icon and logo in the add-on store, English option labels, and a link to the repository.
 
 ## 0.26.2
 

@@ -1,10 +1,12 @@
 name: Essensplaner
-version: "0.26.3"
+version: "0.26.4"
 slug: meal_planner
 description: Rezepte aus Instagram importieren, Wochenplaner und Einkaufsliste
+url: https://github.com/Jim2506/home-assistant-addons
 arch: [amd64, aarch64]
-init: false
 ingress: true
+watchdog: "http://[HOST]:[PORT:8099]/api/health"  # restarted if it stops answering (decision 0046)
+backup: cold  # stopped while HA backs up /data, so the SQLite file is copied whole (decision 0046)
 homeassistant_api: true  # share listener (mobile_app.share events, notifications), to-do sync, plan sensors
 hassio_api: true  # finds the Ernährungstagebuch of the same repository (add-on info, decision 0042)
 ingress_port: 8099
