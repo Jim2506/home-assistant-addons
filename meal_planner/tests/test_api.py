@@ -910,6 +910,16 @@ def test_backup_round_trip(client, tmp_path):
     assert client.get("/api/pantry").json() == ["Salz"]
 
 
+def test_backup_keeps_times_and_nutrition(client):
+    facts = {"prep_minutes": 10, "cook_minutes": 5, "times_estimated": True, "nutrition": None, "nutrition_estimated": True}
+    client.post("/api/recipes", json=manual(facts=facts))
+    backup = client.get("/api/backup").json()
+    assert backup["recipes"][0]["facts"] == facts
+    main.q("DELETE FROM recipes")
+    client.post("/api/backup", json=backup)
+    assert client.get("/api/recipes").json()[0]["facts"] == facts
+
+
 def test_backup_rejects_other_files(client):
     r = client.post("/api/backup", json={"recipes": []})
     assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: Format"
@@ -1025,3 +1035,85 @@ def test_startup_logs_the_instagram_login(monkeypatch, caplog):
     monkeypatch.setattr(main, "OPTS", {"instagram_cookies": "/nicht/da.txt"})
     main.log_instagram_login()
     assert "Instagram login: none" in caplog.text and "not usable: Cookie-Datei /nicht/da.txt nicht gefunden" in caplog.text
+
+
+# --- Times and nutrition (decision 0033) ---------------------------------------------------------
+
+FACTS = {"prep_minutes": 20, "cook_minutes": 25, "times_estimated": False,
+         "nutrition": {"kcal": 480, "protein": 22, "carbs": 55, "fat": 14}, "nutrition_estimated": True}
+
+
+def test_import_stores_times_and_nutrition(client, monkeypatch):
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(
+        FAKE_RECIPE, prep_minutes=20, cook_minutes=25, times_from_text=True,
+        nutrition={"kcal": 480, "protein": 22, "carbs": 55, "fat": 14}, nutrition_from_text=False))
+    rid = client.post("/api/recipes/import", json={"caption": "Suppe ..."}).json()["id"]
+    assert client.get(f"/api/recipes/{rid}").json()["facts"] == FACTS
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))  # nothing determined
+    rid = client.post("/api/recipes/import", json={"caption": "Noch eine"}).json()["id"]
+    assert client.get(f"/api/recipes/{rid}").json()["facts"] is None
+
+
+def test_editor_sets_keeps_and_clears_times_and_nutrition(client):
+    rid = client.post("/api/recipes", json=manual(facts=FACTS)).json()["id"]
+    assert client.get(f"/api/recipes/{rid}").json()["facts"] == FACTS
+    client.put(f"/api/recipes/{rid}", json=manual(title="Salat 2"))  # facts omitted: kept
+    assert client.get(f"/api/recipes/{rid}").json()["facts"] == FACTS
+    edited = dict(FACTS, prep_minutes=30, nutrition={"kcal": None, "protein": None, "carbs": None, "fat": None})
+    client.put(f"/api/recipes/{rid}", json=manual(facts=edited))
+    assert client.get(f"/api/recipes/{rid}").json()["facts"] == dict(edited, nutrition=None)
+    client.put(f"/api/recipes/{rid}", json=manual(facts={}))  # nothing left: not determined
+    assert client.get(f"/api/recipes/{rid}").json()["facts"] is None
+    r = client.put(f"/api/recipes/{rid}", json=manual(facts={"prep_minutes": -1}))
+    assert r.status_code == 422 and "Arbeitszeit" in r.json()["detail"]
+
+
+def test_fill_facts_of_one_recipe_with_the_source_page(client, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(importer, "fetch_web", lambda url: seen.update(url=url) or {"method": "schema.org", "caption": "Arbeitszeit: 20 Min."})
+    monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: seen.update(title=r["title"], page=page) or {
+        "prep_minutes": 20, "cook_minutes": 25, "times_from_text": True,
+        "nutrition": {"kcal": 480, "protein": 22, "carbs": 55, "fat": 14}})
+    rid = client.post("/api/recipes", json=manual(source_url="https://example.com/salat")).json()["id"]
+    assert client.post(f"/api/recipes/{rid}/facts").json() == {"id": rid, "facts": FACTS}
+    assert seen == {"url": "https://example.com/salat", "title": "Salat", "page": "Arbeitszeit: 20 Min."}
+    assert client.get(f"/api/recipes/{rid}").json()["facts"] == FACTS
+
+
+def test_fill_facts_doesnt_fetch_instagram_and_reports_failures(client, monkeypatch):
+    pages = []
+    monkeypatch.setattr(importer, "fetch_web", lambda url: pages.append(url))
+    monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {})
+    rid = client.post("/api/recipes", json=manual(source_url="https://www.instagram.com/reel/abc/")).json()["id"]
+    r = client.post(f"/api/recipes/{rid}/facts")
+    assert r.status_code == 502 and r.json()["detail"].startswith("Zeiten und Nährwerte konnten nicht ermittelt werden")
+    assert pages == []
+    assert client.post("/api/recipes/999/facts").status_code == 404
+
+
+def test_fill_all_missing_facts_in_the_background(client, monkeypatch):
+    monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {"prep_minutes": len(r["title"])})
+    ids = [client.post("/api/recipes", json=manual(title=t)).json()["id"] for t in ("A", "Bb")]
+    client.post("/api/recipes", json=manual(title="Fertig", facts=FACTS))
+    assert client.get("/api/facts").json() == {"missing": 2, "running": False, "done": 0, "failed": 0, "total": 0, "error": None}
+    assert client.post("/api/facts").json()["total"] == 2
+    main.facts_filler.join()
+    assert client.get("/api/facts").json() == {"missing": 0, "running": False, "done": 2, "failed": 0, "total": 2, "error": None}
+    assert [client.get(f"/api/recipes/{i}").json()["facts"]["prep_minutes"] for i in ids] == [1, 2]
+
+
+def test_fill_all_stops_after_failures_in_a_row(client, monkeypatch):
+    calls = []
+
+    def fail(r, page=None):
+        calls.append(r["id"])
+        raise RuntimeError("Kein API-Key")
+    monkeypatch.setattr(importer, "estimate_facts", fail)
+    for t in "ABCDE":
+        client.post("/api/recipes", json=manual(title=t))
+    client.post("/api/facts")
+    main.facts_filler.join()
+    status = client.get("/api/facts").json()
+    assert len(calls) == main.FactsFiller.STOP_AFTER == 3
+    assert (status["missing"], status["failed"], status["running"]) == (5, 3, False)
+    assert "Kein API-Key" in status["error"]

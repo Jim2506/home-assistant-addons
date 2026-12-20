@@ -289,6 +289,7 @@ h3[autofocus]:focus { outline: none; } /* takes the dialog's initial focus inste
 #ep > img, #ep > .ph { display: grid; width: 96px; height: 96px; border-radius: 12px; object-fit: cover; }
 .photo-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 dialog label.btn { display: inline-flex; margin: 0; font-size: inherit; color: var(--primary-color); }
+dialog label.btn:not(.secondary) { color: var(--text-primary-color); } /* filled: text on the primary color */
 .two { display: flex; gap: 8px; }
 .two label { flex: 1; }
 /* Editor ingredient: amount, unit, name, remove / category, variant / preparation */
@@ -324,6 +325,12 @@ h4 .chip { margin: 0 0 0 8px; vertical-align: middle; min-height: 28px; }
   border-radius: var(--radius); background: var(--tint); color: var(--primary-text-color);
 }
 .notes .i { color: var(--primary-color); }
+.facts { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; }
+.facts > div { flex: 1; min-width: 0; }
+.facts p { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.facts .i { color: var(--primary-color); flex: none; }
+.facts .icon-btn .i { color: var(--secondary-text-color); }
+#factsfill .notice span { flex: 1; }
 .photo-import { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0; }
 .photo-import #iin { font-size: 13px; }
 
@@ -364,6 +371,13 @@ label.row.toggle small { display: block; }
 .cook-hd { display: flex; align-items: center; gap: 8px; margin: -8px -8px 8px; color: var(--secondary-text-color); }
 .timers { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .chip.timer { margin: 0; font-variant-numeric: tabular-nums; }
+.timer-ctl { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; }
+.timer-ctl:empty { display: none; }
+.timer-row { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border-radius: var(--radius); background: var(--tint); }
+.timer-row > .i { color: var(--primary-color); }
+.timer-row b { margin-right: auto; font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.timer-row .chip { margin: 0; padding: 0 10px; white-space: nowrap; background: var(--card-background-color); }
+.timer-row .icon-btn { width: 36px; }
 #timerbar {
   position: fixed; inset: 0 0 auto; z-index: 5; justify-content: center; margin: 0;
   padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; background: var(--primary-background-color); border-bottom: 1px solid var(--divider-color);

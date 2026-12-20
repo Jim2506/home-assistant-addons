@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.0
+
+- Times and nutrition: recipes show working and total time and kcal, Eiweiß, Kohlenhydrate and Fett per serving. Imports take them from the recipe when it states them and estimate them otherwise ("geschätzt"). The total time is also on the recipe cards; the editor has fields for all of them.
+- Older recipes: "Zeiten und Nährwerte ermitteln" in the recipe, or "Ermitteln" in the hint on the collections page for all at once (in the background).
+- Kochmodus: a time range like "10–15 Minuten" offers both timers; running timers can be changed by −1, +1 or +5 minutes.
+- Kochmodus: the ingredient list stays open when going to the next or previous step.
+- "Sichern und wiederherstellen": the button "Aus Datei wiederherstellen" shows its text again.
+
 ## 0.22.0
 
 - Cooking timers survive closing the cooking mode or reloading the app: they show in a strip at the top and ring even if they ended while the app was closed.
