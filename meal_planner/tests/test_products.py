@@ -19,6 +19,15 @@ class FakeResponse:
     def __init__(self, status=200, data=None, content=b""):
         self.status_code, self.data, self.content = status, data, content
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def iter_content(self, size):
+        return (self.content[i:i + size] for i in range(0, len(self.content), size))
+
     def raise_for_status(self):
         if self.status_code >= 400:
             raise products.requests.HTTPError(f"{self.status_code}")
@@ -225,7 +234,22 @@ def test_product_picture_from_open_food_facts_only(client, monkeypatch):
     assert p["image"].startswith(f"thumbs/p{p['id']}.jpg?v=")
     assert (Path(main.THUMBS) / f"p{p['id']}.jpg").read_bytes() == JPEG
     q = client.post("/api/products", json=product_body(name="B", image_url="https://example.com/a.jpg")).json()
-    assert q["image"] is None and urls == ["https://images.openfoodfacts.org/a.jpg"]
+    lookalike = client.post("/api/products", json=product_body(name="C", image_url="https://evilopenfoodfacts.org/a.jpg")).json()
+    assert q["image"] is None and lookalike["image"] is None and urls == ["https://images.openfoodfacts.org/a.jpg"]
+
+
+def test_product_picture_is_not_followed_elsewhere_or_too_big(monkeypatch):
+    replies = {"https://images.openfoodfacts.org/moved.jpg": FakeResponse(status=302, content=b""),
+               "https://images.openfoodfacts.org/big.jpg": FakeResponse(content=JPEG + b"x" * main.PHOTO_MAX_BYTES),
+               "https://images.openfoodfacts.org/a.png": FakeResponse(content=b"\x89PNG\r\n\x1a\n")}
+    seen = []
+
+    def get(url, **k):
+        seen.append(k.get("allow_redirects"))
+        return replies[url]
+    monkeypatch.setattr(main.requests, "get", get)
+    assert all(main.off_image(url) is None for url in replies)
+    assert seen == [False] * 3
 
 
 def test_own_product_photo(client):

@@ -1,3 +1,13 @@
+# Changelog
+
+## 0.6.1
+
+Security fixes from a review:
+
+- Inside Home Assistant the add-on now answers only requests that come through Home Assistant (ingress), and the Essensplaner for the link. Before, another add-on on the internal network could have sent made-up user headers and read or changed someone's diary.
+- Product pictures are only taken from Open Food Facts itself (not from look-alike names), without redirects and at most 5 MB.
+- Requests to Claude give up after three minutes instead of ten.
+
 ## 0.6.0
 
 - **Sensors in Home Assistant:** in Profil, "Meine Werte als Sensoren" makes six sensors of your day: `sensor.ernaehrung_<name>_kcal_heute` (with goal and remaining as attributes), `_kcal_uebrig`, `_eiweiss_heute`, `_kohlenhydrate_heute`, `_fett_heute` and `_gewicht` (latest weight, with BMI). They are off by default, since every Home Assistant user can see sensors; switching them off removes them. They update right after each change and every ten minutes (for the new day).

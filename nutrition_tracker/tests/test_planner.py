@@ -39,6 +39,8 @@ class FakePlanner:
     def calls_from(self, ip):
         return ip == "testclient"
 
+    admits = link.Partner.admits  # the real rule, with calls_from above
+
     def call(self, method, path, request=None, **kw):
         self.calls.append((method, path))
         if path == "/api/link/recipes":
@@ -165,6 +167,7 @@ def test_a_recorded_meal_copied_in_the_diary_is_not_recorded_twice(client, plann
 
 
 def test_products_moved_from_the_essensplaner(client, planner, make_product):
+    essensplaner = TestClient(main.app)  # its calls come from its own address
     oats = make_product("Haferflocken", ean="4006381333931")
     photo = base64.b64encode(JPEG).decode()
     body = {"products": [
@@ -174,23 +177,24 @@ def test_products_moved_from_the_essensplaner(client, planner, make_product):
         {"ref": 3, "name": "frischkäse LIGHT", "brand": "exquisa", "kcal": 160},  # same name and brand
         {"ref": 4, "name": "Butter", "kcal": 740, "photo": base64.b64encode(b"not a jpeg").decode()},
     ]}
-    ids = client.post("/api/link/products/import", json=body).json()["ids"]
+    ids = essensplaner.post("/api/link/products/import", json=body).json()["ids"]
     assert ids["1"] == oats["id"] and ids["2"] == ids["3"] and len(set(ids.values())) == 3
     cheese = client.get(f"/api/products/{ids['2']}").json()
     assert cheese["portions"] == [{"name": "Löffel", "grams": 20}] and cheese["image"].startswith(f"thumbs/p{ids['2']}.jpg")
     assert client.get(f"/api/products/{ids['4']}").json()["image"] is None  # broken picture: without
-    assert client.post("/api/link/products/import", json=body).json()["ids"] == ids  # sent again: nothing new
+    assert essensplaner.post("/api/link/products/import", json=body).json()["ids"] == ids  # sent again: nothing new
     assert len(client.get("/api/products").json()) == 3
 
 
 def test_the_essensplaner_uses_the_products_here(client, planner, make_product):
+    essensplaner = TestClient(main.app)
     oats = make_product()
-    assert [p["name"] for p in client.get("/api/link/products").json()] == ["Haferflocken"]
-    made = client.post("/api/link/products", json={"name": "Quark", "kcal": 67}).json()
-    assert client.put(f"/api/link/products/{made['id']}", json={"name": "Magerquark", "kcal": 67}).json()["name"] == "Magerquark"
-    assert client.get(f"/api/link/products/{oats['id']}").json()["name"] == "Haferflocken"
-    assert client.delete(f"/api/link/products/{made['id']}").status_code == 200
-    assert client.get("/api/link/products/lookup?ean=123").status_code == 400
+    assert [p["name"] for p in essensplaner.get("/api/link/products").json()] == ["Haferflocken"]
+    made = essensplaner.post("/api/link/products", json={"name": "Quark", "kcal": 67}).json()
+    assert essensplaner.put(f"/api/link/products/{made['id']}", json={"name": "Magerquark", "kcal": 67}).json()["name"] == "Magerquark"
+    assert essensplaner.get(f"/api/link/products/{oats['id']}").json()["name"] == "Haferflocken"
+    assert essensplaner.delete(f"/api/link/products/{made['id']}").status_code == 200
+    assert essensplaner.get("/api/link/products/lookup?ean=123").status_code == 400
 
 
 def test_migration_adds_the_planner_columns(tmp_path, monkeypatch):

@@ -8,6 +8,9 @@ network, outside ingress; the callee accepts them only from the caller's IP (Par
 
 Outside HA, an environment variable gives the other's URL (local development, tests); calls are then
 accepted from anywhere.
+
+Inside HA, every other request must come through ingress, i.e. from the Supervisor (Partner.admits,
+decision 0044): other containers on the internal network could otherwise send made-up user headers.
 """
 import logging
 import os
@@ -19,6 +22,9 @@ import requests
 SUPERVISOR = "http://supervisor"
 FOUND_TTL = 60  # seconds an address is trusted; a failed call or an unknown caller asks again sooner
 MISSING_TTL = 30
+RECHECK_S = 5  # an unknown caller makes us ask the Supervisor again at most this often
+INGRESS_IP = "172.30.32.2"  # the Supervisor, which forwards ingress requests
+PARTNER_PATHS = ("/api/link/", "/thumbs/")  # what the other add-on calls
 USER_HEADERS = ("x-remote-user-id", "x-remote-user-name", "x-remote-user-display-name")  # forwarded to the other
 
 log = logging.getLogger("link")
@@ -77,8 +83,21 @@ class Partner:
         a = self.address()
         if a and (a["ip"] is None or a["ip"] == ip):
             return True
+        with self.lock:
+            recent = time.monotonic() - self.checked < RECHECK_S
+        if recent:  # don't let a probing caller keep the Supervisor busy
+            return False
         a = self.address(fresh=True)
         return bool(a) and (a["ip"] is None or a["ip"] == ip)
+
+    def admits(self, path, ip):
+        """May a request for this path come from this IP? api/link/... only from the other add-on; inside
+        HA everything else only through ingress, and pictures also from the other add-on."""
+        if path.startswith("/api/link/"):
+            return self.calls_from(ip)
+        if not os.environ.get("SUPERVISOR_TOKEN") or ip == INGRESS_IP:
+            return True
+        return path.startswith(PARTNER_PATHS) and self.calls_from(ip)
 
     def call(self, method, path, *, request=None, timeout=10, **kwargs):
         """A request to the other add-on; request: the incoming one, whose HA user is forwarded.

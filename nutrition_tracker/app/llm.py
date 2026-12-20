@@ -8,6 +8,7 @@ import os
 from . import products
 
 MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5")
+LLM_TIMEOUT_S = 180  # a hanging request must not hold a worker thread for the SDK's default of ten minutes
 
 
 def available():
@@ -19,7 +20,7 @@ def call_tool(system, tool, content, missing):
     if not available():
         raise RuntimeError("Kein Anthropic-API-Key in der Add-on-Konfiguration eingetragen")
     import anthropic
-    msg = anthropic.Anthropic().messages.create(
+    msg = anthropic.Anthropic(timeout=LLM_TIMEOUT_S).messages.create(
         model=MODEL,
         max_tokens=16000,  # room for thinking, which newer models do by default
         system=system,

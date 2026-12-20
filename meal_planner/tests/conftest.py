@@ -1,8 +1,10 @@
 import json
 import os
+import socket
 import tempfile
 
 import pytest
+import requests
 
 # Must be set before app.main is imported: it creates its data folder at import time.
 os.environ.setdefault("MEAL_PLANNER_DATA", tempfile.mkdtemp(prefix="meal_planner_test_"))
@@ -13,6 +15,23 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import importer, link, main  # noqa: E402
 
+REAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
+
+
+LOOPBACK = ("127.0.0.1", "::1", "localhost")
+REAL_CONNECT = socket.socket.connect
+
+
+def local_only(sock, address):
+    """Browser tests talk to the app on localhost; everything else would be a real network call."""
+    if isinstance(address, tuple) and address[0] not in LOOPBACK:
+        raise AssertionError(f"unexpected network connection in test: {address}")
+    return REAL_CONNECT(sock, address)
+
+
+def no_transport(*a, **k):
+    raise AssertionError("unexpected HTTP request in test")
+
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
@@ -22,6 +41,10 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "OPTS", {})
     monkeypatch.setattr(main, "SESSION_COOKIES", str(tmp_path / "instagram_session.txt"))
     main.init_db()
+
+    # Any request through requests, and any socket to another host, fails the test (stub what you need).
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", no_transport)
+    monkeypatch.setattr(socket.socket, "connect", local_only)
 
     def no_network(*a, **k):
         raise AssertionError("unexpected network call in test")
@@ -41,7 +64,8 @@ def isolated(tmp_path, monkeypatch):
 
 @pytest.fixture
 def client():
-    return TestClient(main.app)
+    """Requests as they come through ingress (from the Supervisor's address)."""
+    return TestClient(main.app, client=(link.INGRESS_IP, 50000))
 
 
 @pytest.fixture
