@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.0
+
+- A recipe can be in several collections: "Auch in" in the editor ticks the others. It shows (and counts) in each of them; deleting a collection keeps its recipes in their other collections.
+
 ## 0.33.0
 
 - "Ermitteln" (times and nutrition for all recipes) and "Ältere Rezepte aufräumen" offer "Im Batch": half the price, the results come within minutes to hours, and the app need not stay open. KI-Nutzung shows these calls as "(Batch)" with their lower cost.

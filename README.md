@@ -48,7 +48,7 @@ The UI is German. Code and developer docs are English. The user guides are [meal
 
 ### Recipes
 
-- **Organizing:** collections shown as tiles, plus tags ("schnell", "vegetarisch") that cut across collections. Search covers titles, tags and ingredients.
+- **Organizing:** collections shown as tiles (a recipe can be in several), plus tags ("schnell", "vegetarisch") that cut across collections. Search covers titles, tags and ingredients.
 - **Sorting and filtering:** sort by newest, A–Z, rating or last cooked; filter to 4+ stars.
 - **Per recipe:** a 1–5 star rating, your own notes, and your own photo.
 - **Times and nutrition:** working and total time, and kcal, protein, carbs and fat per serving. Taken from the source when it has them, otherwise estimated (marked as such). Older recipes can be filled in with one tap, now or through Anthropic's Batch API at half the price.

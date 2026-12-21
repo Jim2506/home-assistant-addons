@@ -87,3 +87,8 @@ def test_older_recipes_are_not_tidied_yet_and_pairs_go_with_their_recipe(old_db)
     db.q("INSERT INTO not_duplicates(a, b) VALUES(?,?)", rid, other)
     db.q("DELETE FROM recipes WHERE id=?", other)
     assert db.q("SELECT * FROM not_duplicates") == []
+
+
+def test_older_recipes_are_in_one_collection(old_db):
+    schema.init_db()
+    assert db.q("SELECT also_in FROM recipes") == [{"also_in": None}]

@@ -2041,3 +2041,22 @@ def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatc
     pg.reload()
     expect(pg.locator("#factsfill")).to_be_empty()
     assert client.get(f"/api/recipes/{rid}").json()["facts"]["prep_minutes"] == 10
+
+
+def test_a_recipe_in_several_collections(open_page, client):
+    seed_recipe(client, "Salat", collection="Schnell")
+    rid = seed_recipe(client, "Linsensuppe", collection="Abends")
+    pg = open_page()
+    pg.locator(".tile", has_text="Abends").click()
+    pg.locator(".card", has_text="Linsensuppe").click()
+    pg.click("#dlg [aria-label=Bearbeiten]")
+    pg.locator("#eal label", has_text="Schnell").click()
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#dlg .chip", has_text="Schnell")).to_be_visible()
+    expect(pg.locator("#dlg .chip", has_text="Abends")).to_be_visible()
+    assert client.get(f"/api/recipes/{rid}").json()["also_in"] == ["Schnell"]
+    pg.click("#dlg [aria-label=Schließen]")
+    pg.click("[aria-label=Zurück]")
+    expect(pg.locator(".tile", has_text="Schnell")).to_contain_text("2")
+    pg.locator(".tile", has_text="Schnell").click()
+    expect(pg.locator(".card")).to_have_count(2)

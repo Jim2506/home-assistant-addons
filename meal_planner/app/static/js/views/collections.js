@@ -30,6 +30,19 @@ on('collectionPicked', (el) => {
   if (!name.hidden) name.focus();
 });
 
+// All collections of a recipe: its own first, then the others it is also in (decision 0071).
+export const recipeCollections = (r) => [r.collection, ...(r.also_in || [])];
+export const inCollection = (r, name) => recipeCollections(r).some((n) => n.toLowerCase() === name.toLowerCase());
+
+// "Auch in" in the editor: the other collections as toggle chips (decision 0071).
+export const alsoInPicker = (names, main, also) => {
+  const others = names.filter((n) => n.toLowerCase() !== main.toLowerCase());
+  const checked = new Set(also.map((n) => n.toLowerCase()));
+  return others.length ? html`<div class="also-in"><span>Auch in</span><div class="chips" id="eal">${others.map((n) => html`
+    <label class="chip toggle"><input type="checkbox" value="${n}" ${checked.has(n.toLowerCase()) ? html`checked` : ''}>${n}</label>`)}</div></div>` : '';
+};
+export const pickedAlsoIn = () => [...document.querySelectorAll('#eal input:checked')].map((b) => b.value);
+
 // The chosen collection name, or '' when "new" was picked without a name.
 export const pickedCollection = (id) => $(`#${id}`).value || $(`#${id}-new`).value.trim();
 export const NEW_COLLECTION_MISSING = 'Bitte einen Namen für die neue Sammlung eingeben.';
@@ -243,16 +256,16 @@ function overview() {
 function collectionView() {
   const all = state.coll === '*';
   const coll = collections.find((c) => c.name === state.coll);
-  const inCollection = all ? recipes : recipes.filter((r) => r.collection.toLowerCase() === state.coll.toLowerCase());
+  const inThis = all ? recipes : recipes.filter((r) => inCollection(r, state.coll));
   // Tags of these recipes, most used first; one spelling per tag.
   const counts = new Map();
-  inCollection.flatMap((r) => r.tags).forEach((t) => {
+  inThis.flatMap((r) => r.tags).forEach((t) => {
     const k = t.toLowerCase();
     counts.set(k, { name: counts.get(k)?.name || t, n: (counts.get(k)?.n || 0) + 1 });
   });
   const tags = [...counts.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'de')).map((t) => t.name);
   const activeTag = tag && counts.has(tag.toLowerCase()) ? tag : null;
-  const shown = inCollection.filter((r) => (!topRated || (r.rating || 0) >= TOP_RATING) && (!activeTag || hasTag(r, activeTag)))
+  const shown = inThis.filter((r) => (!topRated || (r.rating || 0) >= TOP_RATING) && (!activeTag || hasTag(r, activeTag)))
     .sort(SORTS[sort].compare);
   const editable = !all && state.coll !== DEFAULT_COLLECTION;
   return html`
@@ -348,7 +361,8 @@ on('restoreBackup', async (el) => {
 
 on('deleteCollection', async (el) => {
   const c = byId(el.dataset.id);
-  const moved = c.count ? ` ${recipeCount(c.count)} ${c.count === 1 ? 'wird' : 'werden'} nach „${DEFAULT_COLLECTION}“ verschoben.` : '';
+  // Recipes in other collections too stay there (decision 0071); only the others move.
+  const moved = c.alone ? ` ${recipeCount(c.alone)} ${c.alone === 1 ? 'wird' : 'werden'} nach „${DEFAULT_COLLECTION}“ verschoben.` : '';
   if (!(await ask(`Sammlung „${c.name}“ löschen?${moved}`, { ok: 'Löschen', danger: true }))) return;
   await api('collections/' + c.id, 'DELETE');
   state.coll = null;

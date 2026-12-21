@@ -16,6 +16,7 @@ def parse_recipe(r):
     r["steps"] = json.loads(r["steps"])
     r["tags"] = json.loads(r.get("tags") or "[]")
     r["facts"] = json.loads(r.get("facts") or "null")
+    r["also_in"] = json.loads(r.get("also_in") or "[]")  # the other collections (decision 0071)
     return r
 
 

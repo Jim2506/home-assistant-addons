@@ -7,7 +7,9 @@ import { importEvents, trackImport } from '../imports.js';
 import { shrinkPhoto, toBase64 } from '../photos.js';
 import { ingredientProductDialog } from './products.js';
 import { checkDialog } from './check.js';
-import { NEW_COLLECTION_MISSING, collectionPicker, currentCollection, pickedCollection } from './collections.js';
+import {
+  NEW_COLLECTION_MISSING, alsoInPicker, collectionPicker, currentCollection, pickedAlsoIn, pickedCollection, recipeCollections,
+} from './collections.js';
 
 // --- Detail -------------------------------------------------------------------------------
 // Opened from the planner (data-servings set), amounts are scaled to the planned servings and
@@ -60,7 +62,7 @@ export async function showRecipe(id, servings, view = servings) {
       </span>
       ${r.servings_guessed && !servings ? html`<button class="chip warn" data-act="editRecipe" data-id="${r.id}"
         title="Das Rezept nennt keine Portionen; angenommen sind ${r.servings}. Im Editor prüfen.">Portionen geschätzt</button>` : ''}
-      <span class="chip">${icon('folder')}${r.collection}</span>
+      ${recipeCollections(r).map((c) => html`<span class="chip">${icon('folder')}${c}</span>`)}
       ${r.tags.map((t) => html`<span class="chip">${icon('tag')}${t}</span>`)}
       ${source}
     </div>
@@ -365,7 +367,7 @@ async function savePhoto(id) {
 
 async function editRecipe(id) {
   const [, collections, r] = await Promise.all([loadMeta(), api('collections'), id ? api('recipes/' + id) : null]);
-  const v = r || { title: '', servings: 2, collection: currentCollection(), source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null };
+  const v = r || { title: '', servings: 2, collection: currentCollection(), also_in: [], source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null };
   photoChange = null;
   editTidied = false;
   editFacts = v.facts || null;
@@ -387,6 +389,7 @@ async function editRecipe(id) {
         ? html`<span class="hint">Nicht im Rezept angegeben, bitte prüfen.</span>` : ''}</label>
       <label>Sammlung${collectionPicker('ec', collections.map((c) => c.name), v.collection)}</label>
     </div>
+    ${alsoInPicker(collections.map((c) => c.name), v.collection, v.also_in)}
     <label>Schlagwörter (mit Komma getrennt)<input id="etg" placeholder="z. B. schnell, vegetarisch" value="${v.tags.join(', ')}"></label>
     <label>Quelle (Link, optional)<input id="eu" type="url" value="${v.source_url}"></label>
     <h4>Zutaten</h4>
@@ -454,6 +457,7 @@ function readEditor() {
     title: $('#et').value.trim(),
     servings: +$('#es').value,
     collection: pickedCollection('ec'),
+    also_in: pickedAlsoIn(),
     source_url: $('#eu').value.trim() || null,
     ingredients,
     steps: $('#ez').value.split('\n').map((s) => s.trim()).filter(Boolean),

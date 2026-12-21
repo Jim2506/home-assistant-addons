@@ -12,6 +12,7 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 IngredientName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 TagName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
+CollectionName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 PlanTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Per100 = Annotated[float, Field(ge=0, le=100)]
 
@@ -82,6 +83,7 @@ class RecipeIn(BaseModel):
     tags: list[TagName] | None = Field(None, max_length=20)  # None keeps the stored tags
     facts: FactsIn | None = None  # omitted: kept; null or no values: removed
     tidied: bool | None = None  # true: the editor took the tidied ingredients (decision 0068); else kept
+    also_in: list[CollectionName] | None = Field(None, max_length=50)  # other collections (0071); None keeps them
 
     @field_validator("tags")
     @classmethod
@@ -296,7 +298,7 @@ class EatenIn(BaseModel):
 # --- Collections and ingredients -------------------------------------------------------
 
 class CollectionIn(BaseModel):
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    name: CollectionName
 
 
 class TidyIn(BaseModel):
@@ -398,7 +400,7 @@ FIELD_LABELS = {
     "names": "Zutaten", "target": "Neuer Name", "rating": "Bewertung", "prep": "Zubereitungshinweis",
     "tags": "Schlagwörter", "force": "Trotzdem importieren", "meal_prep": "Meal Prep",
     "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen",
-    "tidied": "Aufgeräumt", "a": "Rezept", "b": "Rezept", "batch": "Batch",
+    "tidied": "Aufgeräumt", "a": "Rezept", "b": "Rezept", "batch": "Batch", "also_in": "Auch in",
     "facts": "Zeiten und Nährwerte", "prep_minutes": "Arbeitszeit", "cook_minutes": "Koch-/Backzeit", "kcal": "kcal",
     "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett", "excluded": "Weggelassene Zutaten", "have": "Vorrat",
     "recipes": "Rezepte", "skip": "Schon vorgeschlagen",

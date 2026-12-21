@@ -477,3 +477,7 @@ dialog :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; } /* a dialog start
 .dupes { display: flex; flex-direction: column; gap: 6px; flex: 1 1 100%; }
 .dupe { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .dupe img, .dupe .ph { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; flex: none; font-size: 18px; }
+/* Editor: the other collections of a recipe (decision 0071) */
+.also-in { margin: 4px 0 8px; }
+.also-in > span { font-size: 14px; color: var(--secondary-text-color); }
+.also-in .chips { margin-top: 4px; }
