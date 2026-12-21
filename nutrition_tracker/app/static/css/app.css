@@ -179,6 +179,7 @@ button.chip { margin-top: 6px; }
 /* Dialogs */
 dialog {
   --pad: 24px;
+  --pad-end: var(--pad); /* below the content: on a phone's bottom sheet it includes the system bar */
   border: 0; border-radius: 28px; padding: var(--pad); width: min(92vw, 480px); max-height: 88vh; overflow: auto; overscroll-behavior: contain;
   background: var(--card-background-color); color: var(--primary-text-color); box-shadow: 0 8px 32px var(--shadow-color);
 }
@@ -187,7 +188,8 @@ dialog {
   #dlg {
     --pad: 20px;
     width: 100%; max-width: 100%; margin: auto 0 0; max-height: 94vh; border-radius: 28px 28px 0 0;
-    padding-bottom: calc(var(--pad) + var(--safe-bottom));
+    --pad-end: calc(var(--pad) + var(--safe-bottom));
+    padding-bottom: var(--pad-end);
   }
 }
 #ask { width: min(88vw, 360px); }
@@ -199,10 +201,10 @@ dialog label { display: block; margin-top: 8px; font-size: 13px; color: var(--se
 dialog label :is(input, select, textarea) { font-size: 16px; color: var(--primary-text-color); } /* below 16px iOS zooms in on focus */
 /* Actions that stay visible at the bottom of a long dialog */
 .actions.sticky {
-  position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; margin: 20px calc(-1 * var(--pad)) calc(-1 * var(--pad));
-  padding: 12px var(--pad) var(--pad); background: var(--card-background-color); border-top: 1px solid var(--divider-color);
+  /* flush with the sheet's lower edge, also over the system bar: offset and margin by the whole end padding */
+  position: sticky; bottom: calc(-1 * var(--pad-end)); z-index: 1; margin: 20px calc(-1 * var(--pad)) calc(-1 * var(--pad-end));
+  padding: 12px var(--pad) var(--pad-end); background: var(--card-background-color); border-top: 1px solid var(--divider-color);
 }
-#dlg .actions.sticky { padding-bottom: calc(var(--pad) + var(--safe-bottom)); }
 .btn.destructive { background: var(--error-color); color: var(--text-primary-color); }
 .small-print { font-size: 13px; }
 /* Product photo */

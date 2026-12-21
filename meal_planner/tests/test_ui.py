@@ -2120,3 +2120,45 @@ def test_a_recipe_in_several_collections(open_page, client):
     expect(pg.locator(".tile", has_text="Schnell")).to_contain_text("2")
     pg.locator(".tile", has_text="Schnell").click()
     expect(pg.locator(".card")).to_have_count(2)
+
+
+def test_sticky_actions_flush_with_the_bottom(open_page, client):
+    """Phones with a system bar below the page (theme.js sets --safe-bottom from HA's insets): the buttons
+    at the bottom of a sheet sit on its lower edge, with the inset below them inside their own bar, both in
+    a long sheet that scrolls and in cooking mode."""
+    seed_recipe(client, "Linsensuppe")
+    pg = open_page()
+    pg.evaluate("document.documentElement.style.setProperty('--safe-bottom', '34px')")
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    gap = "() => { const d = $('#dlg').getBoundingClientRect(), a = $('#dlg .actions.sticky').getBoundingClientRect(); return Math.round(d.bottom - a.bottom); }"
+    gap = gap.replace("$(", "document.querySelector(")
+    assert pg.evaluate(gap) == 0
+    assert pg.evaluate("document.querySelector('#dlg').scrollHeight > document.querySelector('#dlg').clientHeight")  # it scrolls
+    pg.evaluate("document.querySelector('#dlg').scrollTop = 200")
+    assert pg.evaluate(gap) == 0
+    pg.click("#dlg .actions >> text=Abbrechen")
+    pg.click("dialog >> text=Kochmodus")
+    expect(pg.locator("#dlg")).to_have_class("cooking")
+    assert pg.evaluate(gap) == 0
+
+
+def test_cooking_mode_keeps_the_screen_on_without_wake_lock(browser, base_url, client):  # noqa: F811
+    """Over plain http the browser has no Wake Lock API: a muted video plays while cooking instead."""
+    seed_recipe(client, "Linsensuppe")
+    context = browser.new_context(viewport=PHONE)
+    context.add_init_script("delete Navigator.prototype.wakeLock")
+    pg = context.new_page()
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.goto(base_url)
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    expect(pg.locator(".cook-awake")).to_be_visible()
+    pg.wait_for_function("(v => v && !v.paused && v.currentTime > 0)(document.querySelector('video.awake'))")
+    pg.click("dialog [aria-label='Kochmodus beenden']")
+    pg.wait_for_function("document.querySelector('video.awake').paused")
+    context.close()
+    assert errors == []

@@ -775,3 +775,14 @@ def test_js_values_of_an_entry_as_the_server_computes_them(js):
     assert (entry["slot"], entry["grams"], entry["kcal"], entry["protein"], entry["sugar"]) == ("morning", 60, 228, 48, None)
     quick = js("store.js", "entryOf", "e2", {"day": "2026-12-21", "time": "19:30", "name": "Kuchen", "kcal": 412.36})
     assert (quick["slot"], quick["kcal"], quick["grams"], quick["basis"]) == ("evening", 412.4, None, None)
+
+
+def test_sticky_actions_flush_with_the_bottom(page):
+    """Phones with a system bar below the page (theme.js sets --safe-bottom from HA's insets): the buttons
+    at the bottom of a sheet sit on its lower edge, with the inset below them inside their own bar."""
+    page.evaluate("document.documentElement.style.setProperty('--safe-bottom', '34px')")
+    page.get_by_role("button", name="Rezepte").click()
+    page.get_by_role("button", name="Neues Rezept").click()
+    expect(page.locator("#dlg .actions.sticky")).to_be_visible()
+    assert page.evaluate("""() => { const d = document.querySelector('#dlg').getBoundingClientRect();
+        return Math.round(d.bottom - document.querySelector('#dlg .actions.sticky').getBoundingClientRect().bottom); }""") == 0

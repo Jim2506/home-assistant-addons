@@ -229,22 +229,41 @@ document.addEventListener('visibilitychange', () => {
 syncTimers();
 setInterval(syncTimers, SYNC_MS);
 
-async function keepAwake() {
-  if (lock || !navigator.wakeLock) return;
-  try {
-    lock = await navigator.wakeLock.request('screen');
-    lock.addEventListener('release', () => { lock = null; });
-  } catch {
-    lock = null; // denied (battery saver, not visible): the screen just times out as usual
+// The screen stays on while cooking: the Wake Lock API where the browser offers it, which it does only
+// over HTTPS. Over plain http (Home Assistant at http://homeassistant.local:8123), or when the lock is
+// refused, a tiny muted video plays on a loop out of sight: phones don't dim while a video plays.
+let video = null;
+function playVideo() {
+  if (!video) {
+    video = Object.assign(document.createElement('video'), { src: 'media/awake.mp4', muted: true, loop: true, playsInline: true });
+    video.setAttribute('playsinline', '');
+    video.setAttribute('aria-hidden', 'true');
+    video.className = 'awake';
+    document.body.append(video);
   }
+  video.play().catch(() => {}); // refused too: the screen times out as usual
+}
+async function keepAwake() {
+  if (lock) return;
+  if (navigator.wakeLock) {
+    try {
+      lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => { lock = null; });
+      return;
+    } catch {
+      lock = null; // denied (battery saver, not visible): the video instead
+    }
+  }
+  playVideo();
 }
 function letSleep() {
   cook = null;
   lock?.release().catch(() => {});
   lock = null;
+  video?.pause();
   renderTimers();
 }
-// The browser drops the lock when the page is hidden; take it again on return.
+// The browser drops the lock (and pauses the video) when the page is hidden; take it again on return.
 document.addEventListener('visibilitychange', () => { if (cook && !document.hidden) keepAwake(); });
 
 function show() {
@@ -266,7 +285,7 @@ function show() {
       <ul class="ingredients">${r.ingredients.map((i) => html`
         <li><span class="amt">${i.amount == null ? '' : fmt(i.amount * factor, i.unit)}</span> <span>${i.name}${i.prep ? html` <small>${i.prep}</small>` : ''}</span></li>`)}</ul>
     </details>
-    ${navigator.wakeLock ? html`<p class="mut cook-awake">Der Bildschirm bleibt an, solange der Kochmodus offen ist.</p>` : ''}
+    <p class="mut cook-awake">Der Bildschirm bleibt an, solange der Kochmodus offen ist.</p>
     <div class="actions sticky">
       <button class="btn secondary" data-act="cookStep" data-delta="-1" ${step === 0 ? html`disabled` : ''}>${icon('prev')}Zurück</button>
       ${last
