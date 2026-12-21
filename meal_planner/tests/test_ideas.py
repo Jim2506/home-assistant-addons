@@ -115,7 +115,7 @@ def test_a_week_is_filled_from_chosen_collections_in_one_slot_for_the_household(
     assert all(p["meal"] == "Mittag" and p["servings"] == 3 for p in filled)
     assert dinner not in r["ids"]
     # Kept for next time, with the collection's own spelling
-    assert client.get("/api/plan/fill").json() == {"collections": ["Mittag"], "meal": "Mittag", "servings": 3}
+    assert client.get("/api/plan/fill").json() == {"collections": ["Mittag"], "meal": "Mittag"}
 
     # Lunch is planned now: a second fill for lunch finds no free day; for dinner it would
     again = client.post("/api/plan/fill", json={"start": start.isoformat(), "collections": ["Mittag"], "meal": "Mittag"}).json()
@@ -147,7 +147,7 @@ def test_fill_choices_are_checked(client):
     start = TODAY.isoformat()
     assert client.post("/api/plan/fill", json={"start": start, "meal": "Mitternacht"}).status_code == 422
     assert client.post("/api/plan/fill", json={"start": start, "servings": 0}).status_code == 422
-    assert client.get("/api/plan/fill").json() == {"collections": [], "meal": None, "servings": None}
+    assert client.get("/api/plan/fill").json() == {"collections": [], "meal": None}
 
 
 def test_swapping_an_entry_takes_the_next_suggestion(client, make_recipe):

@@ -1,6 +1,6 @@
 # 0073: Woche füllen: collections, meal slot and servings
 
-- **Status:** accepted
+- **Status:** accepted; the stored servings superseded by [0074](0074-household-size.md)
 - **Date:** 2026-12-21
 - **Context of:** [0064](0064-planning-and-cooking.md) ("Woche füllen" in one tap), [0030](0030-kitchen-batch-2.md) (meal slots), [0071](0071-several-collections.md) (several collections)
 

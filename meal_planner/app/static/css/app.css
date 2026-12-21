@@ -489,6 +489,7 @@ dialog :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; } /* a dialog start
 .list.menu button.row { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 .list.menu .row > .i { color: var(--primary-color); }
 .list.menu .row > .i:last-child { color: var(--secondary-text-color); }
+.list.menu .row span small { display: block; }
 .row.hint > .i { color: var(--primary-color); flex: none; }
 .row.hint .chip { margin-top: 0; flex: none; }
 .fab {

@@ -2,6 +2,7 @@
 import { installActions, render } from './core.js';
 import { icon } from './icons.js';
 import { resumeImports } from './imports.js';
+import { household } from './household.js';
 import { followHaTheme } from './theme.js';
 import './views/planner.js';
 import './views/collections.js';
@@ -17,4 +18,4 @@ document.querySelectorAll('nav [data-icon]').forEach((el) => { el.innerHTML = St
 installActions();
 startSync();
 resumeImports(); // imports started before a reload are still announced
-render();
+household().finally(render); // the default servings (decision 0074) before the first recipe is shown

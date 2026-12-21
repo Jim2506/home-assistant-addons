@@ -7,6 +7,7 @@ import json
 from fastapi import APIRouter, HTTPException
 
 from app.db import run, tx
+from app.household import default_servings
 from app.models import CheckByKeyIn, ItemIn, ListRecipeIn, ListServingsIn, PantryIn, RangeIn, RestoreIn
 from app.names import name_key
 from app.nutrition import linked_products, product_label
@@ -67,7 +68,7 @@ def add_list_recipe(b: ListRecipeIn):
             if not r:
                 raise HTTPException(404, "Rezept nicht gefunden")
             lid = run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(NULL,?,?,?)",
-                      b.recipe_id, b.servings or r[0]["servings"] or 1, excluded_json(c, b.recipe_id, b.excluded))
+                      b.recipe_id, b.servings or default_servings(c, r[0]["servings"]), excluded_json(c, b.recipe_id, b.excluded))
         else:
             raise HTTPException(400, "Planeintrag oder Rezept nötig")
         rebuild_list(c)

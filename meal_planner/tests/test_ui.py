@@ -973,18 +973,30 @@ def test_what_can_i_cook_with_what_is_at_home(open_page, client):
 
 
 def test_fill_the_week_from_one_collection_for_lunch(open_page, client):
-    """Decision 0073: the sheet's choices go into the plan and come back next time."""
+    """Decisions 0073, 0074: the household size comes from the ⋮ menu; the sheet's choices go into the plan
+    and come back next time."""
     client.post("/api/collections", json={"name": "Mittag"})
     seed_recipe(client, "Tomatensuppe", collection="Mittag", ingredients=ings(("Tomaten", 800, "g", "Obst & Gemüse")))
     seed_recipe(client, "Linseneintopf", collection="Mittag", ingredients=ings(("Linsen", 300, "g", "Nudeln, Reis & Getreide")))
     seed_recipe(client, "Käsekuchen", ingredients=ings(("Quark", 500, "g", "Milch, Käse & Eier")))
     pg = open_page()
+    more(pg, "Haushalt")
+    pg.fill("#hh", "3")
+    pg.click("#dlg >> text=Speichern")
+    expect(pg.locator("#dlg .menu")).to_contain_text("3 Personen")
+    pg.click("#dlg >> text=Schließen")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    pg.click(".tile >> text=Mittag")
+    pg.click(".card >> text=Tomatensuppe")
+    expect(pg.locator("#rs")).to_have_text("3 Portionen")  # the recipe makes 2
+    pg.click("#dlg [aria-label=Schließen]")
+    expect(pg.locator("#dlg")).to_be_hidden()
     pg.click("nav >> text=Planer")
     pg.click("[aria-label='Nächste Woche']")
     pg.click("text=Woche füllen")
+    expect(pg.locator("#fwp")).to_have_value("3")
     pg.click("#fwc >> text=Mittag")
     pg.select_option("#fwm", "Mittag")
-    pg.fill("#fwp", "3")
     pg.click("#dlg .actions >> text=Füllen")
     expect(pg.locator("#toast")).to_contain_text("2 Gerichte eingeplant")
     cards = pg.locator(".card.meal")
@@ -2075,6 +2087,7 @@ def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatc
         f"save_facts-{rid}": {"prep_minutes": 10, "cook_minutes": 5},
         "save_values-0": {"ingredients": [{"name": n, "kcal": 80, "grams_per_unit": []} for n in ("Kartoffeln", "Sahne")]}})
     pg = open_page()
+    expect(pg.locator("#more-dot")).to_be_visible()  # the hint has arrived
     pg.click("[aria-label=Mehr]")
     pg.click("#dlg .hint >> text=Ermitteln")
     expect(pg.locator("#dlg")).to_contain_text("Im Batch kostet es die Hälfte.")

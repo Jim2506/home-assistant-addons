@@ -2,7 +2,8 @@
 
 ## 0.36.0
 
-- "Woche füllen" asks first: from which collections (none ticked: all), for which meal (e.g. only "Mittag"; a day with a dinner still gets a lunch) and for how many servings (e.g. 3 for a household of three, so the shopping list buys for 3, not for each recipe's own count). The choices are kept for next time, on every phone, and "Anderes Rezept" stays within the same collections.
+- "Woche füllen" asks first: from which collections (none ticked: all), for which meal (e.g. only "Mittag"; a day with a dinner still gets a lunch) and for how many servings. The collections and the meal are kept for next time, on every phone, and "Anderes Rezept" stays within the same collections.
+- "Haushalt" in the "⋮" menu of Sammlungen: how many people eat. Recipes open at that many servings, and planning, the shopping list, the suggestions and "Woche füllen" start from it, whatever the recipe was written for; so a household of three plans and buys for 3, not for 4 one day and 2 the next. Empty keeps each recipe's own servings.
 
 ## 0.35.0
 

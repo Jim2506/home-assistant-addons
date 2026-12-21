@@ -158,6 +158,10 @@ class PlanFillIn(BaseModel):
     servings: int | None = Field(None, ge=1, le=100)  # for every new entry; None: the recipe's
 
 
+class HouseholdIn(BaseModel):
+    persons: int | None = Field(None, ge=1, le=20)  # None: each recipe's own servings (decision 0074)
+
+
 class PlanSwapIn(BaseModel):
     skip: list[int] = Field(default_factory=list, max_length=200)  # recipes offered before for this entry
 
@@ -414,5 +418,5 @@ FIELD_LABELS = {
     "eid": "Eintrag", "items": "Artikel", "to_taste": "Nach Belieben", "manual": "Von Hand", "cleared": "Entfernt",
     "id": "Nummer", "version": "Version", "plan": "Plan", "shopping": "Einkaufsliste", "estimates": "Nährwert-Schätzungen",
     "unit_grams": "Gramm pro Einheit", "manual_history": "Häufig von Hand", "count": "Anzahl",
-    "servings_guessed": "Portionen geschätzt", "collections": "Sammlungen",
+    "servings_guessed": "Portionen geschätzt", "collections": "Sammlungen", "persons": "Personen",
 }

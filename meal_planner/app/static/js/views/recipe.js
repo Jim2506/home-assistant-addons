@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { $, ask, closeDialog, on, openDialog, render, state, toast } from '../core.js';
 import { addDays, fmt, html, iso, minutes, monday, num, parseAmount, placeholder, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
+import { defaultServings, household } from '../household.js';
 import { importEvents, trackImport } from '../imports.js';
 import { shrinkPhoto, toBase64 } from '../photos.js';
 import { ingredientProductDialog } from './products.js';
@@ -40,8 +41,8 @@ on('ingredientProduct', (el) => {
 });
 
 export async function showRecipe(id, servings, view = servings) {
-  const r = await api('recipes/' + id);
-  shown = { r, servings: view || r.servings, planned: servings };
+  const [r] = await Promise.all([api('recipes/' + id), household()]);
+  shown = { r, servings: view || defaultServings(r), planned: servings }; // the household's servings (decision 0074)
   const source = /^https?:\/\//.test(r.source_url || '')
     ? html`<a class="chip" href="${r.source_url}" target="_blank" rel="noopener">${icon('external')}Original</a>` : '';
   openDialog(html`
@@ -212,7 +213,7 @@ export function planForm({ recipeId, servings, recipes, start = new Date(), day 
       <button class="chip ${free ? 'on' : ''}" data-act="planMode" data-free="1" aria-pressed="${free ? 'true' : 'false'}">${icon('note')}Ohne Rezept</button>
     </div>
     <label class="for-recipe" ${free ? html`hidden` : ''}>Rezept<select id="pr" data-change="planRecipeChanged">${recipes.map((r) => html`
-      <option value="${r.id}" data-servings="${r.servings}" ${r.id === recipeId ? html`selected` : ''}>${r.title}</option>`)}</select></label>
+      <option value="${r.id}" data-servings="${defaultServings(r)}" ${r.id === recipeId ? html`selected` : ''}>${r.title}</option>`)}</select></label>
     <label class="for-free" ${free ? '' : html`hidden`}>Was gibt es?<input id="pt" maxlength="100" placeholder="z. B. Essen bei Oma, Pizza bestellen"></label>` : ''}
     <div class="two">
       <label class="for-recipe" ${free ? html`hidden` : ''}>Portionen pro Tag<input id="ps" inputmode="numeric" value="${servings ?? ''}"></label>
@@ -367,7 +368,7 @@ async function savePhoto(id) {
 
 async function editRecipe(id) {
   const [, collections, r] = await Promise.all([loadMeta(), api('collections'), id ? api('recipes/' + id) : null]);
-  const v = r || { title: '', servings: 2, collection: currentCollection(), also_in: [], source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null };
+  const v = r || { title: '', servings: defaultServings({ servings: 2 }), collection: currentCollection(), also_in: [], source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null };
   photoChange = null;
   editTidied = false;
   editFacts = v.facts || null;

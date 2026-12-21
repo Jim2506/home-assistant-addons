@@ -11,6 +11,7 @@ from datetime import date, timedelta
 
 from app import similar
 from app.db import run
+from app.household import default_servings
 from app.names import name_key
 from app.plan import NEVER_COOKED_DAYS, RECENT_DAYS, insert_plan
 from app.shopping import excluded_json, pantry_names, rebuild_list
@@ -126,12 +127,13 @@ def with_what(c, have, today=None):
 # --- A week in one tap ------------------------------------------------------------------------------
 
 FILL_KEY = "fill_week"  # settings: the choices of the last "Woche füllen" (decision 0073)
-FILL_DEFAULTS = {"collections": [], "meal": None, "servings": None}
+FILL_DEFAULTS = {"collections": [], "meal": None}
 
 
 def stored_fill_options(c):
     rows = run(c, "SELECT value FROM settings WHERE key=?", FILL_KEY)
-    return FILL_DEFAULTS | (json.loads(rows[0]["value"]) if rows else {})
+    stored = json.loads(rows[0]["value"]) if rows else {}
+    return {k: stored.get(k, v) for k, v in FILL_DEFAULTS.items()}  # servings went to the household (0074)
 
 
 def fill_options(c):
@@ -142,17 +144,16 @@ def fill_options(c):
     return options
 
 
-def store_fill_options(c, collections, meal, servings):
+def store_fill_options(c, collections, meal):
     run(c, "INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", FILL_KEY,
-        json.dumps({"collections": collections, "meal": meal, "servings": servings}, ensure_ascii=False))
+        json.dumps({"collections": collections, "meal": meal}, ensure_ascii=False))
 
 
 def rename_in_fill_options(c, old, new):
     """A renamed collection stays chosen for "Woche füllen"."""
     options = stored_fill_options(c)
     if any(name_key(n) == name_key(old) for n in options["collections"]):
-        store_fill_options(c, [new if name_key(n) == name_key(old) else n for n in options["collections"]],
-                           options["meal"], options["servings"])
+        store_fill_options(c, [new if name_key(n) == name_key(old) else n for n in options["collections"]], options["meal"])
 
 
 def in_collections(r, keys):
@@ -175,7 +176,8 @@ def fill_week(c, start, days=7, today=None, collections=(), meal=None, servings=
     order, skipping a recipe whose main ingredient the week already has. A day stays empty when no
     suggestion fits. collections: only recipes from these (none: all). meal: the slot of the new entries;
     a day is free when it has no entry for that slot and none without a slot (no meal: nothing at all).
-    servings: for every new entry (none: the recipe's). Returns the new plan entry ids and the days left empty."""
+    servings: for every new entry (none: the household's, else the recipe's; decision 0074).
+    Returns the new plan entry ids and the days left empty."""
     today = today or date.today()
     end = start + timedelta(days=days)
     taken = {r["day"] for r in run(c, "SELECT DISTINCT day FROM plan WHERE day>=? AND day<? AND (? IS NULL OR meal IS NULL OR meal=?)",
@@ -194,7 +196,7 @@ def fill_week(c, start, days=7, today=None, collections=(), meal=None, servings=
                 pool.remove(pick)
                 keys.add(main_key(pick["ingredients"]))
                 keys.discard(None)
-                ids.append(insert_plan(c, day, pick["id"], servings or pick["servings"] or 1, meal=meal))
+                ids.append(insert_plan(c, day, pick["id"], servings or default_servings(c, pick["servings"]), meal=meal))
         day += timedelta(days=1)
     return ids, empty
 

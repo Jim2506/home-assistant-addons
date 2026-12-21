@@ -4,6 +4,7 @@ import { $, ask, closeDialog, on, openDialog, registerView, render, state, toast
 import { html, minutes, placeholder, recipeCount, thumb, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { batchText, chooseRun, pollAfter } from '../bulk.js';
+import { household, householdNow, setHousehold } from '../household.js';
 import { checkImports, importEvents, runningImports } from '../imports.js';
 
 export const DEFAULT_COLLECTION = 'Unsortiert';
@@ -94,7 +95,8 @@ function moreMenu() {
   openDialog(html`
     <h3>Mehr</h3>
     <div class="list menu">${MORE.map(([tab, ic, label]) => html`
-      <button class="row" data-act="moreGo" data-tab="${tab || ''}">${icon(ic)}<span>${label}</span>${icon('next')}</button>`)}</div>
+      <button class="row" data-act="moreGo" data-tab="${tab || ''}">${icon(ic)}<span>${label}</span>${icon('next')}</button>`)}
+      <button class="row" data-act="householdDialog">${icon('people')}<span>Haushalt<small class="mut">${householdText()}</small></span>${icon('next')}</button></div>
     ${hints.length ? html`<h4>Hinweise</h4><div class="list">${hints}</div>` : ''}
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Schließen</button></div>`);
   remember(FACTS_HIDDEN, facts.missing);
@@ -102,6 +104,25 @@ function moreMenu() {
   showDot();
 }
 on('moreMenu', moreMenu);
+
+// How many people eat (decision 0074): the default servings everywhere.
+const householdText = () => (householdNow() ? `${householdNow()} ${householdNow() === 1 ? 'Person' : 'Personen'}` : 'Portionen wie im Rezept');
+on('householdDialog', async () => {
+  const persons = await household();
+  openDialog(html`
+    <h3>Haushalt</h3>
+    <p class="mut">So viele Portionen schlägt der Essensplaner vor: beim Ansehen eines Rezepts, beim Einplanen, für die Einkaufsliste und bei „Woche füllen“. Leer lassen nimmt die Portionen aus dem Rezept.</p>
+    <label>Personen im Haushalt<input id="hh" inputmode="numeric" enterkeyhint="done" data-enter="saveHousehold" value="${persons ?? ''}" placeholder="wie im Rezept"></label>
+    <div class="actions"><button class="btn secondary" data-act="moreMenu">Zurück</button>
+      <button class="btn" data-act="saveHousehold">Speichern</button></div>`);
+});
+on('saveHousehold', async () => {
+  const value = $('#hh').value.trim();
+  if (value && !(Number.isInteger(+value) && +value >= 1 && +value <= 20)) return toast('Personen: eine Zahl von 1 bis 20.');
+  await setHousehold(value ? +value : null);
+  toast(value ? `Rezepte werden für ${householdText()} vorgeschlagen.` : 'Portionen wieder wie im Rezept.');
+  return moreMenu();
+});
 on('moreGo', (el) => {
   if (!el.dataset.tab) return backupDialog();
   closeDialog();
