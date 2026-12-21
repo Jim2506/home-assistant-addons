@@ -129,10 +129,66 @@ const runTimers = () => {
   ticker ||= setInterval(tick, 1000);
   tick();
 };
-// The server's copy of a timer (decision 0062). Best effort: offline or outside HA the page still rings.
+// The server's copy of a timer (decision 0062). Best effort: offline the page still rings. shared: the server
+// instance that has it, so it ends here too when it is stopped on another device; after a restart of the
+// add-on (another instance) it is sent again.
 const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
-const report = (t) => api(`timers/${t.key}`, 'PUT', { seconds: Math.max(1, left(t)), label: t.label, recipe: t.recipe || '' }).catch(() => {});
+let sending = 0; // reports on their way: until they arrive, the server's list is older than this page
+async function report(t) {
+  sending++;
+  try {
+    const { instance } = await api(`timers/${t.key}`, 'PUT', { seconds: Math.max(1, left(t)), label: t.label, recipe: t.recipe || '' });
+    t.shared = instance || false;
+    saveTimers();
+  } catch { /* offline: it rings here all the same */ } finally {
+    sending--;
+  }
+}
 const unreport = (t) => t?.key && api(`timers/${t.key}`, 'DELETE').catch(() => {});
+
+// Timers of the other devices (decision 0067): the server's list, merged into this page's. A timer started
+// elsewhere is added, a changed one takes the new end, one stopped elsewhere goes; one that is about to end
+// stays, so it rings here too.
+const DRIFT_MS = 2000; // differences below this are the request's delay, not a change
+export function mergeTimers(mine, { instance, timers: theirs }, now, nextId) {
+  const byKey = new Map(theirs.map((s) => [s.key, s]));
+  const out = mine
+    .map((t) => (t.shared && t.shared !== instance ? { ...t, shared: false } : t)) // the add-on restarted: send again
+    .filter((t) => !(t.shared && t.key && !byKey.has(t.key) && t.end - now > DRIFT_MS))
+    .map((t) => {
+      const s = byKey.get(t.key);
+      if (!s) return t;
+      const end = now + s.seconds * 1000;
+      return { ...t, end: Math.abs(end - t.end) > DRIFT_MS ? end : t.end, shared: instance };
+    });
+  for (const s of theirs) {
+    if (!out.some((t) => t.key === s.key) && s.seconds > 0) {
+      out.push({ id: nextId++, key: s.key, label: s.label, recipe: s.recipe, end: now + s.seconds * 1000, shared: instance });
+    }
+  }
+  return out;
+}
+const SYNC_MS = 15000;
+async function syncTimers() {
+  if (document.hidden) return;
+  timers.filter((t) => t.key && !t.shared && left(t) > 0).forEach(report); // started offline: tell the others now
+  if (sending) return;
+  let theirs;
+  try {
+    theirs = await api('timers');
+  } catch {
+    return; // offline: the timers here keep running
+  }
+  if (sending || !Array.isArray(theirs?.timers)) return;
+  const merged = mergeTimers(timers, theirs, Date.now(), nextTimer);
+  if (JSON.stringify(merged) === JSON.stringify(timers)) return;
+  if (merged.some((t) => t.key && !t.shared && left(t) > 0)) setTimeout(syncTimers, 0); // send them right away
+  nextTimer = Math.max(nextTimer, ...merged.map((t) => t.id + 1));
+  timers = merged;
+  saveTimers();
+  renderTimers();
+  if (timers.length) runTimers();
+}
 on('startTimer', (el) => {
   unlockAudio();
   const t = { id: nextTimer++, key: newKey(), label: el.dataset.label, recipe: el.dataset.recipe, end: Date.now() + el.dataset.seconds * 1000 };
@@ -165,7 +221,13 @@ if (timers.length) {
   renderTimers();
   runTimers();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && timers.length) runTimers(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (timers.length) runTimers();
+  syncTimers();
+});
+syncTimers();
+setInterval(syncTimers, SYNC_MS);
 
 async function keepAwake() {
   if (lock || !navigator.wakeLock) return;

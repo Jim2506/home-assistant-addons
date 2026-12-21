@@ -55,7 +55,7 @@ The UI is German. Code and developer docs are English. The user guides are [meal
 - **Products:** scan the barcode of what you actually buy (values from Open Food Facts, or read from photos of the package) and link it to recipe ingredients; recipe nutrition is calculated from the ingredients, so "Frischkäse" counts as your Frischkäse light.
 - **Servings:** a stepper scales all amounts.
 - **Editing:** an editor with ingredient suggestions.
-- **Cooking mode:** one step at a time in large type, and the screen stays on. A time mentioned in a step ("20 Minuten köcheln") gets a timer button. Timers can be extended or shortened, keep running across steps and after a reload, and ring and vibrate at the end.
+- **Cooking mode:** one step at a time in large type, and the screen stays on. A time mentioned in a step ("20 Minuten köcheln") gets a timer button. Timers can be extended or shortened, keep running across steps and after a reload, show on every device (start on the phone, see it on the kitchen tablet), and ring and vibrate at the end.
 - **Ingredients page:** merge near-duplicate ingredient names (it suggests them, including synonyms like Möhre / Karotte), and mark pantry staples.
 - **Backup:** download everything (recipes with photos, plan, shopping list, pantry, products, nutrition estimates) as one file and restore it on another installation.
 

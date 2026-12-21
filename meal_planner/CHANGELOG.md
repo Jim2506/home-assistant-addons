@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.31.0
+
+- Cooking timers run on every device: a timer started on the phone also shows (and rings) on the kitchen tablet, and can be changed or stopped there. An add-on update no longer drops a running timer.
+- Shopping list: after checking off an item, "Rückgängig" in the notice takes it back, also for a mistap noticed a bit later.
+
 ## 0.30.0
 
 - Planner: each day shows the planned kcal per person, one portion of each meal ("ca. 1.850 kcal"; "mind. …" when a meal has no values).

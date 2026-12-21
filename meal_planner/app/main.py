@@ -51,7 +51,7 @@ async def lifespan(_app):
         if entity := (config.OPTS.get("todo_entity") or "").strip():
             state.todo = todo_sync.TodoSync(todo_sync.HaTodo(token, entity), TodoStore)
             tasks.append(asyncio.create_task(state.todo.run()))
-        state.cook_timers = timers.CookTimers(timers.ha_event(token))
+    state.cook_timers = timers.CookTimers(timers.ha_event(token) if token else None)  # the event only inside HA
     yield
     if state.cook_timers:
         state.cook_timers.stop_all()

@@ -408,6 +408,23 @@ def test_a_checked_item_stays_in_place_for_a_moment(open_page, client):
     checked = {i["name"]: i["checked"] for i in client.get("/api/shopping").json()["items"]}
     assert checked == {"Brot": 1, "Milch": 0}
 
+
+def test_a_tick_can_be_taken_back_from_the_toast(open_page, client):
+    """Decision 0067: also a mistap noticed after the moment the row stays in place."""
+    client.post("/api/shopping", json={"name": "Brot"})
+    pg = open_page()
+    pg.click("nav >> text=Einkaufsliste")
+    row(pg, "Brot").locator("input").check()
+    expect(pg.locator("#toast")).to_contain_text("„Brot“ abgehakt")
+    expect(row(pg, "Brot")).to_have_class(re.compile(r"\bdone\b"))
+    pg.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(row(pg, "Brot")).not_to_have_class(re.compile(r"\bdone\b"))
+    for _ in range(50):
+        if client.get("/api/shopping").json()["items"][0]["checked"] == 0:
+            break
+        pg.wait_for_timeout(100)
+    assert client.get("/api/shopping").json()["items"][0]["checked"] == 0
+
 def test_offline_changes_are_queued_and_synced(open_page, client):
     rid = seed_recipe(client)
     pid = client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid}).json()["id"]
@@ -1219,6 +1236,33 @@ def test_timer_that_ended_while_closed_rings_on_return(open_page):
     assert pg.evaluate("localStorage.getItem('cookTimers')") is None
 
 
+def test_a_timer_started_on_another_device_runs_here_too(open_page, client):
+    """Decision 0067: the page takes the server's timers when it opens and every few seconds; one stopped
+    on the other device goes away here."""
+    client.put("/api/timers/kitchen-tablet-1", json={"seconds": 600, "label": "10 Min.", "recipe": "Linsensuppe"})
+    pg = open_page()
+    expect(pg.locator("#timerbar .timer")).to_contain_text(re.compile(r"^\s*(10:00|9:5\d)\s*$"))
+    client.delete("/api/timers/kitchen-tablet-1")
+    pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")  # as when coming back to the app
+    expect(pg.locator("#timerbar")).to_be_hidden()
+
+
+def test_a_timer_started_here_is_on_the_server(open_page, client):
+    client.post("/api/recipes", json={"title": "Reis", "servings": 2, "steps": ["Reis 20 Minuten quellen lassen"],
+                                      "ingredients": [{"name": "Reis", "amount": 200, "unit": "g"}]})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    pg.click("dialog >> text=Timer 20 Min.")
+    for _ in range(50):
+        if client.get("/api/timers").json()["timers"]:
+            break
+        pg.wait_for_timeout(100)
+    [t] = client.get("/api/timers").json()["timers"]
+    assert (t["label"], t["recipe"]) == ("20 Min.", "Reis") and 1190 < t["seconds"] <= 1200
+
+
 def test_to_taste_next_to_an_amount(open_page, client):
     for title, amount in (("Tabouleh", 1), ("Suppe", None)):
         rid = seed_recipe(client, title, ingredients=[{"name": "Petersilie", "amount": amount, "unit": "Bund", "category": "Obst & Gemüse"}])
@@ -1861,6 +1905,24 @@ def test_js_planned_kcal_of_a_day_and_the_product_in_the_shared_list(js):
         ([{**item, "product": {"name": "Frischkäse light", "brand": "Exquisa"}}],
          "Einkaufsliste\n\nKühlregal\n• Frischkäse – 200 g · Exquisa Frischkäse light"),
         ([{**item, "product": None}], "Einkaufsliste\n\nKühlregal\n• Frischkäse – 200 g")])
+
+
+def test_js_timers_of_other_devices_are_merged(js):
+    """Decision 0067: added, moved to the server's end, dropped when stopped elsewhere; one about to end, one the
+    server doesn't know yet and one shared before the add-on restarted (to be sent again) stay."""
+    mine = {"id": 1, "key": "a", "label": "10 Min.", "end": 600_000, "shared": "i1"}
+    on = lambda *timers: {"instance": "i1", "timers": list(timers)}
+    check_table(js, "views/cook.js", "mergeTimers", [
+        ([], on({"key": "b", "label": "5 Min.", "recipe": "Reis", "seconds": 300}), 0, 7,
+         [{"id": 7, "key": "b", "label": "5 Min.", "recipe": "Reis", "end": 300_000, "shared": "i1"}]),
+        ([mine], on({"key": "a", "label": "10 Min.", "recipe": "", "seconds": 599.5}), 0, 2, [mine]),  # the request's delay
+        ([mine], on({"key": "a", "label": "10 Min.", "recipe": "", "seconds": 300}), 0, 2, [{**mine, "end": 300_000}]),
+        ([mine], on(), 0, 2, []),  # stopped on the other device
+        ([mine], on(), 599_000, 2, [mine]),  # ended there a moment earlier: rings here too
+        ([{**mine, "shared": False}], on(), 0, 2, [{**mine, "shared": False}]),  # not on the server yet
+        ([mine], {"instance": "i2", "timers": []}, 0, 2, [{**mine, "shared": False}]),  # the add-on restarted
+        ([{"id": 1, "label": "alt", "end": 5000}], on(), 0, 2, [{"id": 1, "label": "alt", "end": 5000}]),  # from before 0062
+    ])
 
 
 def test_js_html_escapes_what_it_puts_in(js):

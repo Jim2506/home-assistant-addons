@@ -70,6 +70,7 @@
   - [0064: What is at home, a week in one tap, swapping a day, sharing the list](decisions/0064-planning-and-cooking.md)
   - [0065: Complete backup files in both add-ons](decisions/0065-complete-backups.md)
   - [0066: Planned kcal per day, the linked product on the shopping list](decisions/0066-day-kcal-and-list-products.md)
+  - [0067: Cooking timers on every device, undo after a tick](decisions/0067-timers-everywhere-and-undo-a-tick.md)
 
 ## Origin
 

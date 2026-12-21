@@ -24,19 +24,11 @@ Recipes:
 2. **A recipe in several collections** (tags cover part of it).
 3. **Duplicate detection by title or ingredients**, beyond the same link ([0026](decisions/0026-background-import.md)): the same recipe from a reel and from a blog.
 
-Home Assistant:
-
-4. **Timers on every device**: since [0062](decisions/0062-timers-and-polish.md) the add-on knows the running timers (`api/timers`, an HA event when one ends), but only the device that started one shows it. Serving the list to every device would show a timer started on the phone on the kitchen tablet too.
-
-Shopping list:
-
-5. **"Rückgängig" after checking off** an item. Since [0062](decisions/0062-timers-and-polish.md) a checked item stays in place for 600 ms and a second tap takes it back; an undo toast would also catch a mistap noticed later.
-
 Import and engineering:
 
-6. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
-7. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
-8. **Prebuilt multi-arch images on GHCR** (`image:` in `config.yaml`, [0056](decisions/0056-ha-base-image-and-apparmor.md)), so HA downloads the add-on instead of building it on the device.
+4. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
+5. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
+6. **Prebuilt multi-arch images on GHCR** (`image:` in `config.yaml`, [0056](decisions/0056-ha-base-image-and-apparmor.md)), so HA downloads the add-on instead of building it on the device.
 
 The review of 2026-12-20 is worked off completely (decisions [0044](decisions/0044-security-boundaries.md) to [0063](decisions/0063-internals.md)).
 
@@ -54,9 +46,9 @@ Roughly by priority.
 ## Recipes
 
 - A recipe belongs to exactly one collection (tags add cross-cutting groups).
-- Cooking timers show only on the device that started them; with the blueprint "Timer abgelaufen" the phone is notified when one ends, also with the app closed ([0062](decisions/0062-timers-and-polish.md)). They are lost when the add-on restarts.
+- Cooking timers live in the add-on's memory: a timer whose pages are all closed is lost when the add-on restarts ([0067](decisions/0067-timers-everywhere-and-undo-a-tick.md)).
 - Times and nutrition are often estimates by the model (marked "geschätzt"); the nutrition of recipes from Instagram is rarely in the caption. Linked products ([0034](decisions/0034-products-and-ingredient-nutrition.md)) make the calculated values exact where they are used.
-- Live barcode scanning needs `BarcodeDetector` and camera permission in the Companion app; not yet verified on the household's phones.
+- Live barcode scanning needs `BarcodeDetector` and camera permission; it works in the household's Companion app (checked 2026-12-21).
 
 ## Shopping list
 
@@ -77,7 +69,7 @@ Roughly by priority.
 - The add-on linter and the image build run in CI, but nobody installs the built image there: HA builds it again on the device.
 - Dependabot doesn't read `build.yaml` or the base image's dated tags: `tools/check_base_image.py` in the weekly audit reports newer releases instead, and moving the tag is done by hand ([0061](decisions/0061-repository-upkeep.md)).
 - JavaScript has no unit test runner: pure functions are tested table-driven in a page of the running app, as part of `pytest -m ui` ([0063](decisions/0063-internals.md)).
-- The iOS safe areas inside the ingress iframe are taken from HA's page ([0062](decisions/0062-timers-and-polish.md)); not checked on an iPhone yet.
+- The iOS safe areas inside the ingress iframe are taken from HA's page ([0062](decisions/0062-timers-and-polish.md)); not checked on an iPhone (none at hand for testing).
 
 ## Ernährungstagebuch
 
