@@ -9,19 +9,27 @@ Einkaufsliste hinzu"). Changes on either side reach the other:
 - items removed here (cleared, recipe taken off the list) are removed in HA;
 - items removed in HA count as done here.
 
+Each item's description holds its quantity, variant and category, and the open items are kept in the store
+order of the app (decision 0077), so a phone widget of the to-do list reads like the shopping list. HA
+reorders only over its WebSocket API (`todo/item/move`); a list that can't be reordered is left as it is.
+
 Items are matched by name (case ignored), like the rows of the shopping list. To tell which side
 changed, the last synced state per name is kept in the table `todo_sync` (name → checked):
 without it a removed item would simply be copied back from the other side.
 """
 import asyncio
+import json
 import logging
 
 import requests
+from app.importer import CATEGORIES
 from app.names import name_key
 
 log = logging.getLogger("meal_planner.todo_sync")
 
 API = "http://supervisor/core/api"
+WS = "ws://supervisor/core/websocket"
+RANK = {c: n for n, c in enumerate(CATEGORIES)}
 INTERVAL_S = 15
 COMPLETED, NEEDS_ACTION = "completed", "needs_action"
 
@@ -39,8 +47,9 @@ def fmt(amount, unit):
 
 
 def our_items(rows):
-    """Shopping rows (name, amount, unit, note, to_taste, checked, manual) -> {lname: {name, description, checked}},
-    grouped by name like the list in the app: one row, all units, done when all are checked."""
+    """Shopping rows (name, amount, unit, category, note, to_taste, checked, manual) -> {lname: {name, description,
+    checked, rank}}, grouped by name like the list in the app: one row, all units, done when all are checked.
+    rank: where it goes in store order (category, then name)."""
     groups = {}
     for r in rows:
         groups.setdefault(name_key(r["name"]), []).append(r)
@@ -52,10 +61,12 @@ def our_items(rows):
             parts.append(fmt(None, None))
         quantity = " + ".join(dict.fromkeys(parts))  # "n.B." once
         notes = list(dict.fromkeys(n for m in members for n in (m["note"] or "").split(", ") if n))
+        category = lead.get("category")
         items[key] = {
             "name": lead["name"].strip(),
-            "description": " · ".join(p for p in (quantity, ", ".join(notes)) if p),
+            "description": " · ".join(p for p in (quantity, ", ".join(notes), category) if p),
             "checked": all(m["checked"] for m in members),
+            "rank": (RANK.get(category, len(RANK)), key),
         }
     return items
 
@@ -117,13 +128,32 @@ def plan_sync(ours, theirs, last):
     return ha_ops, our_ops, new_last
 
 
+def order_moves(ha_items, ours):
+    """HA's open items (in HA's order) -> [(uid, previous uid or None for the top)] that put them in store
+    order. Items that aren't ours go last, in the order they have."""
+    open_ = [i for i in ha_items if i.get("status") != COMPLETED]
+    last = (len(RANK) + 1, "")
+    want = sorted(open_, key=lambda i: ours[k]["rank"] if (k := name_key(i.get("summary"))) in ours else last)
+    current, desired, moves = [i["uid"] for i in open_], [i["uid"] for i in want], []
+    for n, uid in enumerate(desired):
+        if current[n] != uid:
+            current.remove(uid)
+            current.insert(n, uid)
+            moves.append((uid, desired[n - 1] if n else None))
+    return moves
+
+
+class CannotMove(Exception):
+    """The to-do list doesn't support reordering (e.g. a list of another integration)."""
+
+
 # --- Talking to HA ------------------------------------------------------------------------------
 
 class HaTodo:
     """The to-do services of HA's REST API, reached through the Supervisor."""
 
-    def __init__(self, token, entity, base=API, session=None):
-        self.entity, self.base = entity, base
+    def __init__(self, token, entity, base=API, session=None, ws=WS, connect=None):
+        self.entity, self.base, self.token, self.ws, self.connect = entity, base, token, ws, connect
         self.http = session or requests.Session()
         self.http.headers["Authorization"] = f"Bearer {token}"
 
@@ -147,6 +177,27 @@ class HaTodo:
         elif kind == "remove":
             self.call("remove_item", {"item": [op[1]]})
 
+    def move(self, moves):
+        """Moves (uid, previous uid or None) over one WebSocket connection; CannotMove if HA says the list
+        can't be reordered."""
+        connect = self.connect
+        if connect is None:
+            from websockets.sync.client import connect
+        with connect(self.ws, open_timeout=15) as ws:
+            ws.recv()  # auth_required
+            ws.send(json.dumps({"type": "auth", "access_token": self.token}))
+            if json.loads(ws.recv()).get("type") != "auth_ok":
+                raise RuntimeError("todo/item/move: authentication failed")
+            for n, (uid, previous) in enumerate(moves, 1):
+                ws.send(json.dumps({"id": n, "type": "todo/item/move", "entity_id": self.entity, "uid": uid,
+                                    **({"previous_uid": previous} if previous else {})}))
+                reply = json.loads(ws.recv())
+                if not reply.get("success"):
+                    error = reply.get("error") or {}
+                    if error.get("code") == "not_supported":
+                        raise CannotMove(error.get("message"))
+                    raise RuntimeError(f"todo/item/move: {error.get('message') or reply}")
+
 
 class TodoSync:
     """store: read() -> shopping rows, check(lname, checked), add(name),
@@ -157,10 +208,12 @@ class TodoSync:
         self.wake = asyncio.Event()
         self.loop = None
         self.failing = False
+        self.can_move = True
 
     def sync_once(self):
         ours = our_items(self.store.read())
-        theirs = their_items(self.ha.items())
+        ha_items = self.ha.items()
+        theirs = their_items(ha_items)
         ha_ops, our_ops, new_last = plan_sync(ours, theirs, self.store.last())
         for op in our_ops:
             if op[0] == "check":
@@ -172,6 +225,18 @@ class TodoSync:
         self.store.save_last(new_last)
         if ha_ops or our_ops:
             log.info("to-do sync: %d change(s) to HA, %d from HA", len(ha_ops), len(our_ops))
+        if self.can_move:
+            self.sort(self.ha.items() if ha_ops else ha_items, our_items(self.store.read()) if our_ops else ours)
+
+    def sort(self, ha_items, ours):
+        """Open items in store order (decision 0077)."""
+        if not (moves := order_moves(ha_items, ours)):
+            return
+        try:
+            self.ha.move(moves)
+        except CannotMove as e:
+            self.can_move = False
+            log.info("to-do sync: %s can't be reordered (%s); the items stay in the order they were added", self.ha.entity, e)
 
     def changed(self):
         """Called after the shopping list changed (from any thread): sync soon."""

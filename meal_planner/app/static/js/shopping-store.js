@@ -38,7 +38,7 @@ export function current() {
     if (op.k === 'check') {
       data.items.forEach((i) => { if (sameItem(i, op)) i.checked = op.checked ? 1 : 0; });
     } else if (op.k === 'add') {
-      data.items.push({ id: null, name: op.name, amount: null, unit: null, category: 'Sonstiges', checked: 0, manual: 1, pending: 1 });
+      data.items.push({ id: null, name: op.name, amount: null, unit: null, category: 'Sonstiges', category_pending: 1, checked: 0, manual: 1, pending: 1 });
     } else if (op.k === 'clear') {
       data.items = data.items.filter((i) => !i.checked);
     } else if (op.k === 'restore') {

@@ -6,13 +6,14 @@ import json
 
 from fastapi import APIRouter, HTTPException
 
+from app import categories
 from app.db import run, tx
 from app.household import default_servings
-from app.models import CheckByKeyIn, ItemIn, ListRecipeIn, ListServingsIn, PantryIn, RangeIn, RestoreIn
+from app.models import CheckByKeyIn, ItemEditIn, ItemIn, ListRecipeIn, ListServingsIn, PantryIn, RangeIn, RestoreIn
 from app.names import name_key
 from app.nutrition import linked_products, product_label
-from app.shopping import (CAT_ORDER, FREQUENT_LIMIT, FREQUENT_MIN, ITEM_COLUMNS, LIST_RECIPE_COLUMNS, excluded_json,
-                          pantry_list, pantry_names, rebuild_list, remember_manual, removed_recipes, restore_state)
+from app.shopping import (CAT_ORDER, FREQUENT_LIMIT, FREQUENT_MIN, ITEM_COLUMNS, LIST_RECIPE_COLUMNS, add_manual, excluded_json,
+                          pantry_list, pantry_names, rebuild_list, removed_recipes, restore_state)
 
 router = APIRouter()
 
@@ -29,7 +30,8 @@ def shopping():
             "JOIN recipes r ON r.id=s.recipe_id LEFT JOIN plan p ON p.id=s.plan_id "
             "ORDER BY p.day IS NULL, p.day, s.id",
         )
-        items = run(c, "SELECT id,name,amount,unit,category,note,to_taste,checked,manual FROM shopping WHERE cleared=0")
+        items = run(c, "SELECT id,name,amount,unit,category,category_pending,note,to_taste,checked,manual FROM shopping "
+                       "WHERE cleared=0")
         staples = pantry_names(c)
         history = run(c, "SELECT key,name FROM manual_history WHERE count>=? ORDER BY count DESC, name", FREQUENT_MIN)
     on_list = {name_key(i["name"]) for i in items}
@@ -147,12 +149,39 @@ def restore_list(b: RestoreIn):
 
 @router.post("/api/shopping")
 def add_item(b: ItemIn):
+    """An item by hand: the category known for its name, else it waits to be sorted in (decision 0077)."""
     name = b.name.strip()
     if not name:
         raise HTTPException(400, "Name fehlt")
+    category = categories.known().get(name_key(name))
     with tx() as c:
-        remember_manual(c, name)
-        return {"id": run(c, "INSERT INTO shopping(name,category,manual) VALUES(?,?,1)", name, "Sonstiges")}
+        return {"id": add_manual(c, name, category)}
+
+
+@router.put("/api/shopping/item")
+def edit_item(b: ItemEditIn):
+    """Change an item of the list, all its units (decision 0077). A category goes for the name everywhere (the
+    list, the recipes, what is learned). A new quantity makes the item one added by hand with that quantity;
+    what the recipes ask for is hidden like a cleared item and comes back only if they ask for more later."""
+    key = name_key(b.name)
+    with tx(immediate=True) as c:
+        rows = [r for r in run(c, "SELECT id,name,amount,unit,category,note,checked,manual FROM shopping WHERE cleared=0")
+                if name_key(r["name"]) == key]
+        if not rows:
+            raise HTTPException(404, "Artikel ist nicht auf der Einkaufsliste")
+        lead = next((r for r in rows if not r["manual"]), rows[0])
+        if b.category:
+            categories.set_category(c, lead["name"], b.category)
+        if {"amount", "unit"} & b.model_fields_set:
+            notes = ", ".join(dict.fromkeys(n for r in rows for n in (r["note"] or "").split(", ") if n)) or None
+            for r in rows:
+                if r["manual"]:
+                    run(c, "DELETE FROM shopping WHERE id=?", r["id"])
+                else:
+                    run(c, "UPDATE shopping SET cleared=1 WHERE id=?", r["id"])
+            run(c, "INSERT INTO shopping(name,amount,unit,category,note,checked,manual) VALUES(?,?,?,?,?,?,1)",
+                lead["name"], b.amount, b.unit, b.category or lead["category"], notes, int(all(r["checked"] for r in rows)))
+    return {"ok": True}
 
 
 @router.delete("/api/shopping/checked")

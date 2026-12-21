@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 # config first: the add-on options must be in the environment before the importer is imported.
 from app import config  # noqa: I001
-from app import ha_sensors, importer, share, state, timers, todo_sync, updater
+from app import categories, ha_sensors, importer, share, state, timers, todo_sync, updater
 from app import batches, jobs, tidy, tracker_bridge  # noqa: F401  (state.import_jobs, facts_filler, tidier, batches, tracker_products)
 from app.db import q
 from app.models import FIELD_LABELS
@@ -55,6 +55,7 @@ async def lifespan(_app):
     state.cook_timers = timers.CookTimers(timers.ha_event(token) if token else None, timers.SettingsStore())  # event only inside HA
     state.cook_timers.restore()  # timers from before a restart run on (decision 0075)
     tasks.append(asyncio.create_task(check_batches()))
+    tasks.append(asyncio.create_task(sort_in_list()))
     yield
     if state.cook_timers:
         state.cook_timers.shutdown()
@@ -72,6 +73,22 @@ async def check_batches():
             await run_in_threadpool(state.batches.check)
         except Exception:
             logging.getLogger("meal_planner.batch").exception("checking the batches failed")
+
+
+async def sort_in_list():
+    """Every half minute: items added by hand get their category once the list is written (decision 0077);
+    the HA to-do list follows at once."""
+    while True:
+        await asyncio.sleep(categories.CHECK_S)
+        await sort_in_list_once()
+
+
+async def sort_in_list_once():
+    try:
+        if await run_in_threadpool(categories.sort_in_list) and state.todo:
+            state.todo.changed()
+    except Exception:
+        logging.getLogger("meal_planner.categories").exception("sorting in the shopping list failed")
 
 
 app = FastAPI(lifespan=lifespan)

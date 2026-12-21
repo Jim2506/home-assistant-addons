@@ -127,6 +127,11 @@ MIGRATIONS = (
         "b INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE, PRIMARY KEY(a, b))")),
     # The other collections a recipe is in besides recipes.collection: JSON list of names, NULL = none (decision 0071).
     ("recipes.also_in", lambda c: ensure_column(c, "recipes", "also_in", "also_in TEXT")),
+    # An item added by hand whose category isn't known yet: since when it waits for the model (UTC ISO time,
+    # NULL = sorted in); and the category a name added by hand has, learned from the model or chosen (decision 0077).
+    ("shopping.category_pending, manual_history.category", lambda c: (
+        ensure_column(c, "shopping", "category_pending", "category_pending TEXT"),
+        ensure_column(c, "manual_history", "category", "category TEXT"))),
 )
 
 

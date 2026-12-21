@@ -63,7 +63,7 @@ def planning_out():
     return {"plan": plan,
             "shopping": {"recipes": removed_recipes(q(f"SELECT {LIST_RECIPE_COLUMNS} FROM shopping_recipes ORDER BY id")), "items": items},
             "estimates": estimates,
-            "manual_history": q("SELECT name, count FROM manual_history ORDER BY count DESC, key")}
+            "manual_history": q("SELECT name, count, category FROM manual_history ORDER BY count DESC, key")}
 
 
 def restore_planning(c, b: BackupIn, recipe_ids):
@@ -74,8 +74,9 @@ def restore_planning(c, b: BackupIn, recipe_ids):
         run(c, "INSERT OR IGNORE INTO ingredient_estimates(key,name,kcal,protein,carbs,fat,unit_grams) VALUES(?,?,?,?,?,?,?)",
             name_key(e.name), e.name, e.kcal, e.protein, e.carbs, e.fat, json.dumps(e.unit_grams, ensure_ascii=False))
     for m in b.manual_history:
-        run(c, "INSERT INTO manual_history(key,name,count) VALUES(?,?,?) "
-               "ON CONFLICT(key) DO UPDATE SET count=max(count, excluded.count)", name_key(m.name), m.name, m.count)
+        run(c, "INSERT INTO manual_history(key,name,count,category) VALUES(?,?,?,?) "
+               "ON CONFLICT(key) DO UPDATE SET count=max(count, excluded.count), category=coalesce(category, excluded.category)",
+            name_key(m.name), m.name, m.count, m.category)
     plan_ids, planned = {}, 0
     for p in sorted(b.plan, key=lambda p: p.id):  # a leftover comes after its cook day
         recipe = recipe_ids.get(p.recipe) if p.recipe is not None else None

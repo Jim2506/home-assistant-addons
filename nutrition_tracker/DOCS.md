@@ -62,7 +62,7 @@ Ein Eintrag behält die Werte, mit denen er eingetragen wurde: Änderst du spät
 
 ## Rezepte
 
-Reiter **Rezepte** → **Neues Rezept**: Name, Zahl der Portionen und die Zutaten (**+ Zutat** sucht in den Produkten, bei Open Food Facts oder per Strichcode), jeweils mit Menge und Einheit. kcal pro Portion rechnen sich mit. Beispiele: „Milch mit Proteinpulver“ (1 Portion) oder ein Auflauf (5 Portionen).
+Reiter **Rezepte** → **Neues Rezept**: Name, Zahl der Portionen und die Zutaten (**Zutat suchen** sucht in den Produkten und bei Open Food Facts, **Scannen** fügt ein Produkt per Strichcode hinzu), jeweils mit Menge und Einheit. Der Editor sieht aus wie der des Essensplaners. kcal pro Portion rechnen sich mit. Beispiele: „Milch mit Proteinpulver“ (1 Portion) oder ein Auflauf (5 Portionen).
 
 **Ohne Produkt:** Für Kleinigkeiten wie eine Prise Salz oder einen Esslöffel Öl braucht es kein Produkt: **Ohne Produkt** antippen, Name und kcal eintragen und wie oft es dazukommt (z. B. „Olivenöl (1 EL)“, 90 kcal, 2 ×). Es zählt zu den kcal, aber nicht zum Gewicht.
 
@@ -71,6 +71,8 @@ Reiter **Rezepte** → **Neues Rezept**: Name, Zahl der Portionen und die Zutate
 **Gewicht fertig:** Ändert sich das Gewicht beim Kochen (Nudeln nehmen Wasser auf, Soße kocht ein), das fertige Gericht wiegen und hier eintragen. Dann stimmt das Eintragen in Gramm; ohne Angabe gilt die Summe der Zutaten.
 
 Rezept antippen: Werte pro Portion, Zutaten, **Eintragen** (in den Tag, der im Tagebuch gewählt ist), Stern für die Favoriten, **Bearbeiten**, **Teilen**, **Löschen**.
+
+**Zutaten einzeln eintragen:** Isst du diesmal etwas anders als im Rezept, z. B. den Shake mit 400 ml statt 300 ml Milch und 40 g statt 30 g Pulver: im Rezept **Zutaten einzeln eintragen** antippen. Es zeigt die Zutaten für eine Portion; Mengen und Einheiten lassen sich ändern, ✕ lässt eine Zutat weg, die Summe rechnet mit. **Eintragen** macht aus jeder Zutat einen eigenen Eintrag; das Rezept bleibt, wie es ist. **Rückgängig** nimmt alle wieder heraus.
 
 **Teilen:** Ein neues Rezept siehst nur du. Unter **Teilen** wählst du „Alle in diesem Home Assistant“ oder bestimmte Personen (alle, die das Ernährungstagebuch schon einmal geöffnet haben); „Nur ich“ nimmt das Teilen zurück. Geteilte Rezepte stehen bei den anderen unter „Mit mir geteilt“ mit „von <Name>“. Sie können sie eintragen und als Favorit merken, aber nicht ändern; **Als eigenes Rezept kopieren** macht eine eigene Kopie zum Anpassen. Nichts verlässt dein Home Assistant.
 

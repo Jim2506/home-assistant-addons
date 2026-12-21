@@ -66,7 +66,7 @@ export const placeholder = (title, cls = 'ph') => {
 export const thumb = (t, title) => (t ? html`<img src="${t}" loading="lazy" alt="">` : placeholder(title));
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// --- Tracker helpers ----------------------------------------------------------------------------
+// --- Dates and numbers, mostly for the tracker (format.js is shared, decision 0076) ---------------
 // Entry IDs are made here (decision 0038). crypto.randomUUID() needs a secure context, which HA over
 // plain http isn't; getRandomValues() works everywhere.
 export const newId = () => {
