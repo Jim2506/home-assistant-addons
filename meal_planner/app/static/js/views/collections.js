@@ -55,17 +55,58 @@ registerView('rec', async () => {
   if (state.coll && state.coll !== '*' && !collections.some((c) => c.name === state.coll)) state.coll = null;
   if (state.coll) return collectionView();
   return html`
-    <h2>Sammlungen</h2>
+    <div class="hd top">
+      <h2>Sammlungen</h2>
+      <button class="icon-btn more" data-act="moreMenu" title="Mehr" aria-label="Mehr">${icon('more')}<span id="more-dot" class="dot" ${newHints() ? '' : html`hidden`}></span></button>
+    </div>
     <div class="search">${icon('search')}<input enterkeyhint="search" id="q" type="search" aria-label="Rezepte durchsuchen" placeholder="Rezepte durchsuchen …" value="${state.search}" data-input="search"></div>
     <div id="imports">${importBanner()}</div>
     <div id="factsfill">${factsBanner()}</div>
-    <div id="dupes">${duplicatesBanner()}</div>
     <div id="rv">${overview()}</div>
-    ${addRecipeButton()}
-    <button class="btn secondary block" data-act="tab" data-tab="ing">${icon('merge')}Zutaten und Vorrat</button>
-    <button class="btn secondary block" data-act="tab" data-tab="prod">${icon('product')}Produkte und Nährwerte</button>
-    <button class="btn secondary block" data-act="backupDialog">${icon('download')}Sichern und wiederherstellen</button>
-    <button class="btn secondary block" data-act="tab" data-tab="usage">${icon('usage')}KI-Nutzung und Kosten</button>`;
+    ${addRecipeButton()}`;
+});
+
+// The ⋮ menu of the start page (decision 0072): the pages needed now and then, and the hints that wait
+// (missing times and nutrition, possible duplicates). A dot on ⋮ shows a hint not seen yet.
+const MORE = [['ing', 'merge', 'Zutaten und Vorrat'], ['prod', 'product', 'Produkte und Nährwerte'],
+  [null, 'download', 'Sichern und wiederherstellen'], ['usage', 'usage', 'KI-Nutzung und Kosten']];
+const DUPES_SEEN = 'duplicatesSeen'; // number of pairs when the menu was last opened
+const seen = (key) => +(localStorage.getItem(key) || 0);
+const remember = (key, n) => { try { localStorage.setItem(key, String(n)); } catch { /* private mode: the dot comes back */ } };
+const factsHint = () => facts.missing && !facts.running && !facts.batch;
+const newHints = () => (factsHint() && facts.missing > seen(FACTS_HIDDEN)) || dupes.length > seen(DUPES_SEEN);
+function showDot() {
+  // Fewer than seen (filled, deleted, kept): count from there, so the next new one shows the dot again.
+  // Only once each is known: until then it is the empty start value.
+  if (facts.known && !facts.running && !facts.batch && facts.missing < seen(FACTS_HIDDEN)) remember(FACTS_HIDDEN, facts.missing);
+  if (dupesKnown && dupes.length < seen(DUPES_SEEN)) remember(DUPES_SEEN, dupes.length);
+  const d = $('#more-dot');
+  if (d) d.hidden = !newHints();
+}
+
+function moreMenu() {
+  const hints = [
+    factsHint() && html`<div class="row hint">${icon('nutrition')}<span>${recipeCount(facts.missing)} ohne vollständige Zeiten und Nährwerte</span>
+      <button class="chip" data-act="fillAllFacts">Ermitteln</button></div>`,
+    dupes.length && html`<div class="row hint">${icon('copy')}<span>${dupes.length === 1 ? 'Ein Rezept ist vielleicht doppelt'
+      : `${dupes.length} Rezeptpaare sind vielleicht doppelt`}</span><button class="chip" data-act="duplicatesDialog">Ansehen</button></div>`,
+  ].filter(Boolean);
+  openDialog(html`
+    <h3>Mehr</h3>
+    <div class="list menu">${MORE.map(([tab, ic, label]) => html`
+      <button class="row" data-act="moreGo" data-tab="${tab || ''}">${icon(ic)}<span>${label}</span>${icon('next')}</button>`)}</div>
+    ${hints.length ? html`<h4>Hinweise</h4><div class="list">${hints}</div>` : ''}
+    <div class="actions"><button class="btn secondary" data-act="closeDialog">Schließen</button></div>`);
+  remember(FACTS_HIDDEN, facts.missing);
+  remember(DUPES_SEEN, dupes.length);
+  showDot();
+}
+on('moreMenu', moreMenu);
+on('moreGo', (el) => {
+  if (!el.dataset.tab) return backupDialog();
+  closeDialog();
+  state.tab = el.dataset.tab;
+  return render();
 });
 
 // Imports running in the background (decision 0026), updated while they run.
@@ -83,24 +124,23 @@ importEvents.addEventListener('changed', () => {
 let facts = { missing: 0, running: false };
 let factsPoll = null;
 const FACTS_POLL_MS = 3000;
-const FACTS_HIDDEN = 'factsBannerHidden'; // number of recipes missing when the hint was closed
+const FACTS_HIDDEN = 'factsBannerHidden'; // number of recipes missing when the hint was last seen (⋮ menu)
+// On the page only while a run goes; the offer to start one is in the ⋮ menu (decision 0072).
 const factsBanner = () => {
   if (facts.batch) return html`<p class="notice">${icon('pending')}<span>${batchText(facts.batch, 'Zeiten und Nährwerte')}</span></p>`;
   if (facts.running) {
     return html`<p class="notice">${icon('pending')}<span>Zeiten und Nährwerte werden ermittelt … ${facts.done + facts.failed} von ${facts.total}</span></p>`;
   }
-  if (!facts.missing || +(localStorage.getItem(FACTS_HIDDEN) || 0) >= facts.missing) return '';
-  return html`<div class="notice">${icon('nutrition')}<span>${recipeCount(facts.missing)} ohne vollständige Zeiten und Nährwerte</span>
-    <button class="chip" data-act="fillAllFacts">Ermitteln</button>
-    <button class="icon-btn" data-act="hideFactsHint" title="Ausblenden" aria-label="Hinweis ausblenden">${icon('close')}</button></div>`;
+  return '';
 };
 async function refreshFacts(start = null) {
   clearTimeout(factsPoll);
   factsPoll = null;
   const was = facts;
-  facts = await api('facts', start ? 'POST' : 'GET', start || undefined);
+  facts = { ...await api('facts', start ? 'POST' : 'GET', start || undefined), known: true };
   const box = $('#factsfill');
   if (box) box.innerHTML = String(factsBanner());
+  showDot();
   if (facts.running || facts.batch) {
     factsPoll = setTimeout(() => refreshFacts().catch(() => {}), pollAfter(facts, FACTS_POLL_MS));
   } else if (was.running || was.batch) {
@@ -118,21 +158,15 @@ on('startFacts', async (el) => {
   closeDialog();
   await refreshFacts({ batch: !!el.dataset.batch });
 });
-on('hideFactsHint', () => {
-  localStorage.setItem(FACTS_HIDDEN, String(facts.missing));
-  $('#factsfill').innerHTML = '';
-});
 
 // Recipes that are probably the same (decision 0068): the same title or mostly the same ingredients.
 let dupes = [];
+let dupesKnown = false;
 const REASONS = { title: 'gleicher Titel', ingredients: 'fast dieselben Zutaten' };
-const duplicatesBanner = () => (dupes.length ? html`<div class="notice">${icon('copy')}<span>${dupes.length === 1
-  ? 'Ein Rezept ist vielleicht doppelt' : `${dupes.length} Rezeptpaare sind vielleicht doppelt`}</span>
-  <button class="chip" data-act="duplicatesDialog">Ansehen</button></div>` : '');
 async function refreshDuplicates() {
   dupes = await api('recipes/duplicates');
-  const box = $('#dupes');
-  if (box) box.innerHTML = String(duplicatesBanner());
+  dupesKnown = true;
+  showDot();
 }
 const dupeRecipe = (r) => html`<button class="dupe" data-act="showRecipe" data-id="${r.id}">${thumb(r.thumbnail, r.title)}<span>${r.title}</span></button>`;
 function duplicatesDialog() {
@@ -161,7 +195,8 @@ on('search', (el) => {
   $('#rv').innerHTML = String(overview());
 });
 
-const addRecipeButton = () => html`<button class="btn block" data-act="importDialog">${icon('plus')}Rezept hinzufügen</button>`;
+// Floats above the navigation, so it is in reach however many collections there are (decision 0072).
+const addRecipeButton = () => html`<button class="fab" data-act="importDialog" title="Rezept hinzufügen" aria-label="Rezept hinzufügen">${icon('plus')}</button>`;
 
 // Read-only stars on cards; the detail view has the clickable ones.
 export const ratingStars = (n) => html`<span class="rating" role="img" aria-label="${n} von 5 Sternen">${Array.from({ length: n }, () => icon('star'))}</span>`;
@@ -275,9 +310,9 @@ function collectionView() {
       ${editable ? html`<button class="icon-btn" data-act="collectionMenu" data-id="${coll.id}" title="Sammlung bearbeiten" aria-label="Sammlung bearbeiten">${icon('more')}</button>` : ''}
     </div>
     <div id="imports">${importBanner()}</div>
-    ${inCollection.length > 1 || tags.length ? sortBar(tags) : ''}
+    ${inThis.length > 1 || tags.length ? sortBar(tags) : ''}
     ${shown.length ? shown.map((r) => recipeCard(r, all))
-      : html`<p class="empty">${inCollection.length ? 'Keine Rezepte passen zum Filter.' : 'Noch keine Rezepte in dieser Sammlung.'}</p>`}
+      : html`<p class="empty">${inThis.length ? 'Keine Rezepte passen zum Filter.' : 'Noch keine Rezepte in dieser Sammlung.'}</p>`}
     ${addRecipeButton()}`;
 }
 
@@ -325,7 +360,7 @@ on('collectionMenu', (el) => {
 });
 // --- Backup: everything as one file (decisions 0029, 0065) ---------------------------------------
 const RESTORE_TIMEOUT_MS = 120000;
-on('backupDialog', () => openDialog(html`
+const backupDialog = () => openDialog(html`
   <h3>Sichern und wiederherstellen</h3>
   <p>Alle Rezepte mit Fotos, Bewertungen und Notizen, dazu Plan, Einkaufsliste, Vorrat, Produkte und Nährwert-Schätzungen als eine Datei, z. B. zum Umzug oder als zusätzliche Sicherung. Home-Assistant-Backups enthalten das alles schon.</p>
   <p class="mut">Beim Wiederherstellen kommt nur dazu, was es noch nicht gibt; nichts wird überschrieben.</p>
@@ -334,7 +369,7 @@ on('backupDialog', () => openDialog(html`
     <label class="btn">${icon('upload')}Aus Datei wiederherstellen<input id="bf" type="file" accept="application/json,.json" data-change="restoreBackup" hidden></label>
   </div>
   <p id="bm" class="err"></p>
-  <div class="actions"><button class="btn secondary" data-act="closeDialog">Schließen</button></div>`));
+  <div class="actions"><button class="btn secondary" data-act="closeDialog">Schließen</button></div>`);
 
 on('restoreBackup', async (el) => {
   const file = el.files[0];

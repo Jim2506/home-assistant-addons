@@ -166,7 +166,7 @@ js/shopping-store.js       offline cache + queue for the shopping list (no DOM)
 js/imports.js              background imports: announces this device's jobs, counts all running ones, polls, emits done/failed/changed (0026)
 js/units.js                combineAmounts(): one row's amounts, spoons folded into ml/g (0030)
 js/bulk.js                 runs over many recipes: "Jetzt" or "Im Batch", the waiting notice (0070)
-js/views/collections.js    Sammlungen tab (start tab): grid, collection view, search, collection dialogs
+js/views/collections.js    Sammlungen tab (start tab): grid, collection view, search, collection dialogs, the ⋮ menu with the hints (0072)
 js/views/planner.js        Planer tab
 js/views/recipe.js         recipe detail, plan dialog (several days, meal prep), editor, import dialog
 js/views/check.js          "Was brauchst du?" dialog before a recipe goes on the list; pantry toggles (0027)

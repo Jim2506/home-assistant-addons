@@ -75,6 +75,7 @@
   - [0069: Alpine fixes at build time, no tempio, pip's SBOM not scanned](decisions/0069-image-security-fixes.md)
   - [0070: Bulk runs through the Batch API, prebuilt images on GHCR](decisions/0070-batch-api-and-prebuilt-images.md)
   - [0071: A recipe in several collections](decisions/0071-several-collections.md)
+  - [0072: A quieter start page: ⋮ menu and a floating add button](decisions/0072-start-page-menu.md)
 
 ## Origin
 

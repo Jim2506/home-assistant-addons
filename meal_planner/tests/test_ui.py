@@ -80,6 +80,12 @@ def seed_recipe(client, title="Suppe", collection="", ingredients=None, servings
                                              "ingredients": ingredients, "steps": ["Kochen"]}).json()["id"]
 
 
+def more(page, item):
+    """Opens an entry of the start page's ⋮ menu (decision 0072)."""
+    page.click("[aria-label=Mehr]")
+    page.click(f"#dlg .menu >> text={item}")
+
+
 def row(page, name):
     return page.locator("label.row", has_text=name)
 
@@ -89,7 +95,7 @@ def row(page, name):
 def test_manual_recipe_create_edit_and_validation(open_page):
     pg = open_page()
     pg.click("nav >> text=Sammlungen")
-    pg.click("button >> text=Rezept hinzufügen")
+    pg.click("[aria-label='Rezept hinzufügen']")
     pg.click("dialog >> text=Manuell eingeben")
     pg.fill("#et", "Testsuppe")
     pg.fill("#es", "3")
@@ -143,7 +149,7 @@ def test_import_runs_in_the_background(open_page, monkeypatch):
     monkeypatch.setattr(importer, "import_one", slow_import)
     pg = open_page()
     pg.click("nav >> text=Sammlungen")
-    pg.click("button >> text=Rezept hinzufügen")
+    pg.click("[aria-label='Rezept hinzufügen']")
     pg.fill("#u", "https://www.instagram.com/p/abc/")
     pg.click("#ib")
     expect(pg.locator("#dlg")).not_to_be_visible()
@@ -164,7 +170,7 @@ def test_import_of_a_saved_link_asks_first(open_page, client, monkeypatch):
         "ingredients": [{"name": n, "amount": 1, "unit": "Stk.", "category": "Sonstiges"} for n in "AB"]})
     client.post("/api/recipes", json={"title": "Suppe", "servings": 2, "source_url": "https://www.instagram.com/p/abc/"})
     pg = open_page()
-    pg.click("button >> text=Rezept hinzufügen")
+    pg.click("[aria-label='Rezept hinzufügen']")
     pg.fill("#u", "https://instagram.com/reel/abc")
     pg.click("#ib")
     expect(pg.locator("#ask")).to_contain_text("Dieser Link ist schon als „Suppe“ gespeichert.")
@@ -184,7 +190,7 @@ def test_failed_import_offers_the_dialog_again(open_page, monkeypatch):
         raise RuntimeError("Instagram verlangt eine Anmeldung")
     monkeypatch.setattr(importer, "import_one", fail)
     pg = open_page()
-    pg.click("button >> text=Rezept hinzufügen")
+    pg.click("[aria-label='Rezept hinzufügen']")
     pg.fill("#u", "https://www.instagram.com/p/xyz/")
     pg.click("#ib")
     expect(pg.locator("#toast")).to_contain_text("Import fehlgeschlagen: Instagram verlangt eine Anmeldung", timeout=10000)
@@ -247,7 +253,7 @@ def test_collection_dropdowns_offer_all_collections(open_page, client, monkeypat
         "ingredients": [{"name": n, "amount": 1, "unit": "Stk.", "category": "Sonstiges"} for n in "ABC"]})
     pg = open_page()
     pg.locator(".tile", has_text="Mittag").click()
-    pg.click("button >> text=Rezept hinzufügen")
+    pg.click("[aria-label='Rezept hinzufügen']")
     expect(pg.locator("#k option")).to_have_text(["Unsortiert", "Mittag", "Abends", "+ Neue Sammlung …"])
     expect(pg.locator("#k")).to_have_value("Mittag")  # the open collection
     expect(pg.locator("#k-new")).to_be_hidden()
@@ -500,7 +506,7 @@ def test_collections_grid_search_rename_delete(open_page, client):
     pg.fill("#cn", "Frühstück")
     pg.click("dialog >> text=Speichern")
     expect(pg.locator("#app h2")).to_have_text("Frühstück")
-    pg.click("button >> text=Rezept hinzufügen")
+    pg.click("[aria-label='Rezept hinzufügen']")
     expect(pg.locator("#k")).to_have_value("Frühstück")
     pg.click("dialog >> text=Abbrechen")
 
@@ -527,7 +533,7 @@ def test_merge_and_rename_ingredients(open_page, client):
     names = lambda: sorted(i["name"] for i in client.get("/api/ingredients").json())
 
     pg = open_page()
-    pg.click("text=Zutaten und Vorrat")
+    more(pg, "Zutaten und Vorrat")
     expect(pg.locator("#app h2")).to_have_text("Zutaten")
     expect(pg.locator("nav .on")).to_have_text("Sammlungen")
     expect(pg.locator("#il .row span")).to_have_text(
@@ -568,7 +574,7 @@ def test_merge_into_a_different_name(open_page, client):
     ing = lambda name: {"name": name, "amount": 1, "unit": "Stk.", "category": "Obst & Gemüse"}
     seed_recipe(client, "Salat", ingredients=[ing("Lauchzwiebel"), ing("Lauchzwiebeln"), ing("Gurke")])
     pg = open_page()
-    pg.click("text=Zutaten und Vorrat")
+    more(pg, "Zutaten und Vorrat")
     for name in ("Lauchzwiebel", "Lauchzwiebeln"):
         pg.locator("#il .row", has_text=name).first.locator("input").check()
     pg.click("#ia >> text=2 zusammenführen")
@@ -791,7 +797,7 @@ def test_ingredient_suggestions(open_page, client):
     seed_recipe(client, "Curry", ingredients=[ing("Zwiebel"), ing("Knoblauchzehen")])
     seed_recipe(client, "Suppe", ingredients=[ing("Zwiebeln"), ing("Knoblauch")])
     pg = open_page()
-    pg.click("text=Zutaten und Vorrat")
+    more(pg, "Zutaten und Vorrat")
     suggestion = pg.locator(".suggestion")
     expect(suggestion).to_have_count(2)
     expect(suggestion.first).to_contain_text("Knoblauch, Knoblauchzehen")
@@ -806,7 +812,7 @@ def test_ingredient_suggestions(open_page, client):
     pg.click("[aria-label='Vorschlag ausblenden']")
     expect(suggestion).to_have_count(0)
     pg.reload()
-    pg.click("text=Zutaten und Vorrat")
+    more(pg, "Zutaten und Vorrat")
     expect(pg.locator("#il .row").first).to_be_visible()
     expect(suggestion).to_have_count(0)  # dismissed stays dismissed on this device
 
@@ -866,7 +872,7 @@ def test_untick_ingredients_and_mark_pantry_staples(open_page, client):
 
     pg.click("nav >> text=Sammlungen")
     pg.click("[aria-label=Zurück]")  # out of "Alle Rezepte"
-    pg.click("text=Zutaten und Vorrat")
+    more(pg, "Zutaten und Vorrat")
     expect(pg.locator("#pantry")).to_contain_text("Salz")
     pg.click("[aria-label='Salz entfernen']")
     expect(pg.locator("#pantry")).to_have_count(0)
@@ -1078,7 +1084,7 @@ def test_backup_and_restore(open_page, client, tmp_path):
     bad = tmp_path / "kaputt.json"
     bad.write_text("kein json", encoding="utf-8")
     pg = open_page()
-    pg.click("text=Sichern und wiederherstellen")
+    more(pg, "Sichern und wiederherstellen")
     expect(pg.locator("dialog a.btn")).to_have_attribute("href", "api/backup")
     restore = pg.locator("dialog label.btn", has_text="Aus Datei wiederherstellen")
     colors = restore.evaluate("el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]")
@@ -1177,7 +1183,7 @@ def test_import_from_a_photo(open_page, client, monkeypatch):
                 "ingredients": [{"name": n, "amount": 1, "unit": "Stk.", "category": "Sonstiges"} for n in "ABC"]}
     monkeypatch.setattr(importer, "import_one", fake)
     pg = open_page()
-    pg.click("button >> text=Rezept hinzufügen")
+    pg.click("[aria-label='Rezept hinzufügen']")
     pg.set_input_files("#ii", files=[{"name": f"seite{n}.png", "mimeType": "image/png", "buffer": png()} for n in (1, 2)])
     expect(pg.locator("#iin")).to_have_text("2 Bilder ausgewählt")
     pg.click("#ib")
@@ -1402,21 +1408,28 @@ def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch
     monkeypatch.setattr(importer, "estimate_ingredients", lambda items: {
         i["name"].casefold(): {"name": i["name"], "kcal": 80, "protein": 2, "carbs": 15, "fat": 1, "unit_grams": {}} for i in items})
     pg = open_page()
-    hint = pg.locator("#factsfill")
-    expect(hint).to_contain_text("2 Rezepte ohne vollständige Zeiten und Nährwerte")
-    pg.click("#factsfill >> text=Ermitteln")
+    dot = pg.locator("#more-dot")
+    expect(dot).to_be_visible()  # a hint waits in the ⋮ menu (decision 0072)
+    pg.click("[aria-label=Mehr]")
+    expect(dot).to_be_hidden()
+    expect(pg.locator("#dlg .hint")).to_contain_text("2 Rezepte ohne vollständige Zeiten und Nährwerte")
+    pg.click("#dlg .hint >> text=Ermitteln")
     pg.click("#dlg .actions >> text=Jetzt")
     expect(pg.locator("#toast")).to_contain_text("Zeiten und Nährwerte für 2 Rezepte ermittelt.", timeout=10000)
-    expect(hint).to_be_empty()
+    expect(pg.locator("#factsfill")).to_be_empty()
     assert all(r["facts"]["prep_minutes"] == 10 for r in client.get("/api/recipes").json())
 
     seed_recipe(client, "Neu")
     pg.reload()
-    expect(hint).to_contain_text("1 Rezept ohne vollständige Zeiten und Nährwerte")
-    pg.click("#factsfill [aria-label='Hinweis ausblenden']")
+    expect(dot).to_be_visible()  # a new recipe without values is a new hint
+    pg.click("[aria-label=Mehr]")
+    expect(pg.locator("#dlg .hint")).to_contain_text("1 Rezept ohne vollständige Zeiten und Nährwerte")
+    pg.click("#dlg >> text=Schließen")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    pg.wait_for_timeout(300)  # the dialog's history entry goes first
     pg.reload()
     pg.wait_for_timeout(500)
-    expect(hint).to_be_empty()  # closed: comes back only when more recipes are missing
+    expect(dot).to_be_hidden()  # seen: comes back only when more recipes are missing
 
 
 # --- Products (decision 0034) -----------------------------------------------------------
@@ -1434,7 +1447,7 @@ def test_scan_a_product_and_link_it(open_page, client, monkeypatch):
         "piece_grams": None, "portions": [], "image_url": None, "source": "openfoodfacts",
         "kcal": 137, "protein": 10.5, "carbs": 4.1, "fat": 8.4, "saturated_fat": 5.6, "sugar": 4, "fiber": None, "salt": 0.85})
     pg = open_page()
-    pg.click("text=Produkte und Nährwerte")
+    more(pg, "Produkte und Nährwerte")
     expect(pg.locator(".empty")).to_contain_text("Noch keine Produkte")
     pg.click("text=Produkt scannen")
     pg.fill("#se", "4006040000005")
@@ -1734,7 +1747,7 @@ def test_usage_page_lists_the_calls(open_page):
     claude.log_call("recipe", "claude-sonnet-5-5", SimpleNamespace(input_tokens=4000, output_tokens=2000), True)
     claude.log_call("barcode", "claude-haiku-5-5", SimpleNamespace(input_tokens=2000, output_tokens=100), False)
     pg = open_page()
-    pg.get_by_role("button", name="KI-Nutzung und Kosten").click()
+    more(pg, "KI-Nutzung und Kosten")
     expect(pg.locator("h2")).to_have_text("KI-Nutzung")
     expect(pg.locator("nav .on")).to_have_text("Sammlungen")
     calls = pg.locator(".list").nth(1).locator(".row")
@@ -1754,7 +1767,7 @@ def test_usage_page_names_a_replaced_model(open_page, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_MODEL", "claude-sonnet-4-0")
     monkeypatch.setattr(claude, "_retired", {"claude-sonnet-4-0": claude.DEFAULT_MODEL})
     pg = open_page()
-    pg.get_by_role("button", name="KI-Nutzung und Kosten").click()
+    more(pg, "KI-Nutzung und Kosten")
     alert = pg.get_by_role("alert")
     expect(alert).to_contain_text("Modell claude-sonnet-4-0 gibt es bei Anthropic nicht (mehr)")
     expect(alert).to_contain_text(f"wird {claude.DEFAULT_MODEL} verwendet")
@@ -1789,12 +1802,12 @@ def test_the_back_gesture_closes_sheets_and_subpages(open_page, client):
     pg.go_back()
     expect(pg.locator(".tile", has_text="Alle Rezepte")).to_be_visible()
     # The in-app back button of a subpage, then the gesture on another one.
-    pg.click("text=Zutaten und Vorrat")
+    more(pg, "Zutaten und Vorrat")
     expect(pg.locator("#app h2")).to_have_text("Zutaten")
     pg.click("#app [aria-label=Zurück]")
     expect(pg.locator(".tile", has_text="Alle Rezepte")).to_be_visible()
     layers_open(pg, 0)
-    pg.click("text=Produkte und Nährwerte")
+    more(pg, "Produkte und Nährwerte")
     expect(pg.locator("#app h2")).to_have_text("Produkte")
     pg.go_back()
     expect(pg.locator(".tile", has_text="Alle Rezepte")).to_be_visible()
@@ -1839,7 +1852,7 @@ def test_cards_open_by_keyboard(open_page, client):
 
 def test_a_dialog_is_named_after_its_heading_and_starts_there(open_page):
     pg = open_page()
-    pg.click("button >> text=Rezept hinzufügen")
+    pg.click("[aria-label='Rezept hinzufügen']")
     heading = pg.locator("#dlg[open] h3").first
     expect(pg.locator("#dlg")).to_have_attribute("aria-labelledby", heading.get_attribute("id"))
     expect(heading).to_be_focused()
@@ -1995,7 +2008,7 @@ def test_older_recipes_are_tidied_from_the_ingredients_page(open_page, client, m
     db.q("UPDATE recipes SET tidied=0")
     pg = open_page()
     pg.click("nav >> text=Sammlungen")
-    pg.click("text=Zutaten und Vorrat")
+    more(pg, "Zutaten und Vorrat")
     expect(pg.locator("#tidy")).to_contain_text("2 Rezepte stammen von früher.")
     pg.click("#tidy button")
     pg.click("#dlg .actions >> text=Jetzt")
@@ -2011,15 +2024,17 @@ def test_possible_duplicates_are_shown_and_can_be_kept(open_page, client):
     seed_recipe(client, "Salat")
     pg = open_page()
     pg.click("nav >> text=Sammlungen")
-    expect(pg.locator("#dupes")).to_contain_text("Ein Rezept ist vielleicht doppelt")
-    pg.click("#dupes >> text=Ansehen")
+    expect(pg.locator("#more-dot")).to_be_visible()
+    pg.click("[aria-label=Mehr]")
+    pg.click("#dlg .hint >> text=Ansehen")
     pair = pg.locator("dialog .dupe-pair")
     expect(pair).to_have_count(1)
     expect(pair).to_contain_text("gleicher Titel")
     expect(pair.locator(".dupe span")).to_have_text(["Linsensuppe", "Linsensuppe!"])
     pg.click("dialog >> text=Kein Duplikat")
     expect(pg.locator("#dlg")).to_be_hidden()
-    expect(pg.locator("#dupes")).to_be_empty()
+    pg.click("[aria-label=Mehr]")
+    expect(pg.locator("#dlg .hint", has_text="doppelt")).to_have_count(0)
     assert client.get("/api/recipes/duplicates").json() == []
 
 
@@ -2033,7 +2048,8 @@ def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatc
         f"save_facts-{rid}": {"prep_minutes": 10, "cook_minutes": 5},
         "save_values-0": {"ingredients": [{"name": n, "kcal": 80, "grams_per_unit": []} for n in ("Kartoffeln", "Sahne")]}})
     pg = open_page()
-    pg.click("#factsfill >> text=Ermitteln")
+    pg.click("[aria-label=Mehr]")
+    pg.click("#dlg .hint >> text=Ermitteln")
     expect(pg.locator("#dlg")).to_contain_text("Im Batch kostet es die Hälfte.")
     pg.click("#dlg .actions >> text=Im Batch")
     expect(pg.locator("#factsfill")).to_contain_text("Zeiten und Nährwerte für 1 Rezept im Batch angefragt")

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.0
+
+- A tidier Sammlungen page: "Rezept hinzufügen" is the round "+" button at the bottom right, and Zutaten und Vorrat, Produkte und Nährwerte, Sichern und wiederherstellen and KI-Nutzung und Kosten moved into the "⋮" menu at the top. The hints about recipes without times and nutrition and about possible duplicates are in that menu too; a dot on "⋮" shows when a new one waits.
+- Fixed (since 0.34.0): an empty collection showed the sort bar and said "Keine Rezepte passen zum Filter." instead of "Noch keine Rezepte in dieser Sammlung."
+
 ## 0.34.0
 
 - A recipe can be in several collections: "Auch in" in the editor ticks the others. It shows (and counts) in each of them; deleting a collection keeps its recipes in their other collections.
