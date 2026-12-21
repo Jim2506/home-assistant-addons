@@ -22,7 +22,7 @@ Proposed improvements, not scheduled. ★ = recommended next. Move an item to a 
   - Essensplaner, from the plan (past days count as cooked, as "Zuletzt gekocht" does): the most cooked dishes, new recipes tried, favourite collections and tags, how much meat and fish (ingredients of "Fleisch & Fisch", in grams where the units allow), time spent cooking (`facts` working and cooking time per planned meal), meals planned vs. days without a plan.
   - Ernährungstagebuch, per person: average kcal and macros against the goals, most eaten products, weight change, how many meals came from the Essensplaner ("Gegessen?").
   - Private: each HA user sees only their own review. The Essensplaner's numbers belong to the household and show the same in everyone's review; the diary's are that person's alone and never reach anyone else.
-  - Open: whether it lives in each add-on or in one view over the link (0042).
+  - In each add-on (decided 2026-12-22): the Essensplaner shows its review, the Ernährungstagebuch its own; each works without the other, and no review data goes over the link (0042).
 
 The review of 2026-12-20 is worked off completely (decisions [0044](decisions/0044-security-boundaries.md) to [0063](decisions/0063-internals.md)).
 
