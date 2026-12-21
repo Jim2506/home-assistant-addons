@@ -3,11 +3,14 @@ import { api } from '../api.js';
 import { $, ask, closeDialog, on, openDialog, render, state, toast } from '../core.js';
 import { addDays, fmt, html, iso, minutes, monday, num, parseAmount, placeholder, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
+import { defaultServings, household } from '../household.js';
 import { importEvents, trackImport } from '../imports.js';
 import { shrinkPhoto, toBase64 } from '../photos.js';
 import { ingredientProductDialog } from './products.js';
 import { checkDialog } from './check.js';
-import { NEW_COLLECTION_MISSING, collectionPicker, currentCollection, pickedCollection } from './collections.js';
+import {
+  NEW_COLLECTION_MISSING, alsoInPicker, collectionPicker, currentCollection, pickedAlsoIn, pickedCollection, recipeCollections,
+} from './collections.js';
 
 // --- Detail -------------------------------------------------------------------------------
 // Opened from the planner (data-servings set), amounts are scaled to the planned servings and
@@ -38,8 +41,8 @@ on('ingredientProduct', (el) => {
 });
 
 export async function showRecipe(id, servings, view = servings) {
-  const r = await api('recipes/' + id);
-  shown = { r, servings: view || r.servings, planned: servings };
+  const [r] = await Promise.all([api('recipes/' + id), household()]);
+  shown = { r, servings: view || defaultServings(r), planned: servings }; // the household's servings (decision 0074)
   const source = /^https?:\/\//.test(r.source_url || '')
     ? html`<a class="chip" href="${r.source_url}" target="_blank" rel="noopener">${icon('external')}Original</a>` : '';
   openDialog(html`
@@ -60,7 +63,7 @@ export async function showRecipe(id, servings, view = servings) {
       </span>
       ${r.servings_guessed && !servings ? html`<button class="chip warn" data-act="editRecipe" data-id="${r.id}"
         title="Das Rezept nennt keine Portionen; angenommen sind ${r.servings}. Im Editor prüfen.">Portionen geschätzt</button>` : ''}
-      <span class="chip">${icon('folder')}${r.collection}</span>
+      ${recipeCollections(r).map((c) => html`<span class="chip">${icon('folder')}${c}</span>`)}
       ${r.tags.map((t) => html`<span class="chip">${icon('tag')}${t}</span>`)}
       ${source}
     </div>
@@ -210,7 +213,7 @@ export function planForm({ recipeId, servings, recipes, start = new Date(), day 
       <button class="chip ${free ? 'on' : ''}" data-act="planMode" data-free="1" aria-pressed="${free ? 'true' : 'false'}">${icon('note')}Ohne Rezept</button>
     </div>
     <label class="for-recipe" ${free ? html`hidden` : ''}>Rezept<select id="pr" data-change="planRecipeChanged">${recipes.map((r) => html`
-      <option value="${r.id}" data-servings="${r.servings}" ${r.id === recipeId ? html`selected` : ''}>${r.title}</option>`)}</select></label>
+      <option value="${r.id}" data-servings="${defaultServings(r)}" ${r.id === recipeId ? html`selected` : ''}>${r.title}</option>`)}</select></label>
     <label class="for-free" ${free ? '' : html`hidden`}>Was gibt es?<input id="pt" maxlength="100" placeholder="z. B. Essen bei Oma, Pizza bestellen"></label>` : ''}
     <div class="two">
       <label class="for-recipe" ${free ? html`hidden` : ''}>Portionen pro Tag<input id="ps" inputmode="numeric" value="${servings ?? ''}"></label>
@@ -365,7 +368,7 @@ async function savePhoto(id) {
 
 async function editRecipe(id) {
   const [, collections, r] = await Promise.all([loadMeta(), api('collections'), id ? api('recipes/' + id) : null]);
-  const v = r || { title: '', servings: 2, collection: currentCollection(), source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null };
+  const v = r || { title: '', servings: defaultServings({ servings: 2 }), collection: currentCollection(), also_in: [], source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null };
   photoChange = null;
   editTidied = false;
   editFacts = v.facts || null;
@@ -387,6 +390,7 @@ async function editRecipe(id) {
         ? html`<span class="hint">Nicht im Rezept angegeben, bitte prüfen.</span>` : ''}</label>
       <label>Sammlung${collectionPicker('ec', collections.map((c) => c.name), v.collection)}</label>
     </div>
+    ${alsoInPicker(collections.map((c) => c.name), v.collection, v.also_in)}
     <label>Schlagwörter (mit Komma getrennt)<input id="etg" placeholder="z. B. schnell, vegetarisch" value="${v.tags.join(', ')}"></label>
     <label>Quelle (Link, optional)<input id="eu" type="url" value="${v.source_url}"></label>
     <h4>Zutaten</h4>
@@ -454,6 +458,7 @@ function readEditor() {
     title: $('#et').value.trim(),
     servings: +$('#es').value,
     collection: pickedCollection('ec'),
+    also_in: pickedAlsoIn(),
     source_url: $('#eu').value.trim() || null,
     ingredients,
     steps: $('#ez').value.split('\n').map((s) => s.trim()).filter(Boolean),

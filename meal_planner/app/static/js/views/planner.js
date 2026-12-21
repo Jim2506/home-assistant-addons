@@ -3,10 +3,11 @@ import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
 import { addDays, dayShort, html, iso, monday, recipeCount, thumb } from '../format.js';
 import { eatenChip, toggleEaten } from '../eaten.js';
+import { defaultServings, householdNow } from '../household.js';
 import { icon } from '../icons.js';
 import { checkDialog, fold } from './check.js';
 import { cookedText, ratingStars } from './collections.js';
-import { mealSelect, planForm } from './recipe.js';
+import { MEALS, mealSelect, planForm } from './recipe.js';
 
 const dayName = (d) => d.toLocaleDateString('de-DE', { weekday: 'long' });
 const dayDate = (d) => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
@@ -84,7 +85,11 @@ registerView('plan', async () => {
   const days = Array.from({ length: 7 }, (_, i) => addDays(state.week, i));
   const today = iso(new Date());
   const thisWeek = iso(monday(new Date())) === start;
-  const emptyAhead = days.some((d) => iso(d) >= today && !entries.some((p) => p.day === iso(d)));
+  // A day ahead with a free slot for "Woche füllen": nothing without a slot, and not all three slots planned.
+  const emptyAhead = days.some((d) => {
+    const meals = entries.filter((p) => p.day === iso(d));
+    return iso(d) >= today && !meals.some((p) => !p.meal) && !MEALS.every((m) => meals.some((p) => p.meal === m));
+  });
   return html`
     <h2>Planer</h2>
     <div class="wk">
@@ -131,7 +136,7 @@ on('thisWeek', () => {
 on('planDialog', async (el) => {
   const recipes = await api('recipes');
   const start = fromIso(el.dataset.day);
-  planForm({ recipes, recipeId: recipes[0]?.id, servings: recipes[0]?.servings, start, after: 'planner', free: !recipes.length });
+  planForm({ recipes, recipeId: recipes[0]?.id, servings: recipes[0] && defaultServings(recipes[0]), start, after: 'planner', free: !recipes.length });
 });
 
 // --- Change, move or remove a planned meal -----------------------------------------------
@@ -190,11 +195,34 @@ on('swapMeal', async (el) => {
   return mealMenu(p.id);
 });
 
-// "Woche füllen" (decision 0064): a suggestion on every empty day from today on, the main ingredient varying.
+// "Woche füllen" (decisions 0064, 0073): a suggestion on every free day from today on, the main ingredient
+// varying; from the chosen collections, in the chosen slot (kept on the server), with the household's servings (0074).
 on('fillWeek', async () => {
-  const { added, ids, empty } = await api('plan/fill', 'POST', { start: iso(state.week) });
+  const [options, collections] = await Promise.all([api('plan/fill'), api('collections')]);
+  const chosen = new Set(options.collections.map((n) => n.toLowerCase()));
+  const names = collections.filter((c) => c.count).map((c) => c.name);
+  openDialog(html`
+    <h3>Woche füllen</h3>
+    <p class="mut">Plant auf jeden freien Tag ab heute ein Rezept, jeden Tag mit einer anderen Hauptzutat.</p>
+    ${names.length > 1 ? html`<div class="also-in"><span>Aus den Sammlungen <small class="mut">(keine gewählt: alle)</small></span>
+      <div class="chips" id="fwc">${names.map((n) => html`
+        <label class="chip toggle"><input type="checkbox" value="${n}" ${chosen.has(n.toLowerCase()) ? html`checked` : ''}>${n}</label>`)}</div></div>` : ''}
+    <label>Mahlzeit${mealSelect('fwm', options.meal || '')}</label>
+    <label>Portionen<input id="fwp" inputmode="numeric" enterkeyhint="done" value="${householdNow() ?? ''}" placeholder="wie im Rezept"></label>
+    <div class="actions"><button class="btn secondary" data-act="closeDialog">Abbrechen</button>
+      <button class="btn" data-act="runFillWeek">Füllen</button></div>`);
+});
+on('runFillWeek', async () => {
+  const servings = $('#fwp').value.trim();
+  if (servings && !(+servings >= 1 && +servings <= 100 && Number.isInteger(+servings))) return toast('Portionen: eine Zahl von 1 bis 100.');
+  const meal = $('#fwm').value || null;
+  const { added, ids, empty } = await api('plan/fill', 'POST', {
+    start: iso(state.week), meal, servings: servings ? +servings : null,
+    collections: [...document.querySelectorAll('#fwc input:checked')].map((b) => b.value),
+  });
+  closeDialog();
   await render();
-  if (!added) return toast('Für die leeren Tage passt gerade kein Vorschlag.');
+  if (!added) return toast(empty ? 'Für die freien Tage passt gerade kein Vorschlag.' : `Kein Tag ist mehr frei${meal ? ` für ${meal}` : ''}.`);
   toast(`${added} ${added === 1 ? 'Gericht' : 'Gerichte'} eingeplant${empty ? ` · für ${empty} ${empty === 1 ? 'Tag' : 'Tage'} passte nichts` : ''}`, {
     action: 'Rückgängig',
     run: async () => {
@@ -312,7 +340,7 @@ async function haveDialog() {
     <h3>Was kochen wir?</h3>
     ${haveField()}
     ${list.length ? list.map((r) => html`
-      <div class="card" data-act="planSuggestion" data-enter="planSuggestion" data-id="${r.id}" data-servings="${r.servings}" data-start="${iso(start)}"
+      <div class="card" data-act="planSuggestion" data-enter="planSuggestion" data-id="${r.id}" data-servings="${defaultServings(r)}" data-start="${iso(start)}"
         role="button" tabindex="0">
         ${thumb(r.thumbnail, r.title)}<b>${r.title}<small>mit ${r.uses.join(', ')}${r.missing.length
           ? ` · fehlt: ${r.missing.slice(0, 3).join(', ')}${r.missing.length > 3 ? ` und ${r.missing.length - 3} mehr` : ''}`
@@ -358,7 +386,7 @@ async function suggestDialog() {
       <button class="chip ${suggest.tag === t ? 'on' : ''}" data-act="suggestTag" data-tag="${t}"
         aria-pressed="${suggest.tag === t ? 'true' : 'false'}">${icon('tag')}${t}</button>`)}</div>` : ''}
     ${list.length ? list.map((r) => html`
-      <div class="card" data-act="planSuggestion" data-enter="planSuggestion" data-id="${r.id}" data-servings="${r.servings}" data-start="${iso(start)}"
+      <div class="card" data-act="planSuggestion" data-enter="planSuggestion" data-id="${r.id}" data-servings="${defaultServings(r)}" data-start="${iso(start)}"
         role="button" tabindex="0">
         ${thumb(r.thumbnail, r.title)}<b>${r.title}<small>${r.rating ? html`${ratingStars(r.rating)} · ` : ''}${cookedText(r)}</small></b>
         <span class="icon-btn" aria-hidden="true">${icon('plan')}</span>

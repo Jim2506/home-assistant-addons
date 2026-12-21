@@ -19,7 +19,7 @@ Rezepte aus Instagram importieren, im Wochenplaner einplanen und daraus eine Ein
 
 ## Rezept importieren
 
-1. Reiter **Sammlungen** → **+ Rezept hinzufügen**
+1. Reiter **Sammlungen** → der runde **+**-Knopf unten rechts (**Rezept hinzufügen**)
 2. Link einfügen, Sammlung wählen, **Importieren**. Das kann ein Instagram-Beitrag oder eine Rezeptseite sein (z. B. Chefkoch oder ein Foodblog). Rezepte von englischsprachigen Seiten werden ins Deutsche übersetzt.
 3. Der Dialog schließt sich sofort, der Import läuft im Hintergrund weiter (meist unter einer Minute). Oben in den Sammlungen steht so lange „Ein Rezept wird importiert …“; du kannst währenddessen weitermachen. Ist das Rezept fertig, erscheint unten „„…“ importiert.“ mit **Ansehen**.
 4. Klappt der Link nicht (z. B. weil Instagram oder die Seite blockiert), meldet der Hinweis den Grund. **Nochmal** öffnet den Dialog mit dem Link: Beschreibungstext bzw. Rezept von der Seite kopieren und in das Textfeld einfügen. Der eingefügte Text hat dann Vorrang; der Link wird nur noch als Quelle gespeichert.
@@ -61,29 +61,31 @@ Die App startet im Reiter **Sammlungen**. Er zeigt alle Sammlungen als Kacheln m
 
 - **Neue Sammlung:** Kachel **Sammlung erstellen**, oder beim Import bzw. im Rezept unter **Sammlung** den Eintrag **+ Neue Sammlung …** wählen und einen Namen eingeben. Gibt es den Namen schon (Groß- und Kleinschreibung egal), landet das Rezept in der bestehenden Sammlung.
 - **Sammlung wählen:** Beim Import ist die gerade geöffnete Sammlung vorausgewählt; die Liste zeigt alle Sammlungen.
-- **Umbenennen oder löschen:** Sammlung öffnen → **⋮** (oben rechts). Beim Löschen wandern die Rezepte nach „Unsortiert“; „Unsortiert“ selbst bleibt immer bestehen.
+- **Umbenennen oder löschen:** Sammlung öffnen → **⋮** (oben rechts). Beim Löschen wandern die Rezepte nach „Unsortiert“, außer sie sind auch in einer anderen Sammlung; „Unsortiert“ selbst bleibt immer bestehen.
+- **Haushalt:** Sammlungen → **⋮** → **Haushalt** → **Personen im Haushalt**, z. B. 3. Jedes Rezept zeigt sich dann für 3 Portionen, und Einplanen, Einkaufsliste, Vorschläge und **Woche füllen** schlagen 3 Portionen vor, egal für wie viele das Rezept geschrieben ist. Leer lassen nimmt wieder die Portionen aus dem Rezept.
 - **Portionen umrechnen:** Im Rezept mit **−** und **+** neben den Portionen; die Mengen werden sofort umgerechnet. **Einplanen** und **Einkaufsliste** übernehmen die angezeigten Portionen, das Rezept selbst bleibt unverändert.
 - **Einplanen:** Rezept öffnen → **Einplanen**, einen oder mehrere Tage (heute bis in zwei Wochen) antippen und die Portionen pro Tag wählen. **Zum Planer** springt danach in die passende Woche. Mehr zu mehreren Tagen und Meal Prep unter [Planer](#planer).
 - **Kochmodus:** Rezept öffnen → **Kochmodus** neben „Zubereitung“. Zeigt einen Schritt nach dem anderen in großer Schrift, mit **Weiter** und **Zurück**; die Zutaten lassen sich aufklappen. Solange der Kochmodus offen ist, bleibt der Bildschirm an (wenn Browser bzw. App das unterstützen). Steht in einem Schritt eine Zeit („20 Minuten köcheln“), startet **Timer 20 Min.** einen Timer; bei „10–15 Minuten“ gibt es beide Zeiten zur Wahl. Der laufende Timer steht unter dem Schritt: mit **−1 Min.**, **+1 Min.** und **+5 Min.** verkürzen oder verlängern, mit ✕ beenden. Er läuft weiter, wenn du zum nächsten Schritt gehst, und klingelt bzw. vibriert am Ende. Aufgeklappte Zutaten bleiben beim Blättern offen. Schließt du den Kochmodus oder lädt die App neu, läuft der Timer weiter und steht oben über der Seite. Ist er abgelaufen, während der Essensplaner geschlossen war, klingelt er beim nächsten Öffnen. Ein Timer läuft auf allen Geräten, auf denen der Essensplaner offen ist: auf dem Handy gestartet, steht er nach wenigen Sekunden auch auf dem Tablet in der Küche, klingelt dort und lässt sich dort ändern oder beenden. Damit ein Timer auch bei geschlossener App oder gesperrtem Bildschirm klingelt, gibt es die Vorlage **Timer abgelaufen** (siehe [Fertige Automationen](#fertige-automationen)). Wischen nach links oder rechts blättert ebenfalls zum nächsten oder vorigen Schritt.
 - **Zeiten und Nährwerte:** Im Rezept stehen Arbeitszeit und Gesamtzeit sowie kcal, Eiweiß, Kohlenhydrate und Fett pro Portion. Beim Import kommen sie aus dem Rezept, wenn es sie nennt (viele Rezeptseiten tun das); sonst schätzt sie das Modell, dann steht „geschätzt“ dabei. Die Gesamtzeit steht auch auf der Rezeptkarte. Korrigieren lassen sie sich im Editor unter **Zeiten und Nährwerte**.
-  - Für ältere Rezepte: im Rezept **Zeiten und Nährwerte ermitteln** antippen, oder in den Sammlungen beim Hinweis „… ohne vollständige Zeiten und Nährwerte“ **Ermitteln** für alle auf einmal (läuft im Hintergrund; jedes Rezept ist eine Anfrage an Claude mit dem API-Key des Add-ons). **Jetzt** ermittelt sie sofort, eins nach dem anderen; **Im Batch** kostet die Hälfte, die Ergebnisse kommen meist nach einigen Minuten, spätestens nach 24 Stunden, und die App muss dafür nicht offen sein. Der Pfeil-Knopf neben den Werten ermittelt sie neu.
+  - Für ältere Rezepte: im Rezept **Zeiten und Nährwerte ermitteln** antippen, oder in den Sammlungen unter **⋮** (oben rechts) beim Hinweis „… ohne vollständige Zeiten und Nährwerte“ **Ermitteln** für alle auf einmal (läuft im Hintergrund; jedes Rezept ist eine Anfrage an Claude mit dem API-Key des Add-ons). **Jetzt** ermittelt sie sofort, eins nach dem anderen; **Im Batch** kostet die Hälfte, die Ergebnisse kommen meist nach einigen Minuten, spätestens nach 24 Stunden, und die App muss dafür nicht offen sein. Der Pfeil-Knopf neben den Werten ermittelt sie neu.
   - **Aus den Zutaten berechnet:** Die Nährwerte werden aus den Zutaten zusammengerechnet: mit euren eigenen Produkten, wo eins verknüpft ist, sonst mit allgemeinen Werten („geschätzt“). Unter den Werten steht, worauf sie beruhen, z. B. „1 mit eigenem Produkt, 3 geschätzt, ohne Safran“. Nennt die Rezeptquelle eigene Nährwerte, bleiben diese stehen, bis ihr ein Produkt verknüpft.
-- **Produkte:** Sammlungen → **Produkte und Nährwerte** → **Produkt scannen**. Den Strichcode vor die Kamera halten, ein Foto davon machen oder die Nummer darunter eintippen. Name, Bild und Nährwerte pro 100 g kommen von Open Food Facts; bitte mit der Packung vergleichen und speichern. Kennt Open Food Facts das Produkt nicht (oder hat es keinen Strichcode), Vorderseite und Nährwerttabelle fotografieren: Name und Werte werden ausgelesen. Alles lässt sich auch von Hand eingeben.
+- **Produkte:** Sammlungen → **⋮** → **Produkte und Nährwerte** → **Produkt scannen**. Den Strichcode vor die Kamera halten, ein Foto davon machen oder die Nummer darunter eintippen. Name, Bild und Nährwerte pro 100 g kommen von Open Food Facts; bitte mit der Packung vergleichen und speichern. Kennt Open Food Facts das Produkt nicht (oder hat es keinen Strichcode), Vorderseite und Nährwerttabelle fotografieren: Name und Werte werden ausgelesen. Alles lässt sich auch von Hand eingeben.
   - **Mit Zutaten verknüpfen:** Nach dem Speichern fragt die App „Für welche Zutaten?“, z. B. Frischkäse light für „Frischkäse“. Oder im Rezept eine Zutat antippen → **Produkt scannen**, ein eigenes Produkt wählen oder die Verknüpfung **Lösen**. Die Verknüpfung gilt in allen Rezepten mit dieser Zutat; das Produkt steht dann unter der Zutat.
   - Für Stück-, Dosen- oder Packungsangaben („1 Packung Frischkäse“) rechnet die App mit dem Packungs- bzw. Stückgewicht des Produkts; das lässt sich im Produkt eintragen.
   - Damit die Kamera live scannen kann, braucht die Companion-App die Kamera-Berechtigung. Ohne sie funktionieren Foto und Eintippen.
 - **Notizen:** Rezept öffnen → **Notiz hinzufügen**, z. B. „Beim nächsten Mal weniger Salz“. Die Notiz steht oben im Rezept und im Kochmodus; antippen ändert sie.
-- **Schlagwörter:** Im Editor unter **Schlagwörter** mit Komma getrennt eintragen, z. B. „schnell, vegetarisch“. Ein Rezept bleibt in einer Sammlung, kann aber beliebig viele Schlagwörter haben. In einer Sammlung filtern die Schlagwort-Chips oben; die Suche findet Schlagwörter auch.
+- **Schlagwörter:** Im Editor unter **Schlagwörter** mit Komma getrennt eintragen, z. B. „schnell, vegetarisch“. Ein Rezept kann beliebig viele Schlagwörter haben. In einer Sammlung filtern die Schlagwort-Chips oben; die Suche findet Schlagwörter auch.
 - **Rezept verschieben:** Rezept öffnen → Stift (**Bearbeiten**) → Sammlung ändern.
+- **In mehreren Sammlungen:** Im Editor unter **Auch in** weitere Sammlungen antippen, z. B. „Abends“ und „Meal Prep“. Das Rezept steht dann in jeder davon. Wird eine Sammlung gelöscht, bleiben ihre Rezepte in ihren anderen Sammlungen; nur Rezepte, die in keiner anderen sind, kommen nach „Unsortiert“.
 - **Rezept löschen:** Rezept öffnen → Stift (**Bearbeiten**) → **Rezept löschen**. Es verschwindet auch aus Planer und Einkaufsliste.
 - **Sortieren und filtern:** In einer Sammlung oben nach **Neueste zuerst**, **A–Z**, **Beste zuerst**, **Zuletzt gekocht** oder **Lange nicht gekocht** sortieren; **Ab 4 Sternen** zeigt nur die Lieblingsrezepte. „Gekocht“ heißt: an einem vergangenen Tag im Planer eingeplant. Die Auswahl bleibt auf dem Gerät gespeichert.
 - **Bewerten:** Rezept öffnen (aus den Sammlungen oder dem Planer) und 1 bis 5 Sterne antippen; nochmal auf denselben Stern tippen entfernt die Bewertung. Die Sterne stehen dann auch auf der Rezeptkarte.
 - **Suche:** Das Suchfeld oben durchsucht alle Rezepte nach Titel, Schlagwörtern und Zutaten, z. B. „Linsen“ oder „Hähnchen“.
-- **Doppelte Rezepte:** Haben zwei Rezepte denselben Titel oder fast dieselben Zutaten (Gewürze und Öle zählen nicht), steht auf der Seite **Sammlungen** „Ein Rezept ist vielleicht doppelt“. **Ansehen** zeigt die Paare; ein Rezept antippen öffnet es, löschen lässt es sich dort unter **Bearbeiten**. **Kein Duplikat** nimmt ein Paar dauerhaft aus der Liste.
+- **Doppelte Rezepte:** Haben zwei Rezepte denselben Titel oder fast dieselben Zutaten (Gewürze und Öle zählen nicht), steht unter **⋮** in den Sammlungen „Ein Rezept ist vielleicht doppelt“ (ein Punkt auf **⋮** zeigt neue Hinweise). **Ansehen** zeigt die Paare; ein Rezept antippen öffnet es, löschen lässt es sich dort unter **Bearbeiten**. **Kein Duplikat** nimmt ein Paar dauerhaft aus der Liste.
 
 ## Zutaten und Vorrat
 
-Reiter **Sammlungen** → **Zutaten und Vorrat**.
+Reiter **Sammlungen** → **⋮** → **Zutaten und Vorrat**.
 
 **Habe ich immer da** listet deine Vorräte (z. B. Salz, Öl, Pfeffer). Sie kommen nicht von selbst auf die Einkaufsliste, siehe [Einkaufsliste](#einkaufsliste). ✕ entfernt eine Zutat wieder aus dem Vorrat.
 
@@ -91,7 +93,7 @@ Reiter **Sammlungen** → **Zutaten und Vorrat**.
 
 Verschiedene Namen für dieselbe Zutat (z. B. „Knoblauch“ und „Knoblauchzehen“) landen auf der Einkaufsliste in getrennten Zeilen. So führst du sie zusammen:
 
-1. Reiter **Sammlungen** → **Zutaten und Vorrat**. Die Liste zeigt alle Zutaten aus allen Rezepten alphabetisch, mit der Anzahl der Rezepte.
+1. Reiter **Sammlungen** → **⋮** → **Zutaten und Vorrat**. Die Liste zeigt alle Zutaten aus allen Rezepten alphabetisch, mit der Anzahl der Rezepte.
 2. Die gleichen Zutaten anhaken (das Filterfeld hilft, z. B. „zwiebel“).
 3. **N zusammenführen** → neuen Namen wählen (vorausgewählt ist der häufigste) oder **Anderer Name …** → **Zusammenführen**.
 
@@ -104,11 +106,11 @@ Ist nur eine Zutat angehakt, wird sie umbenannt. Die Änderung gilt für alle Re
 Rezepte, die vor den heutigen Import-Regeln gespeichert wurden, haben oft noch Namen wie „Knoblauchzehen“, „Schmelzkäse light“ oder „Zwiebel, gewürfelt“. Claude bringt ihre Zutaten auf den heutigen Stand: derselbe Name für dieselbe Zutat, Sorte und Zubereitung getrennt, passende Kategorie. Mengen, Schritte und Titel bleiben, wie sie sind; verknüpfte Produkte, „Habe ich immer da“ und für ein Gericht abgewählte Zutaten gehen mit dem neuen Namen mit.
 
 - **Ein Rezept:** Rezept öffnen → Stift (**Bearbeiten**) → **Aufräumen** unter den Zutaten. Die Zutaten werden im Editor ersetzt; erst **Speichern** übernimmt sie, vorher kannst du jede Zeile prüfen.
-- **Alle älteren Rezepte:** Reiter **Sammlungen** → **Zutaten und Vorrat** → **Ältere Rezepte aufräumen** → **Aufräumen**. Das läuft im Hintergrund (eine Anfrage an Claude pro Rezept, mit dem günstigeren Modell; **Im Batch** zum halben Preis, mit Ergebnissen meist nach einigen Minuten) und speichert direkt; vorher legt das Add-on eine Kopie der Datenbank an (`meal_planner.db.before-tidy.bak`). Von Hand eingegebene und neu importierte Rezepte sind schon aufgeräumt.
+- **Alle älteren Rezepte:** Reiter **Sammlungen** → **⋮** → **Zutaten und Vorrat** → **Ältere Rezepte aufräumen** → **Aufräumen**. Das läuft im Hintergrund (eine Anfrage an Claude pro Rezept, mit dem günstigeren Modell; **Im Batch** zum halben Preis, mit Ergebnissen meist nach einigen Minuten) und speichert direkt; vorher legt das Add-on eine Kopie der Datenbank an (`meal_planner.db.before-tidy.bak`). Von Hand eingegebene und neu importierte Rezepte sind schon aufgeräumt.
 
 ## Rezept selbst eingeben oder korrigieren
 
-- **Neu:** im Dialog **+ Rezept hinzufügen** auf **Manuell eingeben** tippen.
+- **Neu:** im Dialog **Rezept hinzufügen** (runder **+**-Knopf) auf **Manuell eingeben** tippen.
 - **Foto:** Rezept öffnen → Stift (**Bearbeiten**) → **Foto wählen** (Kamera oder Galerie) und **Speichern**. Ersetzt auch das importierte Bild; **Entfernen** löscht es.
 - **Korrigieren:** Rezept öffnen → Stift (**Bearbeiten**). Nennt ein importiertes Rezept keine Portionen, nimmt der Essensplaner 2 an und zeigt **Portionen geschätzt**, bis das Rezept einmal im Editor gespeichert wurde. So lassen sich auch Fehler beim Import beheben, z. B. falsche Mengen, Einheiten, Kategorien oder Portionen.
 
@@ -127,7 +129,12 @@ Für längere Rezepte geht es oft schneller, den Text in das Textfeld beim Impor
 - **⋮** an einem Gericht: auf einen anderen Tag verschieben, Portionen oder Mahlzeit ändern oder **Entfernen**; **Rückgängig** im Hinweis unten holt ein entferntes Gericht zurück.
 - **Was kochen wir?** schlägt gut bewertete Rezepte vor, die länger nicht dran waren (nicht in dieser Woche geplant und nicht in den letzten zwei Wochen gekocht). Antippen plant das Rezept ein. **Andere Vorschläge** zeigt die nächsten; die Schlagwort-Chips beschränken die Vorschläge z. B. auf „schnell“.
 - **Was ist da?** oben in **Was kochen wir?**: eintragen, was im Kühlschrank liegt, mit Komma getrennt, z. B. „Zucchini, Feta, Reis“. Es erscheinen die Rezepte, die das meiste davon verwenden, mit dem, was sonst noch fehlt. Einzahl und Mehrzahl, gängige andere Namen (Möhre, Karotte) und zusammengesetzte Wörter zählen mit: „Tomaten“ findet auch „Kirschtomaten“. Gewürze, Öle und Soßen und der Vorrat („Habe ich immer da“) zählen als da. **Alle Vorschläge** führt zurück.
-- **Woche füllen** plant an jedem leeren Tag der angezeigten Woche ab heute einen Vorschlag ein, wie bei **Was kochen wir?**. Dabei wiederholt sich die Hauptzutat nicht: nicht zweimal Nudeln, zweimal Hähnchen oder zweimal Kartoffeln in einer Woche. Findet sich nichts Passendes, bleibt der Tag leer. **Rückgängig** im Hinweis nimmt alle wieder heraus.
+- **Woche füllen** plant an jedem freien Tag der angezeigten Woche ab heute einen Vorschlag ein, wie bei **Was kochen wir?**. Dabei wiederholt sich die Hauptzutat nicht: nicht zweimal Nudeln, zweimal Hähnchen oder zweimal Kartoffeln in einer Woche. Findet sich nichts Passendes, bleibt der Tag leer. **Rückgängig** im Hinweis nimmt alle wieder heraus. Vorher fragt es:
+  - **Aus den Sammlungen:** nur Rezepte aus den angetippten Sammlungen (auch solche, die dort nur „auch“ drin sind); keine angetippt heißt alle. **Anderes Rezept** bleibt dann auch bei diesen Sammlungen.
+  - **Mahlzeit:** z. B. **Mittag**. Dann ist ein Tag frei, solange er kein Mittagessen hat und keinen Eintrag ohne Mahlzeit; ein geplantes Abendessen stört nicht. Bei **Egal** ist nur ein Tag ganz ohne Eintrag frei.
+  - **Portionen:** vorausgefüllt mit den Personen im Haushalt (siehe [Sammlungen](#sammlungen)); die Einkaufsliste rechnet die Mengen darauf um. Leer lassen nimmt die Portionen aus dem Rezept.
+
+  Sammlungen und Mahlzeit bleiben für das nächste Mal gespeichert, auch auf den anderen Handys.
 - **Anderes Rezept** über **⋮** an einem Gericht tauscht es gegen den nächsten Vorschlag, ebenfalls ohne doppelte Hauptzutat; nochmal tippen zeigt den nächsten. Portionen und Tag bleiben, Reste-Tage und die Einkaufsliste wechseln mit.
 - **Vorwoche übernehmen** erscheint in einer leeren Woche und kopiert alle Gerichte der Woche davor (mit **Rückgängig**).
 
@@ -199,7 +206,7 @@ Der Essensplaner übernimmt Farben und Hell-/Dunkelmodus des in Home Assistant e
 
 ## KI-Nutzung und Kosten
 
-Jede Anfrage an Claude kostet Geld über den API-Key des Add-ons. In den **Sammlungen** unter **KI-Nutzung und Kosten** steht jeder Aufruf mit Zweck (z. B. Rezept-Import, Zeiten und Nährwerte), Modell, Tokens und den Kosten, dazu die Summe pro Monat. Die Kosten sind zum Listenpreis von Anthropic geschätzt; was wirklich abgerechnet wird, steht in der Anthropic Console.
+Jede Anfrage an Claude kostet Geld über den API-Key des Add-ons. In den **Sammlungen** unter **⋮** → **KI-Nutzung und Kosten** steht jeder Aufruf mit Zweck (z. B. Rezept-Import, Zeiten und Nährwerte), Modell, Tokens und den Kosten, dazu die Summe pro Monat. Die Kosten sind zum Listenpreis von Anthropic geschätzt; was wirklich abgerechnet wird, steht in der Anthropic Console.
 
 Ein Rezept-Import kostet mit `claude-sonnet-5-5` grob 1 bis 3 US-Cent. Die einfachen Aufgaben laufen über `model_simple` und kosten mit `claude-haiku-5-5` meist weniger als 0,1 Cent.
 
@@ -207,4 +214,4 @@ Ein Rezept-Import kostet mit `claude-sonnet-5-5` grob 1 bis 3 US-Cent. Die einfa
 
 Rezepte, Plan und Liste liegen im Add-on-Datenordner und sind in Home-Assistant-Backups enthalten. Während eines Backups hält Home Assistant das Add-on kurz an, damit die Datenbank vollständig gesichert wird; danach startet es von selbst wieder. Bevor ein Update die Datenbank umbaut, legt das Add-on daneben eine Kopie an (`meal_planner.db.before-vN.bak`).
 
-**Sichern und wiederherstellen** (unten in den Sammlungen) lädt alles als eine Datei herunter, z. B. für einen Umzug auf eine andere Home-Assistant-Installation: Rezepte mit Fotos, Bewertungen, Schlagwörtern und Notizen, Sammlungen, Vorrat, Produkte, den Plan, die Einkaufsliste, die geschätzten Nährwerte der Zutaten und die oft von Hand eingetragenen Artikel. **Aus Datei wiederherstellen** fügt hinzu, was es noch nicht gibt: Rezepte mit gleichem Titel und Link werden übersprungen, ein Planeintrag am selben Tag mit demselben Rezept auch; nichts wird überschrieben. Ältere Sicherungsdateien (nur Rezepte) lassen sich weiter einspielen.
+**Sichern und wiederherstellen** (in den Sammlungen unter **⋮**) lädt alles als eine Datei herunter, z. B. für einen Umzug auf eine andere Home-Assistant-Installation: Rezepte mit Fotos, Bewertungen, Schlagwörtern und Notizen, Sammlungen, Vorrat, Produkte, den Plan, die Einkaufsliste, die geschätzten Nährwerte der Zutaten und die oft von Hand eingetragenen Artikel. **Aus Datei wiederherstellen** fügt hinzu, was es noch nicht gibt: Rezepte mit gleichem Titel und Link werden übersprungen, ein Planeintrag am selben Tag mit demselben Rezept auch; nichts wird überschrieben. Ältere Sicherungsdateien (nur Rezepte) lassen sich weiter einspielen.

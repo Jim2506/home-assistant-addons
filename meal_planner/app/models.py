@@ -12,6 +12,7 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 IngredientName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 TagName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
+CollectionName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 PlanTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Per100 = Annotated[float, Field(ge=0, le=100)]
 
@@ -82,6 +83,7 @@ class RecipeIn(BaseModel):
     tags: list[TagName] | None = Field(None, max_length=20)  # None keeps the stored tags
     facts: FactsIn | None = None  # omitted: kept; null or no values: removed
     tidied: bool | None = None  # true: the editor took the tidied ingredients (decision 0068); else kept
+    also_in: list[CollectionName] | None = Field(None, max_length=50)  # other collections (0071); None keeps them
 
     @field_validator("tags")
     @classmethod
@@ -148,9 +150,16 @@ class PlanMoveIn(BaseModel):
 
 
 class PlanFillIn(BaseModel):
-    """Fill the empty days of [start, start + days) from today on (decision 0064)."""
+    """Fill the free days of [start, start + days) from today on (decisions 0064, 0073)."""
     start: date
     days: int = Field(7, ge=1, le=14)
+    collections: list[CollectionName] = Field(default_factory=list, max_length=50)  # empty: all
+    meal: Literal[MEALS] | None = None  # the slot of the new entries
+    servings: int | None = Field(None, ge=1, le=100)  # for every new entry; None: the recipe's
+
+
+class HouseholdIn(BaseModel):
+    persons: int | None = Field(None, ge=1, le=20)  # None: each recipe's own servings (decision 0074)
 
 
 class PlanSwapIn(BaseModel):
@@ -296,7 +305,7 @@ class EatenIn(BaseModel):
 # --- Collections and ingredients -------------------------------------------------------
 
 class CollectionIn(BaseModel):
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    name: CollectionName
 
 
 class TidyIn(BaseModel):
@@ -398,7 +407,7 @@ FIELD_LABELS = {
     "names": "Zutaten", "target": "Neuer Name", "rating": "Bewertung", "prep": "Zubereitungshinweis",
     "tags": "Schlagwörter", "force": "Trotzdem importieren", "meal_prep": "Meal Prep",
     "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen",
-    "tidied": "Aufgeräumt", "a": "Rezept", "b": "Rezept", "batch": "Batch",
+    "tidied": "Aufgeräumt", "a": "Rezept", "b": "Rezept", "batch": "Batch", "also_in": "Auch in",
     "facts": "Zeiten und Nährwerte", "prep_minutes": "Arbeitszeit", "cook_minutes": "Koch-/Backzeit", "kcal": "kcal",
     "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett", "excluded": "Weggelassene Zutaten", "have": "Vorrat",
     "recipes": "Rezepte", "skip": "Schon vorgeschlagen",
@@ -409,5 +418,5 @@ FIELD_LABELS = {
     "eid": "Eintrag", "items": "Artikel", "to_taste": "Nach Belieben", "manual": "Von Hand", "cleared": "Entfernt",
     "id": "Nummer", "version": "Version", "plan": "Plan", "shopping": "Einkaufsliste", "estimates": "Nährwert-Schätzungen",
     "unit_grams": "Gramm pro Einheit", "manual_history": "Häufig von Hand", "count": "Anzahl",
-    "servings_guessed": "Portionen geschätzt",
+    "servings_guessed": "Portionen geschätzt", "collections": "Sammlungen", "persons": "Personen",
 }

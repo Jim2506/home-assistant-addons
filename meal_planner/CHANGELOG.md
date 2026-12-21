@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.36.0
+
+- "Woche füllen" asks first: from which collections (none ticked: all), for which meal (e.g. only "Mittag"; a day with a dinner still gets a lunch) and for how many servings. The collections and the meal are kept for next time, on every phone, and "Anderes Rezept" stays within the same collections.
+- "Haushalt" in the "⋮" menu of Sammlungen: how many people eat. Recipes open at that many servings, and planning, the shopping list, the suggestions and "Woche füllen" start from it, whatever the recipe was written for; so a household of three plans and buys for 3, not for 4 one day and 2 the next. Empty keeps each recipe's own servings.
+
+## 0.35.0
+
+- A tidier Sammlungen page: "Rezept hinzufügen" is the round "+" button at the bottom right, and Zutaten und Vorrat, Produkte und Nährwerte, Sichern und wiederherstellen and KI-Nutzung und Kosten moved into the "⋮" menu at the top. The hints about recipes without times and nutrition and about possible duplicates are in that menu too; a dot on "⋮" shows when a new one waits.
+- Fixed (since 0.34.0): an empty collection showed the sort bar and said "Keine Rezepte passen zum Filter." instead of "Noch keine Rezepte in dieser Sammlung."
+
+## 0.34.0
+
+- A recipe can be in several collections: "Auch in" in the editor ticks the others. It shows (and counts) in each of them; deleting a collection keeps its recipes in their other collections.
+
 ## 0.33.0
 
 - "Ermitteln" (times and nutrition for all recipes) and "Ältere Rezepte aufräumen" offer "Im Batch": half the price, the results come within minutes to hours, and the app need not stay open. KI-Nutzung shows these calls as "(Batch)" with their lower cost.

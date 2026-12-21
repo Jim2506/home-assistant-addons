@@ -11,7 +11,7 @@ from app import config
 from app.db import q, run, tx
 from app.models import NotesIn, RatingIn, RecipeIn
 from app.recipes import facts_json, get_recipe, parse_recipe, recipe_values
-from app.schema import ensure_collection
+from app.schema import also_in_json, ensure_collection
 from app.shopping import rebuild_list
 from app.tidy import carry_over, renames
 
@@ -30,21 +30,26 @@ def recipes():
 def create_recipe(b: RecipeIn):
     with tx() as c:
         # Names typed by hand are the household's own: the bulk tidying leaves them (decision 0068).
-        rid = run(c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags,facts,tidied) "
-                     "VALUES(?,?,?,?,?,?,?,?,1)",
-                  *recipe_values(b, ensure_collection(c, b.collection)), json.dumps(b.tags or [], ensure_ascii=False),
-                  facts_json(b.facts))
+        main = ensure_collection(c, b.collection)
+        rid = run(c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags,facts,tidied,also_in) "
+                     "VALUES(?,?,?,?,?,?,?,?,1,?)",
+                  *recipe_values(b, main), json.dumps(b.tags or [], ensure_ascii=False),
+                  facts_json(b.facts), also_in_json(c, b.also_in, main))
     return get_recipe(rid)
 
 
 @router.put("/api/recipes/{rid}")
 def update_recipe(rid: int, b: RecipeIn):
     with tx() as c:
-        old = run(c, "SELECT ingredients FROM recipes WHERE id=?", rid)
+        old = run(c, "SELECT ingredients, also_in FROM recipes WHERE id=?", rid)
+        main = ensure_collection(c, b.collection)
         cur = c.execute("UPDATE recipes SET title=?,servings=?,collection=?,source_url=?,ingredients=?,steps=?,servings_guessed=0 WHERE id=?",
-                        (*recipe_values(b, ensure_collection(c, b.collection)), rid))
+                        (*recipe_values(b, main), rid))
         if not cur.rowcount:
             raise HTTPException(404, "Rezept nicht gefunden")
+        # The other collections: as sent, or as they were (without the new main collection).
+        also = b.also_in if b.also_in is not None else json.loads(old[0]["also_in"] or "[]")
+        run(c, "UPDATE recipes SET also_in=? WHERE id=?", also_in_json(c, also, main), rid)
         if b.tags is not None:
             run(c, "UPDATE recipes SET tags=? WHERE id=?", json.dumps(b.tags, ensure_ascii=False), rid)
         if "facts" in b.model_fields_set:

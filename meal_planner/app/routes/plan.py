@@ -7,7 +7,8 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app import ideas
 from app.db import q, run, tx
-from app.models import PlanCopyIn, PlanFillIn, PlanIn, PlanMoveIn, PlanSwapIn, unique_names
+from app.household import default_servings, household, set_household
+from app.models import HouseholdIn, PlanCopyIn, PlanFillIn, PlanIn, PlanMoveIn, PlanSwapIn, unique_names
 from app.nutrition import known_values, with_nutrition
 from app.plan import insert_plan, plan_entries, set_thaw
 from app.recipes import parse_recipe
@@ -53,7 +54,7 @@ def add_plan(b: PlanIn):
         rec = run(c, "SELECT servings FROM recipes WHERE id=?", b.recipe_id)
         if not rec:
             raise HTTPException(404, "Rezept nicht gefunden")
-        per_day = b.servings or rec[0]["servings"] or 1
+        per_day = b.servings or default_servings(c, rec[0]["servings"])
         if b.leftover_of is not None:
             if len(days) > 1 or not run(c, "SELECT id FROM plan WHERE id=? AND leftover_of IS NULL", b.leftover_of):
                 raise HTTPException(400, "Kochtag für die Reste nicht gefunden")
@@ -86,12 +87,37 @@ def plan_with(have: Annotated[str, Query(min_length=1, max_length=500)]):
         return ideas.with_what(c, have.split(","))
 
 
+@router.get("/api/household")
+def get_household():
+    """How many people eat (decision 0074): the default servings everywhere; null = each recipe's own."""
+    with tx() as c:
+        return {"persons": household(c)}
+
+
+@router.put("/api/household")
+def put_household(b: HouseholdIn):
+    with tx() as c:
+        set_household(c, b.persons)
+    return {"persons": b.persons}
+
+
+@router.get("/api/plan/fill")
+def fill_choices():
+    """The choices of the last "Woche füllen" (decision 0073): {collections, meal}."""
+    with tx() as c:
+        return ideas.fill_options(c)
+
+
 @router.post("/api/plan/fill")
 def fill_plan(b: PlanFillIn):
-    """"Woche füllen" (decision 0064): a suggestion on every empty day from today on, the main ingredient
-    varying → {added, ids, empty} (ids for undo; empty: days no suggestion fitted)."""
+    """"Woche füllen" (decisions 0064, 0073): a suggestion on every free day from today on, the main
+    ingredient varying, from the chosen collections, in the chosen slot, with the given servings (else the
+    household's, decision 0074); collections and slot are kept for next time
+    → {added, ids, empty} (ids for undo; empty: days no suggestion fitted)."""
+    collections = list(dict.fromkeys(b.collections))
     with tx(immediate=True) as c:
-        ids, empty = ideas.fill_week(c, b.start, b.days)
+        ideas.store_fill_options(c, collections, b.meal)
+        ids, empty = ideas.fill_week(c, b.start, b.days, collections=collections, meal=b.meal, servings=b.servings)
     return {"added": len(ids), "ids": ids, "empty": empty}
 
 

@@ -56,6 +56,7 @@ meal_planner/
   app/batches.py           the bulk runs through the Message Batches API, kept in settings across restarts (0070)
   app/names.py             name_key(): the one way ingredient and item names are compared (0063)
   app/ideas.py             what to cook: suggestion ranking, recipes for what is at home, filling a week, swapping (0064)
+  app/household.py         the household size, the default servings wherever none are given (0074)
   app/products.py          recipe nutrition from ingredients (Open Food Facts is in off.py)
   app/ha_sensors.py        today's and tomorrow's meals as HA sensors
   app/timers.py            cooking timers kept on the server too; an HA event when one ends (0062)

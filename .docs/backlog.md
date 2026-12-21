@@ -18,17 +18,11 @@ Out of scope: prices/offers, product images.
 
 Proposed improvements, not scheduled. ★ = recommended next. Move an item to a decision record when it is built.
 
-Recipes:
-
-1. **A recipe in several collections** (tags cover part of it).
-
-Import:
-
-2. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
+No open ideas.
 
 The review of 2026-12-20 is worked off completely (decisions [0044](decisions/0044-security-boundaries.md) to [0063](decisions/0063-internals.md)).
 
-Considered and dropped: offering matching recipes when an item is added to the list by hand (too clever for its use), a full offline app (the app can't open without a connection to HA anyway), per-store aisle layouts (stores differ, [0030](decisions/0030-kitchen-batch-2.md)).
+Considered and dropped: an Instagram login for instaloader (yt-dlp with the login does the job; instaloader is only its fallback, decided 2026-12-21), offering matching recipes when an item is added to the list by hand (too clever for its use), a full offline app (the app can't open without a connection to HA anyway), per-store aisle layouts (stores differ, [0030](decisions/0030-kitchen-batch-2.md)).
 
 ## Known limitations
 
@@ -41,7 +35,6 @@ Roughly by priority.
 
 ## Recipes
 
-- A recipe belongs to exactly one collection (tags add cross-cutting groups).
 - Cooking timers live in the add-on's memory: a timer whose pages are all closed is lost when the add-on restarts ([0067](decisions/0067-timers-everywhere-and-undo-a-tick.md)).
 - Times and nutrition are often estimates by the model (marked "geschätzt"); the nutrition of recipes from Instagram is rarely in the caption. Linked products ([0034](decisions/0034-products-and-ingredient-nutrition.md)) make the calculated values exact where they are used.
 - Live barcode scanning needs `BarcodeDetector` and camera permission; it works in the household's Companion app (checked 2026-12-21).

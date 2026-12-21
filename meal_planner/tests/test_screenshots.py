@@ -121,7 +121,7 @@ def phone(browser, base_url, monkeypatch):  # noqa: F811
         contexts.append(context)
         # As if the hint to fill in times and nutrition by Claude had been closed: the sample recipes have
         # values, but not for each ingredient.
-        context.add_init_script("localStorage.setItem('factsBannerHidden', '99')")
+        context.add_init_script("localStorage.setItem('factsBannerHidden', '99'); localStorage.setItem('duplicatesSeen', '99')")
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
         return page
@@ -237,7 +237,7 @@ def test_import(phone, client, base_url):  # noqa: F811
     page = open_app(phone, client, base_url)
     page.locator(".tile", has_text="Pasta").click()
     expect(page.locator(".card")).to_have_count(2)
-    page.click("button >> text=Rezept hinzufügen")
+    page.click("[aria-label='Rezept hinzufügen']")
     expect(page.locator("#u")).to_be_visible()
     expect(page.locator("#k")).to_have_value("Pasta")
     save(page, "import")

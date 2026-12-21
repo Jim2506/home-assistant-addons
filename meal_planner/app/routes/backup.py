@@ -13,7 +13,7 @@ from app.db import q, run, tx
 from app.models import BACKUP_FORMAT, BackupIn
 from app.product_store import PRODUCT_COLUMNS, jpeg_of, local_products, product_values, store_product_image
 from app.recipes import facts_json, parse_recipe, recipe_values
-from app.schema import DEFAULT_COLLECTION, ensure_collection
+from app.schema import DEFAULT_COLLECTION, also_in_json, ensure_collection
 from app.shopping import ITEM_COLUMNS, LIST_RECIPE_COLUMNS, pantry_list, removed_recipes, restore_state
 from app.tracker_bridge import MOVE_BATCH, checked_product, in_tracker, tracker_json
 from app.names import name_key
@@ -40,7 +40,7 @@ def export_backup():
         recipes_out.append({k: r[k] for k in ("id", "title", "servings", "collection", "source_url", "ingredients",
                                                "steps", "tags", "rating", "notes", "facts")}
                            | {"collection": r["collection"] or DEFAULT_COLLECTION, "servings_guessed": bool(r["servings_guessed"]),
-                              "tidied": bool(r["tidied"]),
+                              "tidied": bool(r["tidied"]), "also_in": r["also_in"],
                               "photo": photo})
     products_out = tracker_products_out() if in_tracker() else local_products_out()
     data = {"format": BACKUP_FORMAT, "version": BACKUP_VERSION, "exported": date.today().isoformat(),
@@ -180,9 +180,9 @@ def import_backup(b: BackupIn):
                 continue
             rid = existing[key] = run(
                 c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags,rating,notes,facts,servings_guessed,"
-                   "tidied) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", *recipe_values(r, ensure_collection(c, r.collection)),
+                   "tidied,also_in) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", *recipe_values(r, main := ensure_collection(c, r.collection)),
                 json.dumps(r.tags or [], ensure_ascii=False), r.rating, r.notes or None, facts_json(r.facts), int(r.servings_guessed),
-                int(bool(r.tidied)))
+                int(bool(r.tidied)), also_in_json(c, r.also_in, main))
             if r.id is not None:
                 recipe_ids[r.id] = rid
             if r.photo:

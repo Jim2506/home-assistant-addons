@@ -1,4 +1,5 @@
 """What to cook (decision 0064): recipes for what is at home, a week filled with variety, a swapped entry."""
+import json
 from datetime import date, timedelta
 
 import pytest
@@ -87,6 +88,66 @@ def test_a_week_is_filled_without_repeating_the_main_ingredient(client, make_rec
     for pid in r["ids"]:  # "Rückgängig" deletes them
         client.delete(f"/api/plan/{pid}")
     assert len(client.get(f"/api/plan?start={TODAY.isoformat()}&days=7").json()) == 2
+
+
+def in_collection(rid, name, also=None):
+    db.q("INSERT OR IGNORE INTO collections(name) VALUES(?)", name)
+    db.q("UPDATE recipes SET collection=?, also_in=? WHERE id=?", name, json.dumps(also) if also else None, rid)
+
+
+def test_a_week_is_filled_from_chosen_collections_in_one_slot_for_the_household(client, make_recipe):
+    """Decision 0073: only recipes from the chosen collections (also those that are also in one), the
+    chosen slot, the household's servings; a day with a dinner still has room for lunch."""
+    soup = recipe(make_recipe, "Tomatensuppe", ("Tomaten", 800, "g", VEG), rating=5)
+    curry = recipe(make_recipe, "Hähnchencurry", ("Hähnchenbrust", 400, "g", MEAT), rating=4)
+    cake = recipe(make_recipe, "Käsekuchen", ("Quark", 500, "g", DAIRY), rating=5)
+    in_collection(soup, "Mittag")
+    in_collection(curry, "Abends", also=["Mittag"])
+    in_collection(cake, "Kuchen")
+    start = TODAY + timedelta(days=7 - TODAY.weekday())  # next Monday: seven free days, whatever today is
+    dinner = client.post("/api/plan", json={"day": start.isoformat(), "title": "Pizza", "meal": "Abend"}).json()["id"]
+
+    r = client.post("/api/plan/fill", json={"start": start.isoformat(), "collections": ["mittag"],
+                                             "meal": "Mittag", "servings": 3}).json()
+    filled = [p for p in client.get(f"/api/plan?start={start.isoformat()}&days=7").json() if p["id"] in r["ids"]]
+    assert sorted(p["title"] for p in filled) == ["Hähnchencurry", "Tomatensuppe"]  # no cake
+    assert min(p["day"] for p in filled) == start.isoformat()  # the dinner leaves lunch free
+    assert all(p["meal"] == "Mittag" and p["servings"] == 3 for p in filled)
+    assert dinner not in r["ids"]
+    # Kept for next time, with the collection's own spelling
+    assert client.get("/api/plan/fill").json() == {"collections": ["Mittag"], "meal": "Mittag"}
+
+    # Lunch is planned now: a second fill for lunch finds no free day; for dinner it would
+    again = client.post("/api/plan/fill", json={"start": start.isoformat(), "collections": ["Mittag"], "meal": "Mittag"}).json()
+    assert again == {"added": 0, "ids": [], "empty": 5}
+
+    # Renaming keeps the choice; deleting drops it
+    cid = db.q("SELECT id FROM collections WHERE name='Mittag'")[0]["id"]
+    client.put(f"/api/collections/{cid}", json={"name": "Mittagessen"})
+    assert client.get("/api/plan/fill").json()["collections"] == ["Mittagessen"]
+    client.delete(f"/api/collections/{cid}")
+    assert client.get("/api/plan/fill").json()["collections"] == []
+
+
+def test_swapping_keeps_to_the_collections_of_the_last_fill(client, make_recipe):
+    soup = recipe(make_recipe, "Tomatensuppe", ("Tomaten", 800, "g", VEG), rating=5)
+    cake = recipe(make_recipe, "Käsekuchen", ("Quark", 500, "g", DAIRY), rating=5)
+    stew = recipe(make_recipe, "Linseneintopf", ("Linsen", 300, "g", PASTA), rating=1)
+    in_collection(soup, "Mittag")
+    in_collection(stew, "Mittag")
+    in_collection(cake, "Kuchen")
+    day = TODAY + timedelta(days=1)
+    start = day - timedelta(days=day.weekday())
+    client.post("/api/plan/fill", json={"start": (start + timedelta(days=14)).isoformat(), "collections": ["Mittag"]})
+    pid = client.post("/api/plan", json={"day": day.isoformat(), "recipe_id": soup}).json()["id"]
+    assert client.post(f"/api/plan/{pid}/swap", json={}).json()["id"] == stew  # not the better rated cake
+
+
+def test_fill_choices_are_checked(client):
+    start = TODAY.isoformat()
+    assert client.post("/api/plan/fill", json={"start": start, "meal": "Mitternacht"}).status_code == 422
+    assert client.post("/api/plan/fill", json={"start": start, "servings": 0}).status_code == 422
+    assert client.get("/api/plan/fill").json() == {"collections": [], "meal": None}
 
 
 def test_swapping_an_entry_takes_the_next_suggestion(client, make_recipe):

@@ -477,3 +477,25 @@ dialog :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; } /* a dialog start
 .dupes { display: flex; flex-direction: column; gap: 6px; flex: 1 1 100%; }
 .dupe { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .dupe img, .dupe .ph { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; flex: none; font-size: 18px; }
+/* Editor: the other collections of a recipe (decision 0071) */
+.also-in { margin: 4px 0 8px; }
+.also-in > span { font-size: 14px; color: var(--secondary-text-color); }
+.also-in .chips { margin-top: 4px; }
+/* Start page (decision 0072): ⋮ menu with a dot for new hints, "Rezept hinzufügen" floating above the navigation */
+.hd.top { padding: 8px 8px 0 0; }
+.hd.top h2 { padding: 12px 16px 4px; }
+.icon-btn.more { position: relative; }
+.icon-btn.more .dot { position: absolute; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--primary-color); border: 2px solid var(--primary-background-color); }
+.list.menu button.row { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.list.menu .row > .i { color: var(--primary-color); }
+.list.menu .row > .i:last-child { color: var(--secondary-text-color); }
+.list.menu .row span small { display: block; }
+.row.hint > .i { color: var(--primary-color); flex: none; }
+.row.hint .chip { margin-top: 0; flex: none; }
+.fab {
+  position: fixed; right: 16px; bottom: calc(var(--nav-h) + var(--safe-bottom) + 16px); z-index: 4;
+  display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 16px; cursor: pointer;
+  background: var(--primary-color); color: var(--text-primary-color); box-shadow: 0 3px 8px var(--shadow-color);
+}
+.fab .i { width: 26px; height: 26px; }
+#app:has(> .fab) { padding-bottom: 72px; } /* the last tile or card scrolls clear of the button */

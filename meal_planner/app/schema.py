@@ -125,6 +125,8 @@ MIGRATIONS = (
     ("not_duplicates", lambda c: c.execute(
         "CREATE TABLE IF NOT EXISTS not_duplicates(a INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE, "
         "b INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE, PRIMARY KEY(a, b))")),
+    # The other collections a recipe is in besides recipes.collection: JSON list of names, NULL = none (decision 0071).
+    ("recipes.also_in", lambda c: ensure_column(c, "recipes", "also_in", "also_in TEXT")),
 )
 
 
@@ -174,3 +176,14 @@ def ensure_collection(c, name):
     name = (name or "").strip() or DEFAULT_COLLECTION
     run(c, "INSERT OR IGNORE INTO collections(name) VALUES(?)", name)
     return run(c, "SELECT name FROM collections WHERE name=?", name)[0]["name"]
+
+
+def also_in_json(c, names, main):
+    """The stored also_in of a recipe in collection main: the other names, registered, canonical, each once,
+    without main; None for none (decision 0071)."""
+    out = []
+    for name in names or []:
+        name = ensure_collection(c, name)
+        if name.casefold() != main.casefold() and name.casefold() not in {n.casefold() for n in out}:
+            out.append(name)
+    return json.dumps(out, ensure_ascii=False) if out else None
