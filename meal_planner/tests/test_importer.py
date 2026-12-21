@@ -524,8 +524,12 @@ def test_ytdlp_failing_gives_its_last_line(monkeypatch, stderr, message):
 
 
 def test_ytdlp_knows_the_options_we_pass(monkeypatch):
-    """The installed yt-dlp accepts our command line (the add-on updates yt-dlp itself, decision 0024)."""
-    from yt_dlp.options import parseOpts
+    """The newest yt-dlp accepts our command line (the add-on updates yt-dlp itself, decision 0024). yt-dlp is
+    in no requirements file (the image installs it unpinned); CI installs it, locally the test needs it too."""
+    if os.environ.get("CI"):  # set by GitHub Actions: there the test must run, not skip
+        from yt_dlp.options import parseOpts
+    else:
+        parseOpts = pytest.importorskip("yt_dlp.options", reason="pip install yt-dlp").parseOpts
     runs = fake_ytdlp(monkeypatch, stdout="{}")
     importer.via_ytdlp(REEL, "cookies.txt")
     _, opts, urls = parseOpts(runs[0][0][1:], ignore_config_files=True)
