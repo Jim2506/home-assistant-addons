@@ -84,8 +84,7 @@ def test_ids_are_not_given_twice_after_autoincrement(path):
 
 def test_immediate_transactions_and_rollback(path):
     db.create(SCHEMA, STEPS, "things")
-    with pytest.raises(ValueError):
-        with db.tx(immediate=True) as c:
-            db.run(c, "INSERT INTO things(name) VALUES('weg')")
-            raise ValueError
+    with pytest.raises(ValueError), db.tx(immediate=True) as c:
+        db.run(c, "INSERT INTO things(name) VALUES('weg')")
+        raise ValueError
     assert db.q("SELECT count(*) AS n FROM things") == [{"n": 0}]

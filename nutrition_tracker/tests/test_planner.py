@@ -146,7 +146,7 @@ def test_broken_essensplaner_recipes(client, planner, monkeypatch):
     assert (r["id"], r["name"], r["servings"], r["image"], r["collection"], r["estimated"]) == (12, "x" * 200, None, None, None, False)
     assert (r["per_portion"]["kcal"], r["per_portion"]["protein"], r["per_portion"]["carbs"], r["per_portion"]["fat"]) == (650, None, None, None)
     for broken in (*BROKEN, {"id": 12, "title": "Ohne Werte", "nutrition": "x"}):
-        monkeypatch.setattr(planner, "call", lambda method, path, **k: Reply(200, broken))
+        monkeypatch.setattr(planner, "call", lambda method, path, broken=broken, **k: Reply(200, broken))
         r = client.get("/api/planner/recipes/12")
         if isinstance(broken, dict) and broken.get("id") == 12:
             assert r.status_code == 200 and r.json()["per_portion"]["kcal"] is None

@@ -21,7 +21,7 @@ def known_values():
         estimates = run(c, "SELECT * FROM ingredient_estimates")
     if tracker:
         found = state.tracker_products.get()
-        prods = {l["key"]: found[l["product_id"]] for l in links if l["product_id"] in found}
+        prods = {row["key"]: found[row["product_id"]] for row in links if row["product_id"] in found}
     else:
         prods = {p.pop("key"): product_out(p) for p in linked}
     ests = {e["key"]: {**e, "unit_grams": json.loads(e["unit_grams"] or "{}")} for e in estimates}

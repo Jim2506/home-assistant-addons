@@ -1,8 +1,8 @@
 """Persons (decision 0038): the HA users that open the tracker, as a FastAPI dependency.
 
 HA's ingress sends the logged-in user; the Supervisor sets these headers itself and drops ones the
-browser sends. Inside HA only ingress requests get here (only_ingress), so they can be trusted. Without them (local development, tests without headers) everything belongs to one
-local person.
+browser sends. Inside HA only ingress requests get here (only_ingress), so they can be trusted. Without
+them (local development, tests without headers) everything belongs to one local person.
 """
 from datetime import datetime
 from typing import Annotated

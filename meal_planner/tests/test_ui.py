@@ -1,6 +1,6 @@
 """Browser tests (opt-in: pytest -m ui).
 
-Needs `pip install playwright` and a browser: by default the installed Microsoft Edge
+Needs `pip install -r requirements-ui.txt` and a browser: by default the installed Microsoft Edge
 (UI_BROWSER_CHANNEL=msedge); set UI_BROWSER_CHANNEL="" to use Playwright's Chromium
 (`playwright install chromium`). The app runs in a background thread against the same
 per-test temporary database as the API tests; every test fails on JavaScript errors.

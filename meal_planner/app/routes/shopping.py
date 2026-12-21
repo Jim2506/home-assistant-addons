@@ -76,7 +76,8 @@ def add_list_range(b: RangeIn):
     pantry staples. Leftover entries are skipped: their cook day buys for them."""
     with tx() as c:
         entries = run(c, "SELECT p.id,p.recipe_id,p.servings,p.thaw FROM plan p WHERE p.day>=? AND p.day<? "
-                         "AND p.recipe_id IS NOT NULL AND p.leftover_of IS NULL AND NOT EXISTS (SELECT 1 FROM shopping_recipes s WHERE s.plan_id=p.id)",
+                         "AND p.recipe_id IS NOT NULL AND p.leftover_of IS NULL "
+                         "AND NOT EXISTS (SELECT 1 FROM shopping_recipes s WHERE s.plan_id=p.id)",
                       b.start.isoformat(), b.end.isoformat())
         ids = [run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(?,?,?,?)",
                    p["id"], p["recipe_id"], p["servings"], excluded_json(c, p["recipe_id"], None, p["thaw"]))

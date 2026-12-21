@@ -177,7 +177,7 @@ def via_html(url, cookies=None):
     r.raise_for_status()
 
     def og(name):
-        m = re.search(r'<meta[^>]+property="og:%s"[^>]+content="([^"]*)"' % name, r.text)
+        m = re.search(rf'<meta[^>]+property="og:{name}"[^>]+content="([^"]*)"', r.text)
         return html.unescape(m.group(1)) if m else ""
 
     desc = og("description")
@@ -482,7 +482,7 @@ ESTIMATE_TOOL = {
         "items": {"type": "object", "required": ["name", *PER_100G, "grams_per_unit"], "properties": {
             "name": {"type": "string", "description": "Name genau wie angefragt."},
             **{k: dict(v, description=d) for (k, v), d in zip(PER_100G.items(), (
-                "kcal pro 100 g", "Eiweiß in g pro 100 g", "Kohlenhydrate in g pro 100 g", "Fett in g pro 100 g"))},
+                "kcal pro 100 g", "Eiweiß in g pro 100 g", "Kohlenhydrate in g pro 100 g", "Fett in g pro 100 g"), strict=True)},
             "grams_per_unit": {
                 "type": "array", "description": "Typisches Gewicht in g für jede angefragte Einheit.",
                 "items": {"type": "object", "required": ["unit", "grams"],

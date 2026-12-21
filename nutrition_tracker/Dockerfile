@@ -1,6 +1,6 @@
 # Home Assistant's Python base image (Alpine, s6-overlay as init); build.yaml names it per architecture,
 # the default is for a plain docker build (CI, local). Decision 0056.
-ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base-python:3.14-alpine3.24
+ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base-python:3.14-alpine3.24-2026.11.1
 FROM ${BUILD_FROM}
 ARG BUILD_ARCH=amd64
 ARG BUILD_VERSION=dev

@@ -133,8 +133,8 @@ class SearchedIn(BaseModel):
 
 class EntryIn(BaseModel):
     """A product amount (product_id, amount, unit, portion), an amount of an own recipe (recipe_id; unit
-    portion "Portion" or g), portions of an Essensplaner recipe (planner_recipe_id) or a quick entry (name and kcal, no product). slot None: from the time and the
-    person's slot times."""
+    portion "Portion" or g), portions of an Essensplaner recipe (planner_recipe_id) or a quick entry (name
+    and kcal, no product). slot None: from the time and the person's slot times."""
     day: date
     time: ClockTime
     slot: Slot | None = None

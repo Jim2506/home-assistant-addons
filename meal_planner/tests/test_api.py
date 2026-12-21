@@ -2,6 +2,7 @@
 import logging
 import os
 import sqlite3
+from pathlib import Path
 from datetime import date, timedelta
 
 import pytest
@@ -106,7 +107,7 @@ def test_session_id_becomes_cookie_file_and_wins(login_seen, tmp_path):
     (tmp_path / "cookies.txt").write_text("# Netscape")
     cookies, note = login_seen(instagram_sessionid=" 123%3Aabc ", instagram_cookies=str(tmp_path / "cookies.txt"))
     assert (cookies, note) == (config.SESSION_COOKIES, None)
-    assert "\tsessionid\t123%3Aabc\n" in open(cookies, encoding="utf-8").read()
+    assert "\tsessionid\t123%3Aabc\n" in Path(cookies).read_text(encoding="utf-8")
 
 
 def test_invalid_session_id_is_named(login_seen):
@@ -344,7 +345,8 @@ def test_restore_skips_what_is_gone(client, make_recipe):
 def test_init_db_adds_missing_columns(tmp_path, monkeypatch):
     old = tmp_path / "old.db"
     c = sqlite3.connect(old)
-    c.execute("CREATE TABLE shopping(id INTEGER PRIMARY KEY, name TEXT, amount REAL, unit TEXT, category TEXT, checked INTEGER DEFAULT 0, manual INTEGER DEFAULT 0)")
+    c.execute("CREATE TABLE shopping(id INTEGER PRIMARY KEY, name TEXT, amount REAL, unit TEXT, category TEXT, "
+              "checked INTEGER DEFAULT 0, manual INTEGER DEFAULT 0)")
     c.execute("INSERT INTO shopping(name) VALUES('alt')")
     c.commit()
     c.close()
@@ -710,7 +712,7 @@ def test_photo_upload_replace_and_remove(client, make_recipe):
     url = r.json()["thumbnail"]
     assert url.startswith(f"thumbs/{rid}.jpg?v=")
     assert client.get(f"/api/recipes/{rid}").json()["thumbnail"] == url
-    assert open(f"{config.THUMBS}/{rid}.jpg", "rb").read() == JPEG  # served under /thumbs (tests use a temp dir)
+    assert Path(config.THUMBS, f"{rid}.jpg").read_bytes() == JPEG  # served under /thumbs (tests use a temp dir)
 
     url2 = client.put(f"/api/recipes/{rid}/photo", content=JPEG + b"x", headers={"Content-Type": "image/jpeg"}).json()["thumbnail"]
     assert url2 != url  # new URL, so phones don't show the cached old picture
@@ -983,7 +985,7 @@ def test_backup_round_trip(client, tmp_path):
     [new] = client.get("/api/recipes").json()
     assert (new["title"], new["rating"], new["tags"], new["collection"]) == ("Salat", 4, ["Sommer"], "Unsortiert")
     assert new["thumbnail"].startswith(f"thumbs/{new['id']}.jpg")
-    assert open(tmp_path / f"{new['id']}.jpg", "rb").read() == b"\xff\xd8\xff photo"
+    assert (tmp_path / f"{new['id']}.jpg").read_bytes() == b"\xff\xd8\xff photo"
     assert "Leer" in [c["name"] for c in client.get("/api/collections").json()]
     assert client.get("/api/pantry").json() == ["Salz"]
 

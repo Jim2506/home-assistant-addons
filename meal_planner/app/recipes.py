@@ -50,7 +50,7 @@ def known_ingredient_names():
     for row in q("SELECT ingredients FROM recipes"):
         counts.update(i["name"].strip() for i in json.loads(row["ingredients"]) if i.get("name", "").strip())
     best = {}
-    for name, n in counts.most_common():
+    for name, _ in counts.most_common():
         best.setdefault(name.casefold(), name)
     return list(best.values())
 

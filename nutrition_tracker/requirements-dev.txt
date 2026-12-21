@@ -46,8 +46,6 @@ fastapi==0.168.3
     # via
     #   -c requirements.txt
     #   -r requirements.in
-greenlet==3.5.6
-    # via playwright
 h11==0.16.0
     # via
     #   -c requirements.txt
@@ -90,8 +88,6 @@ paho-mqtt==2.2.0
     # via
     #   -c requirements.txt
     #   -r requirements.in
-playwright==1.66.0
-    # via -r requirements-dev.in
 pluggy==1.7.0
     # via pytest
 pydantic==2.14.4

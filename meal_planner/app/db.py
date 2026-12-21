@@ -68,11 +68,12 @@ def schema_version(c):
     return c.execute("PRAGMA user_version").fetchone()[0]
 
 
-def migrate(migrations, data_table, log=logging.getLogger("db")):
+def migrate(migrations, data_table, log=None):
     """Apply the missing migrations: (name, step(connection)) pairs, numbered from 1 by their place.
     The schema version is SQLite's PRAGMA user_version, the number applied. Each step runs in one
     transaction with its version bump. Before changing a database with rows in data_table, a copy is
     saved next to it (<db>.before-vN.bak, overwritten by the next migration to vN)."""
+    log = log or logging.getLogger("db")
     c = sqlite3.connect(DB, timeout=15, isolation_level=None)  # transactions explicit: DDL must not autocommit
     c.row_factory = sqlite3.Row
     try:
@@ -100,7 +101,7 @@ def migrate(migrations, data_table, log=logging.getLogger("db")):
         c.close()
 
 
-def create(schema, migrations, data_table, log=logging.getLogger("db")):
+def create(schema, migrations, data_table, log=None):
     """Tables as first created (schema: CREATE TABLE IF NOT EXISTS statements), then the migrations."""
     with tx() as c:
         for stmt in schema:

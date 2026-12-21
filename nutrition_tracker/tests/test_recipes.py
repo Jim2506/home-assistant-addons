@@ -3,8 +3,6 @@ import uuid
 
 import pytest
 
-from app import main
-
 DAY = "2026-12-21"  # a Monday
 
 

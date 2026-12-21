@@ -77,7 +77,7 @@ def bulk(b: BulkIn, me: Person):
             if not b.new_ids or len(b.new_ids) != len(b.ids) or len(set(b.new_ids)) != len(b.new_ids):
                 raise HTTPException(400, "Für jede Kopie wird eine neue ID gebraucht.")
             changed = []
-            for old_id, new_id in zip(b.ids, b.new_ids):
+            for old_id, new_id in zip(b.ids, b.new_ids, strict=True):
                 e = rows.get(old_id)
                 taken = run(c, "SELECT person_id FROM entries WHERE id=?", new_id)
                 if not e or e["deleted"] or taken:  # already copied (sent twice) or nothing to copy
@@ -127,7 +127,7 @@ def week(day: date, me: Person):
     per_day = [[e for e in entries if e["day"] == d] for d in days]
     return {
         "start": days[0],
-        "days": [{"day": d, "count": len(es), **totals(es)} for d, es in zip(days, per_day)],
+        "days": [{"day": d, "count": len(es), **totals(es)} for d, es in zip(days, per_day, strict=True)],
         "totals": totals(entries),
         "goals": profile_of(me["id"])["goals"],
     }

@@ -50,7 +50,7 @@ def summary(c):
     calls = []
     for r in c.execute("SELECT id, at, purpose, model, input_tokens, output_tokens, ok FROM claude_calls "
                        "ORDER BY id DESC LIMIT ?", (RECENT,)):
-        r = dict(zip(("id", "at", "purpose", "model", "input_tokens", "output_tokens", "ok"), r))
+        r = dict(zip(("id", "at", "purpose", "model", "input_tokens", "output_tokens", "ok"), r, strict=True))
         calls.append(r | {"ok": bool(r["ok"]), "cost": cost(r["model"], r["input_tokens"], r["output_tokens"])})
     months = {}
     for month, model, n, input_tokens, output_tokens in c.execute(

@@ -73,10 +73,12 @@ def same_ingredient(a, b):
     if (group := synonym_group(a)) is not None and group == synonym_group(b):
         return True
     # variant word: one name is the other's first word plus more words
-    if " " in a.strip() or " " in b.strip() or "(" in a + b:
-        if stem(base_name(a)) == stem(base_name(b)) and (base_name(a) == a.casefold().strip() or base_name(b) == b.casefold().strip()):
-            return True
-    if stem(without_portion(a)) == stem(without_portion(b)) and (without_portion(a) != a.casefold().strip() or without_portion(b) != b.casefold().strip()):
+    several_words = " " in a.strip() or " " in b.strip() or "(" in a + b
+    if several_words and stem(base_name(a)) == stem(base_name(b)) and (
+            base_name(a) == a.casefold().strip() or base_name(b) == b.casefold().strip()):
+        return True
+    if stem(without_portion(a)) == stem(without_portion(b)) and (
+            without_portion(a) != a.casefold().strip() or without_portion(b) != b.casefold().strip()):
         return True
     shorter = min(len(sa), len(sb))
     return shorter >= TYPO_MIN_LENGTH and difflib.SequenceMatcher(None, sa, sb).ratio() >= TYPO_RATIO

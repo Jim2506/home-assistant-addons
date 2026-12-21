@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.9
+
+- The add-on is built on a fixed release of Home Assistant's Python image instead of one that changes without notice; a weekly check reports newer releases and known vulnerabilities in the image.
+- Code cleanups found by the new linter; no change in behaviour.
+- The repository has a licence (MIT).
+
 ## 0.27.8
 
 - The model option may stay empty, and is empty in new installations: the add-on then uses its recommended model and moves on with updates. Installations that kept the old default follow it too. If Anthropic no longer knows the model entered, the add-on uses its default and KI-Nutzung says to change the option, instead of every Claude call failing.

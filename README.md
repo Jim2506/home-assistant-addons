@@ -170,4 +170,8 @@ After changing an add-on, bump `version` in its `config.yaml` (e.g. [meal_planne
 
 Both add-ons are a FastAPI backend with SQLite and a plain ES-module frontend with no build step. Running it locally and the tests (offline, browser, live) are described in [CLAUDE.md](CLAUDE.md#running-locally).
 
-The screenshots in [screenshots/](screenshots/) show sample data with placeholder pictures.
+The screenshots in [screenshots/](screenshots/) show sample data with placeholder pictures; `pytest -m screenshots` in each add-on folder writes them anew. `ruff check .` lints the Python code of both add-ons.
+
+## License
+
+[MIT](LICENSE).
