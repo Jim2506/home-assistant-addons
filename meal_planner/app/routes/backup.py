@@ -40,6 +40,7 @@ def export_backup():
         recipes_out.append({k: r[k] for k in ("id", "title", "servings", "collection", "source_url", "ingredients",
                                                "steps", "tags", "rating", "notes", "facts")}
                            | {"collection": r["collection"] or DEFAULT_COLLECTION, "servings_guessed": bool(r["servings_guessed"]),
+                              "tidied": bool(r["tidied"]),
                               "photo": photo})
     products_out = tracker_products_out() if in_tracker() else local_products_out()
     data = {"format": BACKUP_FORMAT, "version": BACKUP_VERSION, "exported": date.today().isoformat(),
@@ -178,9 +179,10 @@ def import_backup(b: BackupIn):
                 skipped += 1
                 continue
             rid = existing[key] = run(
-                c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags,rating,notes,facts,servings_guessed) "
-                   "VALUES(?,?,?,?,?,?,?,?,?,?,?)", *recipe_values(r, ensure_collection(c, r.collection)),
-                json.dumps(r.tags or [], ensure_ascii=False), r.rating, r.notes or None, facts_json(r.facts), int(r.servings_guessed))
+                c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags,rating,notes,facts,servings_guessed,"
+                   "tidied) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", *recipe_values(r, ensure_collection(c, r.collection)),
+                json.dumps(r.tags or [], ensure_ascii=False), r.rating, r.notes or None, facts_json(r.facts), int(r.servings_guessed),
+                int(bool(r.tidied)))
             if r.id is not None:
                 recipe_ids[r.id] = rid
             if r.photo:

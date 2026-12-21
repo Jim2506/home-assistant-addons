@@ -1,0 +1,45 @@
+"""Older recipes with today's rules and possible duplicates (decision 0068). Included before the recipe
+routes: GET api/recipes/duplicates would otherwise be taken for a recipe id."""
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from app import claude, duplicates, state, tidy
+from app.models import NotDuplicateIn, TidyIn
+from app.routes.imports import claude_action, person_of
+
+router = APIRouter()
+
+
+@router.post("/api/recipes/tidy", dependencies=[Depends(claude_action)])
+def tidy_proposal(b: TidyIn):
+    """The editor's ingredients as the model tidies them; nothing is saved (the editor shows them to check)."""
+    try:
+        ingredients, changed = tidy.propose([i.model_dump() for i in b.ingredients])
+    except Exception as e:
+        raise HTTPException(502, f"Die Zutaten konnten nicht aufgeräumt werden: {e}") from e
+    return {"ingredients": ingredients, "changed": changed}
+
+
+@router.get("/api/tidy")
+def tidy_status():
+    """{missing, running, done, failed, changed, total, error}: recipes not tidied yet and the bulk run."""
+    return state.tidier.status()
+
+
+@router.post("/api/tidy")
+def tidy_all(request: Request):
+    if not state.tidier.status()["running"]:
+        claude.spend_or_429(person_of(request))  # one action for the whole run; it asked before (decision 0050)
+    state.tidier.start()
+    return state.tidier.status()
+
+
+@router.get("/api/recipes/duplicates")
+def duplicate_pairs():
+    return duplicates.pairs()
+
+
+@router.post("/api/recipes/duplicates/ignore")
+def not_a_duplicate(b: NotDuplicateIn):
+    if b.a == b.b or not duplicates.mark_not_duplicate(b.a, b.b):
+        raise HTTPException(404, "Rezept nicht gefunden")
+    return {"ok": True}

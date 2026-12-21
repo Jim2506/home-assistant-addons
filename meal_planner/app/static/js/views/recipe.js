@@ -308,6 +308,31 @@ function ingredientRow(i = {}) {
     </div>`));
 }
 on('addIngredient', () => ingredientRow());
+
+// Today's rules for the ingredients of an older recipe (decision 0068): the model's proposal fills the
+// rows; nothing is saved until "Speichern", which then keeps the links of renamed ingredients.
+let editTidied = false;
+on('tidyIngredients', async (el) => {
+  const { ingredients, error } = readIngredients();
+  if (error) return ($('#em').textContent = error);
+  if (!ingredients.length) return ($('#em').textContent = 'Noch keine Zutaten zum Aufräumen.');
+  el.disabled = true;
+  $('#eth').textContent = 'Claude räumt die Zutaten auf …';
+  try {
+    const r = await api('recipes/tidy', 'POST', { ingredients });
+    $('#ei').innerHTML = '';
+    r.ingredients.forEach(ingredientRow);
+    editTidied = true;
+    $('#eth').textContent = r.changed ? `${r.changed === 1 ? '1 Zutat' : `${r.changed} Zutaten`} geändert. Bitte prüfen und speichern.`
+      : 'Die Zutaten entsprechen schon den Regeln.';
+  } catch (e) {
+    $('#eth').textContent = '';
+    if (e.offline) throw e;
+    $('#em').textContent = e.message;
+  } finally {
+    el.disabled = false;
+  }
+});
 on('removeIngredient', (el) => el.closest('.ing').remove());
 
 // --- Photo: chosen in the editor, uploaded on save ----------------------------------------------
@@ -342,6 +367,7 @@ async function editRecipe(id) {
   const [, collections, r] = await Promise.all([loadMeta(), api('collections'), id ? api('recipes/' + id) : null]);
   const v = r || { title: '', servings: 2, collection: currentCollection(), source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null };
   photoChange = null;
+  editTidied = false;
   editFacts = v.facts || null;
   const f = v.facts || {};
   const n = f.nutrition || {};
@@ -366,7 +392,11 @@ async function editRecipe(id) {
     <h4>Zutaten</h4>
     <p class="mut small-print">Sorte: zählt beim Einkauf und steht auf der Liste (light, Bio). Zubereitung: steht nur im Rezept (gewürfelt).</p>
     <div id="ei"></div>
-    <button class="btn secondary add-ing" data-act="addIngredient">${icon('plus')}Zutat hinzufügen</button>
+    <div class="ing-actions">
+      <button class="btn secondary add-ing" data-act="addIngredient">${icon('plus')}Zutat hinzufügen</button>
+      ${id ? html`<button class="btn secondary" data-act="tidyIngredients">${icon('tidy')}Aufräumen</button>` : ''}
+    </div>
+    <p id="eth" class="mut small-print" aria-live="polite"></p>
     <h4>Zubereitung</h4><textarea id="ez" rows="6" placeholder="Ein Schritt pro Zeile">${v.steps.join('\n')}</textarea>
     <h4>Zeiten und Nährwerte</h4>
     <p class="mut small-print">Nährwerte pro Portion; leer lassen, was unbekannt ist.</p>
@@ -401,8 +431,8 @@ function readFacts() {
     nutrition, nutrition_estimated: !!old.nutrition_estimated && same(nutrition, old.nutrition) };
 }
 
-// Reads the form; returns the request body or a German error message.
-function readEditor() {
+// The ingredient rows; { ingredients } or { error } (German).
+function readIngredients() {
   const ingredients = [];
   for (const row of document.querySelectorAll('#ei .ing')) {
     const field = (c) => row.querySelector(c).value.trim();
@@ -413,6 +443,13 @@ function readEditor() {
     if (Number.isNaN(amount) || amount < 0) return { error: `Menge bei „${name}“ ist keine Zahl.` };
     ingredients.push({ name, amount, unit: field('.iu') || null, category: field('.ic'), note: field('.io') || null, prep: field('.ip') || null });
   }
+  return { ingredients };
+}
+
+// Reads the form; returns the request body or a German error message.
+function readEditor() {
+  const { ingredients, error } = readIngredients();
+  if (error) return { error };
   const body = {
     title: $('#et').value.trim(),
     servings: +$('#es').value,
@@ -422,6 +459,7 @@ function readEditor() {
     steps: $('#ez').value.split('\n').map((s) => s.trim()).filter(Boolean),
     tags: $('#etg').value.split(/[,;]/).map((s) => s.trim()).filter(Boolean),
     facts: readFacts(),
+    ...(editTidied ? { tidied: true } : {}),
   };
   if (!body.facts) return { error: 'Zeiten und Nährwerte müssen Zahlen sein.' };
   if (!body.title) return { error: 'Bitte einen Titel eingeben.' };

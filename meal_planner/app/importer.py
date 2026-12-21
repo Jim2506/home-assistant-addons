@@ -405,7 +405,7 @@ def extract_recipe(caption, author="", known_names=(), images=()):
 
 
 # Room for the answer and the thinking newer models do; a recipe or many ingredients need more (SEC-4, 0050).
-MAX_TOKENS = {"save_recipe": 16000, "save_values": 16000}
+MAX_TOKENS = {"save_recipe": 16000, "save_values": 16000, "save_tidy": 16000}
 
 
 def image_part(data):
@@ -418,6 +418,64 @@ def call_tool(system, tool, content, missing):
     """One request that should end in one call of tool; returns its input (app/claude.py)."""
     from . import claude
     return claude.call_tool(system, tool, content, missing, MAX_TOKENS.get(tool["name"], 8000))
+
+
+# --- Tidying the ingredients of a saved recipe with today's rules (decision 0068) ---------------
+
+TIDY_TOOL = {
+    "name": "save_tidy",
+    "description": "Speichert die überarbeiteten Zutaten. Immer genau einmal aufrufen, mit jeder Nummer genau einmal.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "ingredients": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "nr": {"type": "integer"},
+                        "name": RECIPE_TOOL["input_schema"]["properties"]["ingredients"]["items"]["properties"]["name"],
+                        "note": RECIPE_TOOL["input_schema"]["properties"]["ingredients"]["items"]["properties"]["note"],
+                        "prep": RECIPE_TOOL["input_schema"]["properties"]["ingredients"]["items"]["properties"]["prep"],
+                        "category": {"type": "string", "enum": CATEGORIES},
+                    },
+                    "required": ["nr", "name", "note", "prep", "category"],
+                },
+            },
+        },
+        "required": ["ingredients"],
+    },
+}
+
+TIDY_SYSTEM = f"""Du überarbeitest die Zutatenliste eines gespeicherten Kochrezepts nach diesen Regeln und gibst sie mit dem Werkzeug save_tidy zurück, ohne weiteren Text.
+Mengen und Einheiten bleiben, wie sie sind; du änderst nur Name, Variante (note), Zubereitung (prep) und Kategorie. Gib jede Nummer genau einmal zurück, nichts dazu, nichts weg.
+Regeln:
+- Zutatennamen sind das Grundprodukt im Singular oder in der üblichen Einkaufsform (z. B. 'Zwiebel', 'Knoblauch', 'Haferflocken'), auf Deutsch.
+- Produktvarianten wie light, fettarm, laktosefrei, Bio oder Markennamen gehören in note, nicht in den Namen (z. B. Name 'Schmelzkäse', note 'light'). Zubereitungshinweise wie gewürfelt, gehackt, zimmerwarm oder nach Belieben gehören in prep, nicht in note oder den Namen.
+- Steht eine Liste bereits verwendeter Zutatennamen dabei und ist eine Zutat dieselbe wie dort, übernimm diesen Namen exakt (z. B. 'Knoblauch' statt 'Knoblauchzehen', 'Frühlingszwiebel' statt 'Lauchzwiebeln').
+- Ist eine Zutat schon richtig, gib sie unverändert zurück. Erfinde nichts.
+- Kategorie je Zutat aus: {', '.join(CATEGORIES)}."""
+
+
+def tidy_ingredients(ingredients, known_names=()):
+    """The model's tidied name, note, prep and category per ingredient, by position: [{name, note, prep,
+    category} or None (keep this one)]. Amounts and units go along to help, but are not in the answer."""
+    rows = [{"nr": n, **{k: i.get(k) for k in ("name", "amount", "unit", "note", "prep", "category")}}
+            for n, i in enumerate(ingredients, 1)]
+    prompt = "Zutaten:\n" + "\n".join(json.dumps(r, ensure_ascii=False) for r in rows)
+    names = list(known_names)[:KNOWN_NAMES_LIMIT]
+    if names:
+        prompt += "\n\nBereits verwendete Zutatennamen:\n" + ", ".join(names)
+    answer = call_tool(TIDY_SYSTEM, TIDY_TOOL, [{"type": "text", "text": prompt}], "Modell hat keine Zutaten geliefert")
+    out = [None] * len(ingredients)
+    for a in answer.get("ingredients") if isinstance(answer, dict) and isinstance(answer.get("ingredients"), list) else []:
+        nr = a.get("nr") if isinstance(a, dict) else None
+        name = text(a.get("name"), 100) if isinstance(a, dict) else None
+        if type(nr) is int and 1 <= nr <= len(out) and out[nr - 1] is None and name:
+            category = a.get("category")
+            out[nr - 1] = {"name": name, "note": text(a.get("note"), 200), "prep": text(a.get("prep"), 200),
+                           "category": category if category in CATEGORIES else ingredients[nr - 1].get("category") or "Sonstiges"}
+    return out
 
 
 # --- Times and nutrition for a saved recipe (decision 0033) -----------------------------------

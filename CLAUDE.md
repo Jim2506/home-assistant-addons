@@ -51,6 +51,8 @@ meal_planner/
   app/updater.py           keeps yt-dlp current inside the running add-on
   app/todo_sync.py         two-way sync of the shopping list with an HA to-do list
   app/similar.py           suggestions of probably identical ingredient names
+  app/tidy.py              older recipes' ingredients with today's rules: proposal, saving with links carried over, bulk run (0068)
+  app/duplicates.py        recipes that are probably the same: title or ingredients (0068)
   app/names.py             name_key(): the one way ingredient and item names are compared (0063)
   app/ideas.py             what to cook: suggestion ranking, recipes for what is at home, filling a week, swapping (0064)
   app/products.py          recipe nutrition from ingredients (Open Food Facts is in off.py)

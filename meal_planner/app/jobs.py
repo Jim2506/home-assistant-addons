@@ -4,7 +4,7 @@ import json
 import logging
 import threading
 
-from app import claude, config, importer, nutrition, state
+from app import claude, config, duplicates, importer, nutrition, state
 from app.db import q, run, tx
 from app.models import ImportIn
 from app.recipes import facts_json, known_ingredient_names, parse_recipe
@@ -44,8 +44,8 @@ def import_and_store(url, caption=None, collection=DEFAULT_COLLECTION, images=No
         raise RecipeImportError(str(e)) from e
     with tx() as c:
         rid = run(
-            c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,servings_guessed,facts) "
-               "VALUES(?,?,?,?,?,?,?,?)",
+            c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,servings_guessed,facts,tidied) "
+               "VALUES(?,?,?,?,?,?,?,?,1)",
             r["title"], r["servings"] or DEFAULT_SERVINGS, ensure_collection(c, collection), r.get("source_url") or url,
             json.dumps(r["ingredients"], ensure_ascii=False), json.dumps(r["steps"], ensure_ascii=False),
             int(not r["servings"]), facts_json(importer.facts_of(r)),
@@ -58,7 +58,10 @@ def import_and_store(url, caption=None, collection=DEFAULT_COLLECTION, images=No
         nutrition.fill_estimates([{"id": rid, "ingredients": r["ingredients"]}])
     except Exception as e:
         logging.getLogger("meal_planner.facts").warning("ingredient values after import failed: %s", e)
-    return {"id": rid, "title": r["title"], "warnings": r.get("warnings") or []}
+    warnings = r.get("warnings") or []
+    if dup := duplicates.similar_to(rid):  # decision 0068
+        warnings.append(f"Ähnlich wie „{dup['title']}“, vielleicht doppelt.")
+    return {"id": rid, "title": r["title"], "warnings": warnings}
 
 
 class ImportJobs:

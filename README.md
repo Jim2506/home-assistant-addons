@@ -56,7 +56,8 @@ The UI is German. Code and developer docs are English. The user guides are [meal
 - **Servings:** a stepper scales all amounts.
 - **Editing:** an editor with ingredient suggestions.
 - **Cooking mode:** one step at a time in large type, and the screen stays on. A time mentioned in a step ("20 Minuten köcheln") gets a timer button. Timers can be extended or shortened, keep running across steps and after a reload, show on every device (start on the phone, see it on the kitchen tablet), and ring and vibrate at the end.
-- **Ingredients page:** merge near-duplicate ingredient names (it suggests them, including synonyms like Möhre / Karotte), and mark pantry staples.
+- **Ingredients page:** merge near-duplicate ingredient names (it suggests them, including synonyms like Möhre / Karotte), mark pantry staples, and bring recipes imported under older rules up to date (one name per ingredient, variant and preparation apart), one at a time in the editor or all in the background.
+- **Duplicates:** recipes with the same title or mostly the same ingredients are pointed out, on import and on the collections page.
 - **Backup:** download everything (recipes with photos, plan, shopping list, pantry, products, nutrition estimates) as one file and restore it on another installation.
 
 ### Weekly planner

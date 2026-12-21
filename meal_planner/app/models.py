@@ -81,6 +81,7 @@ class RecipeIn(BaseModel):
     steps: list[str] = Field(default_factory=list, max_length=100)
     tags: list[TagName] | None = Field(None, max_length=20)  # None keeps the stored tags
     facts: FactsIn | None = None  # omitted: kept; null or no values: removed
+    tidied: bool | None = None  # true: the editor took the tidied ingredients (decision 0068); else kept
 
     @field_validator("tags")
     @classmethod
@@ -298,6 +299,16 @@ class CollectionIn(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
+class TidyIn(BaseModel):
+    """The editor's ingredients to tidy with today's rules (decision 0068)."""
+    ingredients: list[IngredientIn] = Field(min_length=1, max_length=200)
+
+
+class NotDuplicateIn(BaseModel):
+    a: int
+    b: int
+
+
 class MergeIn(BaseModel):
     names: Annotated[list[IngredientName], Field(min_length=1)]
     target: IngredientName
@@ -382,6 +393,7 @@ FIELD_LABELS = {
     "names": "Zutaten", "target": "Neuer Name", "rating": "Bewertung", "prep": "Zubereitungshinweis",
     "tags": "Schlagwörter", "force": "Trotzdem importieren", "meal_prep": "Meal Prep",
     "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen",
+    "tidied": "Aufgeräumt", "a": "Rezept", "b": "Rezept",
     "facts": "Zeiten und Nährwerte", "prep_minutes": "Arbeitszeit", "cook_minutes": "Koch-/Backzeit", "kcal": "kcal",
     "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett", "excluded": "Weggelassene Zutaten", "have": "Vorrat",
     "recipes": "Rezepte", "skip": "Schon vorgeschlagen",

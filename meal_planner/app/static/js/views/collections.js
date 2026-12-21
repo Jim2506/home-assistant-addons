@@ -37,6 +37,7 @@ registerView('rec', async () => {
   [recipes, collections] = await Promise.all([api('recipes'), api('collections')]);
   checkImports();
   if (!factsPoll) refreshFacts().catch(() => {}); // only a hint: offline it just stays away
+  refreshDuplicates().catch(() => {});
   if (state.coll && state.coll !== '*' && !collections.some((c) => c.name === state.coll)) state.coll = null;
   if (state.coll) return collectionView();
   return html`
@@ -44,6 +45,7 @@ registerView('rec', async () => {
     <div class="search">${icon('search')}<input enterkeyhint="search" id="q" type="search" aria-label="Rezepte durchsuchen" placeholder="Rezepte durchsuchen …" value="${state.search}" data-input="search"></div>
     <div id="imports">${importBanner()}</div>
     <div id="factsfill">${factsBanner()}</div>
+    <div id="dupes">${duplicatesBanner()}</div>
     <div id="rv">${overview()}</div>
     ${addRecipeButton()}
     <button class="btn secondary block" data-act="tab" data-tab="ing">${icon('merge')}Zutaten und Vorrat</button>
@@ -98,6 +100,38 @@ on('fillAllFacts', async () => {
 on('hideFactsHint', () => {
   localStorage.setItem(FACTS_HIDDEN, String(facts.missing));
   $('#factsfill').innerHTML = '';
+});
+
+// Recipes that are probably the same (decision 0068): the same title or mostly the same ingredients.
+let dupes = [];
+const REASONS = { title: 'gleicher Titel', ingredients: 'fast dieselben Zutaten' };
+const duplicatesBanner = () => (dupes.length ? html`<div class="notice">${icon('copy')}<span>${dupes.length === 1
+  ? 'Ein Rezept ist vielleicht doppelt' : `${dupes.length} Rezeptpaare sind vielleicht doppelt`}</span>
+  <button class="chip" data-act="duplicatesDialog">Ansehen</button></div>` : '');
+async function refreshDuplicates() {
+  dupes = await api('recipes/duplicates');
+  const box = $('#dupes');
+  if (box) box.innerHTML = String(duplicatesBanner());
+}
+const dupeRecipe = (r) => html`<button class="dupe" data-act="showRecipe" data-id="${r.id}">${thumb(r.thumbnail, r.title)}<span>${r.title}</span></button>`;
+function duplicatesDialog() {
+  if (!dupes.length) return closeDialog();
+  openDialog(html`
+    <h3>Vielleicht doppelt</h3>
+    <p class="mut">Ein Rezept antippen, um es anzusehen; löschen lässt es sich dort unter „Bearbeiten“.</p>
+    <div class="list">${dupes.map((p) => html`
+      <div class="row dupe-pair">
+        <div class="dupes">${dupeRecipe(p.a)}${dupeRecipe(p.b)}</div>
+        <small class="mut">${REASONS[p.reason] || ''}</small>
+        <button class="btn secondary" data-act="notDuplicate" data-a="${p.a.id}" data-b="${p.b.id}">Kein Duplikat</button>
+      </div>`)}</div>
+    <div class="actions"><button class="btn" data-act="closeDialog">Schließen</button></div>`);
+}
+on('duplicatesDialog', duplicatesDialog);
+on('notDuplicate', async (el) => {
+  await api('recipes/duplicates/ignore', 'POST', { a: +el.dataset.a, b: +el.dataset.b });
+  await refreshDuplicates();
+  duplicatesDialog();
 });
 
 // Only the results are redrawn while typing, so the search field keeps focus.

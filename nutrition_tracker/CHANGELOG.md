@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+- KI-Nutzung: knows the Essensplaner's new purpose "Zutaten aufgeräumt" (shared code).
+
 ## 0.8.0
 
 - Profil → "Sichern und wiederherstellen": download your diary with profile, goals, measurements, own recipes and favourites, plus all products with pictures, as one file, and restore it, e.g. on another installation. Restoring only adds what isn't there yet, to the person restoring.

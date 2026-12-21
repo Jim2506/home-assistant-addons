@@ -119,6 +119,12 @@ MIGRATIONS = (
     # The week view reads the plan by day; "last cooked" and the suggestions by recipe and day (decision 0063).
     ("plan indexes", lambda c: (c.execute("CREATE INDEX IF NOT EXISTS plan_day ON plan(day)"),
                                 c.execute("CREATE INDEX IF NOT EXISTS plan_recipe_day ON plan(recipe_id, day)"))),
+    # 1: the ingredients follow today's rules (imported since 0.32.0, or tidied); 0: older (decision 0068).
+    ("recipes.tidied", lambda c: ensure_column(c, "recipes", "tidied", "tidied INTEGER DEFAULT 0")),
+    # Pairs of recipes the household said are no duplicates (decision 0068); a < b.
+    ("not_duplicates", lambda c: c.execute(
+        "CREATE TABLE IF NOT EXISTS not_duplicates(a INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE, "
+        "b INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE, PRIMARY KEY(a, b))")),
 )
 
 

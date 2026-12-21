@@ -20,15 +20,13 @@ Proposed improvements, not scheduled. ★ = recommended next. Move an item to a 
 
 Recipes:
 
-1. **Re-extract older recipes** with the current import rules (unified names, separate `prep`, [0030](decisions/0030-kitchen-batch-2.md)), catching what migration 10's word list missed.
-2. **A recipe in several collections** (tags cover part of it).
-3. **Duplicate detection by title or ingredients**, beyond the same link ([0026](decisions/0026-background-import.md)): the same recipe from a reel and from a blog.
+1. **A recipe in several collections** (tags cover part of it).
 
 Import and engineering:
 
-4. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
-5. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
-6. **Prebuilt multi-arch images on GHCR** (`image:` in `config.yaml`, [0056](decisions/0056-ha-base-image-and-apparmor.md)), so HA downloads the add-on instead of building it on the device.
+2. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
+3. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
+4. **Prebuilt multi-arch images on GHCR** (`image:` in `config.yaml`, [0056](decisions/0056-ha-base-image-and-apparmor.md)), so HA downloads the add-on instead of building it on the device.
 
 The review of 2026-12-20 is worked off completely (decisions [0044](decisions/0044-security-boundaries.md) to [0063](decisions/0063-internals.md)).
 
@@ -53,7 +51,8 @@ Roughly by priority.
 ## Shopping list
 
 - Ingredient names are merged only when they are the same apart from case, ß/ss and surrounding spaces (`name_key`, [0063](decisions/0063-internals.md)). New imports reuse existing names ([0015](decisions/0015-ingredient-names.md)), but recipes imported earlier or typed in by hand can still differ ("Zwiebel" / "Zwiebeln"). The "Zutaten" page merges them by hand ([0016](decisions/0016-merge-ingredients.md)); it suggests similar names and a small list of synonyms such as Möhre / Karotte ([0023](decisions/0023-ingredient-suggestions.md)).
-- Preparation hints in the variant field of older recipes are moved only for known words (migration 10); others stay until fixed in the editor.
+- Recipes saved before today's import rules keep their old ingredient names and notes until they are tidied (editor or Zutaten page, [0068](decisions/0068-tidy-older-recipes-and-duplicates.md)); the bulk run saves without a review.
+- Duplicates by ingredients are a guess (75 % shared, spices left out); "Kein Duplikat" is remembered for good (0068).
 - Spoons are folded into grams only for ingredients with a known weight per spoon.
 - Left-off ingredients are matched by name: renaming or merging an ingredient later doesn't carry the choice over.
 - Offline: the app can't be opened without a connection to HA (ingress); an item added offline can appear twice if the response was lost; conflicting offline checks are last-write-wins.

@@ -1953,3 +1953,71 @@ def test_js_shopping_queue_applies_to_the_cached_list(js):
     items = js("shopping-store.js", "current")["data"]["items"]
     assert [(i["name"], i["unit"], i["checked"], i.get("pending")) for i in items] == [
         ("Milch", None, 0, None), ("Brot", None, 0, 1), ("Milch", "l", 1, 1)]  # the unchecked Milch wasn't cleared: not restored twice
+
+
+# --- Older recipes with today's rules, possible duplicates (decision 0068) -------------------------
+
+TIDY_ANSWER = {"Knoblauchzehen": {"name": "Knoblauch", "note": None, "prep": "gehackt", "category": "Obst & Gemüse"}}
+
+
+def test_the_editor_tidies_the_ingredients_for_review(open_page, client, monkeypatch):
+    from app import importer
+    monkeypatch.setattr(importer, "tidy_ingredients", lambda ings, known=(): [TIDY_ANSWER.get(i["name"]) for i in ings])
+    rid = seed_recipe(client, "Pesto", ingredients=[
+        {"name": "Knoblauchzehen", "amount": 2, "unit": "Stk.", "category": "Sonstiges"},
+        {"name": "Basilikum", "amount": 1, "unit": "Bund", "category": "Obst & Gemüse"}])
+    db.q("UPDATE recipes SET tidied=0")
+    client.put("/api/pantry", json={"name": "Knoblauchzehen", "have": True})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    pg.click("dialog >> text=Aufräumen")
+    expect(pg.locator("#eth")).to_have_text("1 Zutat geändert. Bitte prüfen und speichern.")
+    first = pg.locator("#ei .ing").nth(0)
+    expect(first.locator(".in")).to_have_value("Knoblauch")
+    expect(first.locator(".ia")).to_have_value("2")
+    expect(first.locator(".ip")).to_have_value("gehackt")
+    expect(pg.locator("#ei .ing")).to_have_count(2)
+    assert client.get(f"/api/recipes/{rid}").json()["ingredients"][0]["name"] == "Knoblauchzehen"  # not saved yet
+    pg.click("#dlg .actions >> text=Speichern")  # the hint above says "speichern" too
+    expect(pg.locator("#dlg .ingredients")).to_contain_text("Knoblauch")
+    assert [i["name"] for i in client.get(f"/api/recipes/{rid}").json()["ingredients"]] == ["Knoblauch", "Basilikum"]
+    assert db.q("SELECT tidied FROM recipes") == [{"tidied": 1}]
+    assert client.get("/api/pantry").json() == ["Knoblauch", "Knoblauchzehen"]
+
+
+def test_older_recipes_are_tidied_from_the_ingredients_page(open_page, client, monkeypatch):
+    from app import importer
+    monkeypatch.setattr(importer, "tidy_ingredients", lambda ings, known=(): [TIDY_ANSWER.get(i["name"]) for i in ings])
+    for title in ("Pesto", "Aioli"):
+        seed_recipe(client, title, ingredients=[{"name": "Knoblauchzehen", "amount": 2, "unit": "Stk."}])
+    db.q("UPDATE recipes SET tidied=0")
+    pg = open_page()
+    pg.click("nav >> text=Sammlungen")
+    pg.click("text=Zutaten und Vorrat")
+    expect(pg.locator("#tidy")).to_contain_text("2 Rezepte stammen von früher.")
+    pg.click("#tidy button")
+    pg.click("#ask button[value=ok]")
+    expect(pg.locator("#toast")).to_contain_text("2 Rezepte aufgeräumt, 2 Zutaten geändert.", timeout=10000)
+    expect(pg.locator("#tidy")).to_be_empty()
+    expect(pg.locator("#il")).to_contain_text("Knoblauch")
+    expect(pg.locator("#il")).not_to_contain_text("Knoblauchzehen")
+
+
+def test_possible_duplicates_are_shown_and_can_be_kept(open_page, client):
+    seed_recipe(client, "Linsensuppe")
+    seed_recipe(client, "Linsensuppe!", ingredients=[{"name": "Linsen", "amount": 200, "unit": "g"}])
+    seed_recipe(client, "Salat")
+    pg = open_page()
+    pg.click("nav >> text=Sammlungen")
+    expect(pg.locator("#dupes")).to_contain_text("Ein Rezept ist vielleicht doppelt")
+    pg.click("#dupes >> text=Ansehen")
+    pair = pg.locator("dialog .dupe-pair")
+    expect(pair).to_have_count(1)
+    expect(pair).to_contain_text("gleicher Titel")
+    expect(pair.locator(".dupe span")).to_have_text(["Linsensuppe", "Linsensuppe!"])
+    pg.click("dialog >> text=Kein Duplikat")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    expect(pg.locator("#dupes")).to_be_empty()
+    assert client.get("/api/recipes/duplicates").json() == []

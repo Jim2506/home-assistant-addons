@@ -26,7 +26,7 @@ Rezepte aus Instagram importieren, im Wochenplaner einplanen und daraus eine Ein
 
 **Aus einem Kochbuch oder Screenshot:** Statt eines Links **Foto oder Screenshot** antippen und bis zu vier Bilder wählen (z. B. beide Seiten eines Rezepts) oder ein Foto aufnehmen, dann **Importieren**. Das Rezept wird von den Bildern abgelesen; ein zusätzlich eingefügter Text hilft bei schwer lesbaren Stellen.
 
-Ist ein Link schon gespeichert, fragt der Essensplaner nach („Dieser Link ist schon als „…“ gespeichert.“), statt das Rezept doppelt anzulegen. Erkennt der Import nur ein oder zwei Zutaten oder leitet die Seite auf eine andere Adresse weiter, wird das Rezept trotzdem gespeichert und der Hinweis sagt, was du prüfen solltest.
+Ist ein Link schon gespeichert, fragt der Essensplaner nach („Dieser Link ist schon als „…“ gespeichert.“), statt das Rezept doppelt anzulegen. Sieht ein neues Rezept aus wie ein gespeichertes (gleicher Titel oder fast dieselben Zutaten, z. B. dasselbe Rezept aus einem Reel und von einem Blog), wird es gespeichert, und der Hinweis sagt „Ähnlich wie „…“, vielleicht doppelt.“ Erkennt der Import nur ein oder zwei Zutaten oder leitet die Seite auf eine andere Adresse weiter, wird das Rezept trotzdem gespeichert und der Hinweis sagt, was du prüfen solltest.
 
 ### Direkt aus Instagram teilen
 
@@ -79,6 +79,7 @@ Die App startet im Reiter **Sammlungen**. Er zeigt alle Sammlungen als Kacheln m
 - **Sortieren und filtern:** In einer Sammlung oben nach **Neueste zuerst**, **A–Z**, **Beste zuerst**, **Zuletzt gekocht** oder **Lange nicht gekocht** sortieren; **Ab 4 Sternen** zeigt nur die Lieblingsrezepte. „Gekocht“ heißt: an einem vergangenen Tag im Planer eingeplant. Die Auswahl bleibt auf dem Gerät gespeichert.
 - **Bewerten:** Rezept öffnen (aus den Sammlungen oder dem Planer) und 1 bis 5 Sterne antippen; nochmal auf denselben Stern tippen entfernt die Bewertung. Die Sterne stehen dann auch auf der Rezeptkarte.
 - **Suche:** Das Suchfeld oben durchsucht alle Rezepte nach Titel, Schlagwörtern und Zutaten, z. B. „Linsen“ oder „Hähnchen“.
+- **Doppelte Rezepte:** Haben zwei Rezepte denselben Titel oder fast dieselben Zutaten (Gewürze und Öle zählen nicht), steht auf der Seite **Sammlungen** „Ein Rezept ist vielleicht doppelt“. **Ansehen** zeigt die Paare; ein Rezept antippen öffnet es, löschen lässt es sich dort unter **Bearbeiten**. **Kein Duplikat** nimmt ein Paar dauerhaft aus der Liste.
 
 ## Zutaten und Vorrat
 
@@ -97,6 +98,13 @@ Verschiedene Namen für dieselbe Zutat (z. B. „Knoblauch“ und „Knoblauchze
 Oben stehen **Vorschläge** für Namen, die wahrscheinlich dieselbe Zutat meinen (z. B. „Zwiebel“ und „Zwiebeln“, „Knoblauch“ und „Knoblauchzehen“, „Möhre“ und „Karotte“). **Zusammenführen** öffnet direkt den Dialog dazu, ✕ blendet einen unpassenden Vorschlag auf diesem Gerät aus.
 
 Ist nur eine Zutat angehakt, wird sie umbenannt. Die Änderung gilt für alle Rezepte und die Einkaufsliste und lässt sich nicht rückgängig machen. Varianten wie „Schmelzkäse light“ → „Schmelzkäse“ bleiben als Hinweis („light“) an der Zutat erhalten.
+
+### Ältere Rezepte aufräumen
+
+Rezepte, die vor den heutigen Import-Regeln gespeichert wurden, haben oft noch Namen wie „Knoblauchzehen“, „Schmelzkäse light“ oder „Zwiebel, gewürfelt“. Claude bringt ihre Zutaten auf den heutigen Stand: derselbe Name für dieselbe Zutat, Sorte und Zubereitung getrennt, passende Kategorie. Mengen, Schritte und Titel bleiben, wie sie sind; verknüpfte Produkte, „Habe ich immer da“ und für ein Gericht abgewählte Zutaten gehen mit dem neuen Namen mit.
+
+- **Ein Rezept:** Rezept öffnen → Stift (**Bearbeiten**) → **Aufräumen** unter den Zutaten. Die Zutaten werden im Editor ersetzt; erst **Speichern** übernimmt sie, vorher kannst du jede Zeile prüfen.
+- **Alle älteren Rezepte:** Reiter **Sammlungen** → **Zutaten und Vorrat** → **Ältere Rezepte aufräumen** → **Aufräumen**. Das läuft im Hintergrund (eine Anfrage an Claude pro Rezept, mit dem günstigeren Modell) und speichert direkt; vorher legt das Add-on eine Kopie der Datenbank an (`meal_planner.db.before-tidy.bak`). Von Hand eingegebene und neu importierte Rezepte sind schon aufgeräumt.
 
 ## Rezept selbst eingeben oder korrigieren
 

@@ -14,11 +14,11 @@ from starlette.concurrency import run_in_threadpool
 # config first: the add-on options must be in the environment before the importer is imported.
 from app import config  # noqa: I001
 from app import ha_sensors, importer, share, state, timers, todo_sync, updater
-from app import jobs, tracker_bridge  # noqa: F401  (they create state.import_jobs, facts_filler, tracker_products)
+from app import jobs, tidy, tracker_bridge  # noqa: F401  (they create state.import_jobs, facts_filler, tidier, tracker_products)
 from app.db import q
 from app.models import FIELD_LABELS
 from app.plan import plan_of_day
-from app.routes import backup, collections, imports, link, plan, products, recipes, shopping, tracker, usage
+from app.routes import backup, cleanup, collections, imports, link, plan, products, recipes, shopping, tracker, usage
 from app.routes import timers as timer_routes
 from app.schema import init_db
 from app.shopping import TodoStore
@@ -114,7 +114,7 @@ def meta():
     return {"units": importer.UNITS, "categories": importer.CATEGORIES}
 
 
-for area in (imports, recipes, products, tracker, link, collections, plan, shopping, backup, usage, timer_routes):
+for area in (cleanup, imports, recipes, products, tracker, link, collections, plan, shopping, backup, usage, timer_routes):
     app.include_router(area.router)
 
 # The thumbnail folder is created at startup (lifespan), hence no check here.

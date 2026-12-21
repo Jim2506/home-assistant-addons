@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.0
+
+- Older recipes with today's rules: "Aufräumen" in the editor lets Claude tidy a recipe's ingredients (one name for the same ingredient, variant and preparation apart, the right category) for you to check before saving. Sammlungen → "Zutaten und Vorrat" → "Ältere Rezepte aufräumen" does it for all recipes imported before, in the background. Amounts stay; linked products, "Habe ich immer da" and left-off ingredients go with the new names.
+- Possible duplicates: the same title, or mostly the same ingredients. An import that looks like a saved recipe says so, and the Sammlungen page shows the pairs to compare; "Kein Duplikat" keeps a pair off the list.
+
 ## 0.31.0
 
 - Cooking timers run on every device: a timer started on the phone also shows (and rings) on the kitchen tablet, and can be changed or stopped there. An add-on update no longer drops a running timer.
