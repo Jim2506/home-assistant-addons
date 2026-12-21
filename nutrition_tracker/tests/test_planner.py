@@ -31,6 +31,7 @@ class FakePlanner:
     """The Essensplaner's side of the link; calls from the test client count as its calls."""
     def __init__(self, recipes=(LASAGNE, SALAD)):
         self.recipes = {r["id"]: r for r in recipes}
+        self.plan = []  # [{id, day, recipe_id, title}] for api/link/plan
         self.calls = []
 
     def available(self):
@@ -48,6 +49,8 @@ class FakePlanner:
         if path.startswith("/api/link/recipes/"):
             r = self.recipes.get(int(path.rsplit("/", 1)[1]))
             return Reply(200, r) if r else Reply(404, {"detail": "Rezept nicht gefunden"})
+        if path == "/api/link/plan":
+            return Reply(200, self.plan)
         if path == "/thumbs/7.jpg":
             return Reply(200, content=JPEG, kind="image/jpeg")
         return Reply(404, {"detail": "Nicht gefunden"})
@@ -254,3 +257,39 @@ def test_real_partner_without_home_assistant_refuses_link_calls(client, monkeypa
     assert client.get("/api/link/products").status_code == 403
     monkeypatch.setenv("MEAL_PLANNER_URL", "http://localhost:8099")  # local development: open
     assert client.get("/api/link/products").status_code == 200
+
+
+def test_an_essensplaner_recipe_is_in_kuerzlich_eingetragen(client, planner):
+    """Decision 0075: from the last entry's copy, so without asking the Essensplaner."""
+    eaten(day="2026-12-01", portions=2)
+    planner.calls.clear()
+    [r] = client.get("/api/recent?slot=evening").json()["entered"]
+    assert (r["planner"], r["id"], r["name"], r["image"], r["per_portion"]["kcal"], r["last_amount"], r["last_unit"]) == \
+        (True, 7, "Lasagne", "planner/thumbs/7.jpg", 650, 2, "portion")
+    assert planner.calls == []
+
+
+def test_a_restored_diary_finds_its_plan_entries_again(client, planner, monkeypatch):
+    """Decision 0075: by the plan entry's id, day and recipe on the same installation; after a move by day and
+    name; and not when the Essensplaner can't be asked."""
+    planner.plan = [{"id": 11, "day": "2026-12-01", "recipe_id": 7, "title": "Lasagne"}]
+    first = eaten(day="2026-12-01").json()
+    second = eaten(plan_id=12, day="2026-12-02").json()
+    backup = client.get("/api/backup").json()
+    assert {e["plan_id"] for e in backup["entries"]} == {11, 12}
+    for e in (first, second):
+        client.delete(f"/api/entries/{e['id']}")
+    for e in backup["entries"]:
+        e["id"] = new_id()
+    # 11 is still planned; plan entry 12 is now 21 with recipe 70 (the Essensplaner was restored elsewhere)
+    planner.plan.append({"id": 21, "day": "2026-12-02", "recipe_id": 70, "title": "lasagne"})
+    assert client.post("/api/backup", json=backup).json()["linked"] == 2
+    assert TestClient(main.app, headers=ANNA).get("/api/link/eaten?plans=11,21").json().keys() == {"11", "21"}
+    assert {e["planner_recipe_id"] for e in client.get("/api/diary?day=2026-12-02").json()["entries"]} == {70}
+
+    def gone(*args, **kwargs):  # the Essensplaner can't be asked: the entries come without
+        raise link.Unavailable("meal_planner")
+    monkeypatch.setattr(planner, "call", gone)
+    for e in backup["entries"]:
+        e["id"] = new_id()
+    assert client.post("/api/backup", json=backup).json()["linked"] == 0

@@ -6,6 +6,7 @@ Needs `pip install -r requirements-ui.txt` and a browser: by default the install
 per-test temporary database as the API tests; every test fails on JavaScript errors.
 Without ingress headers, the browser is the local person.
 """
+import base64
 import json
 import os
 import re
@@ -367,6 +368,39 @@ def test_create_share_and_enter_a_recipe(page, local):
     expect(page.locator(".row.entry")).to_contain_text("1 × Portion (330 g)")
 
 
+def test_a_recipe_with_a_picture_and_an_item_without_product(page, local):
+    """Decision 0075."""
+    seed_product(local, "Haferflocken", kcal=370, protein=13, carbs=59, fat=7)
+    jpeg = base64.b64decode(page.evaluate(
+        "() => { const c = document.createElement('canvas'); c.width = c.height = 8; return c.toDataURL('image/jpeg').split(',')[1]; }"))
+    page.get_by_role("button", name="Rezepte").click()
+    page.get_by_role("button", name="Neues Rezept").click()
+    page.locator("#rn").fill("Porridge")
+    page.locator("#dlg input[type=file]").set_input_files({"name": "p.jpg", "mimeType": "image/jpeg", "buffer": jpeg})
+    expect(page.locator("#rimg img")).to_be_visible()
+    expect(page.locator("#rn")).to_have_value("Porridge")
+    page.get_by_role("button", name="Zutat").click()
+    page.get_by_placeholder("Produkt suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").click()
+    page.locator("#ra-0").fill("50")
+    page.get_by_role("button", name="Ohne Produkt").click()
+    page.locator("#rqn-1").fill("Honig (1 TL)")
+    page.locator("#rqk-1").fill("20")
+    page.locator("#ra-1").fill("2")
+    page.locator("#ra-1").dispatch_event("input")
+    expect(page.locator("#rv")).to_contain_text("225 kcal")  # 185 + 2 × 20
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#dlg .values")).to_contain_text("225 kcal")
+    expect(page.locator("#dlg")).to_contain_text("2 × · ohne Produkt")
+    expect(page.locator("#dlg .dlg-hd img")).to_be_visible()
+    page.get_by_role("button", name="Bearbeiten").click()
+    expect(page.locator("#rqn-1")).to_have_value("Honig (1 TL)")
+    page.get_by_role("button", name="Entfernen", exact=True).click()
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#dlg .dlg-hd img")).to_have_count(0)
+    expect(page.locator("#dlg .values")).to_contain_text("225 kcal")
+
+
 def test_recipe_from_the_add_dialog_and_again_from_recent(page, local):
     milk = seed_product(local, "Milch", kcal=64, protein=3.4, carbs=4.8, fat=3.5)
     local.post("/api/recipes", json={"name": "Kakao", "servings": 2, "items": [{"product_id": milk["id"], "amount": 500, "unit": "ml"}]})
@@ -401,6 +435,13 @@ def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
     expect(entry).to_contain_text("1,5 × Portion")
     expect(entry).not_to_contain_text(" g)")  # the weight of a portion isn't known
     expect(page.locator(".summary")).to_contain_text("975 kcal gegessen")
+    # In "Kürzlich eingetragen" too, and "+" enters it again (decision 0075)
+    page.get_by_role("button", name="Abends eintragen").click()
+    expect(page.locator("#ar")).to_contain_text("Kürzlich eingetragen")
+    page.locator("#ar .row", has_text="Lasagne").get_by_role("button", name="Noch einmal eintragen").click()
+    expect(page.locator(".row.entry", has_text="Lasagne")).to_have_count(2)
+    page.locator("#dlg").get_by_role("button", name="Schließen").click()
+    expect(page.locator("#dlg")).to_be_hidden()
     # On the Rezepte page, and the profile tells about the link.
     page.get_by_role("button", name="Rezepte").click()
     expect(page.locator("#rl")).to_contain_text("Aus dem Essensplaner")

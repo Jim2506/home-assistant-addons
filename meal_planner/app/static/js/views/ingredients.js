@@ -4,7 +4,7 @@
 import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
 import { html } from '../format.js';
-import { batchText, chooseRun, pollAfter } from '../bulk.js';
+import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
 import { icon } from '../icons.js';
 
 let ingredients = []; // { name, recipes, category }, sorted by name
@@ -83,9 +83,8 @@ async function refreshTidy(start = null) {
   if (box) box.innerHTML = String(tidySection());
   if (tidying.running || tidying.batch) tidyPoll = setTimeout(refreshTidy, pollAfter(tidying, TIDY_POLL_MS));
   else if (was.running || was.batch) {
-    const r = was.batch ? tidying.batch_result || { done: 0, failed: 0, changed: 0 } : tidying;
-    toast(`${recipeCount(r.done)} aufgeräumt, ${r.changed === 1 ? '1 Zutat' : `${r.changed} Zutaten`} geändert.`
-      + (r.failed ? ` ${r.failed} nicht möglich${r.error ? `: ${r.error}` : ''}` : ''), { ms: r.failed ? 15000 : 5000 });
+    const r = was.batch ? unseenBatch('tidy', tidying.batch_result) : tidying; // a batch's: once per phone (0075)
+    if (r) toast(resultText('tidy', r), { ms: r.failed ? 15000 : 5000 });
     if (box) await render(); // new names in the list
   }
 }

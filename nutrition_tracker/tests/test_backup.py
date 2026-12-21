@@ -72,7 +72,7 @@ def test_backup_round_trip(client, ben, make_product, tmp_path):
     assert base64.b64decode(next(p for p in backup["products"] if p["name"] == "Haferflocken")["photo"]) == JPEG
     wipe()
 
-    assert client.post("/api/backup", json=backup).json() == {"entries": 3, "recipes": 1, "products": 2, "measurements": 1}
+    assert client.post("/api/backup", json=backup).json() == {"entries": 3, "recipes": 1, "products": 2, "measurements": 1, "linked": 0}
     assert state_of(client) == before
     oats = db.q("SELECT id, image FROM products WHERE name='Haferflocken'")[0]
     assert (tmp_path / f"p{oats['id']}.jpg").read_bytes() == JPEG
@@ -85,7 +85,7 @@ def test_restoring_twice_adds_nothing_and_overwrites_nothing(client, ben, make_p
     client.put("/api/profile", json={"goals": {"kcal": 2000}})
     client.put(f"/api/measurements/weight/{DAY}", json={"value": 68})
     before = state_of(client)
-    assert client.post("/api/backup", json=backup).json() == {"entries": 0, "recipes": 0, "products": 0, "measurements": 0}
+    assert client.post("/api/backup", json=backup).json() == {"entries": 0, "recipes": 0, "products": 0, "measurements": 0, "linked": 0}
     assert state_of(client) == before
 
 
@@ -96,7 +96,7 @@ def test_the_file_moves_to_another_person(client, ben, make_product):
     anna = state_of(client)
     assert ben.post("/api/backup", json=backup).json()["entries"] == 0  # here Anna's entries are taken (same ids)
     wipe()
-    assert ben.post("/api/backup", json=backup).json() == {"entries": 3, "recipes": 1, "products": 2, "measurements": 1}
+    assert ben.post("/api/backup", json=backup).json() == {"entries": 3, "recipes": 1, "products": 2, "measurements": 1, "linked": 0}
     got = state_of(ben)
     assert {k: v for k, v in got.items() if k != "recipes"} == {k: v for k, v in anna.items() if k != "recipes"}
     assert got["recipes"] == [("Porridge", anna["recipes"][0][1], True, 0, ["Haferflocken", "Milch"])]  # not shared with himself

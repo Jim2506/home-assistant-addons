@@ -21,6 +21,21 @@ def test_migration_adds_recipe_id_to_entries(tmp_path, monkeypatch):
     assert (tmp_path / f"old.db.before-v{len(schema.MIGRATIONS)}.bak").is_file()
 
 
+def test_migration_adds_a_picture_to_recipes(tmp_path, monkeypatch):
+    """Decision 0075: recipes.image, NULL for the recipes there are."""
+    path = tmp_path / "old.db"
+    monkeypatch.setattr(db, "DB", str(path))
+    schema.init_db()
+    c = sqlite3.connect(path)
+    c.execute("INSERT INTO recipes(owner_id,name,servings) VALUES('u-anna','Shake',1)")
+    c.execute("ALTER TABLE recipes DROP COLUMN image")
+    c.execute(f"PRAGMA user_version={len(schema.MIGRATIONS) - 1}")
+    c.commit()
+    c.close()
+    schema.init_db()
+    assert db.q("SELECT name, image FROM recipes") == [{"name": "Shake", "image": None}]
+
+
 def test_migration_adds_the_planner_columns(tmp_path, monkeypatch):
     path = tmp_path / "old.db"
     monkeypatch.setattr(db, "DB", str(path))

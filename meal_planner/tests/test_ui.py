@@ -2094,9 +2094,13 @@ def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatc
     pg.click("#dlg .actions >> text=Im Batch")
     expect(pg.locator("#factsfill")).to_contain_text("Zeiten und Nährwerte für 1 Rezept im Batch angefragt")
     state.batches.check()  # the add-on looks every minute
-    pg.reload()
+    pg.reload()  # a page that didn't see it end still announces it, once (decision 0075)
+    expect(pg.locator("#toast")).to_contain_text("Zeiten und Nährwerte für 1 Rezept ermittelt.")
     expect(pg.locator("#factsfill")).to_be_empty()
     assert client.get(f"/api/recipes/{rid}").json()["facts"]["prep_minutes"] == 10
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    expect(pg.locator("#toast")).not_to_contain_text("ermittelt")
 
 
 def test_a_recipe_in_several_collections(open_page, client):

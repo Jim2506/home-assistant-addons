@@ -14,7 +14,7 @@ Key = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{8,40}$")]
 @router.get("/api/timers")
 def list_timers():
     """The running timers of all devices: {key, label, recipe, seconds left}, the one ending first first;
-    instance: changes when the add-on restarts (its list is empty then)."""
+    instance: changes when the add-on restarts without timers to take over (decision 0075)."""
     if state.cook_timers is None:
         return {"instance": None, "timers": []}
     return {"instance": state.cook_timers.instance, "timers": state.cook_timers.listing()}

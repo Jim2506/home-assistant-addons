@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { $, ask, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
 import { html, minutes, placeholder, recipeCount, thumb, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
-import { batchText, chooseRun, pollAfter } from '../bulk.js';
+import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
 import { household, householdNow, setHousehold } from '../household.js';
 import { checkImports, importEvents, runningImports } from '../imports.js';
 
@@ -165,9 +165,8 @@ async function refreshFacts(start = null) {
   if (facts.running || facts.batch) {
     factsPoll = setTimeout(() => refreshFacts().catch(() => {}), pollAfter(facts, FACTS_POLL_MS));
   } else if (was.running || was.batch) {
-    const r = was.batch ? facts.batch_result || { done: 0, failed: 0 } : facts;
-    toast(`Zeiten und Nährwerte für ${recipeCount(r.done)} ermittelt.`
-      + (r.failed ? ` ${r.failed} nicht möglich${r.error ? `: ${r.error}` : ''}` : ''), { ms: r.failed ? 15000 : 5000 });
+    const r = was.batch ? unseenBatch('facts', facts.batch_result) : facts; // a batch's: once per phone (0075)
+    if (r) toast(resultText('facts', r), { ms: r.failed ? 15000 : 5000 });
     await render(); // the cards show the times
   }
 }

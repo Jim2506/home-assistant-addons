@@ -13,11 +13,13 @@ from fastapi import APIRouter
 from fastapi.responses import Response
 
 from app import config, products
-from app.catalog import PRODUCT_COLUMNS, product_here
+from app.catalog import PRODUCT_COLUMNS, photo_bytes, product_here
 from app.db import run, tx
 from app.diary import ENTRY_COLUMNS, insert_entry, stamp
 from app.models import BACKUP_FORMAT, BackupIn
 from app.persons import Person
+from app.planner import planner_plan
+from app.recipes import image_path, store_recipe_image
 
 router = APIRouter()
 
@@ -50,7 +52,7 @@ def export_backup(me: Person):
                  "basis": json.loads(i["basis"])})
         for s in run(c, "SELECT s.* FROM recipe_shares s JOIN recipes r ON r.id=s.recipe_id WHERE r.owner_id=?", me["id"]):
             shares.setdefault(s["recipe_id"], []).append(s["person_id"])
-        entries = [{**{k: e[k] for k in ENTRY_COLUMNS if k not in ("person_id", "product_id", "recipe_id", "plan_id", "basis")},
+        entries = [{**{k: e[k] for k in ENTRY_COLUMNS if k not in ("person_id", "product_id", "recipe_id", "basis")},
                     "id": e["id"], "product": e["product_id"], "recipe": e["recipe_id"] if e["recipe_id"] in own else None,
                     "basis": json.loads(e["basis"]) if e["basis"] else None}
                    for e in run(c, "SELECT * FROM entries WHERE person_id=? AND deleted=0 ORDER BY day, time", me["id"])]
@@ -61,7 +63,8 @@ def export_backup(me: Person):
             "products": products_out,
             "favorites": [f["product_id"] for f in run(c, "SELECT product_id FROM favorites WHERE person_id=?", me["id"])],
             "recipes": [{**{k: r[k] for k in ("id", "name", "servings", "total_grams")}, "shared_all": bool(r["shared_all"]),
-                         "shared_with": shares.get(r["id"], []), "items": items.get(r["id"], [])}
+                         "shared_with": shares.get(r["id"], []), "items": items.get(r["id"], []),
+                         "photo": photo_of(r["image"], image_path(r["id"]))}
                         for r in recipes if items.get(r["id"])],
             "recipe_favorites": [f["recipe_id"] for f in run(c, "SELECT recipe_id FROM recipe_favorites WHERE person_id=?", me["id"])
                                  if f["recipe_id"] in own],
@@ -72,13 +75,39 @@ def export_backup(me: Person):
                     headers={"Content-Disposition": f'attachment; filename="ernaehrungstagebuch-{date.today().isoformat()}.json"'})
 
 
+def plan_entries_for(entries):
+    """The Essensplaner's plan entries with a recipe on the days of the file's "Gegessen?"-able entries, by day;
+    {} if there are none or it can't be asked (the entries then come without their plan entry)."""
+    days = sorted({e.day for e in entries if e.planner_recipe_id is not None})
+    plan = {}
+    start = days[0] if days else None
+    while start is not None:
+        found = planner_plan(start, 366)
+        if found is None:
+            return {}
+        for p in found:
+            plan.setdefault(p["day"], []).append(p)
+        start = next((d for d in days if (d - start).days >= 366), None)
+    return plan
+
+
+def plan_entry_of(e, plan, taken):
+    """The plan entry a restored entry was recorded for (decision 0075): the same id, day and recipe as in the
+    file (the same installation); else on its day one with its name (plan or recipe ids differ after a move)."""
+    here = [p for p in plan.get(e.day.isoformat(), []) if p["id"] not in taken]
+    return (next((p for p in here if p["id"] == e.plan_id and p["recipe_id"] == e.planner_recipe_id), None)
+            or next((p for p in here if p["title"].casefold() == e.name.casefold()), None))
+
+
 @router.post("/api/backup")
 def import_backup(b: BackupIn, me: Person):
     """Add a backup file to this person. Products already here (same EAN, or name and brand) are used as they
     are; an own recipe of the same name stays; entries already here (same id) stay; a measurement of a day
     already here stays; the profile only comes in if this person has none yet."""
-    counts = dict.fromkeys(("entries", "recipes", "products", "measurements"), 0)
+    counts = dict.fromkeys(("entries", "recipes", "products", "measurements", "linked"), 0)
     now = datetime.now().isoformat(timespec="seconds")
+    photos = {r.id: photo_bytes(r.photo) for r in b.recipes if r.photo}  # checked before anything is stored
+    plan = plan_entries_for(b.entries)  # outside the transaction: it asks the Essensplaner
     with tx(immediate=True) as c:
         product_ids = {}
         for p in b.products:
@@ -114,6 +143,8 @@ def import_backup(b: BackupIn, me: Person):
             for pid in dict.fromkeys(r.shared_with):  # the same HA users, if they use the tracker here
                 if pid in persons:
                     run(c, "INSERT OR IGNORE INTO recipe_shares(recipe_id,person_id) VALUES(?,?)", rid, pid)
+            if r.id in photos:
+                store_recipe_image(c, rid, photos[r.id])
             counts["recipes"] += 1
 
         for ref in b.favorites:
@@ -123,6 +154,8 @@ def import_backup(b: BackupIn, me: Person):
             if ref in recipe_ids:
                 run(c, "INSERT OR IGNORE INTO recipe_favorites(person_id,recipe_id) VALUES(?,?)", me["id"], recipe_ids[ref])
 
+        taken = {r["plan_id"] for r in run(c, "SELECT plan_id FROM entries WHERE person_id=? AND deleted=0 AND plan_id IS NOT NULL",
+                                           me["id"])}
         for e in b.entries:
             if run(c, "SELECT 1 FROM entries WHERE id=?", e.id):
                 continue
@@ -131,6 +164,10 @@ def import_backup(b: BackupIn, me: Person):
                  "person_id": me["id"], "day": e.day.isoformat(), "product_id": product_ids.get(e.product),
                  "recipe_id": recipe_ids.get(e.recipe), "plan_id": None, "image": image_of(e.product, e.image),
                  "basis": e.basis.stored() if e.basis else None}
+            if e.planner_recipe_id is not None and (p := plan_entry_of(e, plan, taken)):
+                v |= {"plan_id": p["id"], "planner_recipe_id": p["recipe_id"]}
+                taken.add(p["id"])
+                counts["linked"] += 1
             insert_entry(c, e.id, v, stamp())
             counts["entries"] += 1
 

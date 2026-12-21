@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+- Own recipes can have a picture ("Foto" in the editor); entries of the recipe show it.
+- Own recipes can have items without product ("Ohne Produkt"): just a name and kcal, e.g. "Prise Salz" or "1 EL Öl", with how many.
+- Recipes from the Essensplaner appear under "Kürzlich eingetragen", and "+" enters them again.
+- Restoring a backup links meals recorded with "Gegessen?" to the Essensplaner's plan again, so they show as eaten there.
+
 ## 0.9.0
 
 - Home Assistant downloads the add-on ready-built instead of building it on the device, so updates are faster.

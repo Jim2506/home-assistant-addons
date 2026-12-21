@@ -259,8 +259,9 @@ on('enterAgain', async (el) => {
   const p = recent[el.dataset.key];
   const id = newId();
   const time = ctx.day === today() ? nowTime() : defaultTime(ctx.slot);
-  saveEntryOf(id, { day: ctx.day, time, slot: ctx.slot, [p.recipe ? 'recipe_id' : 'product_id']: p.id,
-    amount: p.last_amount, unit: p.last_unit, portion: p.last_portion }, { ...p, basis: p.recipe ? p.basis : basisOf(p) });
+  const kind = p.planner ? 'planner_recipe_id' : p.recipe ? 'recipe_id' : 'product_id';
+  saveEntryOf(id, { day: ctx.day, time, slot: ctx.slot, [kind]: p.id,
+    amount: p.last_amount, unit: p.last_unit, portion: p.last_portion }, { ...p, basis: p.recipe || p.planner ? p.basis : basisOf(p) });
   el.disabled = true;
   await render();
   toast(`${p.name} eingetragen`, { action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); } });
@@ -309,7 +310,7 @@ export function amountForm({ product = null, recipe = null, entry = null }) {
   form.from = { name: p.name, brand: p.brand, image: p.image, basis: basisOf(basis) };
   const favId = form.productId ?? form.recipeId;
   const about = recipe?.planner ? `${int(recipe.per_portion.kcal)} kcal pro Portion · aus dem Essensplaner${recipe.estimated ? ' (geschätzt)' : ''}`
-    : recipe ? html`${int(recipe.per_portion.kcal)} kcal pro Portion (${num(recipe.portion_grams)} g)${recipe.mine ? '' : ` · von ${recipe.owner.name}`}`
+    : recipe ? html`${int(recipe.per_portion.kcal)} kcal pro Portion${recipe.portion_grams ? ` (${num(recipe.portion_grams)} g)` : ''}${recipe.mine ? '' : ` · von ${recipe.owner.name}`}`
     : form.plannerId != null || basis.per_portion ? 'Aus dem Essensplaner' : isRecipe ? 'Eigenes Rezept' : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
   openDialog(html`
     <div class="dlg-hd">${productThumb(p)}<h3>${productLabel(p)}</h3>

@@ -186,7 +186,7 @@ class FactsFiller:
     def status(self):
         """Polled every few seconds during a run: the recipes are scanned only when no run is going (MP-5).
         batch: the run through the Batch API, batch_result: what its latest batch brought (decision 0069)."""
-        batch = {"batch": state.batches.status("facts"), "batch_result": state.batches.last.get("facts")}
+        batch = {"batch": state.batches.status("facts"), "batch_result": state.batches.result("facts")}
         with self.lock:
             if self.state["running"]:
                 return {**self.state, "missing": self.state["total"] - self.state["done"], **batch}

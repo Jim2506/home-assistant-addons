@@ -3,11 +3,15 @@ import json
 
 from fastapi import HTTPException
 
-from app import products
-from app.catalog import get_product
+import os
+import shutil
+import time
+
+from app import config, products
+from app.catalog import get_product, photo_bytes
 from app.db import q, run
 from app.models import RecipeIn
-from app.nutrition import BASIS_KEYS, recipe_out
+from app.nutrition import BASIS_KEYS, PORTION, portion_basis, recipe_out
 
 VISIBLE = "(r.owner_id=? OR r.shared_all=1 OR EXISTS(SELECT 1 FROM recipe_shares s WHERE s.recipe_id=r.id AND s.person_id=?))"
 
@@ -45,6 +49,10 @@ def item_rows(b: RecipeIn, old):
     """Column values of the items: products as they are now; an item without product as it was saved."""
     rows = []
     for pos, i in enumerate(b.items):
+        if i.quick is not None:  # no product: its values count as a whole, its weight as nothing (decision 0075)
+            basis = portion_basis({k: getattr(i.quick, k, None) for k in products.NUTRIENTS})
+            rows.append((pos, None, i.quick.name, None, None, i.amount, "portion", PORTION, 0, json.dumps(basis, ensure_ascii=False)))
+            continue
         if i.product_id is None:
             kept = next((o for o in old if o["pos"] == i.item and o["product_id"] is None), None)
             if not kept:
@@ -55,12 +63,44 @@ def item_rows(b: RecipeIn, old):
             name, brand, image, basis = p["name"], p["brand"], p["image"], {k: p[k] for k in BASIS_KEYS}
         if basis.get("kcal") is None:
             raise HTTPException(400, f"Für „{name}“ sind keine kcal bekannt. Bitte im Produkt ergänzen.")
+        if basis.get("per_portion"):  # a quick item kept as it was, with its new count
+            rows.append((pos, None, name, brand, image, i.amount, "portion", PORTION, 0, json.dumps(basis, ensure_ascii=False)))
+            continue
         per_unit = products.unit_grams(basis, i.unit, i.portion)
         if not per_unit:
             raise HTTPException(400, f"Für „{name}“ ist für diese Einheit kein Gewicht bekannt.")
         rows.append((pos, i.product_id, name, brand, image, i.amount, i.unit, i.portion if i.unit == "portion" else None,
                      round(i.amount * per_unit, 1), json.dumps(basis, ensure_ascii=False)))
     return rows
+
+
+def recipe_photo(b: RecipeIn):
+    """The new picture's bytes (checked before anything is stored), or None."""
+    return photo_bytes(b.photo) if b.photo else None
+
+
+def image_path(rid):
+    return f"{config.THUMBS}/r{rid}.jpg"
+
+
+def store_recipe_image(c, rid, data):
+    with open(image_path(rid), "wb") as f:
+        f.write(data)
+    run(c, "UPDATE recipes SET image=? WHERE id=?", f"thumbs/r{rid}.jpg?v={time.time_ns() // 1_000_000}", rid)
+
+
+def drop_recipe_image(c, rid):
+    run(c, "UPDATE recipes SET image=NULL WHERE id=?", rid)
+    try:
+        os.remove(image_path(rid))
+    except OSError:
+        pass
+
+
+def copy_recipe_image(c, rid, new):
+    if os.path.isfile(image_path(rid)):
+        shutil.copyfile(image_path(rid), image_path(new))
+        run(c, "UPDATE recipes SET image=? WHERE id=?", f"thumbs/r{new}.jpg?v={time.time_ns() // 1_000_000}", new)
 
 
 def save_items(c, rid, rows):

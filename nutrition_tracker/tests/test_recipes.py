@@ -1,7 +1,11 @@
 """Own recipes ("Meine Rezepte") with sharing, recipe entries in the diary, and the week sums."""
+import base64
+import os
 import uuid
 
 import pytest
+
+from app import config
 
 DAY = "2026-12-21"  # a Monday
 
@@ -246,3 +250,64 @@ def test_entry_of_a_deleted_product_or_recipe_can_still_be_changed(client, make_
                                                                    "unit": entry["unit"], "portion": entry["portion"]})
         assert changed.status_code == 200, changed.text
         assert changed.json()["kcal"] == pytest.approx(entry["kcal"] * 2, abs=0.2) and changed.json()["name"] == entry["name"]
+
+
+# --- Pictures and quick items (decision 0075) --------------------------------------------------------
+
+JPEG = base64.b64encode(b"\xff\xd8\xff\xe0 recipe").decode()
+
+
+def picture(rid):
+    """The stored picture of a recipe (the app serves thumbs/ from the folder it started with)."""
+    path = f"{config.THUMBS}/r{rid}.jpg"
+    if not os.path.isfile(path):
+        return None
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def test_a_recipe_has_a_picture_that_entries_copies_and_backups_keep(client, ben, shake):
+    body = {"name": shake["name"], "servings": 1, "items": [
+        {"product_id": i["product_id"], "amount": i["amount"], "unit": i["unit"], "portion": i["portion"]} for i in shake["items"]]}
+    r = client.put(f"/api/recipes/{shake['id']}", json=body | {"photo": JPEG}).json()
+    assert r["image"].startswith(f"thumbs/r{shake['id']}.jpg?v=")
+    assert picture(shake["id"]) == base64.b64decode(JPEG)
+    assert enter_recipe(client, shake["id"])["image"] == r["image"]
+    assert client.put(f"/api/recipes/{shake['id']}", json=body).json()["image"] == r["image"]  # kept
+    assert client.put(f"/api/recipes/{shake['id']}", json=body | {"photo": "bm9wZQ=="}).status_code == 415
+
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={"all": True})
+    ben.get("/api/profile")
+    copy = ben.post(f"/api/recipes/{shake['id']}/copy").json()
+    assert copy["image"].startswith(f"thumbs/r{copy['id']}.jpg") and picture(copy["id"])
+    backup = client.get("/api/backup").json()
+    assert backup["recipes"][0]["photo"] == JPEG
+
+    assert client.put(f"/api/recipes/{shake['id']}", json=body | {"drop_photo": True}).json()["image"] is None
+    assert picture(shake["id"]) is None
+    client.put(f"/api/recipes/{shake['id']}", json=body | {"photo": JPEG})
+    client.delete(f"/api/recipes/{shake['id']}")
+    entry = client.get(f"/api/diary?day={DAY}").json()["entries"][0]
+    assert entry["image"] is None and entry["kcal"]  # the values stay, the picture went with the recipe
+    assert picture(shake["id"]) is None and picture(copy["id"])  # the copy has its own
+
+
+def test_a_recipe_item_without_product(client, shake):
+    """A pinch of salt or a spoon of oil: values as a whole, times the count, no weight."""
+    items = [{"product_id": i["product_id"], "amount": i["amount"], "unit": i["unit"], "portion": i["portion"]} for i in shake["items"]]
+    r = client.put(f"/api/recipes/{shake['id']}", json={"name": "Shake", "servings": 1, "items": [
+        *items, {"quick": {"name": "Honig (1 TL)", "kcal": 20, "carbs": 5}, "amount": 2}]}).json()
+    honey = r["items"][2]
+    assert (honey["quick"], honey["product_id"], honey["kcal"], honey["carbs"], honey["grams"]) == (True, None, 40, 10, 0)
+    assert r["grams"] == shake["grams"] and r["totals"]["kcal"] == pytest.approx(shake["totals"]["kcal"] + 40, abs=0.2)
+    # The editor sends it again as it is shown
+    again = client.put(f"/api/recipes/{shake['id']}", json={"name": "Shake", "servings": 1, "items": [
+        *items, {"quick": {"name": "Honig (1 TL)", "kcal": 20, "carbs": 5}, "amount": 1}]}).json()
+    assert again["items"][2]["kcal"] == 20
+    assert client.put(f"/api/recipes/{shake['id']}", json={"name": "Shake", "servings": 1, "items": [
+        {"quick": {"name": "", "kcal": 20}, "amount": 1}]}).status_code == 422
+
+    only = client.post("/api/recipes", json={"name": "Salz und Öl", "servings": 2, "items": [
+        {"quick": {"name": "Olivenöl (1 EL)", "kcal": 90, "fat": 10}, "amount": 2}]}).json()
+    assert only["per_portion"]["kcal"] == 90 and only["basis"]["per_portion"]  # no weight: entered in portions
+    assert enter_recipe(client, only["id"], amount=1.5)["kcal"] == 135

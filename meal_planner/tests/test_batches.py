@@ -35,6 +35,13 @@ def recipe(title, ings, facts=None, tidied=0):
                 title, json.dumps(ings), json.dumps(facts) if facts else None, tidied)
 
 
+def result(status):
+    """The batch result without the time it ended (decision 0075)."""
+    r = dict(status["batch_result"])
+    assert r.pop("ended")[:4].isdigit()
+    return r
+
+
 def ids_sent(fake):
     return [r["custom_id"] for r in fake["sent"][-1]]
 
@@ -62,11 +69,18 @@ def test_facts_and_values_go_as_one_batch_and_are_stored_when_it_ends(client, an
     anthropic["answers"] = {f"save_facts-{a}": FACTS, "save_values-0": values_answer("Zwiebel", "Knoblauchzehen")}
     state.batches.check()
     status = client.get("/api/facts").json()
-    assert (status["missing"], status["batch"], status["batch_result"]) == (0, None, {"done": 2, "failed": 0, "error": None})
+    assert (status["missing"], status["batch"], result(status)) == (0, None, {"done": 2, "failed": 0, "error": None})
     assert client.get(f"/api/recipes/{a}").json()["facts"]["prep_minutes"] == 10
     assert client.get(f"/api/recipes/{b}").json()["facts"]["prep_minutes"] == 5  # had times already
     assert {r["key"] for r in db.q("SELECT key FROM ingredient_estimates")} == {"zwiebel", "knoblauchzehen"}
     assert db.q("SELECT * FROM settings WHERE key LIKE 'batch:%'") == []
+    # Every page and phone can announce it once (decision 0075); a new batch clears it
+    batches_now = client.get("/api/batches").json()
+    assert batches_now["tidy"] is None and batches_now["facts"]["ended"] == status["batch_result"]["ended"]
+    recipe("Neu", [ONION])
+    client.post("/api/facts", json={"batch": True})
+    state.batches.join()
+    assert client.get("/api/batches").json()["facts"] is None
 
 
 def test_while_a_batch_waits_nothing_starts_twice(client, anthropic, monkeypatch):
@@ -91,7 +105,7 @@ def test_a_failed_answer_leaves_the_recipe_missing(client, anthropic):
     anthropic["answers"] = {f"save_facts-{a}": FACTS, f"save_facts-{b}": RuntimeError("Claude hat diese Anfrage nicht beantwortet (expired)")}
     state.batches.check()
     status = client.get("/api/facts").json()
-    assert status["batch_result"] == {"done": 1, "failed": 1, "error": "Claude hat diese Anfrage nicht beantwortet (expired)"}
+    assert result(status) == {"done": 1, "failed": 1, "error": "Claude hat diese Anfrage nicht beantwortet (expired)"}
     assert status["missing"] == 1
 
 
@@ -158,7 +172,7 @@ def test_older_recipes_are_tidied_through_a_batch(client, anthropic):
     anthropic["answers"] = {f"save_tidy-{a}": {"ingredients": [garlic]}, f"save_tidy-{b}": {"ingredients": [garlic]}}
     state.batches.check()
     status = client.get("/api/tidy").json()
-    assert status["batch_result"] == {"done": 1, "failed": 1, "changed": 1, "error": None}
+    assert result(status) == {"done": 1, "failed": 1, "changed": 1, "error": None}
     assert status["missing"] == 1  # the edited one can be tidied again
     names = {r["id"]: [i["name"] for i in json.loads(r["ingredients"])] for r in db.q("SELECT id, ingredients FROM recipes")}
     assert (names[a], names[b]) == (["Knoblauch", "Zwiebel"], ["Knoblauchzehen", "Zwiebel"])
@@ -173,4 +187,4 @@ def test_a_deleted_recipe_is_skipped(client, anthropic):
     anthropic["status"] = "ended"
     anthropic["answers"] = {f"save_tidy-{a}": {"ingredients": []}}
     state.batches.check()
-    assert client.get("/api/tidy").json()["batch_result"] == {"done": 0, "failed": 0, "changed": 0, "error": None}
+    assert result(client.get("/api/tidy").json()) == {"done": 0, "failed": 0, "changed": 0, "error": None}

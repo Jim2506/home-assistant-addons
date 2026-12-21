@@ -2,6 +2,7 @@
 import { installActions, render } from './core.js';
 import { icon } from './icons.js';
 import { resumeImports } from './imports.js';
+import { announceBatches } from './bulk.js';
 import { household } from './household.js';
 import { followHaTheme } from './theme.js';
 import './views/planner.js';
@@ -19,3 +20,5 @@ installActions();
 startSync();
 resumeImports(); // imports started before a reload are still announced
 household().finally(render); // the default servings (decision 0074) before the first recipe is shown
+setTimeout(announceBatches, 1500); // what a batch brought while the app was closed (decision 0075)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) announceBatches(); });

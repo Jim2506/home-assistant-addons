@@ -52,11 +52,12 @@ async def lifespan(_app):
         if entity := (config.OPTS.get("todo_entity") or "").strip():
             state.todo = todo_sync.TodoSync(todo_sync.HaTodo(token, entity), TodoStore)
             tasks.append(asyncio.create_task(state.todo.run()))
-    state.cook_timers = timers.CookTimers(timers.ha_event(token) if token else None)  # the event only inside HA
+    state.cook_timers = timers.CookTimers(timers.ha_event(token) if token else None, timers.SettingsStore())  # event only inside HA
+    state.cook_timers.restore()  # timers from before a restart run on (decision 0075)
     tasks.append(asyncio.create_task(check_batches()))
     yield
     if state.cook_timers:
-        state.cook_timers.stop_all()
+        state.cook_timers.shutdown()
     state.todo = state.sensors = state.cook_timers = None
     for t in tasks:
         t.cancel()

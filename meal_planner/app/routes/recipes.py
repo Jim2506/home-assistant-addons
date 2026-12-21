@@ -54,8 +54,11 @@ def update_recipe(rid: int, b: RecipeIn):
             run(c, "UPDATE recipes SET tags=? WHERE id=?", json.dumps(b.tags, ensure_ascii=False), rid)
         if "facts" in b.model_fields_set:
             run(c, "UPDATE recipes SET facts=? WHERE id=?", facts_json(b.facts), rid)
-        if b.tidied:  # the editor took the tidied ingredients: renamed ones keep their links (decision 0068)
-            carry_over(c, rid, renames(json.loads(old[0]["ingredients"]), [i.model_dump() for i in b.ingredients]))
+        # A renamed ingredient keeps what was left off for this recipe on the list and marked as frozen in the
+        # plan (decision 0075); its product links and the pantry go along only when the editor took the tidied
+        # ingredients (decision 0068): by hand, a new name may as well be another ingredient.
+        carry_over(c, rid, renames(json.loads(old[0]["ingredients"]), [i.model_dump() for i in b.ingredients]), links=bool(b.tidied))
+        if b.tidied:
             run(c, "UPDATE recipes SET tidied=1 WHERE id=?", rid)
         rebuild_list(c)  # ingredients or servings may have changed for recipes on the list
     return get_recipe(rid)

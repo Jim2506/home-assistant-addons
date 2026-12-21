@@ -119,7 +119,7 @@ def test_without_the_ernaehrungstagebuch_everything_stays_here(client, make_reci
 
 
 def test_link_calls_only_from_the_ernaehrungstagebuch(client):
-    for path in ("/api/link/recipes", "/api/link/recipes/1"):
+    for path in ("/api/link/recipes", "/api/link/recipes/1", "/api/link/plan?start=2026-12-01"):
         r = client.get(path)
         assert r.status_code == 403 and r.json()["detail"] == "Nur das Ernährungstagebuch darf das."
 
@@ -267,6 +267,18 @@ def test_recipe_nutrition_uses_the_products_there(client, tracker, make_recipe):
     assert [(x["title"], x["nutrition"]["kcal"]) for x in found] == [("Brot mit Frischkäse", 160)]
     assert set(found[0]) == {"id", "title", "servings", "thumbnail", "collection", "nutrition"}
     assert tracker_side.get(f"/api/link/recipes/{rid}").json()["title"] == "Brot mit Frischkäse"
+
+
+def test_the_plan_for_the_trackers_restore(client, tracker, make_recipe):
+    """Decision 0075: plan entries with a recipe, so a restored "Gegessen?" finds its plan entry again."""
+    rid = make_recipe("Lasagne")
+    pid = client.post("/api/plan", json={"day": "2026-12-02", "recipe_id": rid}).json()["id"]
+    client.post("/api/plan", json={"day": "2026-12-02", "title": "Pizza bestellen"})  # no recipe: not asked for
+    client.post("/api/plan", json={"day": "2027-01-10", "recipe_id": rid})  # outside the range
+    tracker_side = TestClient(main.app)
+    assert tracker_side.get("/api/link/plan?start=2026-12-01&days=31").json() == [
+        {"id": pid, "day": "2026-12-02", "recipe_id": rid, "title": "Lasagne"}]
+    assert tracker_side.get("/api/link/plan?start=2026-12-01&days=400").status_code == 422
 
 
 def test_the_shopping_list_shows_the_product_there(client, tracker, make_recipe):

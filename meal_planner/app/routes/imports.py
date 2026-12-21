@@ -25,6 +25,13 @@ def check_import(b: ImportIn):
         raise HTTPException(409, f"Dieser Link ist schon als „{dup['title']}“ gespeichert.")
 
 
+@router.get("/api/batches")
+def batch_results():
+    """What the latest batch of each kind brought, with the time it ended (decision 0075): each phone
+    announces a result once, whichever page is open."""
+    return {kind: state.batches.result(kind) for kind in ("facts", "tidy")}
+
+
 @router.post("/api/recipes/import", dependencies=[Depends(claude_action)])
 def import_recipe(b: ImportIn):
     """Synchronous import (waits for the result) for scripts and the tests; the UI uses the background

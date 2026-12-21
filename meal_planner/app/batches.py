@@ -3,7 +3,9 @@ the ingredient values, and tidying older recipes. Half the price of the immediat
 within 24 hours, mostly within minutes.
 
 One batch per kind at a time. It is kept in settings (key "batch:<kind>": id, recipes, what was asked),
-so a restart of the add-on keeps waiting for it; check() looks every minute and stores what came back."""
+so a restart of the add-on keeps waiting for it; check() looks every minute and stores what came back.
+What the latest batch of a kind brought is kept too ("batch_result:<kind>", with the time it ended), so every
+page and phone can announce it once, not only the one that showed the waiting notice (decision 0075)."""
 import json
 import logging
 import threading
@@ -91,8 +93,18 @@ class Batches:
     def __init__(self):
         self.lock = threading.Lock()
         self.preparing = set()
-        self.last = {}  # kind -> the result of the latest batch: {done, failed, error, (changed)}
         self.thread = None
+
+    @staticmethod
+    def result(kind):
+        """What the latest batch of this kind brought: {done, failed, error, (changed), ended}, or None."""
+        rows = q("SELECT value FROM settings WHERE key=?", f"batch_result:{kind}")
+        return json.loads(rows[0]["value"]) if rows else None
+
+    @staticmethod
+    def _finish(kind, result):
+        q("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", f"batch_result:{kind}",
+          json.dumps(result | {"ended": datetime.now().isoformat(timespec="seconds")}, ensure_ascii=False))
 
     @staticmethod
     def pending(kind):
@@ -112,7 +124,7 @@ class Batches:
             if kind in self.preparing or self.pending(kind) or not ids:
                 return
             self.preparing.add(kind)
-            self.last.pop(kind, None)
+            q("DELETE FROM settings WHERE key=?", f"batch_result:{kind}")
         self.thread = threading.Thread(target=self.submit, args=(kind, ids), daemon=True)
         self.thread.start()
 
@@ -126,7 +138,7 @@ class Batches:
                 log.info("%s: batch %s with %d requests for %d recipes", kind, batch, len(requests), len(ids))
         except Exception as e:
             log.warning("%s: sending the batch failed: %s", kind, e)
-            self.last[kind] = {"done": 0, "failed": len(ids), "error": str(e)}
+            self._finish(kind, {"done": 0, "failed": len(ids), "error": str(e)})
         finally:
             self.preparing.discard(kind)
 
@@ -144,13 +156,14 @@ class Batches:
                 log.warning("%s: batch %s not readable: %s", kind, p["id"], e)
                 continue
             try:
-                self.last[kind] = apply(p["ids"], p["context"], results)
+                result = apply(p["ids"], p["context"], results)
             except Exception as e:
                 log.exception("%s: storing batch %s failed", kind, p["id"])
-                self.last[kind] = {"done": 0, "failed": len(p["ids"]), "error": str(e)}
+                result = {"done": 0, "failed": len(p["ids"]), "error": str(e)}
             with tx() as c:
                 run(c, "DELETE FROM settings WHERE key=?", f"batch:{kind}")
-            log.info("%s: batch %s stored: %s", kind, p["id"], self.last[kind])
+            self._finish(kind, result)
+            log.info("%s: batch %s stored: %s", kind, p["id"], result)
 
     def join(self):
         """Wait until a batch is sent (tests)."""

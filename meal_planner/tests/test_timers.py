@@ -1,5 +1,6 @@
 """Cooking timers on the server (review UX-5, decision 0062): the end of a timer becomes an HA event."""
 import threading
+import time
 import types
 
 import pytest
@@ -155,3 +156,53 @@ class FakeTimer(threading.Thread):
 def test_every_start_of_the_add_on_is_another_instance():
     """A page that had a timer on the server sends it again after a restart (decision 0067)."""
     assert timers.CookTimers().instance != timers.CookTimers().instance
+
+
+class MemoryStore:
+    def __init__(self, value=None):
+        self.value = value
+
+    def load(self):
+        return self.value
+
+    def save(self, value):
+        self.value = value
+
+
+def test_timers_run_on_after_a_restart():
+    """Decision 0075: the running timers are kept; the next start of the add-on takes them over."""
+    store = MemoryStore()
+    before = timers.CookTimers(store=store)
+    before.start(KEY, 600, {"label": "10 Min.", "recipe": "Linsensuppe"})
+    before.shutdown()  # the add-on stops: the kept timer stays
+    assert list(store.value["timers"]) == [KEY]
+
+    after = timers.CookTimers(store=store)
+    after.restore()
+    try:
+        [t] = after.listing()
+        assert (t["key"], t["label"], t["recipe"]) == (KEY, "10 Min.", "Linsensuppe") and 590 < t["seconds"] <= 600
+        assert after.instance == before.instance  # the pages keep their timer as shared
+        after.stop(KEY)
+        assert store.value["timers"] == {}
+    finally:
+        after.shutdown()
+
+
+def test_a_timer_that_ended_during_a_restart_is_still_reported_if_not_too_late():
+    now = time.time()
+    store = MemoryStore({"instance": "abc", "timers": {
+        "a" * 12: {"end": now - 60, "data": {"label": "eben", "recipe": ""}},
+        "b" * 12: {"end": now - timers.LATE_S - 60, "data": {"label": "lange her", "recipe": ""}}}})
+    fired = Fired()
+    cook_timers = timers.CookTimers(fired, store)
+    cook_timers.restore(now)
+    assert fired.event.wait(5)
+    assert [d["label"] for d in fired.data] == ["eben"]
+    assert cook_timers.listing() == [] and store.value["timers"] == {}
+    assert cook_timers.instance != "abc"  # nothing taken over: a new instance
+
+
+def test_the_timers_are_kept_in_the_settings(client):
+    timers.SettingsStore.save({"instance": "x", "timers": {}})
+    assert timers.SettingsStore.load() == {"instance": "x", "timers": {}}
