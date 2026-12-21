@@ -4,7 +4,7 @@ from collections import Counter
 
 from fastapi import APIRouter, HTTPException
 
-from app import similar
+from app import ideas, similar
 from app.db import run, tx
 from app.models import CollectionIn, MergeIn
 from app.recipes import ingredient_list, recipe_ingredients
@@ -79,6 +79,7 @@ def rename_collection(cid: int, b: CollectionIn):
             renamed = [b.name if n.casefold() == old["name"].casefold() else n for n in also]
             if renamed != also:
                 run(c, "UPDATE recipes SET also_in=? WHERE id=?", json.dumps(renamed, ensure_ascii=False), r["id"])
+        ideas.rename_in_fill_options(c, old["name"], b.name)
     return {"id": cid, "name": b.name}
 
 

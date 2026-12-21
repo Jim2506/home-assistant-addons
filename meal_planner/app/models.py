@@ -150,9 +150,12 @@ class PlanMoveIn(BaseModel):
 
 
 class PlanFillIn(BaseModel):
-    """Fill the empty days of [start, start + days) from today on (decision 0064)."""
+    """Fill the free days of [start, start + days) from today on (decisions 0064, 0073)."""
     start: date
     days: int = Field(7, ge=1, le=14)
+    collections: list[CollectionName] = Field(default_factory=list, max_length=50)  # empty: all
+    meal: Literal[MEALS] | None = None  # the slot of the new entries
+    servings: int | None = Field(None, ge=1, le=100)  # for every new entry; None: the recipe's
 
 
 class PlanSwapIn(BaseModel):
@@ -411,5 +414,5 @@ FIELD_LABELS = {
     "eid": "Eintrag", "items": "Artikel", "to_taste": "Nach Belieben", "manual": "Von Hand", "cleared": "Entfernt",
     "id": "Nummer", "version": "Version", "plan": "Plan", "shopping": "Einkaufsliste", "estimates": "Nährwert-Schätzungen",
     "unit_grams": "Gramm pro Einheit", "manual_history": "Häufig von Hand", "count": "Anzahl",
-    "servings_guessed": "Portionen geschätzt",
+    "servings_guessed": "Portionen geschätzt", "collections": "Sammlungen",
 }

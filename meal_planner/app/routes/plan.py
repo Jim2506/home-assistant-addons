@@ -86,12 +86,22 @@ def plan_with(have: Annotated[str, Query(min_length=1, max_length=500)]):
         return ideas.with_what(c, have.split(","))
 
 
+@router.get("/api/plan/fill")
+def fill_choices():
+    """The choices of the last "Woche füllen" (decision 0073): {collections, meal, servings}."""
+    with tx() as c:
+        return ideas.fill_options(c)
+
+
 @router.post("/api/plan/fill")
 def fill_plan(b: PlanFillIn):
-    """"Woche füllen" (decision 0064): a suggestion on every empty day from today on, the main ingredient
-    varying → {added, ids, empty} (ids for undo; empty: days no suggestion fitted)."""
+    """"Woche füllen" (decisions 0064, 0073): a suggestion on every free day from today on, the main
+    ingredient varying, from the chosen collections, in the chosen slot, with the chosen servings; the
+    choices are kept for next time → {added, ids, empty} (ids for undo; empty: days no suggestion fitted)."""
+    collections = list(dict.fromkeys(b.collections))
     with tx(immediate=True) as c:
-        ids, empty = ideas.fill_week(c, b.start, b.days)
+        ideas.store_fill_options(c, collections, b.meal, b.servings)
+        ids, empty = ideas.fill_week(c, b.start, b.days, collections=collections, meal=b.meal, servings=b.servings)
     return {"added": len(ids), "ids": ids, "empty": empty}
 
 

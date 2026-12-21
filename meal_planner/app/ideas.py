@@ -51,7 +51,7 @@ def candidates(c, start, days, today=None):
     planned: in [start, start + days); recent: cooked in the last RECENT_DAYS."""
     today = today or date.today()
     rows = run(c,
-               "SELECT r.id,r.title,r.thumbnail,r.rating,r.collection,r.servings,r.tags,r.ingredients,"
+               "SELECT r.id,r.title,r.thumbnail,r.rating,r.collection,r.also_in,r.servings,r.tags,r.ingredients,"
                "(SELECT MAX(p.day) FROM plan p WHERE p.recipe_id=r.id AND p.day<=?) last_cooked,"
                "EXISTS(SELECT 1 FROM plan p WHERE p.recipe_id=r.id AND p.day>=? AND p.day<?) planned FROM recipes r",
                today.isoformat(), start.isoformat(), (start + timedelta(days=days)).isoformat())
@@ -125,6 +125,43 @@ def with_what(c, have, today=None):
 
 # --- A week in one tap ------------------------------------------------------------------------------
 
+FILL_KEY = "fill_week"  # settings: the choices of the last "Woche füllen" (decision 0073)
+FILL_DEFAULTS = {"collections": [], "meal": None, "servings": None}
+
+
+def stored_fill_options(c):
+    rows = run(c, "SELECT value FROM settings WHERE key=?", FILL_KEY)
+    return FILL_DEFAULTS | (json.loads(rows[0]["value"]) if rows else {})
+
+
+def fill_options(c):
+    """The choices of the last fill, shared by every phone; collections that are gone are left out."""
+    options = stored_fill_options(c)
+    names = {name_key(r["name"]): r["name"] for r in run(c, "SELECT name FROM collections")}
+    options["collections"] = [names[k] for k in dict.fromkeys(map(name_key, options["collections"])) if k in names]
+    return options
+
+
+def store_fill_options(c, collections, meal, servings):
+    run(c, "INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", FILL_KEY,
+        json.dumps({"collections": collections, "meal": meal, "servings": servings}, ensure_ascii=False))
+
+
+def rename_in_fill_options(c, old, new):
+    """A renamed collection stays chosen for "Woche füllen"."""
+    options = stored_fill_options(c)
+    if any(name_key(n) == name_key(old) for n in options["collections"]):
+        store_fill_options(c, [new if name_key(n) == name_key(old) else n for n in options["collections"]],
+                           options["meal"], options["servings"])
+
+
+def in_collections(r, keys):
+    """The recipe is in one of these collections (its own or one it is also in); no keys: in any."""
+    if not keys:
+        return True
+    return any(name_key(n) in keys for n in [r["collection"] or "", *json.loads(r["also_in"] or "[]")])
+
+
 def week_keys(c, start, end, without=None):
     """Main ingredients of the recipes planned in [start, end), except plan entry `without` and its leftovers."""
     rows = run(c, "SELECT r.ingredients FROM plan p JOIN recipes r ON r.id=p.recipe_id WHERE p.day>=? AND p.day<? "
@@ -133,15 +170,19 @@ def week_keys(c, start, end, without=None):
     return {main_key(json.loads(r["ingredients"] or "[]")) for r in rows} - {None}
 
 
-def fill_week(c, start, days=7, today=None):
-    """Plan a recipe on every day of [start, start + days) from today on that has nothing planned: the
-    suggestions in their order, skipping a recipe whose main ingredient the week already has. A day
-    stays empty when no suggestion fits. Returns the new plan entry ids and the days left empty."""
+def fill_week(c, start, days=7, today=None, collections=(), meal=None, servings=None):
+    """Plan a recipe on every free day of [start, start + days) from today on: the suggestions in their
+    order, skipping a recipe whose main ingredient the week already has. A day stays empty when no
+    suggestion fits. collections: only recipes from these (none: all). meal: the slot of the new entries;
+    a day is free when it has no entry for that slot and none without a slot (no meal: nothing at all).
+    servings: for every new entry (none: the recipe's). Returns the new plan entry ids and the days left empty."""
     today = today or date.today()
     end = start + timedelta(days=days)
-    taken = {r["day"] for r in run(c, "SELECT DISTINCT day FROM plan WHERE day>=? AND day<?", start.isoformat(), end.isoformat())}
+    taken = {r["day"] for r in run(c, "SELECT DISTINCT day FROM plan WHERE day>=? AND day<? AND (? IS NULL OR meal IS NULL OR meal=?)",
+                                   start.isoformat(), end.isoformat(), meal, meal)}
     keys = week_keys(c, start, end)
-    pool = suggestions(c, start, days, today=today)
+    wanted = {name_key(n) for n in collections}
+    pool = [r for r in suggestions(c, start, days, today=today) if in_collections(r, wanted)]
     ids, empty = [], 0
     day = max(start, today)
     while day < end:
@@ -153,22 +194,24 @@ def fill_week(c, start, days=7, today=None):
                 pool.remove(pick)
                 keys.add(main_key(pick["ingredients"]))
                 keys.discard(None)
-                ids.append(insert_plan(c, day, pick["id"], pick["servings"] or 1))
+                ids.append(insert_plan(c, day, pick["id"], servings or pick["servings"] or 1, meal=meal))
         day += timedelta(days=1)
     return ids, empty
 
 
 def swap(c, pid, skip=(), today=None):
     """Replace the recipe of a plan entry (and of its leftover days) with the best suggestion that is not
-    in its week, not in skip and doesn't repeat a main ingredient of the week. Servings and the day stay;
-    on the shopping list the entry's recipe follows. None if no suggestion fits."""
+    in its week, not in skip and doesn't repeat a main ingredient of the week, from the collections the
+    last fill used (decision 0073). Servings and the day stay; on the shopping list the entry's recipe
+    follows. None if no suggestion fits."""
     rows = run(c, "SELECT day, recipe_id FROM plan WHERE id=?", pid)
     day = date.fromisoformat(rows[0]["day"])
     start = day - timedelta(days=day.weekday())
     keys = week_keys(c, start, start + timedelta(days=7), without=pid)
     skip = set(skip) | {rows[0]["recipe_id"]}
+    wanted = {name_key(n) for n in fill_options(c)["collections"]}
     pick = next((r for r in suggestions(c, start, 7, today=today)
-                 if r["id"] not in skip and main_key(r["ingredients"]) not in keys), None)
+                 if r["id"] not in skip and main_key(r["ingredients"]) not in keys and in_collections(r, wanted)), None)
     if pick is None:
         return None
     run(c, "UPDATE plan SET recipe_id=?, thaw=NULL WHERE id=? OR leftover_of=?", pick["id"], pid, pid)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36.0
+
+- "Woche füllen" asks first: from which collections (none ticked: all), for which meal (e.g. only "Mittag"; a day with a dinner still gets a lunch) and for how many servings (e.g. 3 for a household of three, so the shopping list buys for 3, not for each recipe's own count). The choices are kept for next time, on every phone, and "Anderes Rezept" stays within the same collections.
+
 ## 0.35.0
 
 - A tidier Sammlungen page: "Rezept hinzufügen" is the round "+" button at the bottom right, and Zutaten und Vorrat, Produkte und Nährwerte, Sichern und wiederherstellen and KI-Nutzung und Kosten moved into the "⋮" menu at the top. The hints about recipes without times and nutrition and about possible duplicates are in that menu too; a dot on "⋮" shows when a new one waits.

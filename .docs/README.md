@@ -76,6 +76,7 @@
   - [0070: Bulk runs through the Batch API, prebuilt images on GHCR](decisions/0070-batch-api-and-prebuilt-images.md)
   - [0071: A recipe in several collections](decisions/0071-several-collections.md)
   - [0072: A quieter start page: ⋮ menu and a floating add button](decisions/0072-start-page-menu.md)
+  - [0073: Woche füllen: collections, meal slot and servings](decisions/0073-week-filler-choices.md)
 
 ## Origin
 

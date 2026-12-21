@@ -972,6 +972,31 @@ def test_what_can_i_cook_with_what_is_at_home(open_page, client):
     expect(pg.locator("dialog .card")).to_have_count(1)  # the ranking: the Tarte is planned now
 
 
+def test_fill_the_week_from_one_collection_for_lunch(open_page, client):
+    """Decision 0073: the sheet's choices go into the plan and come back next time."""
+    client.post("/api/collections", json={"name": "Mittag"})
+    seed_recipe(client, "Tomatensuppe", collection="Mittag", ingredients=ings(("Tomaten", 800, "g", "Obst & Gemüse")))
+    seed_recipe(client, "Linseneintopf", collection="Mittag", ingredients=ings(("Linsen", 300, "g", "Nudeln, Reis & Getreide")))
+    seed_recipe(client, "Käsekuchen", ingredients=ings(("Quark", 500, "g", "Milch, Käse & Eier")))
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("text=Woche füllen")
+    pg.click("#fwc >> text=Mittag")
+    pg.select_option("#fwm", "Mittag")
+    pg.fill("#fwp", "3")
+    pg.click("#dlg .actions >> text=Füllen")
+    expect(pg.locator("#toast")).to_contain_text("2 Gerichte eingeplant")
+    cards = pg.locator(".card.meal")
+    expect(cards).to_have_count(2)
+    expect(cards.first).to_contain_text("Mittag · 3 Portionen")
+    expect(pg.locator(".card.meal", has_text="Käsekuchen")).to_have_count(0)
+    pg.click("text=Woche füllen")
+    expect(pg.locator("#fwc input[value=Mittag]")).to_be_checked()
+    expect(pg.locator("#fwm")).to_have_value("Mittag")
+    expect(pg.locator("#fwp")).to_have_value("3")
+
+
 def test_fill_the_week_and_swap_a_day(open_page, client):
     seed_recipe(client, "Spaghetti Carbonara", ingredients=ings(("Spaghetti", 250, "g", "Nudeln, Reis & Getreide")))
     seed_recipe(client, "Penne all'arrabbiata", ingredients=ings(("Penne", 250, "g", "Nudeln, Reis & Getreide")))
@@ -981,12 +1006,14 @@ def test_fill_the_week_and_swap_a_day(open_page, client):
     pg.click("nav >> text=Planer")
     pg.click("[aria-label='Nächste Woche']")
     pg.click("text=Woche füllen")
+    pg.click("#dlg .actions >> text=Füllen")
     expect(pg.locator("#toast")).to_contain_text("3 Gerichte eingeplant · für 4 Tage passte nichts")
     expect(pg.locator(".card.meal")).to_have_count(3)  # one pasta dish only
     pg.click("#toast >> text=Rückgängig")
     expect(pg.locator(".card.meal")).to_have_count(0)
 
     pg.click("text=Woche füllen")
+    pg.click("#dlg .actions >> text=Füllen")
     expect(pg.locator(".card.meal")).to_have_count(3)
     pasta = pg.locator(".card.meal", has_text=re.compile("Spaghetti|Penne"))
     first = pasta.locator("b").inner_text()
