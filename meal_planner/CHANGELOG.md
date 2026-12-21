@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.7
+
+- The health check that lets Home Assistant restart a stuck add-on now comes from the image itself (Docker's health check) instead of the outdated `watchdog` setting. It works as before when the add-on's watchdog is switched on.
+- The ingress port setting is left out, as Home Assistant asks; it is its default, 8099, so nothing changes.
+
 ## 0.27.6
 
 - Fixes 0.27.4: the app again sees what Home Assistant passes to it (its access token and the time zone). Without them it didn't find the other add-on, ignored the ingress-only check, and counted days in UTC.

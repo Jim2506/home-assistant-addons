@@ -15,6 +15,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
  && pip install --no-cache-dir yt-dlp
 COPY app ./app
+# Docker's health check replaces config.yaml's watchdog (decision 0059): with the add-on's watchdog
+# switched on, the Supervisor restarts it when api/health stops answering.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8099/api/health', timeout=8)"
 # Run by s6-overlay's /init (the image's entrypoint), which stops it cleanly with the add-on. /init starts
 # the CMD with an empty environment; with-contenv gives it the container's: SUPERVISOR_TOKEN, TZ,
 # ADDON_VERSION (decision 0058).

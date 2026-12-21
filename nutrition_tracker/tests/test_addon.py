@@ -12,14 +12,18 @@ def test_changelog_has_entry_for_current_version():
     assert len(headings) == len(set(headings)), "duplicate version in CHANGELOG.md"
 
 
+PORT = 8100
+
+
 def test_slug_and_port_differ_from_the_essensplaner():
     """Both add-ons live in one repository; HA ties the data folder to the slug."""
     ours = (ADDON / "config.yaml").read_text(encoding="utf-8")
     theirs = (ADDON.parent / "meal_planner" / "config.yaml").read_text(encoding="utf-8")
     assert re.search(r"^slug: nutrition_tracker$", ours, re.M)
     port = re.compile(r"^ingress_port: (\d+)$", re.M)
-    assert port.search(ours)[1] != port.search(theirs)[1]
-    assert port.search(ours)[1] in (ADDON / "Dockerfile").read_text(encoding="utf-8")
+    assert not port.search(theirs)  # the Essensplaner uses HA's default, 8099 (decision 0059)
+    assert port.search(ours)[1] == str(PORT) != "8099"
+    assert f'"--port", "{PORT}"' in (ADDON / "Dockerfile").read_text(encoding="utf-8")
 
 def test_panel_is_visible_to_every_user():
     """HA shows add-on panels to administrators only unless panel_admin is false."""
@@ -34,11 +38,12 @@ def test_supervisor_api_to_find_the_other_add_on():
 
 
 def test_fits_home_assistant():
-    """Watchdog on the health check, cold backup of the SQLite file, s6-overlay as init, English option
-    labels and icons (decisions 0046, 0056)."""
+    """A Docker health check on api/health (the store's linter refuses config.yaml's watchdog), cold backup
+    of the SQLite file, s6-overlay as init, English option labels and icons (decisions 0046, 0056, 0059)."""
     config = (ADDON / "config.yaml").read_text(encoding="utf-8")
-    port = re.search(r"^ingress_port: (\d+)$", config, re.M)[1]
-    assert re.search(rf'^watchdog: "http://\[HOST\]:\[PORT:{port}\]/api/health"( +#.*)?$', config, re.M)
+    assert not re.search(r"^watchdog:", config, re.M)
+    assert "HEALTHCHECK" in (ADDON / "Dockerfile").read_text(encoding="utf-8")
+    assert f"127.0.0.1:{PORT}/api/health" in (ADDON / "Dockerfile").read_text(encoding="utf-8")
     assert re.search(r"^backup: cold\b", config, re.M)
     assert re.search(r"^init: false\b", config, re.M)  # s6-overlay of the base image is PID 1 (decision 0056)
     assert re.search(r"^url: https://github\.com/", config, re.M)
