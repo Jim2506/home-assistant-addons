@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app import claude, state
 from app.jobs import RecipeImportError, determine_facts, find_duplicate, import_and_store
-from app.models import ImportIn
+from app.models import BulkIn, ImportIn
 from app.recipes import get_recipe
 
 router = APIRouter()
@@ -53,10 +53,12 @@ def facts_status():
 
 
 @router.post("/api/facts")
-def fill_all_facts(request: Request):
-    if not state.facts_filler.status()["running"]:
+def fill_all_facts(request: Request, b: BulkIn | None = None):
+    """Start the fill, now or (batch) through the Batch API at half the price (decision 0069)."""
+    status = state.facts_filler.status()
+    if not (status["running"] or status["batch"]):
         claude.spend_or_429(person_of(request))  # one action for the whole run; it asked before (decision 0050)
-    state.facts_filler.start()
+    state.facts_filler.start(batch=bool(b and b.batch))
     return state.facts_filler.status()
 
 

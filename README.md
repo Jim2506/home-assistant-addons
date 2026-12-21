@@ -51,7 +51,7 @@ The UI is German. Code and developer docs are English. The user guides are [meal
 - **Organizing:** collections shown as tiles, plus tags ("schnell", "vegetarisch") that cut across collections. Search covers titles, tags and ingredients.
 - **Sorting and filtering:** sort by newest, A–Z, rating or last cooked; filter to 4+ stars.
 - **Per recipe:** a 1–5 star rating, your own notes, and your own photo.
-- **Times and nutrition:** working and total time, and kcal, protein, carbs and fat per serving. Taken from the source when it has them, otherwise estimated (marked as such). Older recipes can be filled in with one tap.
+- **Times and nutrition:** working and total time, and kcal, protein, carbs and fat per serving. Taken from the source when it has them, otherwise estimated (marked as such). Older recipes can be filled in with one tap, now or through Anthropic's Batch API at half the price.
 - **Products:** scan the barcode of what you actually buy (values from Open Food Facts, or read from photos of the package) and link it to recipe ingredients; recipe nutrition is calculated from the ingredients, so "Frischkäse" counts as your Frischkäse light.
 - **Servings:** a stepper scales all amounts.
 - **Editing:** an editor with ingredient suggestions.
@@ -153,6 +153,8 @@ A separate add-on with its own sidebar tab. It works without the Essensplaner; w
 2. Install "Essensplaner" and/or "Ernährungstagebuch"
 3. On the "Configuration" tab, enter the Anthropic API key and start the add-on (optional for the Ernährungstagebuch: needed only to read package photos and estimate generic foods)
 4. Enable "Show in sidebar"
+
+HA downloads ready-built images for amd64 and aarch64 from GitHub's container registry; nothing is built on the device.
 
 ## Configuration
 

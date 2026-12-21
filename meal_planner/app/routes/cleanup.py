@@ -3,7 +3,7 @@ routes: GET api/recipes/duplicates would otherwise be taken for a recipe id."""
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app import claude, duplicates, state, tidy
-from app.models import NotDuplicateIn, TidyIn
+from app.models import BulkIn, NotDuplicateIn, TidyIn
 from app.routes.imports import claude_action, person_of
 
 router = APIRouter()
@@ -26,10 +26,11 @@ def tidy_status():
 
 
 @router.post("/api/tidy")
-def tidy_all(request: Request):
-    if not state.tidier.status()["running"]:
+def tidy_all(request: Request, b: BulkIn | None = None):
+    status = state.tidier.status()
+    if not (status["running"] or status["batch"]):
         claude.spend_or_429(person_of(request))  # one action for the whole run; it asked before (decision 0050)
-    state.tidier.start()
+    state.tidier.start(batch=bool(b and b.batch))
     return state.tidier.status()
 
 

@@ -2,8 +2,9 @@
 // e.g. "Knoblauchzehen" into "Knoblauch". Also lists the pantry staples (decision 0027).
 // Opened from the collections overview.
 import { api } from '../api.js';
-import { $, ask, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
+import { $, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
 import { html } from '../format.js';
+import { batchText, chooseRun, pollAfter } from '../bulk.js';
 import { icon } from '../icons.js';
 
 let ingredients = []; // { name, recipes, category }, sorted by name
@@ -21,7 +22,7 @@ const recipesText = (n) => (n === 1 ? 'in 1 Rezept' : `in ${n} Rezepten`);
 registerView('ing', async () => {
   let all;
   [ingredients, all, pantry, tidying] = await Promise.all([api('ingredients'), api('ingredients/suggestions'), api('pantry'), api('tidy')]);
-  if (tidying.running && !tidyPoll) tidyPoll = setTimeout(refreshTidy, TIDY_POLL_MS);
+  if ((tidying.running || tidying.batch) && !tidyPoll) tidyPoll = setTimeout(refreshTidy, pollAfter(tidying, TIDY_POLL_MS));
   ingredients.sort(byName);
   const hidden = dismissed();
   suggestions = all.filter((s) => !hidden.includes(suggestionKey(s.names)));
@@ -55,6 +56,10 @@ registerView('ing', async () => {
 // Older recipes with today's rules (decision 0068): names, variants, preparation and categories.
 const recipeCount = (n) => (n === 1 ? '1 Rezept' : `${n} Rezepte`);
 function tidySection() {
+  if (tidying.batch) {
+    return html`<h4>Ältere Rezepte aufräumen</h4>
+      <p class="notice">${icon('pending')}<span>${batchText(tidying.batch, 'Aufräumen')}</span></p>`;
+  }
   if (tidying.running) {
     return html`<h4>Ältere Rezepte aufräumen</h4>
       <p class="notice">${icon('pending')}<span>Zutaten werden aufgeräumt … ${tidying.done + tidying.failed} von ${tidying.total}</span></p>`;
@@ -65,27 +70,32 @@ function tidySection() {
       einheitliche Namen, Sorte und Zubereitung getrennt, passende Kategorie. Mengen bleiben, verknüpfte Produkte und „Habe ich immer da“ gehen mit.</p>
     <button class="btn secondary block" data-act="tidyAll">${icon('tidy')}Aufräumen</button>`;
 }
-async function refreshTidy(start = false) {
+async function refreshTidy(start = null) {
+  clearTimeout(tidyPoll);
   tidyPoll = null;
-  const wasRunning = tidying.running;
+  const was = tidying;
   try {
-    tidying = await api('tidy', start ? 'POST' : 'GET', start ? {} : undefined);
+    tidying = await api('tidy', start ? 'POST' : 'GET', start || undefined);
   } catch {
     return; // offline: the section stays as it was
   }
   const box = $('#tidy');
   if (box) box.innerHTML = String(tidySection());
-  if (tidying.running) tidyPoll = setTimeout(refreshTidy, TIDY_POLL_MS);
-  else if (wasRunning) {
-    toast(`${recipeCount(tidying.done)} aufgeräumt, ${tidying.changed === 1 ? '1 Zutat' : `${tidying.changed} Zutaten`} geändert.`
-      + (tidying.failed ? ` ${tidying.failed} nicht möglich: ${tidying.error}` : ''), { ms: tidying.failed ? 15000 : 5000 });
+  if (tidying.running || tidying.batch) tidyPoll = setTimeout(refreshTidy, pollAfter(tidying, TIDY_POLL_MS));
+  else if (was.running || was.batch) {
+    const r = was.batch ? tidying.batch_result || { done: 0, failed: 0, changed: 0 } : tidying;
+    toast(`${recipeCount(r.done)} aufgeräumt, ${r.changed === 1 ? '1 Zutat' : `${r.changed} Zutaten`} geändert.`
+      + (r.failed ? ` ${r.failed} nicht möglich${r.error ? `: ${r.error}` : ''}` : ''), { ms: r.failed ? 15000 : 5000 });
     if (box) await render(); // new names in the list
   }
 }
-on('tidyAll', async () => {
+on('tidyAll', () => {
   const n = tidying.missing;
-  const ok = await ask(`Die Zutaten von ${recipeCount(n)} aufräumen? Das sind ${n === 1 ? 'eine Anfrage' : `${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund und speichert direkt. Vorher wird eine Kopie der Datenbank angelegt.`, { ok: 'Aufräumen' });
-  if (ok) await refreshTidy(true);
+  chooseRun('Ältere Rezepte aufräumen', `Die Zutaten von ${recipeCount(n)} aufräumen? Das sind ${n === 1 ? 'eine Anfrage' : `${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund und speichert direkt. Vorher wird eine Kopie der Datenbank angelegt.`, 'startTidy');
+});
+on('startTidy', async (el) => {
+  closeDialog();
+  await refreshTidy({ batch: !!el.dataset.batch });
 });
 
 function rows() {

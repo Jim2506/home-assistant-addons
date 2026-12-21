@@ -1405,7 +1405,7 @@ def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch
     hint = pg.locator("#factsfill")
     expect(hint).to_contain_text("2 Rezepte ohne vollständige Zeiten und Nährwerte")
     pg.click("#factsfill >> text=Ermitteln")
-    pg.click("#ask button[value=ok]")
+    pg.click("#dlg .actions >> text=Jetzt")
     expect(pg.locator("#toast")).to_contain_text("Zeiten und Nährwerte für 2 Rezepte ermittelt.", timeout=10000)
     expect(hint).to_be_empty()
     assert all(r["facts"]["prep_minutes"] == 10 for r in client.get("/api/recipes").json())
@@ -1998,7 +1998,7 @@ def test_older_recipes_are_tidied_from_the_ingredients_page(open_page, client, m
     pg.click("text=Zutaten und Vorrat")
     expect(pg.locator("#tidy")).to_contain_text("2 Rezepte stammen von früher.")
     pg.click("#tidy button")
-    pg.click("#ask button[value=ok]")
+    pg.click("#dlg .actions >> text=Jetzt")
     expect(pg.locator("#toast")).to_contain_text("2 Rezepte aufgeräumt, 2 Zutaten geändert.", timeout=10000)
     expect(pg.locator("#tidy")).to_be_empty()
     expect(pg.locator("#il")).to_contain_text("Knoblauch")
@@ -2021,3 +2021,23 @@ def test_possible_duplicates_are_shown_and_can_be_kept(open_page, client):
     expect(pg.locator("#dlg")).to_be_hidden()
     expect(pg.locator("#dupes")).to_be_empty()
     assert client.get("/api/recipes/duplicates").json() == []
+
+
+def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatch):
+    from app import claude
+    rid = seed_recipe(client, "Suppe")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(claude, "submit_batch", lambda requests: "msgbatch_1")
+    monkeypatch.setattr(claude, "batch_status", lambda bid: "ended")
+    monkeypatch.setattr(claude, "batch_results", lambda bid, missing: {
+        f"save_facts-{rid}": {"prep_minutes": 10, "cook_minutes": 5},
+        "save_values-0": {"ingredients": [{"name": n, "kcal": 80, "grams_per_unit": []} for n in ("Kartoffeln", "Sahne")]}})
+    pg = open_page()
+    pg.click("#factsfill >> text=Ermitteln")
+    expect(pg.locator("#dlg")).to_contain_text("Im Batch kostet es die Hälfte.")
+    pg.click("#dlg .actions >> text=Im Batch")
+    expect(pg.locator("#factsfill")).to_contain_text("Zeiten und Nährwerte für 1 Rezept im Batch angefragt")
+    state.batches.check()  # the add-on looks every minute
+    pg.reload()
+    expect(pg.locator("#factsfill")).to_be_empty()
+    assert client.get(f"/api/recipes/{rid}").json()["facts"]["prep_minutes"] == 10

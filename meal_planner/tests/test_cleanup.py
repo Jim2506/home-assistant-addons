@@ -6,6 +6,7 @@ import pytest
 
 from app import db, duplicates, importer, state, tidy
 
+NO_BATCH = {"batch": None, "batch_result": None}
 GARLIC = ("Knoblauchzehen", 2, "Stk.", "Obst & Gemüse")
 CHEESE = ("Schmelzkäse light", 200, "g", "Sonstiges")
 ONION = ("Zwiebel", 1, "Stk.", "Obst & Gemüse")
@@ -140,11 +141,11 @@ def test_all_older_recipes_are_tidied_in_the_background(client, make_recipe, mod
     done = client.post("/api/recipes", json=body(as_dicts(GARLIC))).json()["id"]
     client.put("/api/pantry", json={"name": "Knoblauchzehen", "have": True})
     assert client.get("/api/tidy").json() == {
-        "missing": 2, "running": False, "done": 0, "failed": 0, "changed": 0, "total": 0, "error": None}
+        "missing": 2, "running": False, "done": 0, "failed": 0, "changed": 0, "total": 0, "error": None, **NO_BATCH}
     assert client.post("/api/tidy").json()["total"] == 2
     state.tidier.join()
     assert client.get("/api/tidy").json() == {
-        "missing": 0, "running": False, "done": 2, "failed": 0, "changed": 2, "total": 2, "error": None}
+        "missing": 0, "running": False, "done": 2, "failed": 0, "changed": 2, "total": 2, "error": None, **NO_BATCH}
     assert [i["name"] for i in ingredients_of(a)] == ["Knoblauch", "Zwiebel"]
     assert ingredients_of(b)[0] | {"amount": 200} == {"name": "Schmelzkäse", "note": "light", "prep": None, "amount": 200,
                                                       "unit": "g", "category": "Milch, Käse & Eier"}

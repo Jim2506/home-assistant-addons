@@ -304,6 +304,11 @@ class TidyIn(BaseModel):
     ingredients: list[IngredientIn] = Field(min_length=1, max_length=200)
 
 
+class BulkIn(BaseModel):
+    """A run over many recipes: batch = through the Batch API, half the price, within 24 hours (decision 0069)."""
+    batch: bool = False
+
+
 class NotDuplicateIn(BaseModel):
     a: int
     b: int
@@ -393,7 +398,7 @@ FIELD_LABELS = {
     "names": "Zutaten", "target": "Neuer Name", "rating": "Bewertung", "prep": "Zubereitungshinweis",
     "tags": "Schlagwörter", "force": "Trotzdem importieren", "meal_prep": "Meal Prep",
     "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen",
-    "tidied": "Aufgeräumt", "a": "Rezept", "b": "Rezept",
+    "tidied": "Aufgeräumt", "a": "Rezept", "b": "Rezept", "batch": "Batch",
     "facts": "Zeiten und Nährwerte", "prep_minutes": "Arbeitszeit", "cook_minutes": "Koch-/Backzeit", "kcal": "kcal",
     "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett", "excluded": "Weggelassene Zutaten", "have": "Vorrat",
     "recipes": "Rezepte", "skip": "Schon vorgeschlagen",

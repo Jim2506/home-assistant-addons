@@ -72,6 +72,8 @@
   - [0066: Planned kcal per day, the linked product on the shopping list](decisions/0066-day-kcal-and-list-products.md)
   - [0067: Cooking timers on every device, undo after a tick](decisions/0067-timers-everywhere-and-undo-a-tick.md)
   - [0068: Older recipes with today's rules, possible duplicates](decisions/0068-tidy-older-recipes-and-duplicates.md)
+  - [0069: Alpine fixes at build time, no tempio, pip's SBOM not scanned](decisions/0069-image-security-fixes.md)
+  - [0070: Bulk runs through the Batch API, prebuilt images on GHCR](decisions/0070-batch-api-and-prebuilt-images.md)
 
 ## Origin
 

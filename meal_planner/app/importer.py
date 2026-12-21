@@ -420,6 +420,13 @@ def call_tool(system, tool, content, missing):
     return claude.call_tool(system, tool, content, missing, MAX_TOKENS.get(tool["name"], 8000))
 
 
+def batch_request(key, request):
+    """request (system, tool, content, missing) as one request of a batch (decision 0069)."""
+    from . import claude
+    system, tool, content, _ = request
+    return claude.batch_request(key, system, tool, content, MAX_TOKENS.get(tool["name"], 8000))
+
+
 # --- Tidying the ingredients of a saved recipe with today's rules (decision 0068) ---------------
 
 TIDY_TOOL = {
@@ -460,13 +467,20 @@ Regeln:
 def tidy_ingredients(ingredients, known_names=()):
     """The model's tidied name, note, prep and category per ingredient, by position: [{name, note, prep,
     category} or None (keep this one)]. Amounts and units go along to help, but are not in the answer."""
+    return tidy_answer(ingredients, call_tool(*tidy_request(ingredients, known_names)))
+
+
+def tidy_request(ingredients, known_names=()):
     rows = [{"nr": n, **{k: i.get(k) for k in ("name", "amount", "unit", "note", "prep", "category")}}
             for n, i in enumerate(ingredients, 1)]
     prompt = "Zutaten:\n" + "\n".join(json.dumps(r, ensure_ascii=False) for r in rows)
     names = list(known_names)[:KNOWN_NAMES_LIMIT]
     if names:
         prompt += "\n\nBereits verwendete Zutatennamen:\n" + ", ".join(names)
-    answer = call_tool(TIDY_SYSTEM, TIDY_TOOL, [{"type": "text", "text": prompt}], "Modell hat keine Zutaten geliefert")
+    return TIDY_SYSTEM, TIDY_TOOL, [{"type": "text", "text": prompt}], "Modell hat keine Zutaten geliefert"
+
+
+def tidy_answer(ingredients, answer):
     out = [None] * len(ingredients)
     for a in answer.get("ingredients") if isinstance(answer, dict) and isinstance(answer.get("ingredients"), list) else []:
         nr = a.get("nr") if isinstance(a, dict) else None
@@ -509,8 +523,11 @@ def facts_prompt(recipe, page=None):
 
 def estimate_facts(recipe, page=None):
     """Times and nutrition of a saved recipe: from page (the source's recipe data) if it has them, else estimated."""
-    return call_tool(FACTS_SYSTEM, FACTS_TOOL, [{"type": "text", "text": facts_prompt(recipe, page)}],
-                     "Modell hat keine Werte geliefert")
+    return call_tool(*facts_request(recipe, page))
+
+
+def facts_request(recipe, page=None):
+    return FACTS_SYSTEM, FACTS_TOOL, [{"type": "text", "text": facts_prompt(recipe, page)}], "Modell hat keine Werte geliefert"
 
 
 def facts_of(d):
@@ -555,9 +572,16 @@ Antworte ausschließlich mit genau einem Aufruf des Werkzeugs save_values, ohne 
 
 def estimate_ingredients(items):
     """items: [{name, units: [unit, ...]}] -> {casefolded name: {name, kcal, protein, carbs, fat, unit_grams}}."""
+    return values_answer(items, call_tool(*values_request(items)))
+
+
+def values_request(items):
     lines = [f"- {i['name']}" + (f" (Einheiten: {', '.join(i['units'])})" if i.get("units") else "") for i in items]
-    answer = call_tool(ESTIMATE_SYSTEM, ESTIMATE_TOOL, [{"type": "text", "text": "Lebensmittel:\n" + "\n".join(lines)}],
-                       "Modell hat keine Werte geliefert")
+    return (ESTIMATE_SYSTEM, ESTIMATE_TOOL, [{"type": "text", "text": "Lebensmittel:\n" + "\n".join(lines)}],
+            "Modell hat keine Werte geliefert")
+
+
+def values_answer(items, answer):
     from .products import number
     asked = {i["name"].strip().casefold() for i in items}
     out = {}

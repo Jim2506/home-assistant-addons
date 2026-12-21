@@ -53,24 +53,38 @@ def needs_estimates(r, prods, ests):
 def fill_estimates(recipes):
     """Ask the model for generic values of the ingredients of these recipes that have none yet. A name or unit
     the model leaves open is stored as unknown, so it isn't asked for again."""
+    items = missing_estimates(recipes)
+    for batch in estimate_batches(items):
+        store_estimates(batch, importer.estimate_ingredients(batch))
+    return len(items)
+
+
+def missing_estimates(recipes):
+    """[{name, units}] of the ingredients of these recipes that lack generic values or a unit's weight."""
     prods, ests = known_values()
     need = {}
     for r in recipes:
         for key, e in needs_estimates(r, prods, ests).items():
             need.setdefault(key, {"name": e["name"], "units": set()})["units"] |= e["units"]
-    items = [{"name": e["name"], "units": sorted(e["units"])} for e in need.values()]
-    for start in range(0, len(items), ESTIMATE_BATCH):
-        batch = items[start:start + ESTIMATE_BATCH]
-        answer = importer.estimate_ingredients(batch)
-        with tx() as c:
-            for item in batch:
-                key = name_key(item["name"])
-                old, new = ests.get(key), answer.get(key) or {}
-                unit_grams = {**(old or {}).get("unit_grams", {}), **dict.fromkeys(item["units"]), **new.get("unit_grams", {})}
-                values = {k: new.get(k) if new else (old or {}).get(k) for k in products.MACROS}
-                run(c, "INSERT OR REPLACE INTO ingredient_estimates(key,name,kcal,protein,carbs,fat,unit_grams) "
-                       "VALUES(?,?,?,?,?,?,?)", key, item["name"], *values.values(), json.dumps(unit_grams, ensure_ascii=False))
-    return len(items)
+    return [{"name": e["name"], "units": sorted(e["units"])} for e in need.values()]
+
+
+def estimate_batches(items):
+    """items in the portions one request asks for."""
+    return [items[start:start + ESTIMATE_BATCH] for start in range(0, len(items), ESTIMATE_BATCH)]
+
+
+def store_estimates(items, answer):
+    """Store the model's answer for items; a name or unit it left open is stored as unknown."""
+    ests = known_values()[1]
+    with tx() as c:
+        for item in items:
+            key = name_key(item["name"])
+            old, new = ests.get(key), answer.get(key) or {}
+            unit_grams = {**(old or {}).get("unit_grams", {}), **dict.fromkeys(item["units"]), **new.get("unit_grams", {})}
+            values = {k: new.get(k) if new else (old or {}).get(k) for k in products.MACROS}
+            run(c, "INSERT OR REPLACE INTO ingredient_estimates(key,name,kcal,protein,carbs,fat,unit_grams) "
+                   "VALUES(?,?,?,?,?,?,?)", key, item["name"], *values.values(), json.dumps(unit_grams, ensure_ascii=False))
 
 
 def with_nutrition(r, known=None):

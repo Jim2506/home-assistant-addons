@@ -1,9 +1,11 @@
 name: Essensplaner
-version: "0.32.0"
+version: "0.33.0"
 slug: meal_planner
 description: Rezepte aus Instagram importieren, Wochenplaner und Einkaufsliste
 url: https://github.com/Jim2506/home-assistant-addons
 arch: [amd64, aarch64]
+# HA downloads the image GitHub Actions publish (.github/workflows/publish.yml, decision 0070).
+image: "ghcr.io/jim2506/{arch}-addon-meal_planner"
 ingress: true
 init: false  # the base image's s6-overlay is the init (decision 0056)
 backup: cold  # stopped while HA backs up /data, so the SQLite file is copied whole (decision 0046)

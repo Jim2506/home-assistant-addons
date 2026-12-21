@@ -1,9 +1,11 @@
 name: Ernährungstagebuch
-version: "0.8.1"
+version: "0.9.0"
 slug: nutrition_tracker
 description: Ernährungstagebuch mit Kalorien, Makros und Produkt-Scanner, privat pro Person
 url: https://github.com/Jim2506/home-assistant-addons
 arch: [amd64, aarch64]
+# HA downloads the image GitHub Actions publish (.github/workflows/publish.yml, decision 0070).
+image: "ghcr.io/jim2506/{arch}-addon-nutrition_tracker"
 ingress: true
 init: false  # the base image's s6-overlay is the init (decision 0056)
 backup: cold  # stopped while HA backs up /data, so the SQLite file is copied whole (decision 0046)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.33.0
+
+- "Ermitteln" (times and nutrition for all recipes) and "Ältere Rezepte aufräumen" offer "Im Batch": half the price, the results come within minutes to hours, and the app need not stay open. KI-Nutzung shows these calls as "(Batch)" with their lower cost.
+- Home Assistant downloads the add-on ready-built instead of building it on the device, so updates are faster.
+
 ## 0.32.0
 
 - Older recipes with today's rules: "Aufräumen" in the editor lets Claude tidy a recipe's ingredients (one name for the same ingredient, variant and preparation apart, the right category) for you to check before saving. Sammlungen → "Zutaten und Vorrat" → "Ältere Rezepte aufräumen" does it for all recipes imported before, in the background. Amounts stay; linked products, "Habe ich immer da" and left-off ingredients go with the new names.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- Home Assistant downloads the add-on ready-built instead of building it on the device, so updates are faster.
+- KI-Nutzung: calls through the Batch API (Essensplaner) are shown as "(Batch)" at half the price (shared code).
+
 ## 0.8.1
 
 - KI-Nutzung: knows the Essensplaner's new purpose "Zutaten aufgeräumt" (shared code).

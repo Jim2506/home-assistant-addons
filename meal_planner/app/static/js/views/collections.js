@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { $, ask, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
 import { html, minutes, placeholder, recipeCount, thumb, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
+import { batchText, chooseRun, pollAfter } from '../bulk.js';
 import { checkImports, importEvents, runningImports } from '../imports.js';
 
 export const DEFAULT_COLLECTION = 'Unsortiert';
@@ -71,6 +72,7 @@ let factsPoll = null;
 const FACTS_POLL_MS = 3000;
 const FACTS_HIDDEN = 'factsBannerHidden'; // number of recipes missing when the hint was closed
 const factsBanner = () => {
+  if (facts.batch) return html`<p class="notice">${icon('pending')}<span>${batchText(facts.batch, 'Zeiten und Nährwerte')}</span></p>`;
   if (facts.running) {
     return html`<p class="notice">${icon('pending')}<span>Zeiten und Nährwerte werden ermittelt … ${facts.done + facts.failed} von ${facts.total}</span></p>`;
   }
@@ -79,23 +81,29 @@ const factsBanner = () => {
     <button class="chip" data-act="fillAllFacts">Ermitteln</button>
     <button class="icon-btn" data-act="hideFactsHint" title="Ausblenden" aria-label="Hinweis ausblenden">${icon('close')}</button></div>`;
 };
-async function refreshFacts(start = false) {
+async function refreshFacts(start = null) {
+  clearTimeout(factsPoll);
   factsPoll = null;
-  const wasRunning = facts.running;
-  facts = await api('facts', start ? 'POST' : 'GET', start ? {} : undefined);
+  const was = facts;
+  facts = await api('facts', start ? 'POST' : 'GET', start || undefined);
   const box = $('#factsfill');
   if (box) box.innerHTML = String(factsBanner());
-  if (facts.running) factsPoll = setTimeout(() => refreshFacts().catch(() => {}), FACTS_POLL_MS);
-  else if (wasRunning) {
-    toast(`Zeiten und Nährwerte für ${recipeCount(facts.done)} ermittelt.`
-      + (facts.failed ? ` ${facts.failed} nicht möglich: ${facts.error}` : ''), { ms: facts.failed ? 15000 : 5000 });
+  if (facts.running || facts.batch) {
+    factsPoll = setTimeout(() => refreshFacts().catch(() => {}), pollAfter(facts, FACTS_POLL_MS));
+  } else if (was.running || was.batch) {
+    const r = was.batch ? facts.batch_result || { done: 0, failed: 0 } : facts;
+    toast(`Zeiten und Nährwerte für ${recipeCount(r.done)} ermittelt.`
+      + (r.failed ? ` ${r.failed} nicht möglich${r.error ? `: ${r.error}` : ''}` : ''), { ms: r.failed ? 15000 : 5000 });
     await render(); // the cards show the times
   }
 }
-on('fillAllFacts', async () => {
+on('fillAllFacts', () => {
   const n = facts.missing;
-  const ok = await ask(`Für ${recipeCount(n)} Zeiten und Nährwerte ermitteln? Das sind ${n === 1 ? 'eine Anfrage' : `${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund.`, { ok: 'Ermitteln' });
-  if (ok) await refreshFacts(true);
+  chooseRun('Zeiten und Nährwerte ermitteln', `Für ${recipeCount(n)} Zeiten und Nährwerte ermitteln? Das sind bis zu ${n === 1 ? 'eine Anfrage' : `${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund.`, 'startFacts');
+});
+on('startFacts', async (el) => {
+  closeDialog();
+  await refreshFacts({ batch: !!el.dataset.batch });
 });
 on('hideFactsHint', () => {
   localStorage.setItem(FACTS_HIDDEN, String(facts.missing));

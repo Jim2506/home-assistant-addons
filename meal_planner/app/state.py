@@ -19,3 +19,4 @@ tracker_products = None  # tracker_bridge.TrackerProducts: the Ernährungstagebu
 import_jobs = None  # jobs.ImportJobs: imports running in the background
 facts_filler = None  # jobs.FactsFiller: fills in times and nutrition of all recipes
 tidier = None  # tidy.Tidier: tidies the ingredients of older recipes (decision 0068)
+batches = None  # batches.Batches: the same runs through the Message Batches API (decision 0069)

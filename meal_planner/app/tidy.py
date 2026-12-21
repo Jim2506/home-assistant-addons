@@ -19,7 +19,11 @@ def propose(ingredients, known_names=None):
     """The ingredients as the model tidies them, and how many of them changed. Amount and unit are the
     stored ones; an ingredient the model left out stays as it was."""
     known = known_ingredient_names() if known_names is None else known_names
-    answer = importer.tidy_ingredients(ingredients, known)
+    return merged(ingredients, importer.tidy_ingredients(ingredients, known))
+
+
+def merged(ingredients, answer):
+    """(the ingredients with the model's answer per position, how many changed)."""
     out = [{**i, **a} if a else dict(i) for i, a in zip(ingredients, answer, strict=True)]
     changed = sum(any((o.get(k) or None) != (i.get(k) or None) for k in FIELDS) for i, o in zip(ingredients, out, strict=True))
     return out, changed
@@ -103,21 +107,26 @@ class Tidier:
         return [r["id"] for r in q("SELECT id FROM recipes WHERE NOT tidied AND ingredients NOT IN ('', '[]') ORDER BY id DESC")]
 
     def status(self):
+        batch = {"batch": state.batches.status("tidy"), "batch_result": state.batches.last.get("tidy")}
         with self.lock:
             if self.state["running"]:
-                return {**self.state, "missing": self.state["total"] - self.state["done"]}
+                return {**self.state, "missing": self.state["total"] - self.state["done"], **batch}
         missing = len(self.pending())
         with self.lock:
-            return {**self.state, "missing": missing}
+            return {**self.state, "missing": missing, **batch}
 
-    def start(self):
+    def start(self, batch=False):
+        """Tidy now, one recipe after the other, or (batch) through the Batch API (decision 0069)."""
         with self.lock:
-            if self.state["running"]:
+            if self.state["running"] or state.batches.status("tidy"):
                 return
             ids = self.pending()
-            self.state = {"running": bool(ids), "done": 0, "failed": 0, "changed": 0, "total": len(ids), "error": None}
             if ids:
                 backup_copy()
+            if batch:
+                return state.batches.start("tidy", ids)
+            self.state = {"running": bool(ids), "done": 0, "failed": 0, "changed": 0, "total": len(ids), "error": None}
+            if ids:
                 self.thread = threading.Thread(target=self.run, args=(ids,), daemon=True)
                 self.thread.start()
 

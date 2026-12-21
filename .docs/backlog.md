@@ -22,11 +22,9 @@ Recipes:
 
 1. **A recipe in several collections** (tags cover part of it).
 
-Import and engineering:
+Import:
 
 2. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
-3. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
-4. **Prebuilt multi-arch images on GHCR** (`image:` in `config.yaml`, [0056](decisions/0056-ha-base-image-and-apparmor.md)), so HA downloads the add-on instead of building it on the device.
 
 The review of 2026-12-20 is worked off completely (decisions [0044](decisions/0044-security-boundaries.md) to [0063](decisions/0063-internals.md)).
 
@@ -65,7 +63,8 @@ Roughly by priority.
 ## Engineering
 
 - Browser tests (`pytest -m ui`) cover the main flows but not every dialog. Live tests (`pytest -m live`) don't run in CI.
-- The add-on linter and the image build run in CI, but nobody installs the built image there: HA builds it again on the device.
+- The published images ([0070](decisions/0070-batch-api-and-prebuilt-images.md)) are pushed a few minutes after a version bump reaches `main`; an update offered in that time fails until they are there. The GHCR packages must be public (set once by hand).
+- A batch's result toast appears only on a page that showed the waiting notice (0070).
 - Dependabot doesn't read `build.yaml` or the base image's dated tags: `tools/check_base_image.py` in the weekly audit reports newer releases instead, and moving the tag is done by hand ([0061](decisions/0061-repository-upkeep.md)).
 - JavaScript has no unit test runner: pure functions are tested table-driven in a page of the running app, as part of `pytest -m ui` ([0063](decisions/0063-internals.md)).
 - The iOS safe areas inside the ingress iframe are taken from HA's page ([0062](decisions/0062-timers-and-polish.md)); not checked on an iPhone (none at hand for testing).
