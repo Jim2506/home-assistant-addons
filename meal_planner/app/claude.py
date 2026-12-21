@@ -7,6 +7,8 @@ The same file in both add-ons: tests/test_shared.py fails when the copies differ
   The tool's name gives the purpose (PURPOSES), which picks the model (the simple ones go to the cheaper
   model_simple) and the effort, without thinking before the answer. Every answered call goes into the
   log of app/claude_calls.py.
+- batch_request(), submit_batch(), batch_status(), batch_results(): the same requests through the Message
+  Batches API, for runs over many recipes: half the price, the answers within 24 hours (decision 0069).
 - spend(person) (spend_or_429 in a route): counts one action of a person (an import, reading photos, an estimate; it may make
   several calls) before it runs. At most PER_MINUTE a minute, and DAILY_LIMIT a day (0 = no limit),
   counted in the table claude_usage, which each add-on's SCHEMA creates (USAGE_TABLE).
@@ -46,8 +48,8 @@ _client_lock = threading.Lock()
 
 # What each tool is for: the purpose in the call log, and with it the model and the effort (0051, 0052).
 PURPOSES = {"save_recipe": "recipe", "save_product": "product", "save_facts": "facts", "save_values": "ingredients",
-            "save_barcode": "barcode", "save_food": "food"}
-SIMPLE = {"facts", "ingredients", "barcode", "food"}  # typical values or a few digits: the cheaper model
+            "save_barcode": "barcode", "save_food": "food", "save_tidy": "tidy"}
+SIMPLE = {"facts", "ingredients", "barcode", "food", "tidy"}  # typical values or a few digits: the cheaper model
 # Reading a whole recipe or a nutrition table gets more care; every other purpose gets low.
 EFFORT = {"recipe": "medium", "product": "medium"}
 # The lowest thinking setting of each model: Sonnet 5.5 rejects "disabled" and has "between_tools" instead,
@@ -224,6 +226,11 @@ def call_tool(system, tool, content, missing, max_tokens=8000):
         raise RuntimeError(german) from e
     finally:
         _running.release()
+    return answer_of(msg, purpose, model, missing)
+
+
+def answer_of(msg, purpose, model, missing):
+    """The tool's input from an answer, logged either way: an answer without the tool call is paid for too."""
     ok = False
     try:
         if msg.stop_reason == "max_tokens":
@@ -234,8 +241,70 @@ def call_tool(system, tool, content, missing, max_tokens=8000):
             raise RuntimeError(missing + (f": {text[:200]}" if text else ""))
         ok = True
         return block.input
-    finally:  # an answer without the tool call is paid for too
+    finally:
         log_call(purpose, model, getattr(msg, "usage", None), ok)
+
+
+# --- Message Batches API (decision 0069) --------------------------------------------------------------
+
+def batch_id(tool, key):
+    """The custom_id of a batch request: the tool's name and the caller's key, e.g. "save_facts-12"."""
+    return f"{tool['name']}-{key}"
+
+
+def batch_request(key, system, tool, content, max_tokens=8000):
+    """One request of a batch, the same as call_tool sends; its custom_id is batch_id(tool, key)
+    (key: letters, digits, - and _; at most 64 characters in all)."""
+    purpose = PURPOSES.get(tool["name"], tool["name"])
+    model = models()["simple" if purpose in SIMPLE else "main"]
+    return {"custom_id": batch_id(tool, key), "params": {
+        "model": model, "system": system, "tools": [tool],
+        "tool_choice": {"type": "auto", "disable_parallel_tool_use": True},
+        "messages": [{"role": "user", "content": content}], **request_options(model, purpose, max_tokens)}}
+
+
+def batch_call(do):
+    """do(client) for a batch call, with the API's errors in German."""
+    if not available():
+        raise RuntimeError("Kein Anthropic-API-Key in der Add-on-Konfiguration eingetragen")
+    try:
+        return do(client())
+    except Exception as e:
+        if not (german := german_error(e)):
+            raise
+        logging.getLogger("claude").warning("Claude batch call failed: %s", e)
+        raise RuntimeError(german) from e
+
+
+def submit_batch(requests):
+    """Send the requests as one batch; its id."""
+    return batch_call(lambda c: c.messages.batches.create(requests=requests).id)
+
+
+def batch_status(batch_id):
+    """"in_progress", "canceling" or "ended"."""
+    return batch_call(lambda c: c.messages.batches.retrieve(batch_id).processing_status)
+
+
+def batch_results(batch_id, missing):
+    """{custom_id: the tool's input, or a RuntimeError} of an ended batch. Every answer is logged, at the
+    batch price (claude_calls.BATCH); requests that failed or expired cost nothing."""
+    out = {}
+    for entry in batch_call(lambda c: list(c.messages.batches.results(batch_id))):
+        result = entry.result
+        if result.type != "succeeded":
+            error = getattr(getattr(getattr(result, "error", None), "error", None), "message", None)
+            out[entry.custom_id] = RuntimeError("Claude hat diese Anfrage nicht beantwortet"
+                                                + (f" ({error})" if error else f" ({result.type})"))
+            continue
+        msg = result.message
+        tool_name = entry.custom_id.rpartition("-")[0]
+        purpose = PURPOSES.get(tool_name, tool_name)
+        try:
+            out[entry.custom_id] = answer_of(msg, purpose, msg.model + claude_calls.BATCH, missing)
+        except RuntimeError as e:
+            out[entry.custom_id] = e
+    return out
 
 
 def log_call(purpose, model, usage, ok):

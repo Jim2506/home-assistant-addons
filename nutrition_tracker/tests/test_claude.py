@@ -430,3 +430,63 @@ def test_api_errors_through_the_real_sdk_reach_the_ui_in_german(monkeypatch, sta
     real_sdk(monkeypatch, (status, body))
     with pytest.raises(RuntimeError, match=german):
         claude.call_tool("system", tool("save_recipe"), [], "Kein Rezept")
+
+
+# --- Message Batches API (decision 0069) --------------------------------------------------------------
+
+FACTS_TOOL = {"name": "save_facts", "input_schema": {"type": "object"}}
+
+
+def fake_batches(monkeypatch, entries=(), status="ended"):
+    """A fake SDK with messages.batches; returns what it saw."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    seen = {"created": [], "asked": []}
+    batches = types.SimpleNamespace(
+        create=lambda requests: seen["created"].append(requests) or types.SimpleNamespace(id="msgbatch_1"),
+        retrieve=lambda bid: seen["asked"].append(bid) or types.SimpleNamespace(processing_status=status),
+        results=lambda bid: seen["asked"].append(bid) or iter(entries))
+    monkeypatch.setitem(sys.modules, "anthropic", types.SimpleNamespace(
+        Anthropic=lambda **kw: types.SimpleNamespace(messages=types.SimpleNamespace(batches=batches))))
+    return seen
+
+
+def answer(custom_id, blocks, model="claude-haiku-5-5"):
+    msg = types.SimpleNamespace(stop_reason="tool_use", model=model, content=blocks,
+                                usage=types.SimpleNamespace(input_tokens=1000, output_tokens=200))
+    return types.SimpleNamespace(custom_id=custom_id, result=types.SimpleNamespace(type="succeeded", message=msg))
+
+
+def test_a_batch_request_is_what_call_tool_sends(monkeypatch):
+    seen = fake_batches(monkeypatch)
+    request = claude.batch_request(12, "system", FACTS_TOOL, [{"type": "text", "text": "Rezept"}], max_tokens=1234)
+    assert request["custom_id"] == "save_facts-12" == claude.batch_id(FACTS_TOOL, 12)
+    params = request["params"]
+    assert (params["model"], params["max_tokens"], params["tools"]) == ("claude-haiku-5-5", 1234, [FACTS_TOOL])  # simple
+    assert params["thinking"] == {"type": "disabled"} and params["tool_choice"]["type"] == "auto"
+    assert claude.submit_batch([request]) == "msgbatch_1"
+    assert seen["created"] == [[request]]
+    assert claude.batch_status("msgbatch_1") == "ended"
+
+
+def test_batch_results_are_read_and_logged_at_half_price(monkeypatch):
+    tool_use = types.SimpleNamespace(type="tool_use", input={"prep_minutes": 10})
+    text = types.SimpleNamespace(type="text", text="Keine Ahnung")
+    failed = types.SimpleNamespace(custom_id="save_facts-3", result=types.SimpleNamespace(
+        type="errored", error=types.SimpleNamespace(error=types.SimpleNamespace(message="overloaded"))))
+    expired = types.SimpleNamespace(custom_id="save_facts-4", result=types.SimpleNamespace(type="expired"))
+    fake_batches(monkeypatch, [answer("save_facts-1", [tool_use]), answer("save_facts-2", [text]), failed, expired])
+    out = claude.batch_results("msgbatch_1", "Modell hat keine Werte geliefert")
+    assert out["save_facts-1"] == {"prep_minutes": 10}
+    assert str(out["save_facts-2"]) == "Modell hat keine Werte geliefert: Keine Ahnung"
+    assert str(out["save_facts-3"]) == "Claude hat diese Anfrage nicht beantwortet (overloaded)"
+    assert str(out["save_facts-4"]) == "Claude hat diese Anfrage nicht beantwortet (expired)"
+    calls = db.q("SELECT purpose, model, ok FROM claude_calls ORDER BY id")
+    assert calls == [{"purpose": "facts", "model": "claude-haiku-5-5 (Batch)", "ok": 1},
+                     {"purpose": "facts", "model": "claude-haiku-5-5 (Batch)", "ok": 0}]  # the failed ones cost nothing
+
+
+def test_batches_need_a_key(monkeypatch):
+    fake_batches(monkeypatch)
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    with pytest.raises(RuntimeError, match="API-Key"):
+        claude.submit_batch([])

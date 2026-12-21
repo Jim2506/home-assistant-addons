@@ -306,6 +306,8 @@ h3[autofocus]:focus { outline: none; } /* takes the dialog's initial focus inste
 #dlg .actions.sticky { padding-bottom: calc(var(--pad) + var(--safe-bottom)); }
 .btn.destructive { background: var(--error-color); color: var(--text-primary-color); }
 .add-ing { margin-top: 10px; }
+.ing-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ing-actions .add-ing { margin-top: 0; }
 .small-print { font-size: 13px; }
 /* Editor photo: preview and choose/remove */
 .photo { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; }
@@ -470,3 +472,8 @@ label.chip.toggle input { margin: 0; }
   transform: translate(-50%, -50%);
 }
 dialog :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; } /* a dialog starts on its heading (review FE-6) */
+/* Possible duplicates (decision 0068): two recipes per row, each opens on tap */
+.dupe-pair { flex-wrap: wrap; }
+.dupes { display: flex; flex-direction: column; gap: 6px; flex: 1 1 100%; }
+.dupe { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dupe img, .dupe .ph { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; flex: none; font-size: 18px; }

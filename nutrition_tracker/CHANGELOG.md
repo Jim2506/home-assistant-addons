@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+- Home Assistant downloads the add-on ready-built instead of building it on the device, so updates are faster.
+- KI-Nutzung: calls through the Batch API (Essensplaner) are shown as "(Batch)" at half the price (shared code).
+
+## 0.8.1
+
+- KI-Nutzung: knows the Essensplaner's new purpose "Zutaten aufgeräumt" (shared code).
+- Security: the image gets Alpine's latest fixes (OpenSSL, busybox, libxml2, SQLite) and no longer contains the unused tempio tool.
+
 ## 0.8.0
 
 - Profil → "Sichern und wiederherstellen": download your diary with profile, goals, measurements, own recipes and favourites, plus all products with pictures, as one file, and restore it, e.g. on another installation. Restoring only adds what isn't there yet, to the person restoring.

@@ -18,3 +18,5 @@ move_failed = {"at": None}  # time.monotonic() of the last failed move
 tracker_products = None  # tracker_bridge.TrackerProducts: the Ernährungstagebuch's products, cached
 import_jobs = None  # jobs.ImportJobs: imports running in the background
 facts_filler = None  # jobs.FactsFiller: fills in times and nutrition of all recipes
+tidier = None  # tidy.Tidier: tidies the ingredients of older recipes (decision 0068)
+batches = None  # batches.Batches: the same runs through the Message Batches API (decision 0069)

@@ -33,7 +33,7 @@ def test_a_timer_that_ends_fires_the_event(client, fired, monkeypatch):
     monkeypatch.setattr(timers.threading, "Timer", lambda seconds, fn, args: FakeTimer(fn, args))
     r = client.put(f"/api/timers/{KEY}", json={"seconds": 600, "label": "10 Min.", "recipe": "Linsensuppe"},
                    headers={"X-Remote-User-Id": "u1", "X-Remote-User-Display-Name": "Jona"})
-    assert r.json() == {"notify": True}
+    assert r.json() == {"notify": True, "instance": state.cook_timers.instance}
     assert state.cook_timers.running() == [KEY]
     FakeTimer.last.run()
     assert fired.data == [{"label": "10 Min.", "recipe": "Linsensuppe", "user_id": "u1", "user_name": "Jona"}]
@@ -61,10 +61,34 @@ def test_too_many_timers_answer_429(client, fired, monkeypatch):
     assert state.cook_timers.running() == ["timer-0001"]
 
 
-def test_outside_ha_nobody_is_notified(client, monkeypatch):
-    monkeypatch.setattr(state, "cook_timers", None)
-    assert client.put(f"/api/timers/{KEY}", json={"seconds": 60, "label": "1 Min."}).json() == {"notify": False}
-    assert client.delete(f"/api/timers/{KEY}").json() == {"ok": True}
+def test_outside_ha_nobody_is_notified_but_the_pages_see_the_timer(client, monkeypatch):
+    """state.cook_timers without fire (conftest): the timer is kept for the other pages, no event at its end."""
+    monkeypatch.setattr(timers.threading, "Timer", lambda seconds, fn, args: FakeTimer(fn, args))
+    assert client.put(f"/api/timers/{KEY}", json={"seconds": 60, "label": "1 Min."}).json()["notify"] is False
+    assert [t["key"] for t in client.get("/api/timers").json()["timers"]] == [KEY]
+    FakeTimer.last.run()  # ends: nothing to fire, gone from the list
+    assert client.get("/api/timers").json()["timers"] == []
+
+
+def test_every_page_gets_the_running_timers(client, fired, monkeypatch):
+    """Decision 0067: started on one device, shown on the others with the seconds left, the one ending first first."""
+    now = [1000.0]
+    monkeypatch.setattr(timers.time, "time", lambda: now[0])
+    client.put(f"/api/timers/{KEY}", json={"seconds": 600, "label": "10 Min.", "recipe": "Linsensuppe"})
+    client.put("/api/timers/other-timer", json={"seconds": 120, "label": "2 Min."})
+    now[0] += 30.25
+    assert client.get("/api/timers").json()["timers"] == [
+        {"key": "other-timer", "label": "2 Min.", "recipe": "", "seconds": 89.8},
+        {"key": KEY, "label": "10 Min.", "recipe": "Linsensuppe", "seconds": 569.8}]
+    client.put(f"/api/timers/{KEY}", json={"seconds": 60, "label": "10 Min.", "recipe": "Linsensuppe"})  # shortened elsewhere
+    client.delete("/api/timers/other-timer")  # stopped elsewhere
+    assert client.get("/api/timers").json()["timers"] == [{"key": KEY, "label": "10 Min.", "recipe": "Linsensuppe", "seconds": 60}]
+
+
+def test_without_timers_the_list_is_empty(client, monkeypatch):
+    monkeypatch.setattr(state, "cook_timers", None)  # tests without the lifespan
+    assert client.get("/api/timers").json() == {"instance": None, "timers": []}
+    assert client.put(f"/api/timers/{KEY}", json={"seconds": 60, "label": "1 Min."}).json() == {"notify": False, "instance": None}
 
 
 @pytest.mark.parametrize("key, body", [
@@ -126,3 +150,8 @@ class FakeTimer(threading.Thread):
             self.fn(*self.args)
         finally:
             threading.current_thread = original
+
+
+def test_every_start_of_the_add_on_is_another_instance():
+    """A page that had a timer on the server sends it again after a restart (decision 0067)."""
+    assert timers.CookTimers().instance != timers.CookTimers().instance

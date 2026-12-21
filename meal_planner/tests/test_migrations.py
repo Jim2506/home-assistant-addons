@@ -77,3 +77,13 @@ def test_the_plan_is_indexed_by_day_and_recipe(old_db):
     assert {r["name"] for r in db.q("PRAGMA index_list(plan)")} >= {"plan_day", "plan_recipe_day"}
     plan = db.q("EXPLAIN QUERY PLAN SELECT max(day) FROM plan WHERE recipe_id=? AND day<=?", 1, "2026-12-21")
     assert any("plan_recipe_day" in r["detail"] for r in plan)
+
+
+def test_older_recipes_are_not_tidied_yet_and_pairs_go_with_their_recipe(old_db):
+    schema.init_db()
+    assert db.q("SELECT tidied FROM recipes") == [{"tidied": 0}]
+    [rid] = [r["id"] for r in db.q("SELECT id FROM recipes")]
+    other = db.q("INSERT INTO recipes(title, ingredients, steps) VALUES('B', '[]', '[]')")
+    db.q("INSERT INTO not_duplicates(a, b) VALUES(?,?)", rid, other)
+    db.q("DELETE FROM recipes WHERE id=?", other)
+    assert db.q("SELECT * FROM not_duplicates") == []

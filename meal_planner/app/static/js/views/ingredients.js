@@ -2,8 +2,9 @@
 // e.g. "Knoblauchzehen" into "Knoblauch". Also lists the pantry staples (decision 0027).
 // Opened from the collections overview.
 import { api } from '../api.js';
-import { $, closeDialog, on, openDialog, registerView, render } from '../core.js';
+import { $, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
 import { html } from '../format.js';
+import { batchText, chooseRun, pollAfter } from '../bulk.js';
 import { icon } from '../icons.js';
 
 let ingredients = []; // { name, recipes, category }, sorted by name
@@ -11,13 +12,17 @@ let pantry = []; // pantry staples: names
 let suggestions = []; // { names, target } from the server, minus dismissed ones (decision 0023)
 const selected = new Set(); // names as listed
 let filter = '';
+let tidying = { missing: 0, running: false }; // the bulk run (decision 0068)
+let tidyPoll = null;
+const TIDY_POLL_MS = 3000;
 
 const byName = (a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });
 const recipesText = (n) => (n === 1 ? 'in 1 Rezept' : `in ${n} Rezepten`);
 
 registerView('ing', async () => {
   let all;
-  [ingredients, all, pantry] = await Promise.all([api('ingredients'), api('ingredients/suggestions'), api('pantry')]);
+  [ingredients, all, pantry, tidying] = await Promise.all([api('ingredients'), api('ingredients/suggestions'), api('pantry'), api('tidy')]);
+  if ((tidying.running || tidying.batch) && !tidyPoll) tidyPoll = setTimeout(refreshTidy, pollAfter(tidying, TIDY_POLL_MS));
   ingredients.sort(byName);
   const hidden = dismissed();
   suggestions = all.filter((s) => !hidden.includes(suggestionKey(s.names)));
@@ -30,6 +35,7 @@ registerView('ing', async () => {
         aria-label="${n} entfernen">${icon('close')}</button></span>`)}</div>` : ''}
     <p class="row mut">${pantry.length ? 'Diese Zutaten kommen nicht von selbst auf die Einkaufsliste; sie werden dort zum Prüfen angezeigt.'
       : 'Noch nichts. Beim Setzen eines Rezepts auf die Einkaufsliste lassen sich Zutaten als „habe ich immer da“ markieren, z. B. Salz und Öl.'}</p>
+    <div id="tidy">${tidySection()}</div>
     <h4>Zusammenführen</h4>
     <p class="row mut">Gleiche Zutaten mit verschiedenen Namen auswählen und zusammenführen, z. B. „Knoblauch“ und „Knoblauchzehen“. Das ändert die Zutat in allen Rezepten.</p>
     ${suggestions.length ? html`
@@ -46,6 +52,51 @@ registerView('ing', async () => {
     <div id="il">${rows()}</div>
     <div id="ia" class="bar">${actionBar()}</div>`;
 }, 'rec');
+
+// Older recipes with today's rules (decision 0068): names, variants, preparation and categories.
+const recipeCount = (n) => (n === 1 ? '1 Rezept' : `${n} Rezepte`);
+function tidySection() {
+  if (tidying.batch) {
+    return html`<h4>Ältere Rezepte aufräumen</h4>
+      <p class="notice">${icon('pending')}<span>${batchText(tidying.batch, 'Aufräumen')}</span></p>`;
+  }
+  if (tidying.running) {
+    return html`<h4>Ältere Rezepte aufräumen</h4>
+      <p class="notice">${icon('pending')}<span>Zutaten werden aufgeräumt … ${tidying.done + tidying.failed} von ${tidying.total}</span></p>`;
+  }
+  if (!tidying.missing) return '';
+  return html`<h4>Ältere Rezepte aufräumen</h4>
+    <p class="row mut">${recipeCount(tidying.missing)} ${tidying.missing === 1 ? 'stammt' : 'stammen'} von früher. Claude bringt die Zutaten auf den heutigen Stand:
+      einheitliche Namen, Sorte und Zubereitung getrennt, passende Kategorie. Mengen bleiben, verknüpfte Produkte und „Habe ich immer da“ gehen mit.</p>
+    <button class="btn secondary block" data-act="tidyAll">${icon('tidy')}Aufräumen</button>`;
+}
+async function refreshTidy(start = null) {
+  clearTimeout(tidyPoll);
+  tidyPoll = null;
+  const was = tidying;
+  try {
+    tidying = await api('tidy', start ? 'POST' : 'GET', start || undefined);
+  } catch {
+    return; // offline: the section stays as it was
+  }
+  const box = $('#tidy');
+  if (box) box.innerHTML = String(tidySection());
+  if (tidying.running || tidying.batch) tidyPoll = setTimeout(refreshTidy, pollAfter(tidying, TIDY_POLL_MS));
+  else if (was.running || was.batch) {
+    const r = was.batch ? tidying.batch_result || { done: 0, failed: 0, changed: 0 } : tidying;
+    toast(`${recipeCount(r.done)} aufgeräumt, ${r.changed === 1 ? '1 Zutat' : `${r.changed} Zutaten`} geändert.`
+      + (r.failed ? ` ${r.failed} nicht möglich${r.error ? `: ${r.error}` : ''}` : ''), { ms: r.failed ? 15000 : 5000 });
+    if (box) await render(); // new names in the list
+  }
+}
+on('tidyAll', () => {
+  const n = tidying.missing;
+  chooseRun('Ältere Rezepte aufräumen', `Die Zutaten von ${recipeCount(n)} aufräumen? Das sind ${n === 1 ? 'eine Anfrage' : `${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund und speichert direkt. Vorher wird eine Kopie der Datenbank angelegt.`, 'startTidy');
+});
+on('startTidy', async (el) => {
+  closeDialog();
+  await refreshTidy({ batch: !!el.dataset.batch });
+});
 
 function rows() {
   const q = filter.trim().toLowerCase();

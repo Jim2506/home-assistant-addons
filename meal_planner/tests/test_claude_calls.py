@@ -72,3 +72,8 @@ def test_old_calls_go_and_only_the_latest_are_listed(c, monkeypatch):
     s = claude_calls.summary(c)
     assert len(s["calls"]) == 2
     assert [m["month"] for m in s["months"]] == ["2026-12"]  # more than KEEP_DAYS before NOW
+
+
+def test_a_batch_call_costs_half():
+    assert claude_calls.cost("claude-haiku-5-5" + claude_calls.BATCH, 1_000_000, 100_000) == pytest.approx(0.075)
+    assert claude_calls.cost("claude-sonnet-9" + claude_calls.BATCH, 1000, 1000) is None

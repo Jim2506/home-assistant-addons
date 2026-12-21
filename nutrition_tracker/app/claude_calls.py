@@ -8,6 +8,8 @@ from datetime import datetime, timedelta
 
 TABLE = ("CREATE TABLE IF NOT EXISTS claude_calls(id INTEGER PRIMARY KEY, at TEXT NOT NULL, purpose TEXT NOT NULL, "
          "model TEXT NOT NULL, input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, ok INTEGER NOT NULL)")
+# Calls through the Message Batches API are stored with this after the model: they cost half (0069).
+BATCH = " (Batch)"
 KEEP_DAYS = 400  # a year of monthly totals, plus the month it started in
 RECENT = 100  # calls listed one by one
 
@@ -27,12 +29,14 @@ def tokens(usage):
 
 
 def cost(model, input_tokens, output_tokens):
-    """Dollars at list price, or None for a model without a known price."""
+    """Dollars at list price (half of it for a batch call), or None for a model without a known price."""
+    share = 0.5 if model.endswith(BATCH) else 1
+    model = model.removesuffix(BATCH)
     key = max((k for k in PRICES if model.startswith(k)), key=len, default=None)
     if key is None:
         return None
     per_input, per_output = PRICES[key]
-    return (input_tokens * per_input + output_tokens * per_output) / 1_000_000
+    return (input_tokens * per_input + output_tokens * per_output) / 1_000_000 * share
 
 
 def record(c, purpose, model, usage, ok, now=None):

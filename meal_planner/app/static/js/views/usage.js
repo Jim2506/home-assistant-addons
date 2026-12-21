@@ -9,6 +9,7 @@ const BACK = 'rec';
 const PURPOSES = {
   recipe: 'Rezept-Import', facts: 'Zeiten und Nährwerte', ingredients: 'Zutatenwerte',
   product: 'Packungsfoto', barcode: 'Strichcode-Foto', food: 'Lebensmittel geschätzt',
+  tidy: 'Zutaten aufgeräumt',
 };
 
 const count = (n) => Math.round(n).toLocaleString('de-DE');

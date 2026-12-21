@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { $, ask, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
 import { html, minutes, placeholder, recipeCount, thumb, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
+import { batchText, chooseRun, pollAfter } from '../bulk.js';
 import { checkImports, importEvents, runningImports } from '../imports.js';
 
 export const DEFAULT_COLLECTION = 'Unsortiert';
@@ -37,6 +38,7 @@ registerView('rec', async () => {
   [recipes, collections] = await Promise.all([api('recipes'), api('collections')]);
   checkImports();
   if (!factsPoll) refreshFacts().catch(() => {}); // only a hint: offline it just stays away
+  refreshDuplicates().catch(() => {});
   if (state.coll && state.coll !== '*' && !collections.some((c) => c.name === state.coll)) state.coll = null;
   if (state.coll) return collectionView();
   return html`
@@ -44,6 +46,7 @@ registerView('rec', async () => {
     <div class="search">${icon('search')}<input enterkeyhint="search" id="q" type="search" aria-label="Rezepte durchsuchen" placeholder="Rezepte durchsuchen …" value="${state.search}" data-input="search"></div>
     <div id="imports">${importBanner()}</div>
     <div id="factsfill">${factsBanner()}</div>
+    <div id="dupes">${duplicatesBanner()}</div>
     <div id="rv">${overview()}</div>
     ${addRecipeButton()}
     <button class="btn secondary block" data-act="tab" data-tab="ing">${icon('merge')}Zutaten und Vorrat</button>
@@ -69,6 +72,7 @@ let factsPoll = null;
 const FACTS_POLL_MS = 3000;
 const FACTS_HIDDEN = 'factsBannerHidden'; // number of recipes missing when the hint was closed
 const factsBanner = () => {
+  if (facts.batch) return html`<p class="notice">${icon('pending')}<span>${batchText(facts.batch, 'Zeiten und Nährwerte')}</span></p>`;
   if (facts.running) {
     return html`<p class="notice">${icon('pending')}<span>Zeiten und Nährwerte werden ermittelt … ${facts.done + facts.failed} von ${facts.total}</span></p>`;
   }
@@ -77,27 +81,65 @@ const factsBanner = () => {
     <button class="chip" data-act="fillAllFacts">Ermitteln</button>
     <button class="icon-btn" data-act="hideFactsHint" title="Ausblenden" aria-label="Hinweis ausblenden">${icon('close')}</button></div>`;
 };
-async function refreshFacts(start = false) {
+async function refreshFacts(start = null) {
+  clearTimeout(factsPoll);
   factsPoll = null;
-  const wasRunning = facts.running;
-  facts = await api('facts', start ? 'POST' : 'GET', start ? {} : undefined);
+  const was = facts;
+  facts = await api('facts', start ? 'POST' : 'GET', start || undefined);
   const box = $('#factsfill');
   if (box) box.innerHTML = String(factsBanner());
-  if (facts.running) factsPoll = setTimeout(() => refreshFacts().catch(() => {}), FACTS_POLL_MS);
-  else if (wasRunning) {
-    toast(`Zeiten und Nährwerte für ${recipeCount(facts.done)} ermittelt.`
-      + (facts.failed ? ` ${facts.failed} nicht möglich: ${facts.error}` : ''), { ms: facts.failed ? 15000 : 5000 });
+  if (facts.running || facts.batch) {
+    factsPoll = setTimeout(() => refreshFacts().catch(() => {}), pollAfter(facts, FACTS_POLL_MS));
+  } else if (was.running || was.batch) {
+    const r = was.batch ? facts.batch_result || { done: 0, failed: 0 } : facts;
+    toast(`Zeiten und Nährwerte für ${recipeCount(r.done)} ermittelt.`
+      + (r.failed ? ` ${r.failed} nicht möglich${r.error ? `: ${r.error}` : ''}` : ''), { ms: r.failed ? 15000 : 5000 });
     await render(); // the cards show the times
   }
 }
-on('fillAllFacts', async () => {
+on('fillAllFacts', () => {
   const n = facts.missing;
-  const ok = await ask(`Für ${recipeCount(n)} Zeiten und Nährwerte ermitteln? Das sind ${n === 1 ? 'eine Anfrage' : `${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund.`, { ok: 'Ermitteln' });
-  if (ok) await refreshFacts(true);
+  chooseRun('Zeiten und Nährwerte ermitteln', `Für ${recipeCount(n)} Zeiten und Nährwerte ermitteln? Das sind bis zu ${n === 1 ? 'eine Anfrage' : `${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund.`, 'startFacts');
+});
+on('startFacts', async (el) => {
+  closeDialog();
+  await refreshFacts({ batch: !!el.dataset.batch });
 });
 on('hideFactsHint', () => {
   localStorage.setItem(FACTS_HIDDEN, String(facts.missing));
   $('#factsfill').innerHTML = '';
+});
+
+// Recipes that are probably the same (decision 0068): the same title or mostly the same ingredients.
+let dupes = [];
+const REASONS = { title: 'gleicher Titel', ingredients: 'fast dieselben Zutaten' };
+const duplicatesBanner = () => (dupes.length ? html`<div class="notice">${icon('copy')}<span>${dupes.length === 1
+  ? 'Ein Rezept ist vielleicht doppelt' : `${dupes.length} Rezeptpaare sind vielleicht doppelt`}</span>
+  <button class="chip" data-act="duplicatesDialog">Ansehen</button></div>` : '');
+async function refreshDuplicates() {
+  dupes = await api('recipes/duplicates');
+  const box = $('#dupes');
+  if (box) box.innerHTML = String(duplicatesBanner());
+}
+const dupeRecipe = (r) => html`<button class="dupe" data-act="showRecipe" data-id="${r.id}">${thumb(r.thumbnail, r.title)}<span>${r.title}</span></button>`;
+function duplicatesDialog() {
+  if (!dupes.length) return closeDialog();
+  openDialog(html`
+    <h3>Vielleicht doppelt</h3>
+    <p class="mut">Ein Rezept antippen, um es anzusehen; löschen lässt es sich dort unter „Bearbeiten“.</p>
+    <div class="list">${dupes.map((p) => html`
+      <div class="row dupe-pair">
+        <div class="dupes">${dupeRecipe(p.a)}${dupeRecipe(p.b)}</div>
+        <small class="mut">${REASONS[p.reason] || ''}</small>
+        <button class="btn secondary" data-act="notDuplicate" data-a="${p.a.id}" data-b="${p.b.id}">Kein Duplikat</button>
+      </div>`)}</div>
+    <div class="actions"><button class="btn" data-act="closeDialog">Schließen</button></div>`);
+}
+on('duplicatesDialog', duplicatesDialog);
+on('notDuplicate', async (el) => {
+  await api('recipes/duplicates/ignore', 'POST', { a: +el.dataset.a, b: +el.dataset.b });
+  await refreshDuplicates();
+  duplicatesDialog();
 });
 
 // Only the results are redrawn while typing, so the search field keeps focus.

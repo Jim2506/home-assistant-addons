@@ -1,0 +1,71 @@
+name: Publish images
+
+# Builds each add-on for every architecture of its config.yaml and pushes it to GHCR, so HA downloads
+# the image named by `image:` in config.yaml instead of building it on the device (decision 0070).
+# A version that is already published is not built again; a new version in config.yaml is.
+
+on:
+  push:
+    branches: [main]
+    paths: ["meal_planner/**", "nutrition_tracker/**", ".github/workflows/publish.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: ${{ matrix.addon }} (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        addon: [meal_planner, nutrition_tracker]
+        arch: [amd64, aarch64]
+    # Native runners for both architectures: no emulation, and the build is as fast as the tests' one.
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    env:
+      ADDON: ${{ matrix.addon }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version, base image and image name
+        run: |
+          version=$(sed -n 's/^version: "\(.*\)"$/\1/p' "$ADDON/config.yaml")
+          base=$(sed -n "s/^  $ARCH: //p" "$ADDON/build.yaml")
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          test -n "$version" && test -n "$base"
+          grep -q "^image: \"ghcr.io/$owner/{arch}-addon-$ADDON\"$" "$ADDON/config.yaml"
+          { echo "VERSION=$version"; echo "BASE=$base"; echo "IMAGE=ghcr.io/$owner/$ARCH-addon-$ADDON"; } >> "$GITHUB_ENV"
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Skip a version that is published already
+        run: |
+          if docker manifest inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
+            echo "$IMAGE:$VERSION exists"
+            echo "PUBLISHED=true" >> "$GITHUB_ENV"
+          fi
+      - name: Build
+        if: env.PUBLISHED != 'true'
+        run: |
+          docker build --build-arg "BUILD_FROM=$BASE" --build-arg "BUILD_ARCH=$ARCH" --build-arg "BUILD_VERSION=$VERSION" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            -t "$IMAGE:$VERSION" -t "$IMAGE:latest" "./$ADDON"
+      - name: The image starts
+        if: env.PUBLISHED != 'true'
+        run: docker run --rm --entrypoint python3 "$IMAGE:$VERSION" -c "import app.main"
+      - name: Push
+        if: env.PUBLISHED != 'true'
+        run: |
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:latest"

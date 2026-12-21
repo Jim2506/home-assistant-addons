@@ -4,7 +4,7 @@ import json
 import logging
 import threading
 
-from app import claude, config, importer, nutrition, state
+from app import claude, config, duplicates, importer, nutrition, state
 from app.db import q, run, tx
 from app.models import ImportIn
 from app.recipes import facts_json, known_ingredient_names, parse_recipe
@@ -44,8 +44,8 @@ def import_and_store(url, caption=None, collection=DEFAULT_COLLECTION, images=No
         raise RecipeImportError(str(e)) from e
     with tx() as c:
         rid = run(
-            c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,servings_guessed,facts) "
-               "VALUES(?,?,?,?,?,?,?,?)",
+            c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,servings_guessed,facts,tidied) "
+               "VALUES(?,?,?,?,?,?,?,?,1)",
             r["title"], r["servings"] or DEFAULT_SERVINGS, ensure_collection(c, collection), r.get("source_url") or url,
             json.dumps(r["ingredients"], ensure_ascii=False), json.dumps(r["steps"], ensure_ascii=False),
             int(not r["servings"]), facts_json(importer.facts_of(r)),
@@ -58,7 +58,10 @@ def import_and_store(url, caption=None, collection=DEFAULT_COLLECTION, images=No
         nutrition.fill_estimates([{"id": rid, "ingredients": r["ingredients"]}])
     except Exception as e:
         logging.getLogger("meal_planner.facts").warning("ingredient values after import failed: %s", e)
-    return {"id": rid, "title": r["title"], "warnings": r.get("warnings") or []}
+    warnings = r.get("warnings") or []
+    if dup := duplicates.similar_to(rid):  # decision 0068
+        warnings.append(f"Ähnlich wie „{dup['title']}“, vielleicht doppelt.")
+    return {"id": rid, "title": r["title"], "warnings": warnings}
 
 
 class ImportJobs:
@@ -137,18 +140,23 @@ state.import_jobs = ImportJobs()
 
 # --- Times and nutrition for saved recipes (decision 0033) ------------------------------------
 
-def determine_facts(r):
-    """Ask the model for a saved recipe's times and nutrition. For a recipe web page its recipe data
-    (often with times and nutrition) goes along; Instagram isn't fetched again (slow, often blocked)."""
-    page = None
+def source_page(r):
+    """The recipe data of a recipe's web page (schema.org), or None: Instagram isn't fetched again, a page
+    without such data or that is gone means estimating from the recipe alone."""
     url = r.get("source_url")
     if url and not importer.is_instagram(url):
         try:
             web = importer.fetch_web(url)
-            page = web["caption"] if web.get("method") == "schema.org" else None
-        except Exception:  # page gone or blocked: estimate from the recipe alone
+            return web["caption"] if web.get("method") == "schema.org" else None
+        except Exception:
             pass
-    facts = importer.facts_of(importer.estimate_facts(r, page))
+    return None
+
+
+def determine_facts(r):
+    """Ask the model for a saved recipe's times and nutrition. For a recipe web page its recipe data
+    (often with times and nutrition) goes along; Instagram isn't fetched again (slow, often blocked)."""
+    facts = importer.facts_of(importer.estimate_facts(r, source_page(r)))
     if not facts:
         raise RuntimeError("Das Modell hat keine Werte geliefert.")
     q("UPDATE recipes SET facts=? WHERE id=?", facts_json(facts), r["id"])
@@ -176,18 +184,23 @@ class FactsFiller:
         return [r["id"] for r in rows if r["facts"] is None or nutrition.needs_estimates(r, *values)]
 
     def status(self):
-        """Polled every few seconds during a run: the recipes are scanned only when no run is going (MP-5)."""
+        """Polled every few seconds during a run: the recipes are scanned only when no run is going (MP-5).
+        batch: the run through the Batch API, batch_result: what its latest batch brought (decision 0069)."""
+        batch = {"batch": state.batches.status("facts"), "batch_result": state.batches.last.get("facts")}
         with self.lock:
             if self.state["running"]:
-                return {**self.state, "missing": self.state["total"] - self.state["done"]}
+                return {**self.state, "missing": self.state["total"] - self.state["done"], **batch}
         missing = len(self.incomplete())
         with self.lock:
-            return {**self.state, "missing": missing}
+            return {**self.state, "missing": missing, **batch}
 
-    def start(self):
+    def start(self, batch=False):
+        """Fill in now, one recipe after the other, or (batch) through the Batch API; not while either runs."""
         with self.lock:
-            if self.state["running"]:
+            if self.state["running"] or state.batches.status("facts"):
                 return
+            if batch:
+                return state.batches.start("facts", self.incomplete())
             ids = self.incomplete()
             self.state = {"running": bool(ids), "done": 0, "failed": 0, "total": len(ids), "error": None}
             if ids:

@@ -1359,16 +1359,19 @@ def test_fill_facts_doesnt_fetch_instagram_and_reports_failures(client, monkeypa
     assert client.post("/api/recipes/999/facts").status_code == 404
 
 
+NO_BATCH = {"batch": None, "batch_result": None}  # no run through the Batch API (decision 0069)
+
+
 def test_fill_all_missing_facts_in_the_background(client, monkeypatch):
     monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {"prep_minutes": len(r["title"])})
     monkeypatch.setattr(importer, "estimate_ingredients", fake_estimates)
     ids = [client.post("/api/recipes", json=manual(title=t)).json()["id"] for t in ("A", "Bb")]
     fertig = client.post("/api/recipes", json=manual(title="Fertig", facts=FACTS)).json()["id"]
     nutrition.fill_estimates([client.get(f"/api/recipes/{fertig}").json()])
-    assert client.get("/api/facts").json() == {"missing": 2, "running": False, "done": 0, "failed": 0, "total": 0, "error": None}
+    assert client.get("/api/facts").json() == {"missing": 2, "running": False, "done": 0, "failed": 0, "total": 0, "error": None, **NO_BATCH}
     assert client.post("/api/facts").json()["total"] == 2
     state.facts_filler.join()
-    assert client.get("/api/facts").json() == {"missing": 0, "running": False, "done": 2, "failed": 0, "total": 2, "error": None}
+    assert client.get("/api/facts").json() == {"missing": 0, "running": False, "done": 2, "failed": 0, "total": 2, "error": None, **NO_BATCH}
     assert [client.get(f"/api/recipes/{i}").json()["facts"]["prep_minutes"] for i in ids] == [1, 2]
 
 

@@ -51,6 +51,9 @@ meal_planner/
   app/updater.py           keeps yt-dlp current inside the running add-on
   app/todo_sync.py         two-way sync of the shopping list with an HA to-do list
   app/similar.py           suggestions of probably identical ingredient names
+  app/tidy.py              older recipes' ingredients with today's rules: proposal, saving with links carried over, bulk run (0068)
+  app/duplicates.py        recipes that are probably the same: title or ingredients (0068)
+  app/batches.py           the bulk runs through the Message Batches API, kept in settings across restarts (0070)
   app/names.py             name_key(): the one way ingredient and item names are compared (0063)
   app/ideas.py             what to cook: suggestion ranking, recipes for what is at home, filling a week, swapping (0064)
   app/products.py          recipe nutrition from ingredients (Open Food Facts is in off.py)
@@ -116,7 +119,7 @@ pytest -m ui        # browser tests, as above
 - Lint: `ruff check .` from the repository root (`pip install -r tools/requirements-lint.txt`); CI runs it ([0061](.docs/decisions/0061-repository-upkeep.md)).
 - Deprecation warnings fail the tests (`filterwarnings` in `pytest.ini`): fix our call, or add a narrow `ignore` for a third-party package there ([0060](.docs/decisions/0060-outside-services-and-dependencies.md)).
 - Dependencies: change pins in `requirements*.in`, then run `tools/lock-requirements.sh` (Docker); `tests/test_addon.py` fails if a lock file is stale. [.github/workflows/audit.yml](.github/workflows/audit.yml) runs `pip-audit` weekly and on requirement changes ([0047](.docs/decisions/0047-locked-dependencies.md)).
-- CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs `ruff check .`, `pytest` under `coverage` (fails below 93 % / 92 %) and `pytest -m ui` (Chromium, `UI_BROWSER_CHANNEL=""`) for both add-ons on every push and pull request, plus the add-on linter and a `docker build` whose image must answer `api/health`. Live tests stay local.
+- CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs `ruff check .`, `pytest` under `coverage` (fails below 93 % / 92 %) and `pytest -m ui` (Chromium, `UI_BROWSER_CHANNEL=""`) for both add-ons on every push and pull request, plus the add-on linter and a `docker build` whose image must answer `api/health`. Live tests stay local. On `main`, [.github/workflows/publish.yml](.github/workflows/publish.yml) builds both add-ons for every architecture and pushes them to GHCR, which HA downloads (`image:` in `config.yaml`; a version is published once, [0070](.docs/decisions/0070-batch-api-and-prebuilt-images.md)).
 
 ## Frontend conventions
 

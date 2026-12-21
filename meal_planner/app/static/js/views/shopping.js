@@ -37,7 +37,7 @@ function build() {
 
   const itemRow = (g) => html`
     <label class="row ${g.checked ? 'done' : ''}">
-      <input type="checkbox" data-change="checkItem" data-keys="${JSON.stringify(g.keys)}" ${g.checked ? html`checked` : ''}>
+      <input type="checkbox" data-change="checkItem" data-keys="${JSON.stringify(g.keys)}" data-name="${g.name}" ${g.checked ? html`checked` : ''}>
       <span>${g.name}${g.pending ? html` <small class="mut pending" title="noch nicht übertragen">${icon('pending')}</small>` : ''}${g.note ? html`<small class="note">${g.note}</small>` : ''}${g.product ? html`
         <small class="product-name">${icon('product')}${productName(g.product)}</small>` : ''}</span>
       <span class="q">${g.quantity}</span>
@@ -143,8 +143,15 @@ function change(...ops) {
 // A checked item stays where it is for a moment before it moves to "Erledigt", so rows don't shift under the
 // thumb during fast check-offs; ticking it again meanwhile takes it back without a change (review UX-13).
 const CHECK_DELAY_MS = 600;
+const UNDO = 'Rückgängig';
 const checking = new Map(); // data-keys -> { el, timer }
-const checkNow = (el) => change(...JSON.parse(el.dataset.keys).map(([name, unit]) => ({ k: 'check', name, unit, checked: el.checked })));
+const checkOps = (el, checked) => JSON.parse(el.dataset.keys).map(([name, unit]) => ({ k: 'check', name, unit, checked }));
+// A tick that went through can be taken back from the toast, also a mistap noticed later (decision 0067).
+const checkNow = (el) => {
+  const checked = el.checked;
+  change(...checkOps(el, checked));
+  if (checked) toast(`„${el.dataset.name}“ abgehakt`, { action: UNDO, run: () => change(...checkOps(el, false)) });
+};
 on('checkItem', (el) => {
   const id = el.dataset.keys;
   if (checking.has(id)) {
@@ -177,7 +184,6 @@ on('addItem', () => {
   $('#n')?.focus(); // the keyboard stays open for the next item
 });
 // What "clear checked" removed is kept for undo, which works offline too (decision 0048).
-const UNDO = 'Rückgängig';
 on('clearChecked', () => {
   const items = list.current().data.items.filter((i) => i.checked).map(({ id, pending, ...item }) => item);
   change({ k: 'clear' });

@@ -408,6 +408,23 @@ def test_a_checked_item_stays_in_place_for_a_moment(open_page, client):
     checked = {i["name"]: i["checked"] for i in client.get("/api/shopping").json()["items"]}
     assert checked == {"Brot": 1, "Milch": 0}
 
+
+def test_a_tick_can_be_taken_back_from_the_toast(open_page, client):
+    """Decision 0067: also a mistap noticed after the moment the row stays in place."""
+    client.post("/api/shopping", json={"name": "Brot"})
+    pg = open_page()
+    pg.click("nav >> text=Einkaufsliste")
+    row(pg, "Brot").locator("input").check()
+    expect(pg.locator("#toast")).to_contain_text("„Brot“ abgehakt")
+    expect(row(pg, "Brot")).to_have_class(re.compile(r"\bdone\b"))
+    pg.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(row(pg, "Brot")).not_to_have_class(re.compile(r"\bdone\b"))
+    for _ in range(50):
+        if client.get("/api/shopping").json()["items"][0]["checked"] == 0:
+            break
+        pg.wait_for_timeout(100)
+    assert client.get("/api/shopping").json()["items"][0]["checked"] == 0
+
 def test_offline_changes_are_queued_and_synced(open_page, client):
     rid = seed_recipe(client)
     pid = client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid}).json()["id"]
@@ -1219,6 +1236,33 @@ def test_timer_that_ended_while_closed_rings_on_return(open_page):
     assert pg.evaluate("localStorage.getItem('cookTimers')") is None
 
 
+def test_a_timer_started_on_another_device_runs_here_too(open_page, client):
+    """Decision 0067: the page takes the server's timers when it opens and every few seconds; one stopped
+    on the other device goes away here."""
+    client.put("/api/timers/kitchen-tablet-1", json={"seconds": 600, "label": "10 Min.", "recipe": "Linsensuppe"})
+    pg = open_page()
+    expect(pg.locator("#timerbar .timer")).to_contain_text(re.compile(r"^\s*(10:00|9:5\d)\s*$"))
+    client.delete("/api/timers/kitchen-tablet-1")
+    pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")  # as when coming back to the app
+    expect(pg.locator("#timerbar")).to_be_hidden()
+
+
+def test_a_timer_started_here_is_on_the_server(open_page, client):
+    client.post("/api/recipes", json={"title": "Reis", "servings": 2, "steps": ["Reis 20 Minuten quellen lassen"],
+                                      "ingredients": [{"name": "Reis", "amount": 200, "unit": "g"}]})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    pg.click("dialog >> text=Timer 20 Min.")
+    for _ in range(50):
+        if client.get("/api/timers").json()["timers"]:
+            break
+        pg.wait_for_timeout(100)
+    [t] = client.get("/api/timers").json()["timers"]
+    assert (t["label"], t["recipe"]) == ("20 Min.", "Reis") and 1190 < t["seconds"] <= 1200
+
+
 def test_to_taste_next_to_an_amount(open_page, client):
     for title, amount in (("Tabouleh", 1), ("Suppe", None)):
         rid = seed_recipe(client, title, ingredients=[{"name": "Petersilie", "amount": amount, "unit": "Bund", "category": "Obst & Gemüse"}])
@@ -1361,7 +1405,7 @@ def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch
     hint = pg.locator("#factsfill")
     expect(hint).to_contain_text("2 Rezepte ohne vollständige Zeiten und Nährwerte")
     pg.click("#factsfill >> text=Ermitteln")
-    pg.click("#ask button[value=ok]")
+    pg.click("#dlg .actions >> text=Jetzt")
     expect(pg.locator("#toast")).to_contain_text("Zeiten und Nährwerte für 2 Rezepte ermittelt.", timeout=10000)
     expect(hint).to_be_empty()
     assert all(r["facts"]["prep_minutes"] == 10 for r in client.get("/api/recipes").json())
@@ -1863,6 +1907,24 @@ def test_js_planned_kcal_of_a_day_and_the_product_in_the_shared_list(js):
         ([{**item, "product": None}], "Einkaufsliste\n\nKühlregal\n• Frischkäse – 200 g")])
 
 
+def test_js_timers_of_other_devices_are_merged(js):
+    """Decision 0067: added, moved to the server's end, dropped when stopped elsewhere; one about to end, one the
+    server doesn't know yet and one shared before the add-on restarted (to be sent again) stay."""
+    mine = {"id": 1, "key": "a", "label": "10 Min.", "end": 600_000, "shared": "i1"}
+    on = lambda *timers: {"instance": "i1", "timers": list(timers)}
+    check_table(js, "views/cook.js", "mergeTimers", [
+        ([], on({"key": "b", "label": "5 Min.", "recipe": "Reis", "seconds": 300}), 0, 7,
+         [{"id": 7, "key": "b", "label": "5 Min.", "recipe": "Reis", "end": 300_000, "shared": "i1"}]),
+        ([mine], on({"key": "a", "label": "10 Min.", "recipe": "", "seconds": 599.5}), 0, 2, [mine]),  # the request's delay
+        ([mine], on({"key": "a", "label": "10 Min.", "recipe": "", "seconds": 300}), 0, 2, [{**mine, "end": 300_000}]),
+        ([mine], on(), 0, 2, []),  # stopped on the other device
+        ([mine], on(), 599_000, 2, [mine]),  # ended there a moment earlier: rings here too
+        ([{**mine, "shared": False}], on(), 0, 2, [{**mine, "shared": False}]),  # not on the server yet
+        ([mine], {"instance": "i2", "timers": []}, 0, 2, [{**mine, "shared": False}]),  # the add-on restarted
+        ([{"id": 1, "label": "alt", "end": 5000}], on(), 0, 2, [{"id": 1, "label": "alt", "end": 5000}]),  # from before 0062
+    ])
+
+
 def test_js_html_escapes_what_it_puts_in(js):
     check_table(js, "format.js", "html", [
         (["<b>", "</b>"], '<i>&"', "<b>&lt;i&gt;&amp;&quot;</b>"),
@@ -1891,3 +1953,91 @@ def test_js_shopping_queue_applies_to_the_cached_list(js):
     items = js("shopping-store.js", "current")["data"]["items"]
     assert [(i["name"], i["unit"], i["checked"], i.get("pending")) for i in items] == [
         ("Milch", None, 0, None), ("Brot", None, 0, 1), ("Milch", "l", 1, 1)]  # the unchecked Milch wasn't cleared: not restored twice
+
+
+# --- Older recipes with today's rules, possible duplicates (decision 0068) -------------------------
+
+TIDY_ANSWER = {"Knoblauchzehen": {"name": "Knoblauch", "note": None, "prep": "gehackt", "category": "Obst & Gemüse"}}
+
+
+def test_the_editor_tidies_the_ingredients_for_review(open_page, client, monkeypatch):
+    from app import importer
+    monkeypatch.setattr(importer, "tidy_ingredients", lambda ings, known=(): [TIDY_ANSWER.get(i["name"]) for i in ings])
+    rid = seed_recipe(client, "Pesto", ingredients=[
+        {"name": "Knoblauchzehen", "amount": 2, "unit": "Stk.", "category": "Sonstiges"},
+        {"name": "Basilikum", "amount": 1, "unit": "Bund", "category": "Obst & Gemüse"}])
+    db.q("UPDATE recipes SET tidied=0")
+    client.put("/api/pantry", json={"name": "Knoblauchzehen", "have": True})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    pg.click("dialog >> text=Aufräumen")
+    expect(pg.locator("#eth")).to_have_text("1 Zutat geändert. Bitte prüfen und speichern.")
+    first = pg.locator("#ei .ing").nth(0)
+    expect(first.locator(".in")).to_have_value("Knoblauch")
+    expect(first.locator(".ia")).to_have_value("2")
+    expect(first.locator(".ip")).to_have_value("gehackt")
+    expect(pg.locator("#ei .ing")).to_have_count(2)
+    assert client.get(f"/api/recipes/{rid}").json()["ingredients"][0]["name"] == "Knoblauchzehen"  # not saved yet
+    pg.click("#dlg .actions >> text=Speichern")  # the hint above says "speichern" too
+    expect(pg.locator("#dlg .ingredients")).to_contain_text("Knoblauch")
+    assert [i["name"] for i in client.get(f"/api/recipes/{rid}").json()["ingredients"]] == ["Knoblauch", "Basilikum"]
+    assert db.q("SELECT tidied FROM recipes") == [{"tidied": 1}]
+    assert client.get("/api/pantry").json() == ["Knoblauch", "Knoblauchzehen"]
+
+
+def test_older_recipes_are_tidied_from_the_ingredients_page(open_page, client, monkeypatch):
+    from app import importer
+    monkeypatch.setattr(importer, "tidy_ingredients", lambda ings, known=(): [TIDY_ANSWER.get(i["name"]) for i in ings])
+    for title in ("Pesto", "Aioli"):
+        seed_recipe(client, title, ingredients=[{"name": "Knoblauchzehen", "amount": 2, "unit": "Stk."}])
+    db.q("UPDATE recipes SET tidied=0")
+    pg = open_page()
+    pg.click("nav >> text=Sammlungen")
+    pg.click("text=Zutaten und Vorrat")
+    expect(pg.locator("#tidy")).to_contain_text("2 Rezepte stammen von früher.")
+    pg.click("#tidy button")
+    pg.click("#dlg .actions >> text=Jetzt")
+    expect(pg.locator("#toast")).to_contain_text("2 Rezepte aufgeräumt, 2 Zutaten geändert.", timeout=10000)
+    expect(pg.locator("#tidy")).to_be_empty()
+    expect(pg.locator("#il")).to_contain_text("Knoblauch")
+    expect(pg.locator("#il")).not_to_contain_text("Knoblauchzehen")
+
+
+def test_possible_duplicates_are_shown_and_can_be_kept(open_page, client):
+    seed_recipe(client, "Linsensuppe")
+    seed_recipe(client, "Linsensuppe!", ingredients=[{"name": "Linsen", "amount": 200, "unit": "g"}])
+    seed_recipe(client, "Salat")
+    pg = open_page()
+    pg.click("nav >> text=Sammlungen")
+    expect(pg.locator("#dupes")).to_contain_text("Ein Rezept ist vielleicht doppelt")
+    pg.click("#dupes >> text=Ansehen")
+    pair = pg.locator("dialog .dupe-pair")
+    expect(pair).to_have_count(1)
+    expect(pair).to_contain_text("gleicher Titel")
+    expect(pair.locator(".dupe span")).to_have_text(["Linsensuppe", "Linsensuppe!"])
+    pg.click("dialog >> text=Kein Duplikat")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    expect(pg.locator("#dupes")).to_be_empty()
+    assert client.get("/api/recipes/duplicates").json() == []
+
+
+def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatch):
+    from app import claude
+    rid = seed_recipe(client, "Suppe")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(claude, "submit_batch", lambda requests: "msgbatch_1")
+    monkeypatch.setattr(claude, "batch_status", lambda bid: "ended")
+    monkeypatch.setattr(claude, "batch_results", lambda bid, missing: {
+        f"save_facts-{rid}": {"prep_minutes": 10, "cook_minutes": 5},
+        "save_values-0": {"ingredients": [{"name": n, "kcal": 80, "grams_per_unit": []} for n in ("Kartoffeln", "Sahne")]}})
+    pg = open_page()
+    pg.click("#factsfill >> text=Ermitteln")
+    expect(pg.locator("#dlg")).to_contain_text("Im Batch kostet es die Hälfte.")
+    pg.click("#dlg .actions >> text=Im Batch")
+    expect(pg.locator("#factsfill")).to_contain_text("Zeiten und Nährwerte für 1 Rezept im Batch angefragt")
+    state.batches.check()  # the add-on looks every minute
+    pg.reload()
+    expect(pg.locator("#factsfill")).to_be_empty()
+    assert client.get(f"/api/recipes/{rid}").json()["facts"]["prep_minutes"] == 10
