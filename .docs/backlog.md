@@ -18,10 +18,11 @@ Out of scope: prices/offers, product images.
 
 Proposed improvements, not scheduled. ★ = recommended next. Move an item to a decision record when it is built.
 
-- **Year in review** across both add-ons (asked for 2026-12-21), e.g. as a page at the turn of the year:
+- **Year in review** across both add-ons (asked for 2026-12-21). Decided (2026-12-22): **private** per person, and **only shown for a while at the end of the year** (e.g. from mid-December into early January; the exact window is still open), not all year round:
   - Essensplaner, from the plan (past days count as cooked, as "Zuletzt gekocht" does): the most cooked dishes, new recipes tried, favourite collections and tags, how much meat and fish (ingredients of "Fleisch & Fisch", in grams where the units allow), time spent cooking (`facts` working and cooking time per planned meal), meals planned vs. days without a plan.
   - Ernährungstagebuch, per person: average kcal and macros against the goals, most eaten products, weight change, how many meals came from the Essensplaner ("Gegessen?").
-  - Open: whether it lives in each add-on or in one view over the link (0042), and whether it is shared in the household or private per person (the diary is private).
+  - Private: each HA user sees only their own review. The Essensplaner's numbers belong to the household and show the same in everyone's review; the diary's are that person's alone and never reach anyone else.
+  - Open: whether it lives in each add-on or in one view over the link (0042).
 
 The review of 2026-12-20 is worked off completely (decisions [0044](decisions/0044-security-boundaries.md) to [0063](decisions/0063-internals.md)).
 
