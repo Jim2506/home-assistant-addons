@@ -283,6 +283,35 @@ def test_barcode_from_photo(client, monkeypatch):
     assert r.status_code == 422 and "eintippen" in r.json()["detail"]
 
 
+def test_plan_entries_carry_the_kcal_of_a_portion(client):
+    """Decision 0066: the planner adds them up per day."""
+    day = "2026-12-21"
+    given = client.post("/api/recipes", json=recipe_body(("Nudeln", None, None), facts={"nutrition": {"kcal": 640}})).json()["id"]
+    pid = client.post("/api/products", json=product_body()).json()["id"]
+    client.put("/api/ingredients/product", json={"name": "Frischkäse", "product_id": pid})
+    calc = client.post("/api/recipes", json=recipe_body(("Frischkäse", 200, "g"), servings=4) | {"title": "Brot"}).json()["id"]
+    none = client.post("/api/recipes", json=recipe_body(("Gewürz", None, None)) | {"title": "Ohne"}).json()["id"]
+    for rid in (given, calc, none):
+        client.post("/api/plan", json={"day": day, "recipe_id": rid})
+    client.post("/api/plan", json={"day": day, "title": "Essen bei Oma"})
+    got = {e["title"]: e["kcal"] for e in client.get(f"/api/plan?start={day}&days=1").json()}
+    assert got == {"Nudeln": 640, "Brot": 50, "Ohne": None, "Essen bei Oma": None}  # 200 g at 100 kcal / 100 g, 4 servings
+
+
+def test_the_shopping_list_shows_the_linked_product(client):
+    """Decision 0066: the product to buy under the item, from the ingredient's link."""
+    rid = client.post("/api/recipes", json=recipe_body(("Frischkäse", 200, "g"), ("Nudeln", 500, "g"))).json()["id"]
+    pid = client.post("/api/products", json=product_body()).json()["id"]
+    client.put("/api/ingredients/product", json={"name": "frischkäse", "product_id": pid})
+    client.post("/api/shopping/recipes", json={"recipe_id": rid})
+    client.post("/api/shopping", json={"name": "FRISCHKÄSE"})
+    items = client.get("/api/shopping").json()["items"]
+    assert [(i["name"], i["product"]) for i in items if i["product"]] == [
+        ("Frischkäse", {"id": pid, "name": "Frischkäse light", "brand": "Exquisa", "image": None}),
+        ("FRISCHKÄSE", {"id": pid, "name": "Frischkäse light", "brand": "Exquisa", "image": None})]
+    assert next(i for i in items if i["name"] == "Nudeln")["product"] is None
+
+
 def test_linked_product_changes_the_recipe_nutrition(client, monkeypatch):
     monkeypatch.setattr(importer, "estimate_ingredients", fake_estimates)
     rid = client.post("/api/recipes", json=recipe_body(("Frischkäse", 200, "g"), ("Nudeln", 200, "g"))).json()["id"]

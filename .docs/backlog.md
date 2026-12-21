@@ -38,11 +38,6 @@ Import and engineering:
 7. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
 8. **Prebuilt multi-arch images on GHCR** (`image:` in `config.yaml`, [0056](decisions/0056-ha-base-image-and-apparmor.md)), so HA downloads the add-on instead of building it on the device.
 
-Ernährungstagebuch and the link (open from [nutrition-tracking.md](nutrition-tracking.md); suggested as the next batch):
-
-9. ★ **Planned kcal per day** in the Essensplaner's planner ("ca. 1.850 kcal geplant").
-10. ★ **The linked product on the shopping list**, under the ingredient.
-
 The review of 2026-12-20 is worked off completely (decisions [0044](decisions/0044-security-boundaries.md) to [0063](decisions/0063-internals.md)).
 
 Considered and dropped: offering matching recipes when an item is added to the list by hand (too clever for its use), a full offline app (the app can't open without a connection to HA anyway), per-store aisle layouts (stores differ, [0030](decisions/0030-kitchen-batch-2.md)).
@@ -62,7 +57,6 @@ Roughly by priority.
 - Cooking timers show only on the device that started them; with the blueprint "Timer abgelaufen" the phone is notified when one ends, also with the app closed ([0062](decisions/0062-timers-and-polish.md)). They are lost when the add-on restarts.
 - Times and nutrition are often estimates by the model (marked "geschätzt"); the nutrition of recipes from Instagram is rarely in the caption. Linked products ([0034](decisions/0034-products-and-ingredient-nutrition.md)) make the calculated values exact where they are used.
 - Live barcode scanning needs `BarcodeDetector` and camera permission in the Companion app; not yet verified on the household's phones.
-- The shopping list doesn't show the linked product yet; the planner has no day total yet (see [nutrition-tracking.md](nutrition-tracking.md)).
 
 ## Shopping list
 

@@ -80,7 +80,7 @@ When both add-ons are installed, they find each other through the Supervisor and
 - **Gegessen?** in the Essensplaner's planner (and the cooking mode) records a portion of the planned recipe in the tracker, for the person tapping it. Entries without recipe ([0035](decisions/0035-plan-entries-without-recipe.md)) can be recorded as a quick entry.
 - **Meine Rezepte** in the tracker lists the Essensplaner's recipes with their calculated nutrition per portion.
 - **Products:** the Essensplaner's ingredient links and recipe nutrition use the tracker's products. The products from Essensplaner 0.24.0 move to the tracker once, with their links.
-- Later: the planner's day total ("ca. 1.850 kcal geplant") and the linked product under an ingredient on the shopping list.
+- The planner's day total ("ca. 1.850 kcal") and the linked product under an item on the shopping list ([0066](decisions/0066-day-kcal-and-list-products.md)).
 
 ## Home Assistant
 

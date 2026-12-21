@@ -60,6 +60,19 @@ const meal = (p) => (p.recipe_id == null ? freeMeal(p) : html`
       title="Ändern oder entfernen" aria-label="${p.title} ändern oder entfernen">${icon('more')}</button>
   </div>`);
 
+// Planned kcal of a day (decision 0066): one portion of each meal, as one person eats it. "mind." when a meal
+// has no values (an entry without recipe, a recipe without nutrition).
+export function dayKcalText(meals) {
+  const known = meals.filter((p) => p.kcal != null);
+  if (!known.length) return '';
+  const total = Math.round(known.reduce((s, p) => s + p.kcal, 0) / 10) * 10;
+  return `${known.length < meals.length ? 'mind.' : 'ca.'} ${total.toLocaleString('de-DE')} kcal`;
+}
+const dayKcal = (meals) => {
+  const text = dayKcalText(meals);
+  return text ? html`<small class="day-kcal" title="Geplant pro Person: eine Portion jeder Mahlzeit">${text}</small>` : '';
+};
+
 registerView('plan', async () => {
   // The week before is loaded too: an empty week can take it over.
   const [both, ate] = await Promise.all([api(`plan?start=${iso(addDays(state.week, -7))}&days=14`),
@@ -93,6 +106,7 @@ registerView('plan', async () => {
       <section class="day ${day === today ? 'today' : ''} ${meals.length ? '' : 'empty-day'}">
         <div class="day-hd">
           <h4>${dayName(d)} <span>${dayDate(d)}</span>${day === today ? html` <em>Heute</em>` : ''}</h4>
+          ${dayKcal(meals)}
           <button class="icon-btn" data-act="planDialog" data-day="${day}" title="Essen planen" aria-label="Essen planen am ${long(d)}">${icon('plus')}</button>
         </div>
         ${meals.map(meal)}

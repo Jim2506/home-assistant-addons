@@ -38,7 +38,8 @@ function build() {
   const itemRow = (g) => html`
     <label class="row ${g.checked ? 'done' : ''}">
       <input type="checkbox" data-change="checkItem" data-keys="${JSON.stringify(g.keys)}" ${g.checked ? html`checked` : ''}>
-      <span>${g.name}${g.pending ? html` <small class="mut pending" title="noch nicht übertragen">${icon('pending')}</small>` : ''}${g.note ? html`<small class="note">${g.note}</small>` : ''}</span>
+      <span>${g.name}${g.pending ? html` <small class="mut pending" title="noch nicht übertragen">${icon('pending')}</small>` : ''}${g.note ? html`<small class="note">${g.note}</small>` : ''}${g.product ? html`
+        <small class="product-name">${icon('product')}${productName(g.product)}</small>` : ''}</span>
       <span class="q">${g.quantity}</span>
     </label>`;
   const groups = groupItems(items);
@@ -78,11 +79,13 @@ function build() {
 
 // "Liste teilen" (decision 0064): what is still to buy as plain text, by category, for someone without
 // Home Assistant. The phone's share sheet where there is one, else the clipboard.
+const productName = (p) => (p.brand ? `${p.brand} ${p.name}` : p.name);
+
 export function listText(items) {
   const open = groupItems(items).filter((g) => !g.checked);
   const categories = [...new Set(open.map((g) => g.category))];
   return ['Einkaufsliste', ...categories.flatMap((c) => ['', c, ...open.filter((g) => g.category === c)
-    .map((g) => `• ${g.name}${g.note ? ` (${g.note})` : ''}${g.quantity ? ` – ${g.quantity}` : ''}`)])].join('\n');
+    .map((g) => `• ${g.name}${g.note ? ` (${g.note})` : ''}${g.quantity ? ` – ${g.quantity}` : ''}${g.product ? ` · ${productName(g.product)}` : ''}`)])].join('\n');
 }
 on('shareList', async () => {
   const text = listText(list.current().data.items);
@@ -126,6 +129,7 @@ function groupItems(items) {
       checked: members.every((i) => i.checked),
       note: [...new Set(members.flatMap((i) => (i.note ? i.note.split(', ') : [])))].join(', '),
       pending: members.some((i) => i.pending),
+      product: members.find((i) => i.product)?.product || null, // the linked product to buy (decision 0066)
     };
   });
 }

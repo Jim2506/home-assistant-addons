@@ -6,9 +6,11 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 
 from app import ideas
-from app.db import run, tx
+from app.db import q, run, tx
 from app.models import PlanCopyIn, PlanFillIn, PlanIn, PlanMoveIn, PlanSwapIn, unique_names
+from app.nutrition import known_values, with_nutrition
 from app.plan import insert_plan, plan_entries, set_thaw
+from app.recipes import parse_recipe
 from app.shopping import rebuild_list
 
 router = APIRouter()
@@ -16,8 +18,22 @@ router = APIRouter()
 
 @router.get("/api/plan")
 def get_plan(start: date, days: Annotated[int, Query(ge=1, le=62)] = 7):
-    """Plan entries in range (see plan_rows); thaw: names of ingredients in the freezer (decision 0036)."""
-    return plan_entries(start, days)
+    """Plan entries in range (see plan_rows); thaw: names of ingredients in the freezer (decision 0036);
+    kcal: of one portion of the recipe, for the day total (decision 0066), None if unknown."""
+    return with_kcal(plan_entries(start, days))
+
+
+def with_kcal(entries):
+    ids = sorted({e["recipe_id"] for e in entries if e["recipe_id"]})
+    kcal = {}
+    if ids:
+        known = known_values()
+        for r in q(f"SELECT * FROM recipes WHERE id IN ({','.join('?' * len(ids))})", *ids):
+            values = with_nutrition(parse_recipe(r), known)["nutrition"] or {}
+            kcal[r["id"]] = values.get("kcal")
+    for e in entries:
+        e["kcal"] = kcal.get(e["recipe_id"])
+    return entries
 
 
 @router.post("/api/plan")

@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 from app.db import run, tx
 from app.models import CheckByKeyIn, ItemIn, ListRecipeIn, ListServingsIn, PantryIn, RangeIn, RestoreIn
 from app.names import name_key
+from app.nutrition import linked_products, product_label
 from app.shopping import (CAT_ORDER, FREQUENT_LIMIT, FREQUENT_MIN, ITEM_COLUMNS, LIST_RECIPE_COLUMNS, excluded_json,
                           pantry_list, pantry_names, rebuild_list, remember_manual, removed_recipes, restore_state)
 
@@ -37,6 +38,9 @@ def shopping():
     for r in recipes_on_list:
         r["excluded"] = json.loads(r["excluded"] or "[]")
         reminder.update((k, staples[k]) for k in r["excluded"] if k in staples)
+    linked = linked_products()  # the product to buy, shown under the item (decision 0066)
+    for i in items:
+        i["product"] = product_label(linked.get(name_key(i["name"])))
     return {"recipes": recipes_on_list, "items": items,
             "pantry": sorted(reminder.values(), key=str.casefold), "frequent": frequent}
 

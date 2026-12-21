@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.0
+
+- Planner: each day shows the planned kcal per person, one portion of each meal ("ca. 1.850 kcal"; "mind. …" when a meal has no values).
+- Shopping list: an item whose ingredient is linked to a product shows that product under its name (e.g. "Exquisa Frischkäse light"), also in the shared text.
+
 ## 0.29.0
 
 - "Sichern und wiederherstellen" now saves everything: besides recipes, collections, pantry and products also the plan (with meals, leftovers and freezer marks), the shopping list with what is checked, the nutrition estimates of the ingredients and the items often added by hand. Restoring still only adds what isn't there yet; older backup files still work.
