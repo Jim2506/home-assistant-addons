@@ -1,18 +1,16 @@
 name: Essensplaner
-version: "0.27.6"
+version: "0.27.7"
 slug: meal_planner
 description: Rezepte aus Instagram importieren, Wochenplaner und Einkaufsliste
 url: https://github.com/Jim2506/home-assistant-addons
 arch: [amd64, aarch64]
 ingress: true
-watchdog: "http://[HOST]:[PORT:8099]/api/health"  # restarted if it stops answering (decision 0046)
 init: false  # the base image's s6-overlay is the init (decision 0056)
 backup: cold  # stopped while HA backs up /data, so the SQLite file is copied whole (decision 0046)
 homeassistant_api: true  # share listener (mobile_app.share events, notifications), to-do sync, plan sensors
 services:
   - mqtt:want  # the sensors as MQTT entities when the Mosquitto add-on is there (decision 0055)
 hassio_api: true  # finds the Ernährungstagebuch of the same repository (add-on info, decision 0042)
-ingress_port: 8099
 panel_icon: mdi:food
 panel_title: Essensplaner
 panel_admin: false  # every HA user sees the panel, not only administrators

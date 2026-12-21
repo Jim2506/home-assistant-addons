@@ -23,12 +23,22 @@ def test_supervisor_api_to_find_the_other_add_on():
     assert not re.search(r"^hassio_role:", config, re.M)  # the default role is enough
 
 
-def test_fits_home_assistant():
-    """Watchdog on the health check, cold backup of the SQLite file, s6-overlay as init, English option
-    labels and icons (decisions 0046, 0056)."""
+PORT = 8099  # HA's default ingress_port: the linter wants it left out of config.yaml (decision 0059)
+
+
+def test_the_default_ingress_port():
     config = (ADDON / "config.yaml").read_text(encoding="utf-8")
-    port = re.search(r"^ingress_port: (\d+)$", config, re.M)[1]
-    assert re.search(rf'^watchdog: "http://\[HOST\]:\[PORT:{port}\]/api/health"( +#.*)?$', config, re.M)
+    assert not re.search(r"^ingress_port:", config, re.M)
+    assert f'"--port", "{PORT}"' in (ADDON / "Dockerfile").read_text(encoding="utf-8")
+
+
+def test_fits_home_assistant():
+    """A Docker health check on api/health (the store's linter refuses config.yaml's watchdog), cold backup
+    of the SQLite file, s6-overlay as init, English option labels and icons (decisions 0046, 0056, 0059)."""
+    config = (ADDON / "config.yaml").read_text(encoding="utf-8")
+    assert not re.search(r"^watchdog:", config, re.M)
+    assert "HEALTHCHECK" in (ADDON / "Dockerfile").read_text(encoding="utf-8")
+    assert f"127.0.0.1:{PORT}/api/health" in (ADDON / "Dockerfile").read_text(encoding="utf-8")
     assert re.search(r"^backup: cold\b", config, re.M)
     assert re.search(r"^init: false\b", config, re.M)  # s6-overlay of the base image is PID 1 (decision 0056)
     assert re.search(r"^url: https://github\.com/", config, re.M)

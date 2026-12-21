@@ -77,18 +77,24 @@ jobs:
           path: ./${{ matrix.addon }}
       - name: Build the image HA builds
         run: docker build --build-arg BUILD_VERSION=ci-check -t addon ./${{ matrix.addon }}
-      - name: The image starts, answers the watchdog's health check, and the app sees the container's environment
+      - name: The image starts, the app sees the container's environment, and Docker's health check passes
         # The version comes from the environment: s6-overlay starts the CMD with an empty one unless
         # with-contenv passes it on (decision 0058), and then SUPERVISOR_TOKEN and TZ would be missing too.
+        # The image's HEALTHCHECK (decision 0059) runs every 3 s here instead of every 30 s.
         run: |
-          docker run -d --name addon -p ${{ matrix.port }}:${{ matrix.port }} addon
+          docker run -d --name addon --health-interval=3s --health-start-period=5s -p ${{ matrix.port }}:${{ matrix.port }} addon
           for i in $(seq 1 30); do
-            if curl -fsS -D headers.txt http://localhost:${{ matrix.port }}/api/health; then
-              grep -i "^x-addon-version: ci-check" headers.txt && exit 0
-              cat headers.txt
-              exit 1
-            fi
+            curl -fsS -D headers.txt http://localhost:${{ matrix.port }}/api/health && break
             sleep 1
           done
-          docker logs addon
+          if ! grep -i "^x-addon-version: ci-check" headers.txt; then
+            cat headers.txt || true
+            docker logs addon
+            exit 1
+          fi
+          for i in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' addon)" = healthy ] && exit 0
+            sleep 2
+          done
+          docker inspect -f '{{json .State.Health}}' addon
           exit 1

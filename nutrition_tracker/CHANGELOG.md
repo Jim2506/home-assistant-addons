@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.7
+
+- The health check that lets Home Assistant restart a stuck add-on now comes from the image itself (Docker's health check) instead of the outdated `watchdog` setting. It works as before when the add-on's watchdog is switched on.
+
 ## 0.7.6
 
 - Fixes 0.7.4: the app again sees what Home Assistant passes to it (its access token and the time zone). Without them it didn't find the Essensplaner, didn't publish its sensors, ignored the ingress-only check, and counted days in UTC.
