@@ -41,7 +41,7 @@ registerView('rec', async () => {
   if (state.coll) return collectionView();
   return html`
     <h2>Sammlungen</h2>
-    <div class="search">${icon('search')}<input id="q" type="search" aria-label="Rezepte durchsuchen" placeholder="Rezepte durchsuchen …" value="${state.search}" data-input="search"></div>
+    <div class="search">${icon('search')}<input enterkeyhint="search" id="q" type="search" aria-label="Rezepte durchsuchen" placeholder="Rezepte durchsuchen …" value="${state.search}" data-input="search"></div>
     <div id="imports">${importBanner()}</div>
     <div id="factsfill">${factsBanner()}</div>
     <div id="rv">${overview()}</div>
@@ -235,7 +235,7 @@ on('openCollection', (el) => {
 function nameDialog(title, value, id) {
   openDialog(html`
     <h3>${title}</h3>
-    <input id="cn" value="${value}" placeholder="Name der Sammlung" data-enter="saveCollection" data-id="${id ?? ''}">
+    <input enterkeyhint="done" id="cn" value="${value}" placeholder="Name der Sammlung" data-enter="saveCollection" data-id="${id ?? ''}">
     <p id="cm" class="err"></p>
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Abbrechen</button><button class="btn" data-act="saveCollection" data-id="${id ?? ''}">Speichern</button></div>`);
   $('#cn').focus();

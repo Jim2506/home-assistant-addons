@@ -390,6 +390,24 @@ def test_week_button_adds_planned_meals(open_page, client):
     expect(pg.locator("details summary")).to_have_text("Für 1 Rezept")
 
 
+
+def test_a_checked_item_stays_in_place_for_a_moment(open_page, client):
+    """Rows don't move under the thumb during fast check-offs; ticking again in time takes it back (UX-13)."""
+    client.post("/api/shopping", json={"name": "Brot"})
+    client.post("/api/shopping", json={"name": "Milch"})
+    pg = open_page()
+    pg.click("nav >> text=Einkaufsliste")
+    row(pg, "Brot").locator("input").check()
+    expect(row(pg, "Brot")).to_have_class(re.compile(r"\bchecking\b"))
+    expect(row(pg, "Brot")).not_to_have_class(re.compile(r"\bdone\b"))
+    expect(row(pg, "Brot")).to_have_class(re.compile(r"\bdone\b"))  # then it moves to Erledigt
+    row(pg, "Milch").locator("input").check()
+    row(pg, "Milch").locator("input").uncheck()  # changed its mind in time
+    pg.wait_for_timeout(900)
+    expect(row(pg, "Milch")).not_to_have_class(re.compile(r"\bdone\b"))
+    checked = {i["name"]: i["checked"] for i in client.get("/api/shopping").json()["items"]}
+    assert checked == {"Brot": 1, "Milch": 0}
+
 def test_offline_changes_are_queued_and_synced(open_page, client):
     rid = seed_recipe(client)
     pid = client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid}).json()["id"]
@@ -411,9 +429,11 @@ def test_offline_changes_are_queued_and_synced(open_page, client):
     assert server() == {"Kartoffeln": 0, "Sahne": 0, "Salz": 0}
 
     row(b, "Salz").locator("input").check()  # second phone, online
+    expect(row(b, "Salz")).to_have_class(re.compile(r"\bdone\b"))  # sent after a moment in place (UX-13)
     a.click("nav >> text=Planer")
     expect(a.locator("#app h2")).to_have_text("Keine Verbindung")
-    a.click("nav >> text=Einkaufsliste")
+    a.locator("#app").get_by_role("button", name="Zur Einkaufsliste").click()  # the way out (review UX-11)
+    expect(a.locator("nav .on")).to_have_text("Einkaufsliste")
     a.locator("details summary").click()
     a.locator("details [data-act=unlistRecipe]").click()
     expect(a.locator("#toast")).to_have_text("Dafür ist eine Verbindung zu Home Assistant nötig.")
@@ -610,6 +630,23 @@ def test_follows_home_assistant_theme(open_page, base_url):
     expect(html).to_have_attribute("data-theme", "light")
     expect(app.locator("nav button.on")).to_have_css("color", "rgb(0, 150, 136)")
     expect(app.locator("body")).to_have_css("background-color", "rgb(250, 250, 250)")
+
+
+HA_APP_PAGE = """<!doctype html><html style="--primary-color: #03a9f4; --safe-area-inset-top: 20px; --safe-area-inset-bottom: 34px">
+<body style="margin: 0"><iframe src="./" style="position: fixed; left: 0; right: 0; bottom: 0; top: 56px;
+  width: 100%; height: calc(100% - 56px); border: 0"></iframe></body></html>"""
+
+
+def test_nav_keeps_clear_of_the_home_indicator_inside_home_assistant(open_page, base_url):
+    """env() is 0 inside the ingress iframe: the app takes the safe areas from HA's page, as far as
+    the frame overlaps them (here the bottom inset, but not the top one, which HA's toolbar covers)."""
+    pg = open_page()
+    pg.route(base_url + "ha-app", lambda route: route.fulfill(content_type="text/html", body=HA_APP_PAGE))
+    pg.goto(base_url + "ha-app")
+    app = pg.frame_locator("iframe")
+    expect(app.locator("nav")).to_have_css("padding-bottom", "34px")
+    html = app.locator("html")
+    assert html.evaluate("el => getComputedStyle(el).getPropertyValue('--safe-top')").strip() == "0px"
 
 
 def test_default_theme_outside_home_assistant(open_page):
@@ -1138,6 +1175,68 @@ def test_cooking_mode_keeps_ingredients_open_and_adjusts_timers(open_page, clien
     pg.click("dialog >> text=Zurück")
     expect(pg.locator(".cook-ing")).not_to_have_attribute("open", "")
 
+
+
+
+SWIPE = """([from, to]) => {
+  const el = document.querySelector('.cook-step');
+  const y = el.getBoundingClientRect().top + 10;
+  const touch = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+  el.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(from)], changedTouches: [touch(from)], bubbles: true }));
+  el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(to)], bubbles: true }));
+}"""
+
+
+def test_swiping_changes_the_cooking_step(browser, base_url, open_page, client):
+    """Left for the next step, right for the one before; a short move is a tap (review UX-13)."""
+    client.post("/api/recipes", json={"title": "Nudeln", "servings": 2, "steps": ["Wasser kochen", "Nudeln rein", "Abgießen"],
+                                      "ingredients": [{"name": "Nudeln", "amount": 250, "unit": "g"}]})
+    context = browser.new_context(viewport=PHONE, has_touch=True)
+    try:
+        pg = open_page(context)
+        pg.locator(".tile", has_text="Alle Rezepte").click()
+        pg.locator(".card").click()
+        pg.click("dialog >> text=Kochmodus")
+        expect(pg.locator(".cook-step")).to_have_text("Wasser kochen")
+        pg.evaluate(SWIPE, [300, 120])
+        expect(pg.locator(".cook-step")).to_have_text("Nudeln rein")
+        pg.evaluate(SWIPE, [300, 280])  # too short
+        expect(pg.locator(".cook-step")).to_have_text("Nudeln rein")
+        pg.evaluate(SWIPE, [100, 300])
+        expect(pg.locator(".cook-step")).to_have_text("Wasser kochen")
+        pg.evaluate(SWIPE, [100, 300])  # the first step stays
+        expect(pg.locator(".cook-step")).to_have_text("Wasser kochen")
+    finally:
+        context.close()
+
+def test_cooking_timers_are_reported_to_the_server(open_page, client, monkeypatch):
+    """Inside HA the server fires an event when a timer ends, for a phone notification (decision 0062)."""
+    from app import timers
+    cook_timers = timers.CookTimers(lambda data: None)
+    monkeypatch.setattr(state, "cook_timers", cook_timers)
+    client.post("/api/recipes", json={"title": "Nudeln", "servings": 2, "steps": ["Nudeln 10 Minuten kochen"],
+                                      "ingredients": [{"name": "Nudeln", "amount": 250, "unit": "g"}]})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    pg.click("dialog >> text=Timer 10 Min.")
+    key = pg.evaluate("JSON.parse(localStorage.getItem('cookTimers'))[0].key")
+    deadline = time.monotonic() + 5
+    while cook_timers.running() != [key] and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert cook_timers.running() == [key]
+    timer = cook_timers.timers[key]
+    assert 590 <= timer.interval <= 600 and timer.args[1]["recipe"] == "Nudeln"
+    pg.click("#timerctl [aria-label='Fünf Minuten mehr']")
+    while cook_timers.timers.get(key) is timer and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert 890 <= cook_timers.timers[key].interval <= 900  # restarted with the new time
+    pg.click("#timerctl [aria-label^='Timer 10 Min. beenden']")
+    while cook_timers.running() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert cook_timers.running() == []
+    cook_timers.stop_all()
 
 def test_times_and_nutrition_in_the_recipe(open_page, client, monkeypatch):
     from app import importer

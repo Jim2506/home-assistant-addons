@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.10
+
+- Diary: the add button moves out of the way while scrolling down and comes back when scrolling up.
+- Saving the profile without a connection says so; the entries stay in the form.
+- The colors of messages, the placeholder pictures and the delete buttons follow the Home Assistant theme; messages are dark in a light theme and light in a dark one.
+- In the iOS app the bottom bar keeps clear of the home indicator inside Home Assistant.
+- On the phone keyboard, the enter key of search and input fields says what it does (search, done).
+
 ## 0.7.9
 
 - The add-on is built on a fixed release of Home Assistant's Python image instead of one that changes without notice; a weekly check reports newer releases and known vulnerabilities in the image.

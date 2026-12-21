@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.27.10
+
+- Cooking timers can ring on the phone with the Essensplaner closed or the screen locked: the new blueprint "Essensplaner: Timer abgelaufen" sends a notification when one ends. The page still rings itself while it is open.
+- Cooking mode: swipe left or right to change the step. A recipe without steps says so instead of opening an empty cooking mode.
+- Shopping list: a checked item stays in place for a moment (crossed out) before it moves down, so a wrong tap can be undone where it happened.
+- Without a connection, the notice offers "Zur Einkaufsliste", which works offline.
+- The colors of messages, the placeholder pictures and the delete buttons follow the Home Assistant theme; messages are dark in a light theme and light in a dark one.
+- In the iOS app the bottom bar keeps clear of the home indicator inside Home Assistant.
+- On the phone keyboard, the enter key of search and input fields says what it does (search, done).
+
 ## 0.27.9
 
 - The add-on is built on a fixed release of Home Assistant's Python image instead of one that changes without notice; a weekly check reports newer releases and known vulnerabilities in the image.

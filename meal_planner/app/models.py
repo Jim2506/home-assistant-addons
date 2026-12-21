@@ -109,6 +109,13 @@ class NotesIn(BaseModel):
     notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
 
 
+class TimerIn(BaseModel):
+    """A cooking timer the browser started (decision 0062)."""
+    seconds: int = Field(ge=1, le=24 * 3600)
+    label: str = Field(min_length=1, max_length=40)
+    recipe: str = Field("", max_length=200)
+
+
 class RatingIn(BaseModel):
     rating: int | None = Field(None, ge=1, le=5)  # None removes the rating
 
@@ -316,6 +323,7 @@ class BackupIn(BaseModel):
 
 # German labels for validation errors; FastAPI's default messages are English.
 FIELD_LABELS = {
+    "seconds": "Dauer", "label": "Bezeichnung", "recipe": "Rezept",
     "title": "Titel", "servings": "Portionen", "collection": "Sammlung", "source_url": "Quelle",
     "ingredients": "Zutaten", "steps": "Zubereitung", "name": "Name", "amount": "Menge", "unit": "Einheit",
     "note": "Hinweis", "category": "Kategorie", "day": "Datum", "recipe_id": "Rezept", "plan_id": "Planeintrag",

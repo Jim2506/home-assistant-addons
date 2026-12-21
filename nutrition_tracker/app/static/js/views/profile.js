@@ -82,7 +82,8 @@ on('saveProfile', async (el) => {
   try {
     await api('profile', 'PUT', body);
   } catch (e) {
-    $('#pm').textContent = e.message;
+    // Goals change the copy on every phone, so they are not queued like entries (review UX-11).
+    $('#pm').textContent = e.offline ? 'Ohne Verbindung lässt sich das Profil nicht speichern. Die Eingaben bleiben stehen: bitte später noch einmal „Speichern“.' : e.message;
     return;
   } finally {
     el.disabled = false;

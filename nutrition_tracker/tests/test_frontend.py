@@ -40,6 +40,16 @@ def test_every_action_in_markup_is_registered():
     assert used <= set(registered), f"actions without handler: {sorted(used - set(registered))}"
 
 
+
+def test_inputs_that_act_on_enter_label_the_key():
+    """A search field shows "search" on the phone's Enter key, a field saved with Enter "done" (review UX-13)."""
+    missing = []
+    for path in [*JS, STATIC / "index.html"]:
+        for tag in re.findall(r"<input [^>]*>", path.read_text(encoding="utf-8")):
+            if ('type="search"' in tag or "data-enter=" in tag) and "enterkeyhint=" not in tag:
+                missing.append(f"{path.name}: {tag[:80]}")
+    assert not missing, missing
+
 def test_no_inline_event_handlers():
     """ES modules have no globals; inline on...= handlers would silently fail."""
     for path, text in SOURCES.items():
@@ -54,3 +64,11 @@ def test_every_icon_used_exists():
         used |= {name for pair in re.findall(r"""\bicon\([^)]*\?\s*'(\w+)'\s*:\s*'(\w+)'\)""", text) for name in pair}
     assert used, "no icons found - did the icon convention change?"
     assert used <= defined, f"unknown icons: {sorted(used - defined)}"
+
+
+def test_colors_and_safe_areas_come_from_the_theme_block():
+    """Decision 0019: rules use theme variables; color values and env() appear only in the
+    variable blocks at the top of app.css (HA's defaults, the scrim and the safe-area tokens)."""
+    css = (STATIC / "css" / "app.css").read_text(encoding="utf-8")
+    rules = css.split(":root[data-theme=dark]", 1)[1]
+    assert not re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|\benv\(", rules)

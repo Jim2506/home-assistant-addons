@@ -49,10 +49,40 @@ export function applyTheme(root) {
   document.documentElement.dataset.theme = background && isDark(background) ? 'dark' : 'light';
 }
 
+// Safe areas: env(safe-area-inset-*) is 0 inside an iframe, so in the iOS Companion app the nav
+// would sit under the home indicator. HA's page knows its insets (its own --safe-area-inset-*
+// variables, else env()); the part of them this frame overlaps becomes --safe-top/--safe-bottom.
+function haInsets(win) {
+  const probe = win.document.createElement('div');
+  probe.style.cssText = 'position: fixed; visibility: hidden; pointer-events: none; '
+    + 'padding-top: var(--safe-area-inset-top, env(safe-area-inset-top)); '
+    + 'padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom))';
+  win.document.body.append(probe);
+  const style = win.getComputedStyle(probe);
+  const insets = { top: parseFloat(style.paddingTop) || 0, bottom: parseFloat(style.paddingBottom) || 0 };
+  probe.remove();
+  return insets;
+}
+
+export function applySafeAreas(win, frame) {
+  const insets = haInsets(win);
+  const rect = frame.getBoundingClientRect();
+  const ours = document.documentElement.style;
+  ours.setProperty('--safe-top', `${Math.max(0, insets.top - rect.top)}px`);
+  ours.setProperty('--safe-bottom', `${Math.max(0, insets.bottom - (win.innerHeight - rect.bottom))}px`);
+}
+
 export function followHaTheme() {
   const root = haRoot();
   if (!root) return false;
   applyTheme(root);
   new MutationObserver(() => applyTheme(root)).observe(root, { attributes: true, attributeFilter: ['style', 'class'] });
+  const win = window.parent, frame = window.frameElement;
+  if (frame) {
+    const update = () => applySafeAreas(win, frame);
+    update();
+    win.addEventListener('resize', update);
+    window.addEventListener('resize', update);
+  }
   return true;
 }

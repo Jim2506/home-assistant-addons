@@ -97,7 +97,7 @@ The UI is German. Code and developer docs are English. The user guides are [meal
 - **Sidebar tab** via ingress. The app follows the Home Assistant theme, light or dark.
 - **To-do list sync (optional):** two-way sync of the shopping list with an HA to-do list (e.g. *Local To-do*). This makes the list available in widgets, on dashboards and by voice ("Füge Milch zur Einkaufsliste hinzu").
 - **Sensors:** `sensor.essensplaner_heute` and `sensor.essensplaner_morgen` hold the planned meals, for dashboards, voice assistants or automations.
-- **Blueprints** in [blueprints/](blueprints/automation/essensplaner/): a morning notification "Heute gibt es …" and an evening reminder of what to thaw for tomorrow. Import links are in [DOCS.md](meal_planner/DOCS.md#fertige-automationen).
+- **Blueprints** in [blueprints/](blueprints/automation/essensplaner/): a morning notification "Heute gibt es …", an evening reminder of what to thaw for tomorrow, and a notification when a cooking timer ends, also with the app closed. Import links are in [DOCS.md](meal_planner/DOCS.md#fertige-automationen).
 - **Share target:** links shared to Home Assistant from the Companion app are imported.
 - **Backups:** data lives in the add-on's `/data` folder and is included in Home Assistant backups. The database is copied before every schema migration.
 

@@ -9,6 +9,7 @@ TRACKER = link.Partner("meal_planner", "nutrition_tracker", 8100, "NUTRITION_TRA
 
 todo = None  # todo_sync.TodoSync while syncing with an HA to-do list
 sensors = None  # ha_sensors.PlanSensors while publishing the plan to HA
+cook_timers = None  # timers.CookTimers inside HA: reports cooking timers that end (decision 0062)
 
 move_lock = threading.Lock()  # one move of the own products to the Ernährungstagebuch at a time
 move_failed = {"at": None}  # time.monotonic() of the last failed move

@@ -11,6 +11,18 @@ import { dayNav, shiftDay, weekStrip } from '../week.js';
 import { addDialog, amountText, editEntry } from './add.js';
 import { productThumb, unknownProduct } from './products.js';
 
+// The add button leaves while the page scrolls down, so it covers no kcal at the row's end, and comes back
+// on the way up (review UX-7). Small jitters are ignored.
+let lastY = 0;
+let fabAway = false; // kept across re-renders, which replace the button
+addEventListener('scroll', () => {
+  const y = scrollY;
+  if (Math.abs(y - lastY) < 8) return;
+  fabAway = y > lastY && y > 0;
+  document.querySelector('.fab')?.classList.toggle('away', fabAway);
+  lastY = y;
+}, { passive: true });
+
 let current = null; // the day as last loaded from /api/diary
 
 // Delta per macro: eaten / goal, and below what is left or over.
@@ -48,7 +60,7 @@ registerView('diary', async () => {
       </div>
     </div>
     ${SLOTS.map(([slot, label]) => slotSection(slot, label))}
-    ${editing ? selectBar() : html`<div class="fab-space"></div><button class="fab" data-act="addEntry" aria-label="Mahlzeit eintragen" title="Mahlzeit eintragen">${icon('plus')}</button>`}`;
+    ${editing ? selectBar() : html`<div class="fab-space"></div><button class="fab${fabAway && scrollY > 0 ? ' away' : ''}" data-act="addEntry" aria-label="Mahlzeit eintragen" title="Mahlzeit eintragen">${icon('plus')}</button>`}`;
 });
 
 function slotSection(slot, label) {

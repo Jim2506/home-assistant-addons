@@ -33,6 +33,7 @@ Backend layers ([0049](decisions/0049-module-split-and-shared-files.md); the tra
 | yt-dlp updates | `update_ytdlp` option, `app/updater.py` | Inside HA: `pip install --upgrade yt-dlp` 30 s after start and daily, logged to the add-on log ([0021](decisions/0021-ytdlp-self-update.md)). |
 | To-do sync | `todo_entity` option, `app/todo_sync.py` | Inside HA: two-way sync of the shopping list with an HA to-do list via `todo.*` services over REST, every 15 s and after each change ([0022](decisions/0022-todo-sync.md)). |
 | Plan sensors | `plan_sensors` option, `app/ha_sensors.py` | Inside HA: `sensor.essensplaner_heute` / `_morgen` with today's and tomorrow's meals, as MQTT entities of the device "Essensplaner" when the Mosquitto add-on is there (`services: mqtt:want`, shared `app/ha_states.py`, [0055](decisions/0055-sensors-as-mqtt-entities.md)), else via `POST /api/states/…`, after each plan/recipe change, at midnight, every 10 min, and within a minute after an HA restart (a check every `CHECK_S` asks HA whether the state is still there; [0046](decisions/0046-ha-fit.md)); attributes `meals`, `frozen`, `meat_fish`, `thaw` ([0031](decisions/0031-plan-sensors.md)). Blueprints using them: `blueprints/automation/essensplaner/` ([0032](decisions/0032-timers-to-taste-blueprints.md)). |
+| Timer event | `app/timers.py`, `routes/timers.py` | Inside HA (`SUPERVISOR_TOKEN`): the cooking mode reports each timer it starts, changes or stops (`api/timers/{key}`); `state.cook_timers` keeps one thread timer per key (at most 20) and fires the event `essensplaner_timer_finished` (`label`, `recipe`, `user_id`, `user_name` from the ingress headers) via `POST /core/api/events/…` when one ends. Blueprint `timer.yaml` turns it into a phone notification ([0062](decisions/0062-timers-and-polish.md)). Timers are lost on an add-on restart; the page still rings by itself. |
 | Ernährungstagebuch | `hassio_api: true`, `app/link.py` | Finds the tracker through `/addons/self/info` and `/addons/<prefix>nutrition_tracker/info` and calls it at its `ip_address`; `api/link/...` only from its IP ([0042](decisions/0042-tracker-essensplaner-link.md)). One caller asks the Supervisor at a time, outside the lock; the others get the last answer meanwhile ([0053](decisions/0053-no-waiting-behind-the-partner.md)). |
 | Ingress only | middleware `only_ingress`, `link.Partner.admits` | Inside HA (with `SUPERVISOR_TOKEN`) every request must come from the Supervisor (`172.30.32.2`); the tracker may also call `api/link/...` and `thumbs/...`; else 403 ([0044](decisions/0044-security-boundaries.md)). Same in the tracker. |
 | Option labels | `translations/de.yaml`, `translations/en.yaml` | German and English, same keys (0046). |
@@ -98,6 +99,8 @@ All under the ingress root; JSON in/out; error `detail` strings are German (show
 | GET | `api/tracker/eaten?start=&days=` | `{linked, eaten: {plan id: diary entry id}}` of the requesting HA user |
 | POST | `api/tracker/eaten` | `{plan_id}` or `{recipe_id}` (cooking mode, today), `kcal?`: one portion into the diary of the requesting HA user → the entry; 409 if no kcal are known |
 | DELETE | `api/tracker/entries/{id}` | take it out again |
+| PUT | `api/timers/{key}` | `{seconds, label, recipe?}`: (re)start the server copy of a cooking timer (key: 8–40 letters, digits, `-`, `_`) → `{notify}` (false outside HA); 429 with more than 20 running |
+| DELETE | `api/timers/{key}` | stop it (unknown keys are fine) |
 | GET | `api/link/recipes`, `api/link/recipes/{id}` | for the Ernährungstagebuch only (its IP): recipes with known kcal, `{id, title, servings, thumbnail, collection, nutrition}` |
 | DELETE | `api/recipes/{id}/photo` | Remove the photo → `{thumbnail: null}` |
 | GET | `api/collections` | `[{id, name, count, thumbs}]`; "Unsortiert" first (hidden while empty), then creation order |
@@ -155,7 +158,7 @@ js/views/collections.js    Sammlungen tab (start tab): grid, collection view, se
 js/views/planner.js        Planer tab
 js/views/recipe.js         recipe detail, plan dialog (several days, meal prep), editor, import dialog
 js/views/check.js          "Was brauchst du?" dialog before a recipe goes on the list; pantry toggles (0027)
-js/views/cook.js           cooking mode: one step at a time, full screen, Screen Wake Lock, timers from durations in steps (kept in localStorage, strip at the top outside cooking mode)
+js/views/cook.js           cooking mode: one step at a time, full screen, Screen Wake Lock, timers from durations in steps (kept in localStorage, strip at the top outside cooking mode, reported to `api/timers` for the HA event), swipe between steps
 js/views/ingredients.js    Zutaten page (from Sammlungen): pantry staples, merge/rename ingredients
 js/views/shopping.js       Einkaufsliste tab, polling
 ```

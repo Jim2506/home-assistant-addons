@@ -7,6 +7,7 @@ per-test temporary database as the API tests; every test fails on JavaScript err
 Without ingress headers, the browser is the local person.
 """
 import os
+import re
 import socket
 import threading
 import time
@@ -114,6 +115,24 @@ def test_portions_in_the_amount_form(page, local):
     expect(page.locator(".slot", has_text="Mittags").locator(".row.entry")).to_contain_text("2 × Scheibe (80 g)")
 
 
+
+def test_the_add_button_leaves_while_scrolling_down(page, local):
+    """It would cover the kcal at the end of a row (review UX-7); scrolling up brings it back."""
+    product = seed_product(local)
+    for n in range(12):
+        seed_entry(local, product["id"], time_=f"{7 + n:02d}:00")
+    page.reload()
+    expect(page.locator(".row.entry")).to_have_count(12)
+    fab = page.get_by_role("button", name="Mahlzeit eintragen")
+    expect(fab).to_be_visible()
+    page.mouse.wheel(0, 600)
+    expect(fab).to_have_class(re.compile(r"\baway\b"))
+    page.mouse.wheel(0, -300)
+    expect(fab).not_to_have_class(re.compile(r"\baway\b"))
+    fab.click()
+    expect(page.locator("#dlg[open] h3")).to_contain_text("eintragen")
+
+
 def test_quick_entry_edit_and_delete_with_undo(page):
     page.get_by_role("button", name="Abends eintragen").click()
     page.get_by_role("button", name="Schnelleintrag (nur kcal)").click()
@@ -197,6 +216,19 @@ def test_goals_in_the_profile_show_in_the_diary(page, local):
     expect(page.locator(".summary")).to_contain_text("noch 1.630 kcal")
     expect(page.locator(".macros")).to_contain_text("/120")
     expect(page.locator(".macros")).to_contain_text("noch 107 g")  # 120 - 13.5 Eiweiß
+
+
+def test_saving_the_profile_offline_says_it_needs_a_connection(page):
+    """Goals are not queued like entries; offline the form says so and keeps the input (review UX-11)."""
+    page.get_by_role("button", name="Profil").click()
+    page.locator("#g-kcal").fill("1800")
+    go_offline(page)
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#pm")).to_contain_text("Ohne Verbindung lässt sich das Profil nicht speichern")
+    expect(page.locator("#g-kcal")).to_have_value("1800")
+    page.context.set_offline(False)
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#week")).to_contain_text("12600 kcal")
 
 
 def test_favorites(page, local):
