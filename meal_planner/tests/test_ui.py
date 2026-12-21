@@ -2132,8 +2132,8 @@ def test_sticky_actions_flush_with_the_bottom(open_page, client):
     pg.locator(".tile", has_text="Alle Rezepte").click()
     pg.locator(".card").click()
     pg.click("dialog [aria-label=Bearbeiten]")
-    gap = "() => { const d = $('#dlg').getBoundingClientRect(), a = $('#dlg .actions.sticky').getBoundingClientRect(); return Math.round(d.bottom - a.bottom); }"
-    gap = gap.replace("$(", "document.querySelector(")
+    gap = """() => { const d = document.querySelector('#dlg').getBoundingClientRect();
+        return Math.round(d.bottom - document.querySelector('#dlg .actions.sticky').getBoundingClientRect().bottom); }"""
     assert pg.evaluate(gap) == 0
     assert pg.evaluate("document.querySelector('#dlg').scrollHeight > document.querySelector('#dlg').clientHeight")  # it scrolls
     pg.evaluate("document.querySelector('#dlg').scrollTop = 200")
@@ -2162,3 +2162,24 @@ def test_cooking_mode_keeps_the_screen_on_without_wake_lock(browser, base_url, c
     pg.wait_for_function("document.querySelector('video.awake').paused")
     context.close()
     assert errors == []
+
+
+def test_product_by_hand_with_portions(open_page, client):
+    """The product form is the tracker's (decision 0076): "Von Hand" on the products page, portions; a new
+    product then asks which ingredients it is for."""
+    seed_recipe(client, "Brotzeit", ingredients=[{"name": "Brot", "amount": 2, "unit": "Stk."}])
+    pg = open_page()
+    more(pg, "Produkte und Nährwerte")
+    pg.click("text=Von Hand")
+    pg.fill("#pn", "Vollkornbrot")
+    pg.fill("#pv-kcal", "220")
+    pg.click("[data-act=addPortion]")
+    pg.fill("#pon-0", "Scheibe")
+    pg.fill("#pog-0", "45")
+    pg.click("dialog >> text=Speichern")
+    expect(pg.locator("dialog h3")).to_have_text("Für welche Zutaten?")
+    pg.locator("#ll label", has_text="Brot").locator("input").check()
+    pg.click("dialog >> text=Fertig")
+    expect(pg.locator("#pl .row")).to_contain_text("Vollkornbrot")
+    product = client.get("/api/products").json()[0]
+    assert (product["kcal"], product["portions"], product["ingredients"]) == (220, [{"name": "Scheibe", "grams": 45}], ["Brot"])

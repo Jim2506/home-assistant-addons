@@ -10,7 +10,7 @@ JS = sorted(STATIC.rglob("*.js"))
 SOURCES = {p: p.read_text(encoding="utf-8") for p in [*JS, STATIC / "index.html"]}
 
 
-@pytest.mark.parametrize("path", ["/", "/css/app.css", *[f"/{p.relative_to(STATIC).as_posix()}" for p in JS]])
+@pytest.mark.parametrize("path", ["/", "/css/base.css", "/css/app.css", *[f"/{p.relative_to(STATIC).as_posix()}" for p in JS]])
 def test_static_files_served_with_type_and_no_cache(client, path):
     r = client.get(path)
     assert r.status_code == 200
@@ -68,7 +68,7 @@ def test_every_icon_used_exists():
 
 def test_colors_and_safe_areas_come_from_the_theme_block():
     """Decision 0019: rules use theme variables; color values and env() appear only in the
-    variable blocks at the top of app.css (HA's defaults, the scrim and the safe-area tokens)."""
-    css = (STATIC / "css" / "app.css").read_text(encoding="utf-8")
-    rules = css.split(":root[data-theme=dark]", 1)[1]
+    variable blocks at the top of base.css (HA's defaults, the scrim and the safe-area tokens); app.css has none."""
+    base = (STATIC / "css" / "base.css").read_text(encoding="utf-8")
+    rules = base.split(":root[data-theme=dark]", 1)[1] + (STATIC / "css" / "app.css").read_text(encoding="utf-8")
     assert not re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|\benv\(", rules)

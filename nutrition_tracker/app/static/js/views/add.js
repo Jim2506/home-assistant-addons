@@ -206,7 +206,7 @@ on('estimateFood', async (el) => {
   el.lastChild.textContent = 'Werte werden geschätzt …';
   try {
     const { draft } = await api('products/estimate', 'POST', { name: query.trim() }, { timeout: MODEL_MS });
-    productForm(draft, null, chosen);
+    productForm(draft, { onSaved: chosen });
   } catch (e) {
     el.remove();
     throw e;
@@ -220,7 +220,7 @@ on('pickSearched', async (el) => {
 });
 on('pickRecipe', async (el) => amountForm({ recipe: await fetchOr('recipes/' + el.dataset.id, 'recipes', el.dataset.id) }));
 on('pickPlanner', async (el) => amountForm({ recipe: await fetchOr('planner/recipes/' + el.dataset.id, 'planner/recipes', el.dataset.id) }));
-on('addScan', () => scanDialog(chosen, ctx.pick ? null : parkDialog));
+on('addScan', () => scanDialog({ onProduct: chosen, onUnknownOffline: ctx.pick ? null : parkDialog }));
 
 // --- Unknown barcode while offline ----------------------------------------------------------------
 let parkEan = null;

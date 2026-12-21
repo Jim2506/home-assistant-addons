@@ -65,3 +65,29 @@ export const placeholder = (title, cls = 'ph') => {
 };
 export const thumb = (t, title) => (t ? html`<img src="${t}" loading="lazy" alt="">` : placeholder(title));
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// --- Dates and numbers, mostly for the tracker (format.js is shared, decision 0076) ---------------
+// Entry IDs are made here (decision 0038). crypto.randomUUID() needs a secure context, which HA over
+// plain http isn't; getRandomValues() works everywhere.
+export const newId = () => {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; // version 4
+  b[8] = (b[8] & 0x3f) | 0x80; // variant
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+};
+export const nowTime = () => new Date().toTimeString().slice(0, 5); // "08:05", local time
+export const today = () => iso(new Date());
+export const SLOTS = [['morning', 'Morgens'], ['noon', 'Mittags'], ['evening', 'Abends']];
+export const slotName = (s) => Object.fromEntries(SLOTS)[s];
+// The slot a time falls into, with the person's slot times (from /api/diary or /api/profile).
+export const slotAt = (time, { noon_from: noon, evening_from: evening }) => (time >= evening ? 'evening' : time >= noon ? 'noon' : 'morning');
+export const round = (v) => (v == null ? null : Math.round(v));
+// Whole number with German thousands separator: 1850.4 -> "1.850"; null -> "–"
+export const int = (v) => (v == null ? '–' : Math.round(v).toLocaleString('de-DE'));
+export const grams = (v) => (v == null ? '–' : `${num(Math.round(v * 10) / 10)} g`);
+// "Heute", "Gestern", "Morgen" or "Mo., 21.12."
+export const dayLabel = (isoDay) => {
+  const diff = Math.round((new Date(isoDay + 'T12:00') - new Date(today() + 'T12:00')) / 864e5);
+  return { 0: 'Heute', '-1': 'Gestern', 1: 'Morgen' }[diff] || new Date(isoDay + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+};
