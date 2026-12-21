@@ -3,6 +3,7 @@
 ## 0.8.1
 
 - KI-Nutzung: knows the Essensplaner's new purpose "Zutaten aufgeräumt" (shared code).
+- Security: the image gets Alpine's latest fixes (OpenSSL, busybox, libxml2, SQLite) and no longer contains the unused tempio tool.
 
 ## 0.8.0
 

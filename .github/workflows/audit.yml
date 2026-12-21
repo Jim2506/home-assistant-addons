@@ -69,11 +69,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: docker build -t addon ./${{ matrix.addon }}
       # Known HIGH and CRITICAL vulnerabilities with a fix available, in Alpine's packages and the Python
-      # packages of the image (yt-dlp at today's release included).
+      # packages of the image (yt-dlp at today's release included). pip's own SBOM is skipped: it lists the
+      # tools pip was built with (setuptools among them), which are not installed (decision 0069).
       - name: Trivy
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
-            image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 --no-progress addon
+            image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 --no-progress \
+            --skip-files usr/local/lib/python3.14/site-packages/pip/_vendor/bom.cdx.json addon
 
   base-image:
     name: newer base image release

@@ -4,6 +4,7 @@
 
 - Older recipes with today's rules: "Aufräumen" in the editor lets Claude tidy a recipe's ingredients (one name for the same ingredient, variant and preparation apart, the right category) for you to check before saving. Sammlungen → "Zutaten und Vorrat" → "Ältere Rezepte aufräumen" does it for all recipes imported before, in the background. Amounts stay; linked products, "Habe ich immer da" and left-off ingredients go with the new names.
 - Possible duplicates: the same title, or mostly the same ingredients. An import that looks like a saved recipe says so, and the Sammlungen page shows the pairs to compare; "Kein Duplikat" keeps a pair off the list.
+- Security: the image gets Alpine's latest fixes (OpenSSL, busybox, libxml2, SQLite) and no longer contains the unused tempio tool.
 
 ## 0.31.0
 

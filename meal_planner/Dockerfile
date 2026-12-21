@@ -8,6 +8,10 @@ ARG BUILD_VERSION=dev
 ENV ADDON_VERSION=${BUILD_VERSION}
 LABEL io.hass.type="addon" io.hass.name="Essensplaner" io.hass.arch="${BUILD_ARCH}" io.hass.version="${BUILD_VERSION}"
 ENV PIP_ROOT_USER_ACTION=ignore PIP_DISABLE_PIP_VERSION_CHECK=1
+# The base image is pinned to a release (decision 0061), so Alpine's security fixes since then come in
+# here. tempio (HA's Go templating tool for add-on scripts) is not used by this add-on; removed so its
+# outdated Go libraries are not in the image (decision 0069).
+RUN apk upgrade --no-cache && rm -f /usr/bin/tempio
 WORKDIR /app
 COPY requirements.txt .
 # Every package pinned and hashed (decision 0047); yt-dlp unpinned on purpose and kept current at
