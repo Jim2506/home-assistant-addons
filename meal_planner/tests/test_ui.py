@@ -1521,6 +1521,18 @@ def test_usage_page_lists_the_calls(open_page):
     expect(pg.locator(".list").nth(0)).to_contain_text("0,03 $")
 
 
+def test_usage_page_names_a_replaced_model(open_page, monkeypatch):
+    """A model Anthropic no longer knows was replaced by the default (decision 0060): KI-Nutzung says so."""
+    from app import claude
+    monkeypatch.setenv("ANTHROPIC_MODEL", "claude-sonnet-4-0")
+    monkeypatch.setattr(claude, "_retired", {"claude-sonnet-4-0": claude.DEFAULT_MODEL})
+    pg = open_page()
+    pg.get_by_role("button", name="KI-Nutzung und Kosten").click()
+    alert = pg.get_by_role("alert")
+    expect(alert).to_contain_text("Modell claude-sonnet-4-0 gibt es bei Anthropic nicht (mehr)")
+    expect(alert).to_contain_text(f"wird {claude.DEFAULT_MODEL} verwendet")
+
+
 # --- Back gesture, keyboard, dialogs, updates (review UX-4, FE-5, FE-6, FE-10) ----------------
 
 def layers_open(pg, n):

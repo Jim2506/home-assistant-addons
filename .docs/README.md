@@ -63,6 +63,7 @@
   - [0057: Data at the boundaries: outside input checked where it enters; backups after the move; recipe weights; picture types](decisions/0057-data-at-the-boundaries.md)
   - [0058: The back gesture, keyboard access, a reload after updates, and the container's environment for the app](decisions/0058-back-gesture-and-accessibility.md)
   - [0059: Docker's health check instead of config.yaml's watchdog](decisions/0059-docker-healthcheck-instead-of-watchdog.md)
+  - [0060: Retired Claude models, the real SDK in tests, deprecations as errors, Open Food Facts limits](decisions/0060-outside-services-and-dependencies.md)
 
 ## Origin
 

@@ -4,7 +4,8 @@ configuration:
     description: Wird für die Rezept-Extraktion benötigt.
   model:
     name: Modell
-    description: Claude-Modell für den Rezept-Import und das Auslesen von Packungsfotos.
+    description: >-
+      Claude-Modell für den Rezept-Import und das Auslesen von Packungsfotos. Leer lassen (empfohlen): das Add-on nimmt sein Standardmodell, das mit Updates wechselt.
   model_simple:
     name: Modell für einfache Aufgaben
     description: >-

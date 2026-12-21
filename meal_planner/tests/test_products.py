@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app import config, db, importer, nutrition, product_store, products, state
+from app import config, db, importer, nutrition, off, product_store, products, state
 from app.recipes import parse_recipe
 
 ORIGINAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
@@ -87,8 +87,11 @@ def test_off_draft_converts_kilojoules():
 
 def test_lookup_off_found_missing_and_unreachable():
     assert products.lookup_off(EAN, get=lambda *a, **k: FakeResponse(data={"status": 1, "product": OFF_PRODUCT}))["name"] == "Frischkäse leicht"
+    off.forget()  # answers are kept for a while (review NT-9); each case below asks anew
     assert products.lookup_off(EAN, get=lambda *a, **k: FakeResponse(404)) is None
+    off.forget()
     assert products.lookup_off(EAN, get=lambda *a, **k: FakeResponse(data={"status": 0})) is None
+    off.forget()
 
     def down(*a, **k):
         raise products.requests.ConnectionError("timeout")

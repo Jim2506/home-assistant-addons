@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.8
+
+- The model option may stay empty, and is empty in new installations: the add-on then uses its recommended model and moves on with updates. Installations that kept the old default follow it too. If Anthropic no longer knows the model entered, the add-on uses its default and KI-Nutzung says to change the option, instead of every Claude call failing.
+- Open Food Facts: a product or search asked again within 15 minutes is answered from memory. More than 10 searches a minute get "Open Food Facts erlaubt nur 10 Suchen pro Minute" with the wait, instead of a refusal from Open Food Facts.
+- Tests: the Claude calls run through the real Anthropic SDK against recorded answers, and deprecated calls fail the tests.
+
 ## 0.7.7
 
 - The health check that lets Home Assistant restart a stuck add-on now comes from the image itself (Docker's health check) instead of the outdated `watchdog` setting. It works as before when the add-on's watchdog is switched on.

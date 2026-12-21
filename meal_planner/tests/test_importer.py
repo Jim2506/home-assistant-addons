@@ -467,3 +467,119 @@ def test_estimate_facts_sends_the_recipe_and_the_page(monkeypatch):
     text = request["messages"][0]["content"][0]["text"]
     assert "Portionen: 4" in text and "- 200 g Linsen (gewaschen)" in text and "- Salz" in text
     assert text.endswith("Angaben der Webseite:\nArbeitszeit: 15 Min.")
+
+
+# --- The Instagram methods themselves: yt-dlp and instaloader (review TEST-2) -------------------------------
+
+REEL = "https://www.instagram.com/reel/C9xYz12AbCd/"
+CAPTION = "Linsensuppe für vier: 200 g rote Linsen, 1 Zwiebel, 1 l Brühe. Alles 20 Minuten kochen."
+
+
+def fake_ytdlp(monkeypatch, returncode=0, stdout="", stderr=""):
+    """subprocess.run as yt-dlp; returns the commands it got."""
+    import subprocess
+    runs = []
+
+    def run(cmd, **kw):
+        runs.append((cmd, kw))
+        return subprocess.CompletedProcess(cmd, returncode, stdout, stderr)
+    monkeypatch.setattr(importer.subprocess, "run", run)
+    return runs
+
+
+def test_ytdlp_reads_a_reel(monkeypatch):
+    import json
+    runs = fake_ytdlp(monkeypatch, stdout=json.dumps({  # the fields of yt-dlp's --dump-single-json we read
+        "_type": "video", "id": "C9xYz12AbCd", "description": CAPTION, "uploader": "kochkiste",
+        "thumbnail": "https://scontent.cdninstagram.com/v/t51/reel.jpg", "duration": 42.5}))
+    assert importer.via_ytdlp(REEL, "cookies.txt") == {
+        "caption": CAPTION, "author": "kochkiste", "thumbnail": "https://scontent.cdninstagram.com/v/t51/reel.jpg"}
+    (cmd, kw), = runs
+    assert cmd[0] == "yt-dlp" and cmd[-1] == REEL and cmd[cmd.index("--cookies") + 1] == "cookies.txt"
+    assert kw["timeout"] and kw["capture_output"]  # a hanging download gives up
+
+
+def test_ytdlp_takes_a_carousel_from_its_first_entry(monkeypatch):
+    import json
+    fake_ytdlp(monkeypatch, stdout=json.dumps({"_type": "playlist", "entries": [
+        {"description": CAPTION, "uploader": "kochkiste", "thumbnail": "https://x.example/1.jpg"}, {"description": "zwei"}]}))
+    assert importer.via_ytdlp(REEL) == {"caption": CAPTION, "author": "kochkiste", "thumbnail": "https://x.example/1.jpg"}
+
+
+def test_ytdlp_without_cookies_sends_none(monkeypatch):
+    runs = fake_ytdlp(monkeypatch, stdout='{"description": ""}')
+    assert importer.via_ytdlp(REEL) == {"caption": "", "author": "", "thumbnail": None}
+    assert "--cookies" not in runs[0][0]
+
+
+@pytest.mark.parametrize("stderr, message", [
+    ("WARNING: x\nERROR: [Instagram] C9xYz12AbCd: Requested content is not available, rate-limit reached or login required",
+     "login required"),
+    ("", "yt-dlp Fehler"),
+])
+def test_ytdlp_failing_gives_its_last_line(monkeypatch, stderr, message):
+    fake_ytdlp(monkeypatch, returncode=1, stderr=stderr)
+    with pytest.raises(RuntimeError, match=message):
+        importer.via_ytdlp(REEL)
+
+
+def test_ytdlp_knows_the_options_we_pass(monkeypatch):
+    """The installed yt-dlp accepts our command line (the add-on updates yt-dlp itself, decision 0024)."""
+    from yt_dlp.options import parseOpts
+    runs = fake_ytdlp(monkeypatch, stdout="{}")
+    importer.via_ytdlp(REEL, "cookies.txt")
+    _, opts, urls = parseOpts(runs[0][0][1:], ignore_config_files=True)
+    assert (opts.dumpjson or getattr(opts, "dump_single_json", False)) and opts.skip_download
+    assert opts.cookiefile == "cookies.txt" and urls == [REEL]
+
+
+def test_instaloader_reads_a_post(monkeypatch):
+    import instaloader
+    made = []
+
+    class Loader:
+        def __init__(self, **kw):
+            made.append(kw)
+            self.context = "context"
+
+    post = types.SimpleNamespace(caption=CAPTION, owner_username="kochkiste", url="https://x.example/p.jpg")
+    monkeypatch.setattr(instaloader, "Instaloader", Loader)
+    monkeypatch.setattr(instaloader.Post, "from_shortcode", lambda context, sc: made.append(sc) or post)
+    assert importer.via_instaloader(REEL) == {"caption": CAPTION, "author": "kochkiste", "thumbnail": "https://x.example/p.jpg"}
+    assert made == [{"quiet": True, "max_connection_attempts": 1, "request_timeout": 20}, "C9xYz12AbCd"]
+
+
+def test_instaloader_still_has_what_we_use():
+    import inspect
+
+    import instaloader
+    assert {"quiet", "max_connection_attempts", "request_timeout"} <= set(inspect.signature(instaloader.Instaloader).parameters)
+    assert all(isinstance(getattr(instaloader.Post, name), property) for name in ("caption", "owner_username", "url"))
+    assert callable(instaloader.Post.from_shortcode)
+
+
+def test_instaloader_needs_a_shortcode():
+    with pytest.raises(RuntimeError, match="kein Shortcode"):
+        importer.via_instaloader("https://www.instagram.com/kochkiste/")
+
+
+def test_instaloader_against_a_login_wall_asks_once_and_the_next_method_runs(monkeypatch):
+    """The real instaloader at the transport: Instagram answers anonymous visitors with a page without the
+    post; one request, no retries or waiting, and the import goes on with the next method."""
+    import requests
+    sent = []
+
+    def send(adapter, request, **kw):
+        sent.append(request.url)
+        r = requests.models.Response()
+        r.status_code, r.url, r.request = 200, request.url, request
+        r.headers["Content-Type"] = "text/html; charset=utf-8"
+        r._content = b"<html><head><title>Instagram</title></head><body>Melde dich an</body></html>"
+        return r
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    with pytest.raises(Exception):
+        importer.via_instaloader(REEL)
+    assert sent == ["https://www.instagram.com/p/C9xYz12AbCd/"]
+    fake_ytdlp(monkeypatch, returncode=1, stderr="ERROR: login required")
+    monkeypatch.setattr(importer, "via_html", lambda url, cookies=None: {"caption": CAPTION, "author": "", "thumbnail": None})
+    assert ORIGINAL_FETCH_CAPTION(REEL)["method"] == "html"

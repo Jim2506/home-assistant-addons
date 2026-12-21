@@ -60,6 +60,8 @@ def lookup_product(ean: str, request: Request):
         return {"product": get_product(own[0]["id"])}
     try:
         draft = products.lookup_off(ean)
+    except products.Busy as e:
+        raise HTTPException(429, str(e)) from e
     except RuntimeError as e:
         raise HTTPException(502, str(e)) from e
     if not draft:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.8
+
+- The model option may stay empty, and is empty in new installations: the add-on then uses its recommended model and moves on with updates. Installations that kept the old default follow it too. If Anthropic no longer knows the model entered, the add-on uses its default and KI-Nutzung says to change the option, instead of every Claude call failing.
+- Products looked up in Open Food Facts are remembered for 15 minutes, and the add-on keeps within Open Food Facts' limits per minute.
+- Tests: the Claude calls run through the real Anthropic SDK against recorded answers, the Instagram fetch through yt-dlp and instaloader is tested, and deprecated calls fail the tests.
+
 ## 0.27.7
 
 - The health check that lets Home Assistant restart a stuck add-on now comes from the image itself (Docker's health check) instead of the outdated `watchdog` setting. It works as before when the add-on's watchdog is switched on.

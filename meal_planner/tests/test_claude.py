@@ -25,6 +25,7 @@ def usage(tmp_path, monkeypatch):
     monkeypatch.setattr(claude, "_recent", type(claude._recent)(claude._recent.default_factory))
     monkeypatch.setattr(claude, "PER_MINUTE", 100)
     monkeypatch.setattr(claude, "DAILY_LIMIT", 50)
+    monkeypatch.setattr(claude, "_retired", {})
 
 
 def test_actions_per_minute_are_limited_per_person(monkeypatch):
@@ -169,7 +170,7 @@ def test_model_simple_empty_means_the_main_model(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_MODEL_SIMPLE", "")
     claude.call_tool("system", tool("save_food"), [], "nichts")
     assert seen["requests"][0]["model"] == "claude-sonnet-5-5"
-    assert claude.models() == {"main": "claude-sonnet-5-5", "simple": "claude-sonnet-5-5"}
+    assert claude.models() == {"main": "claude-sonnet-5-5", "simple": "claude-sonnet-5-5", "replaced": {}}
 
 
 def test_other_models_get_no_thinking_or_effort_settings(monkeypatch):
@@ -274,3 +275,158 @@ def test_api_errors_reach_the_ui_in_german(monkeypatch, error, german):
     with pytest.raises(RuntimeError, match=german) as e:
         claude.call_tool("system", TOOL, [], "nichts")
     assert "English" not in str(e.value) and seen["requests"] == []
+
+
+# --- Models that move on or go away (review DEP-6) -------------------------------------------
+
+@pytest.mark.parametrize("option", [None, "", "claude-sonnet-5-5"])
+def test_an_empty_or_past_default_option_follows_the_current_default(monkeypatch, option):
+    if option is not None:
+        monkeypatch.setenv("ANTHROPIC_MODEL", option)
+    monkeypatch.setenv("ANTHROPIC_MODEL_SIMPLE", "claude-haiku-5-5")
+    monkeypatch.setattr(claude, "DEFAULT_MODEL", "claude-sonnet-6")  # a later add-on update
+    monkeypatch.setattr(claude, "DEFAULT_SIMPLE_MODEL", "claude-haiku-6")
+    assert claude.models() == {"main": "claude-sonnet-6", "simple": "claude-haiku-6", "replaced": {}}
+
+
+def test_a_model_chosen_on_purpose_stays(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_MODEL", "claude-opus-5-5")
+    monkeypatch.setattr(claude, "DEFAULT_MODEL", "claude-sonnet-6")
+    assert claude.models()["main"] == "claude-opus-5-5"
+
+
+def test_a_model_the_api_doesnt_know_is_replaced_by_the_default(monkeypatch, caplog):
+    import anthropic
+    import httpx
+    seen = fake_anthropic(monkeypatch)
+    sent = []
+
+    def create(**r):
+        sent.append(r["model"])
+        if r["model"] == "claude-sonnet-4-0":
+            response = httpx.Response(404, request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
+            raise anthropic.NotFoundError("model: claude-sonnet-4-0", response=response, body=None)
+        return types.SimpleNamespace(stop_reason="tool_use", content=[types.SimpleNamespace(type="tool_use", input={"ok": True})],
+                                     usage=types.SimpleNamespace(input_tokens=10, output_tokens=5))
+    monkeypatch.setitem(sys.modules, "anthropic", anthropic)
+    monkeypatch.setattr(claude, "client", lambda: types.SimpleNamespace(messages=types.SimpleNamespace(create=create)))
+    monkeypatch.setenv("ANTHROPIC_MODEL", "claude-sonnet-4-0")  # retired
+    assert claude.call_tool("system", tool("save_recipe"), [], "nichts") == {"ok": True}
+    assert claude.call_tool("system", tool("save_recipe"), [], "nichts") == {"ok": True}
+    assert sent == ["claude-sonnet-4-0", "claude-sonnet-5-5", "claude-sonnet-5-5"]  # asked once, then the default
+    assert "please change the add-on option" in caplog.text
+    assert claude.models() == {"main": "claude-sonnet-5-5", "simple": "claude-haiku-5-5",
+                               "replaced": {"claude-sonnet-4-0": "claude-sonnet-5-5"}}
+    with db.tx() as c:
+        assert [x["model"] for x in claude_calls.summary(c)["calls"]] == ["claude-sonnet-5-5"] * 2
+    assert seen["requests"] == []
+
+
+def test_the_default_model_unknown_is_a_german_error(monkeypatch):
+    import anthropic
+    import httpx
+
+    def create(**r):
+        response = httpx.Response(404, request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
+        raise anthropic.NotFoundError("not found", response=response, body=None)
+    fake_anthropic(monkeypatch)
+    monkeypatch.setitem(sys.modules, "anthropic", anthropic)
+    monkeypatch.setattr(claude, "client", lambda: types.SimpleNamespace(messages=types.SimpleNamespace(create=create)))
+    with pytest.raises(RuntimeError, match="Modell gibt es nicht"):
+        claude.call_tool("system", tool("save_recipe"), [], "nichts")
+
+
+# --- The real SDK against recorded answers (review DEP-4) --------------------------------------------------
+# The tests above fake the SDK; these send through anthropic.Anthropic with a transport that answers like the
+# API, so a new SDK version that builds the request differently, parses the answer differently or raises
+# other errors fails here and not in the add-on.
+
+ANSWER = {  # a Messages API answer with a tool call, as the API sends it
+    "id": "msg_01XFDUDYJgAACzvnptvVoYEL", "type": "message", "role": "assistant", "model": "claude-sonnet-5-5",
+    "content": [{"type": "text", "text": "Ich speichere das Rezept."},
+                {"type": "tool_use", "id": "toolu_01A09q90qw90lq917835lq9", "name": "save_recipe",
+                 "input": {"title": "Linsensuppe", "servings": 4}}],
+    "stop_reason": "tool_use", "stop_sequence": None,
+    "usage": {"input_tokens": 1520, "output_tokens": 310, "cache_creation_input_tokens": 100,
+              "cache_read_input_tokens": 0, "service_tier": "standard"},
+}
+
+
+def api_error(kind, message):
+    return {"type": "error", "error": {"type": kind, "message": message}, "request_id": "req_011CSHoEeqs5C35K2UUqR7Fy"}
+
+
+def real_sdk(monkeypatch, *answers):
+    """The real client with a transport that gives the answers in turn ((status, body) or an exception);
+    returns the requests it got as (headers, body)."""
+    import anthropic
+    import httpx2
+    import json
+    sent, answers = [], list(answers)
+
+    def answer(request):
+        sent.append((request.headers, json.loads(request.content)))
+        status, body = answers.pop(0)
+        if isinstance(body, Exception):
+            raise body
+        return httpx2.Response(status, json=body, headers={"request-id": "req_011CSHoEeqs5C35K2UUqR7Fy"})
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    sdk = anthropic.Anthropic(api_key="test-key", max_retries=0,
+                              http_client=httpx2.Client(transport=httpx2.MockTransport(answer)))
+    monkeypatch.setattr(claude, "_client", sdk)
+    monkeypatch.setattr(claude, "_client_key", (anthropic.Anthropic, "test-key"))
+    return sent
+
+
+def test_a_tool_call_through_the_real_sdk(monkeypatch):
+    sent = real_sdk(monkeypatch, (200, ANSWER))
+    picture = claude.image_block(b64(b"\x89PNG\r\n\x1a\n" + b"0" * 40))
+    content = [picture, {"type": "text", "text": "Lies das Rezept."}]
+    assert claude.call_tool("Du liest Rezepte.", tool("save_recipe"), content, "Kein Rezept") == {
+        "title": "Linsensuppe", "servings": 4}
+    (headers, body), = sent
+    assert "test-key" in headers.get("x-api-key", "") + headers.get("authorization", "")  # 2.x: a bearer token
+    assert headers["anthropic-version"]
+    assert body["model"] == "claude-sonnet-5-5" and body["system"] == "Du liest Rezepte."
+    assert body["tools"] == [tool("save_recipe")]
+    assert body["tool_choice"] == {"type": "auto", "disable_parallel_tool_use": True}
+    assert (body["thinking"], body["output_config"], body["max_tokens"]) == (
+        {"type": "between_tools"}, {"effort": "medium"}, 8000)
+    assert body["messages"] == [{"role": "user", "content": content}]
+    with db.tx() as c:
+        call, = claude_calls.summary(c)["calls"]
+    assert (call["purpose"], call["input_tokens"], call["output_tokens"], call["ok"]) == ("recipe", 1620, 310, True)
+
+
+def test_an_answer_cut_off_through_the_real_sdk(monkeypatch):
+    real_sdk(monkeypatch, (200, ANSWER | {"stop_reason": "max_tokens", "content": [{"type": "text", "text": "Zutaten:"}]}))
+    with pytest.raises(RuntimeError, match="abgeschnitten"):
+        claude.call_tool("system", tool("save_recipe"), [], "Kein Rezept")
+
+
+def test_a_retired_model_through_the_real_sdk(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_MODEL", "claude-sonnet-4-0")
+    sent = real_sdk(monkeypatch, (404, api_error("not_found_error", "model: claude-sonnet-4-0")), (200, ANSWER))
+    assert claude.call_tool("system", tool("save_recipe"), [], "Kein Rezept")["title"] == "Linsensuppe"
+    assert [body["model"] for _, body in sent] == ["claude-sonnet-4-0", claude.DEFAULT_MODEL]
+    assert claude.models()["replaced"] == {"claude-sonnet-4-0": claude.DEFAULT_MODEL}
+
+
+@pytest.mark.parametrize("status, body, german", [
+    (401, api_error("authentication_error", "invalid x-api-key"), "API-Key wird nicht angenommen"),
+    (403, api_error("permission_error", "not allowed"), "darf dieses Modell nicht nutzen"),
+    (400, api_error("invalid_request_error", "image exceeds 5 MB maximum"), "Claude hat die Anfrage abgelehnt"),
+    (429, api_error("rate_limit_error", "rate limited"), "Kontingent bei Anthropic"),
+    (529, api_error("overloaded_error", "Overloaded"), "HTTP 529"),
+    (None, "timeout", "nicht rechtzeitig geantwortet"),
+    (None, "connect", "nicht erreichbar"),
+])
+def test_api_errors_through_the_real_sdk_reach_the_ui_in_german(monkeypatch, status, body, german):
+    import httpx2
+    if body == "timeout":
+        body = httpx2.ReadTimeout("timed out")
+    elif body == "connect":
+        body = httpx2.ConnectError("Name or service not known")
+    real_sdk(monkeypatch, (status, body))
+    with pytest.raises(RuntimeError, match=german):
+        claude.call_tool("system", tool("save_recipe"), [], "Kein Rezept")
