@@ -1,8 +1,10 @@
 """Favourites and recent items."""
+import json
 from datetime import datetime
 
 from fastapi import APIRouter
 
+from app import products
 from app.catalog import get_product, product_out
 from app.db import q, run, tx
 from app.models import SearchedIn, Slot
@@ -47,20 +49,36 @@ def add_searched(b: SearchedIn, me: Person):
     return {"ok": True}
 
 
+def recent_key(r):
+    if r["product_id"]:
+        return ("p", r["product_id"])
+    return ("r", r["recipe_id"]) if r["recipe_id"] else ("e", r["planner_recipe_id"])
+
+
+def planner_recent(r):
+    """An Essensplaner recipe as its last entry here knows it: name, picture, values per portion."""
+    basis = json.loads(r["basis"])
+    return {"id": r["planner_recipe_id"], "planner": True, "name": r["name"], "brand": None, "image": r["image"],
+            "estimated": False, "per_portion": products.values_of(basis, 100), "basis": basis}
+
+
 @router.get("/api/recent")
 def recent(me: Person, slot: Slot = "morning"):
-    """entered: products and own recipes this person entered in this slot, most recent first, with the
-    amount of the last entry ("+" adds it again); recipes have recipe=true. searched: products last
-    chosen from a search."""
+    """entered: products, own recipes and the Essensplaner's recipes this person entered in this slot, most
+    recent first, with the amount of the last entry ("+" adds it again); recipes have recipe=true, the
+    Essensplaner's planner=true (from the last entry's copy, so without a call to it; decision 0075).
+    searched: products last chosen from a search."""
     # SQLite takes the bare columns of a max() group from the row with the maximum: the last entry.
-    rows = q("SELECT product_id, recipe_id, amount, unit, portion, max(day || ' ' || time) AS last FROM entries "
-             "WHERE person_id=? AND slot=? AND deleted=0 AND (product_id IS NOT NULL OR recipe_id IS NOT NULL) "
-             "GROUP BY product_id, recipe_id ORDER BY last DESC LIMIT ?", me["id"], slot, RECENT_SHOWN)
+    rows = q("SELECT product_id, recipe_id, planner_recipe_id, name, image, basis, amount, unit, portion, "
+             "max(day || ' ' || time) AS last FROM entries WHERE person_id=? AND slot=? AND deleted=0 "
+             "AND (product_id IS NOT NULL OR recipe_id IS NOT NULL OR (planner_recipe_id IS NOT NULL AND basis IS NOT NULL)) "
+             "GROUP BY product_id, recipe_id, planner_recipe_id ORDER BY last DESC LIMIT ?", me["id"], slot, RECENT_SHOWN)
     found = {("p", p["id"]): product_out(p) for p in q(
         f"SELECT * FROM products WHERE id IN ({','.join('?' * len(rows))})", *(r["product_id"] for r in rows))}
     found |= {("r", r["id"]): r for r in visible_recipes(me, [r["recipe_id"] for r in rows if r["recipe_id"]])}
+    found |= {("e", r["planner_recipe_id"]): planner_recent(r) for r in rows if r["planner_recipe_id"] is not None}
     entered = [found[key] | {"last_amount": r["amount"], "last_unit": r["unit"], "last_portion": r["portion"]}
-               for r in rows if (key := ("p", r["product_id"]) if r["product_id"] else ("r", r["recipe_id"])) in found]
+               for r in rows if (key := recent_key(r)) in found]
     searched = q("SELECT p.* FROM searched s JOIN products p ON p.id=s.product_id WHERE s.person_id=? ORDER BY s.at DESC",
                  me["id"])
     return {"entered": entered, "searched": [product_out(p) for p in searched]}

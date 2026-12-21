@@ -68,6 +68,8 @@ MIGRATIONS = (
     ("entries: one per plan entry", lambda c: one_entry_per_plan(c)),
     # Ids of deleted products and recipes are never given again (decision 0045).
     ("products, recipes: AUTOINCREMENT", lambda c: (autoincrement(c, "products"), autoincrement(c, "recipes"))),
+    # A picture of an own recipe (decision 0075): thumbs/r<id>.jpg?v=..., NULL without.
+    ("recipes.image", lambda c: ensure_column(c, "recipes", "image", "image TEXT")),
 )
 
 

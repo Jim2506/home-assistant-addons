@@ -99,6 +99,7 @@ on('restoreBackup', async (el) => {
     await render();
     const parts = [count(n.entries, 'Eintrag', 'Einträge'), count(n.recipes, 'Rezept', 'Rezepte'),
       count(n.products, 'Produkt', 'Produkte'), count(n.measurements, 'Messwert', 'Messwerte')];
+    if (n.linked) parts.push(`${n.linked === 1 ? '1 Mahlzeit' : `${n.linked} Mahlzeiten`} wieder mit dem Essensplaner verbunden`);
     toast(`Wiederhergestellt: ${parts.join(', ')}.`);
   } catch (e) {
     $('#bm').textContent = e.offline ? 'Ohne Verbindung lässt sich nichts wiederherstellen.'

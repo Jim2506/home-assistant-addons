@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.1
+
+- Cooking timers keep running when the add-on restarts (e.g. after an update). A timer that ended during the restart still sends its notification, if it is at most 15 minutes late.
+- What a run "Im Batch" brought (times and nutrition, tidying) is shown once on every phone, whichever page is open, also when the app was closed while it ran.
+- Renaming an ingredient in the editor keeps what was left off the shopping list for that recipe and what is marked "Liegt im Tiefkühler" in the plan.
+- For the Ernährungstagebuch: its restore finds the planned meals again ("Gegessen?").
+
 ## 0.36.0
 
 - "Woche füllen" asks first: from which collections (none ticked: all), for which meal (e.g. only "Mittag"; a day with a dinner still gets a lunch) and for how many servings. The collections and the meal are kept for next time, on every phone, and "Anderes Rezept" stays within the same collections.

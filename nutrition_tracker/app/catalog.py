@@ -37,18 +37,23 @@ def product_values(b: ProductIn):
     return [round(v[k], 1) if isinstance(v[k], float) else v[k] for k in PRODUCT_COLUMNS]
 
 
+def photo_bytes(photo):
+    """An own photo (base64 JPEG) as bytes; German errors for anything else or too big."""
+    try:
+        data = base64.b64decode(photo, validate=True)
+    except ValueError:
+        raise HTTPException(415, "Das Foto muss ein JPEG-Bild sein.") from None
+    if not data.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(415, "Das Foto muss ein JPEG-Bild sein.")
+    if len(data) > config.PHOTO_MAX_BYTES:
+        raise HTTPException(413, "Das Foto ist zu groß (höchstens 5 MB).")
+    return data
+
+
 def jpeg_of(b: ProductIn):
     """The picture to store: the own photo, else the downloaded image_url; None if there is none (or it fails)."""
     if b.photo:
-        try:
-            data = base64.b64decode(b.photo, validate=True)
-        except ValueError:
-            raise HTTPException(415, "Das Foto muss ein JPEG-Bild sein.") from None
-        if not data.startswith(b"\xff\xd8\xff"):
-            raise HTTPException(415, "Das Foto muss ein JPEG-Bild sein.")
-        if len(data) > config.PHOTO_MAX_BYTES:
-            raise HTTPException(413, "Das Foto ist zu groß (höchstens 5 MB).")
-        return data
+        return photo_bytes(b.photo)
     return off_image(b.image_url)
 
 

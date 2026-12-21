@@ -77,7 +77,7 @@ def entry_values(b: EntryIn, me, old):
         basis, name, brand, image = r["basis"], r["name"], None, r["image"]
     elif b.recipe_id is not None:
         r = get_recipe(b.recipe_id, me)
-        basis, name, brand, image = r["basis"], r["name"], None, None
+        basis, name, brand, image = r["basis"], r["name"], None, r["image"]
     else:
         p = get_product(b.product_id)
         basis, name, brand, image = {k: p[k] for k in BASIS_KEYS}, p["name"], p["brand"], p["image"]

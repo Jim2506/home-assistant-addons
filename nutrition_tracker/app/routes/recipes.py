@@ -1,5 +1,6 @@
 """Persons and own recipes (decision 0039)."""
 import json
+import os
 from datetime import datetime
 from typing import Annotated
 
@@ -8,7 +9,8 @@ from fastapi import APIRouter, HTTPException, Query
 from app.db import q, run, tx
 from app.models import RecipeIn, SharingIn
 from app.persons import Person, other_persons
-from app.recipes import get_recipe, item_rows, save_items, visible_recipes
+from app.recipes import (copy_recipe_image, drop_recipe_image, get_recipe, image_path, item_rows, recipe_photo, save_items,
+                         store_recipe_image, visible_recipes)
 
 router = APIRouter()
 
@@ -35,11 +37,14 @@ def recipe(rid: int, me: Person):
 def create_recipe(b: RecipeIn, me: Person):
     """A new recipe; private to its creator until shared."""
     rows = item_rows(b, [])
+    photo = recipe_photo(b)
     now = datetime.now().isoformat(timespec="seconds")
     with tx() as c:
         rid = run(c, "INSERT INTO recipes(owner_id,name,servings,total_grams,shared_all,created,updated) VALUES(?,?,?,?,0,?,?)",
                   me["id"], b.name, b.servings, b.total_grams, now, now)
         save_items(c, rid, rows)
+        if photo:
+            store_recipe_image(c, rid, photo)
     return get_recipe(rid, me)
 
 
@@ -49,12 +54,17 @@ def update_recipe(rid: int, b: RecipeIn, me: Person):
     old = get_recipe(rid, me, own=True)
     old_items = [{**i, "basis": json.loads(i["basis"])} for i in q("SELECT * FROM recipe_items WHERE recipe_id=?", rid)]
     rows = item_rows(b, old_items)
+    photo = recipe_photo(b)
     with tx(immediate=True) as c:
         if not run(c, "SELECT 1 FROM recipes WHERE id=?", rid):  # deleted meanwhile (by its creator on another device)
             raise HTTPException(404, "Rezept nicht gefunden")
         run(c, "UPDATE recipes SET name=?, servings=?, total_grams=?, updated=? WHERE id=?",
             b.name, b.servings, b.total_grams, datetime.now().isoformat(timespec="seconds"), old["id"])
         save_items(c, rid, rows)
+        if photo:
+            store_recipe_image(c, rid, photo)
+        elif b.drop_photo:
+            drop_recipe_image(c, rid)
     return get_recipe(rid, me)
 
 
@@ -67,6 +77,12 @@ def delete_recipe(rid: int, me: Person):
             run(c, f"DELETE FROM {table} WHERE recipe_id=?", rid)
         run(c, "DELETE FROM recipes WHERE id=?", rid)
         run(c, "UPDATE entries SET recipe_id=NULL WHERE recipe_id=?", rid)
+        # Entries keep their values, not the picture that goes now (like a deleted product's)
+        run(c, "UPDATE entries SET image=NULL WHERE image LIKE ?", f"thumbs/r{rid}.jpg%")
+    try:
+        os.remove(image_path(rid))
+    except OSError:
+        pass
     return {"ok": True}
 
 
@@ -96,6 +112,7 @@ def copy_recipe(rid: int, me: Person):
                   me["id"], f"{r['name']} (Kopie)"[:200] if r["mine"] else r["name"], r["servings"], r["total_grams"], now, now)
         run(c, "INSERT INTO recipe_items(recipe_id,pos,product_id,name,brand,image,amount,unit,portion,grams,basis) "
                "SELECT ?,pos,product_id,name,brand,image,amount,unit,portion,grams,basis FROM recipe_items WHERE recipe_id=?", new, rid)
+        copy_recipe_image(c, rid, new)
     return get_recipe(new, me)
 
 

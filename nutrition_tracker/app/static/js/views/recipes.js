@@ -8,7 +8,10 @@ import { html, int, num, placeholder, today } from '../format.js';
 import { icon } from '../icons.js';
 import { addDialog, amountText, enterRecipe, recipeNote, unitOptions } from './add.js';
 import { productLabel, productThumb } from './products.js';
+import { shrinkPhoto, toBase64 } from '../photos.js';
 import { cached, copyOf, isOnline } from '../store.js';
+
+const PHOTO_PX = 1200; // a recipe picture is shown small
 
 let recipes = [];
 let planner = []; // the Essensplaner's recipes (decision 0042), if it is installed
@@ -45,7 +48,7 @@ function recipeRows() {
   if (!shown.length && !fromPlanner.length) return html`<p class="empty">Kein Rezept gefunden.</p>`;
   const group = (title, list) => (list.length ? html`<h4>${title}</h4><div class="list">${list.map((r) => html`
     <button class="row product" data-act="openRecipe" data-id="${r.id}">
-      ${placeholder(r.name)}
+      ${productThumb(r)}
       <span>${r.name}<small class="note">${int(r.per_portion.kcal)} kcal / Portion · ${shareNote(r)}</small></span>
     </button>`)}</div>` : '');
   return html`${group('Meine Rezepte', shown.filter((r) => r.mine))}${group('Mit mir geteilt', shown.filter((r) => !r.mine))}${planned}`;
@@ -63,14 +66,14 @@ export function recipeDialog(r) {
   shown = r;
   const v = r.per_portion;
   openDialog(html`
-    <div class="dlg-hd">${placeholder(r.name)}<h3>${r.name}</h3>
+    <div class="dlg-hd">${productThumb(r)}<h3>${r.name}</h3>
       <button class="icon-btn ${r.favorite ? 'on' : ''}" data-act="recipeFavorite" aria-pressed="${r.favorite}" title="Favorit" aria-label="Favorit">${icon(r.favorite ? 'star' : 'starOutline')}</button></div>
     <small class="mut">${shareNote(r)}</small>
     <div class="values"><b>${int(v.kcal)} kcal</b><small>pro Portion (${num(r.portion_grams)} g) · Fett ${num(v.fat)} · KH ${num(v.carbs)} · Eiweiß ${num(v.protein)} g</small></div>
     <p class="mut small-print">${num(r.servings)} ${r.servings === 1 ? 'Portion' : 'Portionen'}, zusammen ${num(r.grams)} g${r.total_grams ? ' (fertig gewogen)' : ''} und ${int(r.totals.kcal)} kcal.</p>
     <h4>Zutaten</h4>
     <div class="list">${r.items.map((i) => html`<div class="row entry">${productThumb(i)}
-      <span>${productLabel(i)}<small class="note">${amountText(i)}${i.product_id == null ? ' · Produkt gelöscht' : ''}</small></span>
+      <span>${productLabel(i)}<small class="note">${i.quick ? `${num(i.amount)} × · ohne Produkt` : amountText(i)}${i.product_id == null && !i.quick ? ' · Produkt gelöscht' : ''}</small></span>
       <span class="q">${int(i.kcal)} kcal</span></div>`)}</div>
     <div class="row-actions">
       ${r.mine ? html`
@@ -171,6 +174,11 @@ function recipeEditor() {
   const d = draft;
   openDialog(html`
     <h3>${d.id ? 'Rezept bearbeiten' : 'Neues Rezept'}</h3>
+    <div class="photo">
+      <div id="rimg">${d.photo ? html`<img src="data:image/jpeg;base64,${d.photo}" alt="">` : d.image ? html`<img src="${d.image}" alt="">` : placeholder(d.name || '?')}</div>
+      <label class="btn secondary">${icon('camera')}Foto<input type="file" accept="image/*" hidden data-change="recipePhoto"></label>
+      ${d.photo || d.image ? html`<button class="btn secondary" data-act="dropRecipePhoto">${icon('delete')}Entfernen</button>` : ''}
+    </div>
     <label>Name<input id="rn" maxlength="200" value="${d.name}" placeholder="z. B. Milch mit Proteinpulver"></label>
     <div class="two">
       <label>Portionen<input id="rs" inputmode="decimal" autocomplete="off" value="${num(d.servings)}" data-input="recipeChanged"></label>
@@ -179,7 +187,9 @@ function recipeEditor() {
     <p class="mut small-print">Das Gewicht fertig nur angeben, wenn es sich beim Kochen ändert (z. B. Nudeln, Auflauf). Dann lässt sich auch in Gramm eintragen.</p>
     <h4>Zutaten</h4>
     <div id="ri">${itemRows()}</div>
-    <button class="chip" data-act="addIngredient">${icon('plus')}Zutat</button>
+    <div class="chips"><button class="chip" data-act="addIngredient">${icon('plus')}Zutat</button>
+      <button class="chip" data-act="addQuickItem">${icon('plus')}Ohne Produkt</button></div>
+    <p class="mut small-print">„Ohne Produkt“ für Kleinigkeiten wie eine Prise Salz oder einen Löffel Öl: nur Name und kcal.</p>
     <div class="values" id="rv"></div>
     <p class="err" id="rm" role="status"></p>
     <div class="actions sticky">
@@ -189,7 +199,15 @@ function recipeEditor() {
   showRecipeValues();
 }
 
+const quickRow = (i, n) => html`<div class="row ingredient">${placeholder(i.name || '?')}
+    <span><span class="input-row"><input id="rqn-${n}" maxlength="200" value="${i.name}" placeholder="z. B. Prise Salz" aria-label="Name" data-input="recipeChanged"></span>
+      <small class="note" id="rk-${n}"></small>
+      <span class="input-row"><input id="rqk-${n}" inputmode="decimal" autocomplete="off" value="${i.kcal == null ? '' : num(i.kcal)}" placeholder="kcal" aria-label="kcal je Stück" data-input="recipeChanged">
+        <input id="ra-${n}" inputmode="decimal" autocomplete="off" value="${num(i.amount)}" aria-label="Anzahl" data-input="recipeChanged"><span class="mut">×</span></span></span>
+    <button class="icon-btn" data-act="removeIngredient" data-i="${n}" aria-label="${i.name || 'Zutat'} entfernen" title="Entfernen">${icon('close')}</button></div>`;
+
 const itemRows = () => (draft.items.length ? html`<div class="list">${draft.items.map((i, n) => {
+  if (i.quick) return quickRow(i, n);
   const key = i.unit === 'portion' ? `portion:${i.portion}` : i.unit;
   return html`<div class="row ingredient">${productThumb(i)}
     <span>${productLabel(i)}<small class="note" id="rk-${n}"></small>
@@ -210,6 +228,11 @@ function readDraft() {
   draft.total_grams = decimal('rg');
   draft.items.forEach((i, n) => {
     i.amount = decimal('ra-' + n);
+    if (i.quick) {
+      i.name = $('#rqn-' + n).value.trim();
+      i.kcal = decimal('rqk-' + n);
+      return;
+    }
     const [unit, portion] = $('#ru-' + n).value.split(/:(.*)/s);
     i.unit = unit;
     i.portion = portion || null;
@@ -222,7 +245,8 @@ function showRecipeValues() {
   readDraft();
   let kcal = 0;
   draft.items.forEach((i, n) => {
-    const k = i.grams == null || i.basis.kcal == null ? null : (i.basis.kcal * i.grams) / 100;
+    const k = i.quick ? (i.kcal == null || !(i.amount > 0) ? null : i.kcal * i.amount)
+      : i.grams == null || i.basis.kcal == null ? null : (i.basis.kcal * i.grams) / 100;
     kcal += k || 0;
     $('#rk-' + n).textContent = k == null ? 'ohne kcal' : `${int(k)} kcal`;
   });
@@ -232,13 +256,14 @@ function showRecipeValues() {
 on('recipeChanged', showRecipeValues);
 
 on('newRecipe', () => {
-  draft = { id: null, name: '', servings: 1, total_grams: null, items: [] };
+  draft = { id: null, name: '', servings: 1, total_grams: null, items: [], image: null, photo: null, dropPhoto: false };
   recipeEditor();
 });
 on('editRecipe', () => {
   const r = shown;
-  draft = { id: r.id, name: r.name, servings: r.servings, total_grams: r.total_grams,
-    items: r.items.map((i) => ({ ...i, item: i.product_id == null ? i.pos : null })) };
+  draft = { id: r.id, name: r.name, servings: r.servings, total_grams: r.total_grams, image: r.image, photo: null, dropPhoto: false,
+    items: r.items.map((i) => (i.quick ? { quick: true, name: i.name, kcal: i.basis.kcal, protein: i.basis.protein, carbs: i.basis.carbs,
+      fat: i.basis.fat, amount: i.amount } : { ...i, item: i.product_id == null ? i.pos : null })) };
   recipeEditor();
 });
 on('cancelRecipeEdit', () => recipeDialog(shown));
@@ -247,6 +272,30 @@ on('addIngredient', () => {
   readDraft();
   return addDialog({ day: state.day || today(), slot: 'morning', times: { noon_from: '11:00', evening_from: '15:00' },
     pick: (product) => { draft.items.push(itemOf(product)); recipeEditor(); }, back: recipeEditor });
+});
+on('addQuickItem', () => {
+  readDraft();
+  draft.items.push({ quick: true, name: '', kcal: null, amount: 1 });
+  recipeEditor();
+  $(`#rqn-${draft.items.length - 1}`).focus();
+});
+// The picture (decision 0075): scaled on the phone, sent with "Speichern".
+on('recipePhoto', async (el) => {
+  const file = el.files[0];
+  if (!file) return;
+  readDraft();
+  try {
+    draft.photo = await toBase64(await shrinkPhoto(file, PHOTO_PX));
+  } catch (e) {
+    return toast(e.message);
+  }
+  draft.dropPhoto = false;
+  recipeEditor();
+});
+on('dropRecipePhoto', () => {
+  readDraft();
+  Object.assign(draft, { photo: null, image: null, dropPhoto: true });
+  recipeEditor();
 });
 on('removeIngredient', (el) => {
   readDraft();
@@ -261,10 +310,13 @@ on('saveRecipe', async (el) => {
     : !(d.servings > 0) ? 'Bitte die Zahl der Portionen angeben.'
     : Number.isNaN(d.total_grams) || d.total_grams === 0 ? 'Das Gewicht muss eine Zahl sein.'
     : !d.items.length ? 'Bitte mindestens eine Zutat hinzufügen.'
-    : d.items.some((i) => !(i.amount > 0)) ? 'Bitte bei jeder Zutat eine Menge angeben.' : null;
+    : d.items.some((i) => !(i.amount > 0)) ? 'Bitte bei jeder Zutat eine Menge angeben.'
+    : d.items.some((i) => i.quick && (!i.name || !(i.kcal >= 0))) ? 'Bitte bei jeder Zutat ohne Produkt Name und kcal angeben.' : null;
   if (error) return ($('#rm').textContent = error);
-  const body = { name: d.name, servings: d.servings, total_grams: d.total_grams,
-    items: d.items.map((i) => ({ product_id: i.product_id, item: i.item, amount: i.amount, unit: i.unit, portion: i.portion })) };
+  const body = { name: d.name, servings: d.servings, total_grams: d.total_grams, photo: d.photo, drop_photo: d.dropPhoto,
+    items: d.items.map((i) => (i.quick
+      ? { quick: { name: i.name, kcal: i.kcal, protein: i.protein ?? null, carbs: i.carbs ?? null, fat: i.fat ?? null }, amount: i.amount }
+      : { product_id: i.product_id, item: i.item, amount: i.amount, unit: i.unit, portion: i.portion })) };
   el.disabled = true;
   let saved;
   try {

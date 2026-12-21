@@ -59,6 +59,20 @@ def planner_json(method, path, **kwargs):
         raise HTTPException(502, "Der Essensplaner hat unerwartet geantwortet.") from None
 
 
+def planner_plan(start, days):
+    """The Essensplaner's plan entries with a recipe in [start, start + days) as [{id, day, recipe_id, title}]
+    (decision 0075); None if it can't be asked. Checked like any outside input."""
+    try:
+        r = state.PLANNER.call("GET", "/api/link/plan", params={"start": start.isoformat(), "days": days}, timeout=30)
+        data = r.json() if r.ok else None
+    except (link.Unavailable, ValueError):
+        return None
+    if not isinstance(data, list):
+        return None
+    return [p for p in data if isinstance(p, dict) and type(p.get("id")) is int and type(p.get("recipe_id")) is int
+            and isinstance(p.get("day"), str) and isinstance(p.get("title"), str)]
+
+
 def planner_recipe(rid):
     if not (r := planner_out(planner_json("GET", f"/api/link/recipes/{rid}"))):
         raise HTTPException(502, "Der Essensplaner hat ein unbrauchbares Rezept geschickt.")

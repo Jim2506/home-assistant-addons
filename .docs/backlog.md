@@ -35,7 +35,6 @@ Roughly by priority.
 
 ## Recipes
 
-- Cooking timers live in the add-on's memory: a timer whose pages are all closed is lost when the add-on restarts ([0067](decisions/0067-timers-everywhere-and-undo-a-tick.md)).
 - Times and nutrition are often estimates by the model (marked "geschätzt"); the nutrition of recipes from Instagram is rarely in the caption. Linked products ([0034](decisions/0034-products-and-ingredient-nutrition.md)) make the calculated values exact where they are used.
 - Live barcode scanning needs `BarcodeDetector` and camera permission; it works in the household's Companion app (checked 2026-12-21).
 
@@ -45,7 +44,6 @@ Roughly by priority.
 - Recipes saved before today's import rules keep their old ingredient names and notes until they are tidied (editor or Zutaten page, [0068](decisions/0068-tidy-older-recipes-and-duplicates.md)); the bulk run saves without a review.
 - Duplicates by ingredients are a guess (75 % shared, spices left out); "Kein Duplikat" is remembered for good (0068).
 - Spoons are folded into grams only for ingredients with a known weight per spoon.
-- Left-off ingredients are matched by name: renaming or merging an ingredient later doesn't carry the choice over.
 - Offline: the app can't be opened without a connection to HA (ingress); an item added offline can appear twice if the response was lost; conflicting offline checks are last-write-wins.
 
 ## Home Assistant
@@ -57,7 +55,6 @@ Roughly by priority.
 
 - Browser tests (`pytest -m ui`) cover the main flows but not every dialog. Live tests (`pytest -m live`) don't run in CI.
 - The published images ([0070](decisions/0070-batch-api-and-prebuilt-images.md)) are pushed a few minutes after a version bump reaches `main`; an update offered in that time fails until they are there. The GHCR packages must be public (set once by hand).
-- A batch's result toast appears only on a page that showed the waiting notice (0070).
 - Dependabot doesn't read `build.yaml` or the base image's dated tags: `tools/check_base_image.py` in the weekly audit reports newer releases instead, and moving the tag is done by hand ([0061](decisions/0061-repository-upkeep.md)).
 - JavaScript has no unit test runner: pure functions are tested table-driven in a page of the running app, as part of `pytest -m ui` ([0063](decisions/0063-internals.md)).
 - The iOS safe areas inside the ingress iframe are taken from HA's page ([0062](decisions/0062-timers-and-polish.md)); not checked on an iPhone (none at hand for testing).
@@ -66,9 +63,9 @@ Roughly by priority.
 
 All six phases are done ([nutrition-tracking.md](nutrition-tracking.md#phases)). Known gaps:
 
-- The backup file is per person ([0065](decisions/0065-complete-backups.md)); after a restore, "Gegessen?" in the Essensplaner doesn't show past meals as eaten (the link to the plan entry isn't restored).
+- The backup file is per person ([0065](decisions/0065-complete-backups.md)). A restore links "Gegessen?" again only while the Essensplaner can be asked ([0075](decisions/0075-limits-worked-off.md)).
 - Product search: Open Food Facts results show pictures loaded directly from Open Food Facts by the phone.
 - Offline (0041): products, recipes, favourites and the profile can't be changed offline; the Bericht isn't recomputed offline (waiting values are listed); a day older than two weeks that was never opened online isn't on the phone.
-- Own recipes: no picture yet, and items are products only (no "Prise Salz" with kcal as a quick item) (0039).
-- With the Essensplaner (0042): its recipe entries don't appear in "Kürzlich eingetragen"; a tracker reinstalled empty after the move isn't refilled; no per-recipe product override.
+- With the Essensplaner (0042): a tracker reinstalled empty after the move isn't refilled; no per-recipe product override. "+" on one of its recipes in "Kürzlich eingetragen" asks it for today's values, so it needs it to answer (0075).
+- An item without product in an own recipe has no weight (0075): in a recipe weighed by its items it adds kcal, not grams.
 - The tracker's sensors (0043) are, without the Mosquitto add-on, plain states like the plan sensors (see Home Assistant above); the key of a person follows the `person.*` entity at the time they were switched on.

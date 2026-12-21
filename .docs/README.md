@@ -78,6 +78,7 @@
   - [0072: A quieter start page: ⋮ menu and a floating add button](decisions/0072-start-page-menu.md)
   - [0073: Woche füllen: collections, meal slot and servings](decisions/0073-week-filler-choices.md)
   - [0074: The household size as the default servings](decisions/0074-household-size.md)
+  - [0075: Known limitations worked off: timers, batch results, renamed ingredients, tracker recipes](decisions/0075-limits-worked-off.md)
 
 ## Origin
 

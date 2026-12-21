@@ -171,10 +171,20 @@ class BulkIn(BaseModel):
 
 # --- Own recipes (decision 0039) ----------------------------------------------------------------
 
+class QuickItemIn(BaseModel):
+    """An item without product (decision 0075), e.g. "Prise Salz" or "1 EL Öl": its values as a whole."""
+    name: RequiredText
+    kcal: float = Field(ge=0, le=20000)
+    protein: float | None = Field(None, ge=0, le=2000)
+    carbs: float | None = Field(None, ge=0, le=2000)
+    fat: float | None = Field(None, ge=0, le=2000)
+
+
 class RecipeItemIn(BaseModel):
-    """A product amount. product_id None: keep item number `item` of the saved recipe as it is (its
-    product was deleted)."""
+    """A product amount, or a quick item (quick, amount = how many of it). product_id and quick None: keep
+    item number `item` of the saved recipe as it is (its product was deleted)."""
     product_id: int | None = None
+    quick: QuickItemIn | None = None
     item: int | None = None
     amount: float = Field(gt=0, le=100000)
     unit: Unit = "g"
@@ -186,6 +196,9 @@ class RecipeIn(BaseModel):
     servings: float = Field(1, gt=0, le=100)
     total_grams: float | None = Field(None, gt=0, le=100000)
     items: list[RecipeItemIn] = Field(min_length=1, max_length=100)
+    # The picture (decision 0075): photo a new one (base64 JPEG), drop_photo removes it; neither keeps it.
+    photo: Annotated[str, StringConstraints(max_length=8_000_000)] | None = None
+    drop_photo: bool = False
 
 
 class SharingIn(BaseModel):
@@ -292,6 +305,7 @@ class BackupRecipeIn(BaseModel):
     shared_all: bool = False
     shared_with: list[Annotated[str, StringConstraints(max_length=200)]] = Field(default_factory=list, max_length=100)
     items: list[BackupItemIn] = Field(min_length=1, max_length=100)
+    photo: Annotated[str, StringConstraints(max_length=8_000_000)] | None = None  # base64 JPEG (decision 0075)
 
 
 class BackupEntryIn(BaseModel):
@@ -302,6 +316,7 @@ class BackupEntryIn(BaseModel):
     product: int | None = None
     recipe: int | None = None  # an own recipe of the file
     planner_recipe_id: int | None = None  # the Essensplaner's recipe it came from
+    plan_id: int | None = None  # the Essensplaner's plan entry it was recorded for ("Gegessen?", decision 0075)
     name: RequiredText
     brand: Text | None = None
     image: Annotated[str, StringConstraints(max_length=500)] | None = None

@@ -45,7 +45,7 @@ Im **Tagebuch** auf **+** neben Morgens, Mittags oder Abends tippen (oder auf da
 
 - **Suche:** Tippen sucht in den eigenen Produkten; was du oft isst, steht oben. Findet sich nichts, **Bei Open Food Facts suchen** (sucht in der offenen Produktdatenbank nach dem Namen) oder **„…“ allgemein schätzen** für Lebensmittel ohne Packung, z. B. „Kartoffeln, gekocht“. Geschätzte Werte sind als „geschätzt“ markiert; prüfe sie vor dem Speichern.
 - **Strichcode:** Das Strichcode-Symbol neben der Suche öffnet die Kamera (Chrome auf Android liest den Code live). Sonst den Strichcode fotografieren oder die Nummer eintippen. Kennt Open Food Facts das Produkt nicht, fotografierst du Vorderseite und Nährwerttabelle; Name und Werte werden ausgelesen.
-- **Kürzlich eingetragen:** Bei leerer Suche stehen die Produkte, die du zuletzt in dieser Mahlzeit gegessen hast, mit der letzten Menge. **+** trägt sie mit derselben Menge sofort noch einmal ein.
+- **Kürzlich eingetragen:** Bei leerer Suche stehen die Produkte und Rezepte (auch die aus dem Essensplaner), die du zuletzt in dieser Mahlzeit gegessen hast, mit der letzten Menge. **+** trägt sie mit derselben Menge sofort noch einmal ein.
 - **Zuletzt gesucht** und **Favoriten** (Stern im Eintragen-Dialog) helfen, Produkte schnell wiederzufinden.
 - **Rezepte:** eigene und mit dir geteilte Rezepte; auch die Suche findet sie. Eingetragen wird in Portionen oder in Gramm.
 - **Schnelleintrag:** Nur ein Name und die kcal, z. B. für ein Stück Kuchen unterwegs. Fett, Kohlenhydrate und Eiweiß sind optional.
@@ -63,6 +63,10 @@ Ein Eintrag behält die Werte, mit denen er eingetragen wurde: Änderst du spät
 ## Rezepte
 
 Reiter **Rezepte** → **Neues Rezept**: Name, Zahl der Portionen und die Zutaten (**+ Zutat** sucht in den Produkten, bei Open Food Facts oder per Strichcode), jeweils mit Menge und Einheit. kcal pro Portion rechnen sich mit. Beispiele: „Milch mit Proteinpulver“ (1 Portion) oder ein Auflauf (5 Portionen).
+
+**Ohne Produkt:** Für Kleinigkeiten wie eine Prise Salz oder einen Esslöffel Öl braucht es kein Produkt: **Ohne Produkt** antippen, Name und kcal eintragen und wie oft es dazukommt (z. B. „Olivenöl (1 EL)“, 90 kcal, 2 ×). Es zählt zu den kcal, aber nicht zum Gewicht.
+
+**Foto:** Im Editor **Foto** antippen und ein Bild aufnehmen oder auswählen; **Entfernen** nimmt es wieder heraus. Das Foto steht in der Liste, im Rezept und bei den Einträgen im Tagebuch.
 
 **Gewicht fertig:** Ändert sich das Gewicht beim Kochen (Nudeln nehmen Wasser auf, Soße kocht ein), das fertige Gericht wiegen und hier eintragen. Dann stimmt das Eintragen in Gramm; ohne Angabe gilt die Summe der Zutaten.
 
@@ -129,4 +133,4 @@ Packungsfotos, Strichcode-Fotos und Schätzungen sind Anfragen an Claude und kos
 
 Alles liegt in `/data` des Add-ons (Datenbank `nutrition_tracker.db`, Produktbilder in `thumbs/`) und ist in den Backups von Home Assistant enthalten. Während eines Backups hält Home Assistant das Add-on kurz an, damit die Datenbank vollständig gesichert wird; danach startet es von selbst wieder.
 
-**Profil → Sichern und wiederherstellen** lädt die eigenen Daten als eine Datei herunter, z. B. für einen Umzug auf eine andere Home-Assistant-Installation: alle Tagebucheinträge, Profil und Ziele, Messwerte, eigene Rezepte und Favoriten, dazu alle Produkte mit Fotos. Die Einträge anderer Personen sind nicht darin. **Aus Datei wiederherstellen** fügt die Daten der Person hinzu, die gerade angemeldet ist, und nur, was es noch nicht gibt: Produkte mit derselben EAN (oder ohne EAN mit gleichem Namen und gleicher Marke) werden nicht doppelt angelegt, ein eigenes Rezept gleichen Namens, ein Eintrag, der schon da ist, und ein Messwert eines Tages bleiben, wie sie sind; das Profil kommt nur dazu, wenn noch keins gespeichert ist. „Gegessen?“ im Essensplaner zeigt danach vergangene Mahlzeiten nicht mehr als gegessen; im Tagebuch stehen sie.
+**Profil → Sichern und wiederherstellen** lädt die eigenen Daten als eine Datei herunter, z. B. für einen Umzug auf eine andere Home-Assistant-Installation: alle Tagebucheinträge, Profil und Ziele, Messwerte, eigene Rezepte und Favoriten, dazu alle Produkte mit Fotos. Die Einträge anderer Personen sind nicht darin. **Aus Datei wiederherstellen** fügt die Daten der Person hinzu, die gerade angemeldet ist, und nur, was es noch nicht gibt: Produkte mit derselben EAN (oder ohne EAN mit gleichem Namen und gleicher Marke) werden nicht doppelt angelegt, ein eigenes Rezept gleichen Namens, ein Eintrag, der schon da ist, und ein Messwert eines Tages bleiben, wie sie sind; das Profil kommt nur dazu, wenn noch keins gespeichert ist. Mahlzeiten, die mit „Gegessen?“ eingetragen waren, werden dabei wieder mit dem Plan des Essensplaners verbunden (am selben Tag dasselbe Gericht) und stehen dort wieder als gegessen; dafür muss der Essensplaner beim Wiederherstellen laufen.

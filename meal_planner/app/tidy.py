@@ -41,11 +41,11 @@ def renames(old, new):
     return out
 
 
-def carry_over(c, rid, names):
-    """What belongs to an ingredient name goes with the new name of this recipe's ingredient: the linked
-    products (if the new name has none), pantry staples (the old name stays there too, other recipes
-    may still use it), and what is left off or thawed for this recipe on the list and in the plan."""
-    for old_key, new in names.items():
+def carry_over(c, rid, names, links=True):
+    """What belongs to an ingredient name goes with the new name of this recipe's ingredient: what is left
+    off or thawed for this recipe on the list and in the plan; with links also the linked products (if the
+    new name has none) and pantry staples (the old name stays there too, other recipes may still use it)."""
+    for old_key, new in names.items() if links else ():
         new_key = name_key(new)
         for table in ("ingredient_products", "tracker_products"):
             linked = run(c, f"SELECT product_id FROM {table} WHERE key=?", old_key)
@@ -107,7 +107,7 @@ class Tidier:
         return [r["id"] for r in q("SELECT id FROM recipes WHERE NOT tidied AND ingredients NOT IN ('', '[]') ORDER BY id DESC")]
 
     def status(self):
-        batch = {"batch": state.batches.status("tidy"), "batch_result": state.batches.last.get("tidy")}
+        batch = {"batch": state.batches.status("tidy"), "batch_result": state.batches.result("tidy")}
         with self.lock:
             if self.state["running"]:
                 return {**self.state, "missing": self.state["total"] - self.state["done"], **batch}

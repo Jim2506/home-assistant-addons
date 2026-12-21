@@ -117,6 +117,22 @@ def test_an_edit_without_tidying_keeps_the_mark_and_moves_nothing(client, make_r
     assert db.q("SELECT tidied FROM recipes") == [{"tidied": 0}]
 
 
+def test_a_rename_by_hand_keeps_what_is_left_off_and_thawed(client, make_recipe):
+    """Decision 0075: the list and the plan follow the new name of this recipe's ingredient; product
+    links and the pantry don't (a new name typed in may be another ingredient)."""
+    rid = make_recipe("Nudeln", ings=(GARLIC, ONION))
+    db.q("INSERT INTO tracker_products(key,name,product_id) VALUES('knoblauchzehen','Knoblauchzehen',7)")
+    lid = client.post("/api/shopping/recipes", json={"recipe_id": rid, "excluded": ["Knoblauchzehen"]}).json()["id"]
+    client.post("/api/plan", json={"days": ["2026-12-22"], "recipe_id": rid})
+    db.q("UPDATE plan SET thaw=? WHERE recipe_id=?", json.dumps(["Knoblauchzehen"]), rid)
+    renamed = as_dicts(("Knoblauch", 2, "Stk.", "Obst & Gemüse"), ("Zwiebel", 1, "Stk.", "Obst & Gemüse"))
+    assert client.put(f"/api/recipes/{rid}", json=body(renamed)).status_code == 200
+    assert json.loads(db.q("SELECT excluded FROM shopping_recipes WHERE id=?", lid)[0]["excluded"]) == ["knoblauch"]
+    assert json.loads(db.q("SELECT thaw FROM plan")[0]["thaw"]) == ["Knoblauch"]
+    assert [i["name"] for i in client.get("/api/shopping").json()["items"]] == ["Zwiebel"]  # still left off
+    assert db.q("SELECT key FROM tracker_products") == [{"key": "knoblauchzehen"}]
+
+
 def test_only_ingredients_in_the_same_place_with_the_same_amount_count_as_renamed():
     old = as_dicts(GARLIC, CHEESE, ONION)
     new = as_dicts(("Knoblauch", 2, "Stk.", "x"), ("Käse", 100, "g", "x"), ("zwiebel ", 1, "Stk.", "x"), ("Salz", None, None, "x"))
