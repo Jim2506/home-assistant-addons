@@ -47,7 +47,8 @@ class IngredientIn(BaseModel):
     unit: Literal[tuple(importer.UNITS)] | None = None
     note: Text | None = None  # variant that matters when buying ("light"); shown on the shopping list
     prep: Text | None = None  # preparation hint ("gewürfelt"); only shown in the recipe
-    category: Literal[tuple(importer.CATEGORIES)] = "Sonstiges"
+    # None: automatic (decision 0076), from the same name in other recipes or asked from the model on saving
+    category: Literal[tuple(importer.CATEGORIES)] | None = "Sonstiges"
 
     @field_validator("note", "prep")
     @classmethod

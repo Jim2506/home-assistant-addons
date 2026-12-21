@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.37.0
+
+- The recipe editor looks and works like the Ernährungstagebuch's: compact ingredient rows; variant, preparation and category are folded away under "Sorte, Zubereitung, Kategorie".
+- No category to choose: an ingredient the recipes already have shows its category at once; new ones get theirs when saving, in one Claude call for all of them (counts against the daily limit; without an API key they stay "Sonstiges").
+- "Scannen" in the editor adds an ingredient by its barcode and links the product to it, so its nutrition counts.
+- Collections and tags are chips to tick, with a field for a new one. "vegetarisch" and "schnell" are suggested when they fit.
+- A new recipe shows no stand-in picture until a photo is chosen.
+- The buttons at the bottom of sheets sit on the lower edge on phones (cooking mode, editor).
+- The screen stays on in cooking mode also when Home Assistant is opened over plain http.
+- The product form has portions (e.g. "Scheibe = 45 g"), and the products page has "Von Hand".
+
 ## 0.36.1
 
 - Cooking timers keep running when the add-on restarts (e.g. after an update). A timer that ended during the restart still sends its notification, if it is at most 15 minutes late.

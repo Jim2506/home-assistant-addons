@@ -336,6 +336,11 @@ def test_week_strip_and_overview(page, local):
     expect(page.locator(".summary")).to_contain_text("240 kcal zu viel")  # the same day stays chosen
 
 
+def item(page, n, field):
+    """A field of ingredient row n in the recipe editor (js/recipe-form.js): in, ia, iu, ik."""
+    return page.locator(f'#ri .row[data-i="{n}"] .{field}')
+
+
 def test_create_share_and_enter_a_recipe(page, local):
     seed_product(local, "Milch", kcal=64, protein=3.4, carbs=4.8, fat=3.5)
     seed_product(local, "Proteinpulver", kcal=380, protein=80, carbs=6, fat=5, portions=[{"name": "Messlöffel", "grams": 30}])
@@ -344,13 +349,13 @@ def test_create_share_and_enter_a_recipe(page, local):
     page.get_by_role("button", name="Neues Rezept").click()
     page.locator("#rn").fill("Shake")
     for name, amount in (("Milch", "300"), ("Proteinpulver", None)):
-        page.get_by_role("button", name="Zutat").click()
+        page.get_by_role("button", name="Zutat suchen").click()
         page.get_by_placeholder("Produkt suchen …").fill(name.lower())
         page.locator("#ar").get_by_role("button", name=name).click()
         if amount:
             page.locator(".row.ingredient", has_text=name).locator("input").fill(amount)
             page.locator(".row.ingredient", has_text=name).locator("input").dispatch_event("input")
-    expect(page.locator("#ru-1")).to_have_value("portion:Messlöffel")
+    expect(item(page, 1, "iu")).to_have_value("portion:Messlöffel")
     expect(page.locator("#rv")).to_contain_text("306 kcal pro Portion")
     page.get_by_role("button", name="Speichern").click()
     expect(page.locator("#dlg .values")).to_contain_text("306 kcal")
@@ -361,7 +366,7 @@ def test_create_share_and_enter_a_recipe(page, local):
     page.get_by_role("button", name="Speichern").click()
     expect(page.locator("#dlg")).to_contain_text("Geteilt mit 1 Person")
     assert [r["name"] for r in TestClient(main.app, headers={"X-Remote-User-Id": "u-ben"}).get("/api/recipes").json()] == ["Shake"]
-    page.locator("#dlg").get_by_role("button", name="Eintragen").click()
+    page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator("#fu")).to_have_value("portion:Portion")
     page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True).click()
     page.get_by_role("button", name="Tagebuch").click()
@@ -377,24 +382,24 @@ def test_a_recipe_with_a_picture_and_an_item_without_product(page, local):
     page.get_by_role("button", name="Neues Rezept").click()
     page.locator("#rn").fill("Porridge")
     page.locator("#dlg input[type=file]").set_input_files({"name": "p.jpg", "mimeType": "image/jpeg", "buffer": jpeg})
-    expect(page.locator("#rimg img")).to_be_visible()
+    expect(page.locator("#dlg .photo-preview")).to_be_visible()
     expect(page.locator("#rn")).to_have_value("Porridge")
-    page.get_by_role("button", name="Zutat").click()
+    page.get_by_role("button", name="Zutat suchen").click()
     page.get_by_placeholder("Produkt suchen …").fill("hafer")
     page.locator("#ar").get_by_role("button", name="Haferflocken").click()
-    page.locator("#ra-0").fill("50")
+    item(page, 0, "ia").fill("50")
     page.get_by_role("button", name="Ohne Produkt").click()
-    page.locator("#rqn-1").fill("Honig (1 TL)")
-    page.locator("#rqk-1").fill("20")
-    page.locator("#ra-1").fill("2")
-    page.locator("#ra-1").dispatch_event("input")
+    item(page, 1, "in").fill("Honig (1 TL)")
+    item(page, 1, "ik").fill("20")
+    item(page, 1, "ia").fill("2")
+    item(page, 1, "ia").dispatch_event("input")
     expect(page.locator("#rv")).to_contain_text("225 kcal")  # 185 + 2 × 20
     page.get_by_role("button", name="Speichern").click()
     expect(page.locator("#dlg .values")).to_contain_text("225 kcal")
     expect(page.locator("#dlg")).to_contain_text("2 × · ohne Produkt")
     expect(page.locator("#dlg .dlg-hd img")).to_be_visible()
     page.get_by_role("button", name="Bearbeiten").click()
-    expect(page.locator("#rqn-1")).to_have_value("Honig (1 TL)")
+    expect(item(page, 1, "in")).to_have_value("Honig (1 TL)")
     page.get_by_role("button", name="Entfernen", exact=True).click()
     page.get_by_role("button", name="Speichern").click()
     expect(page.locator("#dlg .dlg-hd img")).to_have_count(0)
@@ -786,3 +791,51 @@ def test_sticky_actions_flush_with_the_bottom(page):
     expect(page.locator("#dlg .actions.sticky")).to_be_visible()
     assert page.evaluate("""() => { const d = document.querySelector('#dlg').getBoundingClientRect();
         return Math.round(d.bottom - document.querySelector('#dlg .actions.sticky').getBoundingClientRect().bottom); }""") == 0
+
+
+def test_new_recipe_without_a_stand_in_picture_and_an_ingredient_by_barcode(page, local):
+    """Decision 0076: no letter tile before a photo is chosen; "Scannen" adds a product by its barcode."""
+    seed_product(local, "Skyr", kcal=63, protein=11, carbs=4, fat=0.2, ean="4001234567891")
+    page.get_by_role("button", name="Rezepte").click()
+    page.get_by_role("button", name="Neues Rezept").click()
+    expect(page.locator("#dlg .photo .ph, #dlg .photo img")).to_have_count(0)
+    page.locator("#rn").fill("Skyr-Bowl")
+    page.get_by_role("button", name="Scannen").click()
+    expect(page.locator("#dlg h3")).to_have_text("Zutat scannen")
+    page.locator("#se").fill("4001234567891")
+    page.locator("#dlg").get_by_role("button", name="Suchen").click()
+    expect(page.locator("#dlg h3")).to_have_text("Neues Rezept")
+    expect(page.locator("#rn")).to_have_value("Skyr-Bowl")  # the editor kept what was typed
+    expect(page.locator("#ri .row.ingredient")).to_contain_text("Skyr")
+    expect(page.locator("#rv")).to_contain_text("63 kcal")  # 100 g
+
+
+def test_enter_a_recipes_ingredients_one_by_one(page, local):
+    """Decision 0076: the amounts of one portion, changed as eaten this time; each its own entry, the recipe stays."""
+    milk = seed_product(local, "Milch", kcal=64, protein=3.4, carbs=4.8, fat=3.5)
+    powder = seed_product(local, "Proteinpulver", kcal=380, protein=80, carbs=6, fat=5, portions=[{"name": "Messlöffel", "grams": 30}])
+    local.post("/api/recipes", json={"name": "Shake", "servings": 1, "items": [
+        {"product_id": milk["id"], "amount": 300, "unit": "ml"},
+        {"product_id": powder["id"], "amount": 1, "unit": "portion", "portion": "Messlöffel"},
+        {"quick": {"name": "Honig (1 TL)", "kcal": 20, "carbs": 5}, "amount": 1}]})
+    page.get_by_role("button", name="Rezepte").click()
+    page.locator("#rl").get_by_role("button", name=re.compile("Shake")).click()
+    page.get_by_role("button", name="Zutaten einzeln eintragen").click()
+    rows = page.locator("#ii .row.ingredient")
+    expect(rows).to_have_count(3)
+    expect(rows.nth(0).locator(".ia")).to_have_value("300")
+    rows.nth(0).locator(".ia").fill("400")
+    rows.nth(1).locator(".iu").select_option("g")
+    rows.nth(1).locator(".ia").fill("40")
+    rows.nth(1).locator(".ia").dispatch_event("input")
+    expect(page.locator("#iv")).to_contain_text("428 kcal")  # 256 + 152 + 20
+    rows.nth(2).get_by_role("button", name="Honig (1 TL) entfernen").click()  # no honey this time
+    expect(page.locator("#iv")).to_contain_text("408 kcal")
+    page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator("#toast")).to_contain_text("2 Zutaten eingetragen")
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator(".row.entry")).to_have_count(2)
+    entries = local.get(f"/api/diary?day={date.today().isoformat()}").json()["entries"]
+    assert sorted((e["name"], e["amount"], e["unit"], round(e["kcal"])) for e in entries) == [
+        ("Milch", 400, "ml", 256), ("Proteinpulver", 40, "g", 152)]
+    assert [i["amount"] for i in local.get("/api/recipes").json()[0]["items"]] == [300, 1, 1]  # the recipe stays

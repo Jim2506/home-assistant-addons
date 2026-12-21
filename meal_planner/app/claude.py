@@ -48,8 +48,8 @@ _client_lock = threading.Lock()
 
 # What each tool is for: the purpose in the call log, and with it the model and the effort (0051, 0052).
 PURPOSES = {"save_recipe": "recipe", "save_product": "product", "save_facts": "facts", "save_values": "ingredients",
-            "save_barcode": "barcode", "save_food": "food", "save_tidy": "tidy"}
-SIMPLE = {"facts", "ingredients", "barcode", "food", "tidy"}  # typical values or a few digits: the cheaper model
+            "save_barcode": "barcode", "save_food": "food", "save_tidy": "tidy", "save_categories": "categories"}
+SIMPLE = {"facts", "ingredients", "barcode", "food", "tidy", "categories"}  # typical values or a few digits: the cheaper model
 # Reading a whole recipe or a nutrition table gets more care; every other purpose gets low.
 EFFORT = {"recipe": "medium", "product": "medium"}
 # The lowest thinking setting of each model: Sonnet 5.5 rejects "disabled" and has "between_tools" instead,

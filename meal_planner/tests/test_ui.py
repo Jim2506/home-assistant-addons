@@ -99,39 +99,39 @@ def test_manual_recipe_create_edit_and_validation(open_page):
     pg.click("dialog >> text=Manuell eingeben")
     pg.fill("#et", "Testsuppe")
     pg.fill("#es", "3")
-    expect(pg.locator("#ec option")).to_have_text(["Unsortiert", "+ Neue Sammlung …"])
-    pg.select_option("#ec", label="+ Neue Sammlung …")
-    pg.click("dialog >> text=Speichern")
-    expect(pg.locator("#em")).to_have_text("Bitte einen Namen für die neue Sammlung eingeben.")
-    pg.fill("#ec-new", "Abends")
-    first = pg.locator("#ei .ing").nth(0)
+    pg.fill("#ecn", "Abends")
+    first = pg.locator("#ei .row.ingredient").nth(0)
     first.locator(".ia").fill("1,5")
     first.locator(".iu").select_option("kg")
     first.locator(".in").fill("Kartoffeln")
+    first.locator(".ing-more summary").click()
     first.locator(".ic").select_option("Obst & Gemüse")
-    pg.click("dialog >> text=Zutat hinzufügen")
-    second = pg.locator("#ei .ing").nth(1)
+    expect(first.locator(".note")).to_have_text("Obst & Gemüse")
+    pg.click("[data-act=addIngredient]")
+    second = pg.locator("#ei .row.ingredient").nth(1)
+    expect(second.locator(".in")).to_be_focused()
     second.locator(".in").fill("Salz")
+    second.locator(".ing-more summary").click()
     second.locator(".io").fill("nach Geschmack")
-    pg.click("dialog >> text=Zutat hinzufügen")  # empty row is ignored
+    pg.click("[data-act=addIngredient]")  # empty row is ignored
     pg.fill("#ez", "Schälen\n\nKochen")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
 
     expect(pg.locator("dialog h3")).to_have_text("Testsuppe")
     expect(pg.locator("dialog ul li")).to_have_text(["1,5 kg Kartoffeln", "Salz nach Geschmack"])
     expect(pg.locator("dialog ol li")).to_have_text(["Schälen", "Kochen"])
 
     pg.click("dialog [aria-label=Bearbeiten]")
-    expect(pg.locator("#ei .ing .ia").first).to_have_value("1,5")
+    expect(pg.locator("#ei .row.ingredient .ia").first).to_have_value("1,5")
     pg.fill("#et", "")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("#em")).to_have_text("Bitte einen Titel eingeben.")
     pg.fill("#et", "Testsuppe 2")
-    pg.locator("#ei .ing .ia").first.fill("abc")
-    pg.click("dialog >> text=Speichern")
+    pg.locator("#ei .row.ingredient .ia").first.fill("abc")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("#em")).to_have_text("Menge bei „Kartoffeln“ ist keine Zahl.")
-    pg.locator("#ei .ing .ia").first.fill("1/2")
-    pg.click("dialog >> text=Speichern")
+    pg.locator("#ei .row.ingredient .ia").first.fill("1/2")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("dialog ul li").first).to_have_text("0,5 kg Kartoffeln")
     pg.click("dialog [aria-label=Schließen]")
     expect(pg.locator(".tile", has_text="Abends")).to_contain_text("1 Rezept")
@@ -274,9 +274,10 @@ def test_collection_dropdowns_offer_all_collections(open_page, client, monkeypat
     pg.locator(".tile", has_text="Abends").click()
     pg.locator(".card", has_text="Flammkuchen").click()
     pg.click("dialog [aria-label=Bearbeiten]")
-    expect(pg.locator("#ec")).to_have_value("Abends")
-    pg.select_option("#ec", "Mittag")
-    pg.click("dialog >> text=Speichern")
+    expect(pg.locator("#ecs label:has(input:checked)")).to_have_text(["Abends"])
+    pg.locator("#ecs label", has_text="Abends").click()
+    pg.locator("#ecs label", has_text="Mittag").click()
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("dialog h3")).to_have_text("Flammkuchen")
     assert [r["collection"] for r in client.get("/api/recipes").json() if r["title"] == "Flammkuchen"] == ["Mittag"]
 
@@ -501,10 +502,10 @@ def test_collections_grid_search_rename_delete(open_page, client):
     pg.click("[aria-label=Zurück]")
     pg.click("text=Sammlung erstellen")
     pg.fill("#cn", "abends")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("#cm")).to_have_text("Die Sammlung „Abends“ gibt es schon")
     pg.fill("#cn", "Frühstück")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("#app h2")).to_have_text("Frühstück")
     pg.click("[aria-label='Rezept hinzufügen']")
     expect(pg.locator("#k")).to_have_value("Frühstück")
@@ -727,11 +728,13 @@ def test_own_photo_for_a_recipe(open_page, client):
     pg.locator(".card").click()
     expect(pg.locator(".hero .ph")).to_have_text("L")
     pg.click("dialog [aria-label=Bearbeiten]")
-    expect(pg.locator("#ep-remove")).to_be_hidden()
-    pg.set_input_files("#ef", files=[{"name": "suppe.png", "mimeType": "image/png", "buffer": png()}])
-    expect(pg.locator("#ep img")).to_have_attribute("src", re.compile("^blob:"))
-    expect(pg.locator("#ep-remove")).to_be_visible()
-    pg.click("dialog >> text=Speichern")
+    remove = pg.locator("dialog .photo button", has_text="Entfernen")
+    expect(pg.locator(".photo-preview")).to_have_count(0)  # no stand-in picture
+    expect(remove).to_have_count(0)
+    pg.set_input_files("dialog .photo input[type=file]", files=[{"name": "suppe.png", "mimeType": "image/png", "buffer": png()}])
+    expect(pg.locator(".photo-preview")).to_have_attribute("src", re.compile("^blob:"))
+    expect(remove).to_be_visible()
+    pg.click("#dlg .actions >> text=Speichern")
 
     expect(pg.locator(".hero img")).to_have_attribute("src", re.compile(rf"^thumbs/{rid}\.jpg\?v=\d+$"))
     with open(f"{config.THUMBS}/{rid}.jpg", "rb") as f:
@@ -741,9 +744,9 @@ def test_own_photo_for_a_recipe(open_page, client):
 
     pg.locator(".card").click()
     pg.click("dialog [aria-label=Bearbeiten]")
-    pg.click("#ep-remove")
-    expect(pg.locator("#ep .ph")).to_have_text("L")
-    pg.click("dialog >> text=Speichern")
+    pg.click("dialog .photo >> text=Entfernen")
+    expect(pg.locator(".photo-preview")).to_have_count(0)
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator(".hero .ph")).to_have_text("L")
     assert client.get(f"/api/recipes/{rid}").json()["thumbnail"] is None
 
@@ -786,7 +789,8 @@ def test_guessed_servings_are_flagged_until_checked(open_page, client):
     pg.click("dialog >> text=Portionen geschätzt")  # opens the editor
     expect(pg.locator("dialog .hint")).to_have_text("Nicht im Rezept angegeben, bitte prüfen.")
     pg.fill("#es", "4")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#ecs")).to_have_count(0)  # back on the recipe
     expect(pg.locator("dialog .chips")).to_contain_text("4 Portionen")
     expect(pg.locator("dialog .chip.warn")).to_have_count(0)
 
@@ -866,7 +870,7 @@ def test_untick_ingredients_and_mark_pantry_staples(open_page, client):
     expect(pg.locator(".list-recipe")).to_contain_text("2 Zutaten weggelassen")
     pg.click(".list-recipe >> text=2 Zutaten weggelassen")
     pg.locator("#cl .row", has_text="Sahne").locator(".ck").check()
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("label.row span:not(.q)")).to_have_text(["Kartoffeln", "Sahne"])
     assert client.get("/api/pantry").json() == ["Salz"]
 
@@ -917,7 +921,7 @@ def test_move_a_meal_and_take_over_last_week(open_page, client):
     pg.click("[aria-label='Linsensuppe ändern oder entfernen']")
     pg.select_option("#md", (monday + timedelta(days=2)).isoformat())
     pg.fill("#mp", "5")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("#toast")).to_contain_text("verschoben auf Mittwoch")
     expect(pg.locator(".day").nth(2).locator(".card.meal")).to_contain_text("5 Portionen")
 
@@ -1097,10 +1101,17 @@ def test_tags_and_preparation_hints(open_page, client):
     pg.locator(".tile", has_text="Mittag").click()
     pg.locator(".card", has_text="Salat").click()
     pg.click("dialog [aria-label=Bearbeiten]")
-    pg.fill("#etg", "schnell, vegetarisch")
-    pg.locator("#ei .ing").first.locator(".ip").fill("gewürfelt")
-    pg.locator("#ei .ing").first.locator(".io").fill("festkochend")
-    pg.click("dialog >> text=Speichern")
+    veggie = pg.locator("#etags label", has_text="vegetarisch")
+    expect(veggie).to_have_class(re.compile("suggested"))  # nothing from the meat counter
+    veggie.click()
+    pg.fill("#etn", "schnell")
+    pg.press("#etn", "Enter")
+    expect(pg.locator("#etags label:has(input:checked)")).to_have_text(["vegetarisch", "schnell"])
+    pg.locator("#ei .row.ingredient").first.locator(".ing-more summary").click()
+    pg.locator("#ei .row.ingredient").first.locator(".ip").fill("gewürfelt")
+    pg.locator("#ei .row.ingredient").first.locator(".io").fill("festkochend")
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#ecs")).to_have_count(0)  # back on the recipe
     expect(pg.locator("dialog .chips")).to_contain_text("vegetarisch")
     expect(pg.locator("#ri li").first).to_have_text("500 g Kartoffeln festkochend, gewürfelt")
     pg.click("dialog [aria-label=Schließen]")
@@ -1155,7 +1166,7 @@ def test_meal_slot_in_plan_form_and_menu(open_page, client):
     pg.click("[aria-label='Müsli ändern oder entfernen']")
     expect(pg.locator("#mm")).to_have_value("Abend")
     pg.select_option("#mm", "Frühstück")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(meals.nth(0)).to_contain_text("Müsli")
     expect(meals.nth(0)).to_contain_text("Frühstück ·")
 
@@ -1186,13 +1197,13 @@ def test_recipe_notes(open_page, client):
     pg.locator(".card").click()
     pg.click("dialog >> text=Notiz hinzufügen")
     pg.fill("#nt", "Beim nächsten Mal weniger Salz")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("dialog .notes")).to_have_text("Beim nächsten Mal weniger Salz")
     assert client.get(f"/api/recipes/{rid}").json()["notes"] == "Beim nächsten Mal weniger Salz"
     pg.click("dialog .notes")
     expect(pg.locator("#nt")).to_have_value("Beim nächsten Mal weniger Salz")
     pg.fill("#nt", "")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("dialog >> text=Notiz hinzufügen")).to_be_visible()
 
 
@@ -1431,7 +1442,7 @@ def test_times_and_nutrition_in_the_recipe(open_page, client, monkeypatch):
     pg.click("dialog [aria-label=Bearbeiten]")
     expect(pg.locator("#eft")).to_have_value("15")
     pg.fill("#efc", "40")  # own value: the times are no longer an estimate, the nutrition still is
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(facts).to_contain_text("15 Min. Arbeitszeit · 55 Min. gesamt")
     expect(facts.locator("p").first).not_to_contain_text("geschätzt")
     expect(facts.locator("p").nth(1)).to_contain_text("geschätzt")
@@ -1498,7 +1509,7 @@ def test_scan_a_product_and_link_it(open_page, client, monkeypatch):
     expect(pg.locator("#pn")).to_have_value("Frischkäse leicht")
     expect(pg.locator("#pv-carbs")).to_have_value("4,1")
     pg.fill("#pn", "Frischkäse light")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("dialog h3")).to_have_text("Für welche Zutaten?")
     expect(pg.locator("#ll label.row").first).to_have_text("Frischkäse")  # matching name first
     pg.locator("#ll label.row", has_text="Frischkäse").locator("input").check()
@@ -1558,11 +1569,11 @@ def test_unknown_product_typed_in_for_an_ingredient(open_page, client, monkeypat
     expect(pg.locator("#pe")).to_have_value(EAN)
     pg.fill("#pn", "Rinderhack 5 %")
     pg.fill("#pv-kcal", "abc")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("#pm")).to_have_text("Gewichte und Nährwerte müssen Zahlen sein.")
     pg.fill("#pv-kcal", "121")
     pg.fill("#pv-protein", "21,5")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("#toast")).to_contain_text("„Hackfleisch“ rechnet jetzt mit Rinderhack 5 %.")
     expect(pg.locator("dialog .ingredients li")).to_contain_text("Rinderhack 5 %")
     # 500 g * 121 kcal / 100 / 2 servings; carbs and fat unknown: left out instead of counted as 0
@@ -1592,7 +1603,7 @@ def test_plan_entry_without_recipe(open_page, client):
     card.click()
     expect(pg.locator("#mp")).to_have_count(0)
     pg.fill("#mt", "Pizza bestellen")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(card).to_contain_text("Pizza bestellen")
     card.click()
     pg.click("dialog >> text=Entfernen")
@@ -1623,7 +1634,7 @@ def test_mark_ingredients_in_the_freezer(open_page, client):
     pg.click(".card.meal [data-act=mealMenu]")
     expect(pg.locator("#mz label")).to_have_text(["Hackfleisch", "Zwiebel"])  # meat first
     pg.locator("#mz label", has_text="Hackfleisch").click()
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator(".card.meal .chip.thaw")).to_have_text("Hackfleisch")
     pg.click(".card.meal .cart")
     expect(pg.locator("#cl .row", has_text="Hackfleisch").locator("input")).not_to_be_checked()
@@ -2026,11 +2037,11 @@ def test_the_editor_tidies_the_ingredients_for_review(open_page, client, monkeyp
     pg.click("dialog [aria-label=Bearbeiten]")
     pg.click("dialog >> text=Aufräumen")
     expect(pg.locator("#eth")).to_have_text("1 Zutat geändert. Bitte prüfen und speichern.")
-    first = pg.locator("#ei .ing").nth(0)
+    first = pg.locator("#ei .row.ingredient").nth(0)
     expect(first.locator(".in")).to_have_value("Knoblauch")
     expect(first.locator(".ia")).to_have_value("2")
     expect(first.locator(".ip")).to_have_value("gehackt")
-    expect(pg.locator("#ei .ing")).to_have_count(2)
+    expect(pg.locator("#ei .row.ingredient")).to_have_count(2)
     assert client.get(f"/api/recipes/{rid}").json()["ingredients"][0]["name"] == "Knoblauchzehen"  # not saved yet
     pg.click("#dlg .actions >> text=Speichern")  # the hint above says "speichern" too
     expect(pg.locator("#dlg .ingredients")).to_contain_text("Knoblauch")
@@ -2110,7 +2121,7 @@ def test_a_recipe_in_several_collections(open_page, client):
     pg.locator(".tile", has_text="Abends").click()
     pg.locator(".card", has_text="Linsensuppe").click()
     pg.click("#dlg [aria-label=Bearbeiten]")
-    pg.locator("#eal label", has_text="Schnell").click()
+    pg.locator("#ecs label", has_text="Schnell").click()
     pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("#dlg .chip", has_text="Schnell")).to_be_visible()
     expect(pg.locator("#dlg .chip", has_text="Abends")).to_be_visible()
@@ -2176,10 +2187,50 @@ def test_product_by_hand_with_portions(open_page, client):
     pg.click("[data-act=addPortion]")
     pg.fill("#pon-0", "Scheibe")
     pg.fill("#pog-0", "45")
-    pg.click("dialog >> text=Speichern")
+    pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("dialog h3")).to_have_text("Für welche Zutaten?")
     pg.locator("#ll label", has_text="Brot").locator("input").check()
     pg.click("dialog >> text=Fertig")
     expect(pg.locator("#pl .row")).to_contain_text("Vollkornbrot")
     product = client.get("/api/products").json()[0]
     assert (product["kcal"], product["portions"], product["ingredients"]) == (220, [{"name": "Scheibe", "grams": 45}], ["Brot"])
+
+
+def test_the_editor_finds_categories_and_adds_scanned_products(open_page, client, monkeypatch):
+    """Decision 0076: no category to choose; a known name shows its category at once, a new one gets it
+    on saving (one model call for all new names). "Scannen" adds a product as an ingredient, linked."""
+    from app import categories
+    seed_recipe(client, "Salat", ingredients=[{"name": "Zwiebel", "amount": 1, "unit": "Stk.", "category": "Obst & Gemüse"}])
+    client.post("/api/products", json={"name": "Skyr", "brand": "Arla", "kcal": 63, "ean": "4001234567891"})
+    asked = []
+    monkeypatch.setattr(categories, "guess", lambda names, person: asked.append(list(names)) or {"mehl": "Konserven & Vorräte"})
+    pg = open_page()
+    pg.click("[aria-label='Rezept hinzufügen']")
+    pg.click("dialog >> text=Manuell eingeben")
+    pg.fill("#et", "Bowl")
+    rows = pg.locator("#ei .row.ingredient")
+    rows.nth(0).locator(".in").fill("zwiebel")
+    expect(rows.nth(0).locator(".note")).to_have_text("Obst & Gemüse")
+    pg.click("[data-act=addIngredient]")
+    rows.nth(1).locator(".in").fill("Mehl")
+    expect(rows.nth(1).locator(".note")).to_have_text("Kategorie beim Speichern")
+    expect(pg.locator("#etags label", has_text="vegetarisch")).to_have_class(re.compile("suggested"))
+
+    pg.click("dialog >> text=Scannen")
+    expect(pg.locator("#dlg h3")).to_have_text("Zutat scannen")
+    pg.fill("#se", "4001234567891")
+    pg.locator("#dlg").get_by_role("button", name="Suchen").click()
+    expect(pg.locator("#dlg h3")).to_have_text("Neues Rezept")
+    expect(pg.locator("#et")).to_have_value("Bowl")  # the editor kept what was typed
+    expect(rows).to_have_count(3)
+    expect(rows.nth(2).locator(".in")).to_have_value("Skyr")
+    expect(rows.nth(2).locator(".note")).to_contain_text("Arla Skyr")
+    rows.nth(2).locator(".ia").fill("150")
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("dialog h3")).to_have_text("Bowl")
+    assert asked == [["Mehl", "Skyr"]]
+    rid = next(r["id"] for r in client.get("/api/recipes").json() if r["title"] == "Bowl")
+    saved = client.get(f"/api/recipes/{rid}").json()["ingredients"]
+    assert [(i["name"], i["amount"], i["category"]) for i in saved] == [
+        ("zwiebel", None, "Obst & Gemüse"), ("Mehl", None, "Konserven & Vorräte"), ("Skyr", 150, "Sonstiges")]
+    assert next(p for p in client.get("/api/products").json() if p["name"] == "Skyr")["ingredients"] == ["Skyr"]

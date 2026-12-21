@@ -7,10 +7,11 @@ from datetime import date
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
-from app import config
+from app import categories, config
 from app.db import q, run, tx
 from app.models import NotesIn, RatingIn, RecipeIn
 from app.recipes import facts_json, get_recipe, parse_recipe, recipe_values
+from app.routes.imports import person_of
 from app.schema import also_in_json, ensure_collection
 from app.shopping import rebuild_list
 from app.tidy import carry_over, renames
@@ -27,7 +28,8 @@ def recipes():
 
 
 @router.post("/api/recipes")
-def create_recipe(b: RecipeIn):
+def create_recipe(b: RecipeIn, request: Request):
+    categories.fill(b.ingredients, person_of(request))
     with tx() as c:
         # Names typed by hand are the household's own: the bulk tidying leaves them (decision 0068).
         main = ensure_collection(c, b.collection)
@@ -39,7 +41,8 @@ def create_recipe(b: RecipeIn):
 
 
 @router.put("/api/recipes/{rid}")
-def update_recipe(rid: int, b: RecipeIn):
+def update_recipe(rid: int, b: RecipeIn, request: Request):
+    categories.fill(b.ingredients, person_of(request))
     with tx() as c:
         old = run(c, "SELECT ingredients, also_in FROM recipes WHERE id=?", rid)
         main = ensure_collection(c, b.collection)

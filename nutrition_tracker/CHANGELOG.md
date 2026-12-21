@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- "Zutaten einzeln eintragen" on a recipe: its ingredients for one portion, with amounts and units to change and ingredients to leave out; each becomes its own entry, the recipe stays as it is. "Rückgängig" removes them all.
+- The recipe editor looks and works like the Essensplaner's: compact ingredient rows, "Zutat suchen", "Scannen" (by barcode) and "Ohne Produkt" under them, and no stand-in picture until a photo is chosen.
+- The buttons at the bottom of sheets sit on the lower edge on phones.
+
 ## 0.10.0
 
 - Own recipes can have a picture ("Foto" in the editor); entries of the recipe show it.

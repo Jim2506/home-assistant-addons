@@ -7,9 +7,11 @@ import { defaultServings, household } from '../household.js';
 import { importEvents, trackImport } from '../imports.js';
 import { shrinkPhoto, toBase64 } from '../photos.js';
 import { ingredientProductDialog } from './products.js';
+import { scanDialog } from '../product-form.js';
+import { ingredientActions, ingredientRow, photoField, rowField } from '../recipe-form.js';
 import { checkDialog } from './check.js';
 import {
-  NEW_COLLECTION_MISSING, alsoInPicker, collectionPicker, currentCollection, pickedAlsoIn, pickedCollection, recipeCollections,
+  NEW_COLLECTION_MISSING, collectionPicker, currentCollection, pickedCollection, recipeCollections,
 } from './collections.js';
 
 // --- Detail -------------------------------------------------------------------------------
@@ -294,28 +296,180 @@ on('deleteRecipe', async (el) => {
 });
 
 // --- Editor -------------------------------------------------------------------------------
+// Built from the parts both add-ons share (js/recipe-form.js, decision 0076). draft holds what is being
+// edited, so the scanner can open over it and come back; every change of the rows goes through draft.
 let meta = null; // { units, categories } from the server
 const loadMeta = async () => (meta ||= await api('meta'));
+let known = new Map(); // ingredient name key -> its main category in the recipes
+const nameKey = (name) => name.trim().toLowerCase().replaceAll('ß', 'ss'); // the server's name_key (0063)
+let draft = null;
 
-function ingredientRow(i = {}) {
-  const options = (values, selected) => values.map((v) => html`<option ${v === selected ? html`selected` : ''}>${v}</option>`);
-  $('#ei').insertAdjacentHTML('beforeend', String(html`
-    <div class="ing">
-      <input class="ia" inputmode="decimal" placeholder="Menge" aria-label="Menge" value="${num(i.amount)}">
-      <select class="iu" aria-label="Einheit"><option value="">–</option>${options(meta.units, i.unit)}</select>
-      <input class="in" placeholder="Zutat" aria-label="Zutat" value="${i.name}">
-      <button class="icon-btn" data-act="removeIngredient" title="Zutat entfernen" aria-label="Zutat entfernen">${icon('close')}</button>
-      <select class="ic" aria-label="Kategorie">${options(meta.categories, i.category || 'Sonstiges')}</select>
-      <input class="io" placeholder="Sorte" aria-label="Sorte oder Variante (für den Einkauf)" value="${i.note}">
+// "Vegetarisch" when nothing comes from the meat and fish counter, "schnell" at 30 minutes or less.
+const AUTO_TAGS = [
+  ['vegetarisch', (d) => d.ingredients.some((i) => i.name) && !d.ingredients.some((i) => categoryOf(i) === 'Fleisch & Fisch')],
+  ['schnell', (d) => { const t = totalMinutes({ prep_minutes: whole(d.factsRaw.eft), cook_minutes: whole(d.factsRaw.efc) }); return t != null && t > 0 && t <= 30; }],
+];
+const whole = (v) => { const x = parseAmount(String(v ?? '')); return x == null || Number.isNaN(x) ? null : Math.round(x); };
+// The category an ingredient will get: its own choice, else the one its name has in the recipes.
+const categoryOf = (i) => i.category || known.get(nameKey(i.name || '')) || null;
+
+const ACTS = { input: 'ingredientEdited', remove: 'removeIngredient' };
+function ingredientRows() {
+  const units = [['', '–'], ...meta.units.map((u) => [u, u])];
+  const option = (v, label, selected) => html`<option value="${v}" ${v === selected ? html`selected` : ''}>${label}</option>`;
+  return html`<div class="list">${draft.ingredients.map((i, n) => ingredientRow({
+    n, image: i.product?.image, title: i.name, name: i.name, amount: i.amount, units, unit: i.unit || '', acts: ACTS,
+    note: noteOf(i),
+    more: html`<details class="ing-more" ${i.open ? html`open` : ''}><summary>Sorte, Zubereitung, Kategorie</summary>
+      <input class="io" placeholder="Sorte, z. B. light" aria-label="Sorte oder Variante (für den Einkauf)" value="${i.note}">
       <input class="ip" placeholder="Zubereitung, z. B. gewürfelt" aria-label="Zubereitung" value="${i.prep}">
-    </div>`));
+      <select class="ic" aria-label="Kategorie" data-change="ingredientEdited" data-i="${n}">${option('', 'Kategorie automatisch', i.category || '')}${meta.categories.map((c) => option(c, c, i.category || ''))}</select>
+    </details>`,
+  }))}</div>`;
 }
-on('addIngredient', () => ingredientRow());
+// The line under the name: the category (or that it comes on saving), the product, the variant.
+const noteOf = (i) => [
+  categoryOf(i) || (i.name ? 'Kategorie beim Speichern' : ''),
+  i.product ? `${i.product.brand ? `${i.product.brand} ` : ''}${i.product.name}` : '',
+  [i.note, i.prep].filter(Boolean).join(', '),
+].filter(Boolean).join(' · ');
+
+function tagChips() {
+  const suggested = AUTO_TAGS.filter(([t, test]) => !draft.tags.includes(t) && test(draft)).map(([t]) => t);
+  const all = [...new Set([...draft.tags, ...draft.knownTags, ...suggested])];
+  return html`${all.map((t) => html`<label class="chip toggle ${suggested.includes(t) ? 'suggested' : ''}">
+    <input type="checkbox" name="etag" value="${t}" ${draft.tags.includes(t) ? html`checked` : ''}>${t}</label>`)}`;
+}
+
+function showEditor() {
+  const d = draft;
+  const f = d.factsRaw;
+  const numberField = (fid, label) => html`<label>${label}<input id="${fid}" inputmode="decimal" value="${f[fid] ?? ''}"></label>`;
+  openDialog(html`
+    <h3>${d.id ? 'Rezept bearbeiten' : 'Neues Rezept'}</h3>
+    ${photoField(d.photoSrc, { pick: 'photoPicked', drop: 'removePhoto' })}
+    <label>Titel<input id="et" value="${d.title}"></label>
+    <label>Portionen<input id="es" inputmode="numeric" value="${d.servings}">${d.servings_guessed
+      ? html`<span class="hint">Nicht im Rezept angegeben, bitte prüfen.</span>` : ''}</label>
+    <h4>Sammlungen</h4>
+    <div class="chips" id="ecs">${d.allCollections.map((c) => html`<label class="chip toggle">
+      <input type="checkbox" name="ecol" value="${c}" ${d.collections.some((x) => x.toLowerCase() === c.toLowerCase()) ? html`checked` : ''}>${c}</label>`)}</div>
+    <input id="ecn" placeholder="Neue Sammlung (optional)" aria-label="Neue Sammlung" value="${d.newCollection}">
+    <h4>Schlagwörter</h4>
+    <div class="chips" id="etags">${tagChips()}</div>
+    <input id="etn" placeholder="Schlagwort hinzufügen" aria-label="Schlagwort hinzufügen" enterkeyhint="done" data-enter="addTag">
+    <label>Quelle (Link, optional)<input id="eu" type="url" value="${d.source_url}"></label>
+    <h4>Zutaten</h4>
+    <div id="ei">${ingredientRows()}</div>
+    ${ingredientActions([['addIngredient', 'plus', 'Zutat'], ['scanIngredient', 'barcode', 'Scannen'],
+      ...(d.id ? [['tidyIngredients', 'tidy', 'Aufräumen']] : [])])}
+    <p id="eth" class="mut small-print" aria-live="polite">${d.tidyNote}</p>
+    <h4>Zubereitung</h4><textarea id="ez" rows="6" placeholder="Ein Schritt pro Zeile">${d.steps}</textarea>
+    <h4>Zeiten und Nährwerte</h4>
+    <p class="mut small-print">Nährwerte pro Portion; leer lassen, was unbekannt ist.</p>
+    <div class="two">${numberField('eft', 'Arbeitszeit (Min.)')}${numberField('efc', 'Koch-/Backzeit (Min.)')}</div>
+    <div class="two">${numberField('efk', 'kcal')}${numberField('efp', 'Eiweiß (g)')}</div>
+    <div class="two">${numberField('efh', 'Kohlenhydrate (g)')}${numberField('eff', 'Fett (g)')}</div>
+    <p id="em" class="err"></p>
+    ${d.id ? html`<button class="btn danger" data-act="deleteRecipe" data-id="${d.id}" data-title="${d.title}">${icon('delete')}Rezept löschen</button>` : ''}
+    <div class="actions sticky">
+      <button class="btn secondary" data-act="${d.id ? 'showRecipe' : 'closeDialog'}" data-id="${d.id || ''}">Abbrechen</button>
+      <button class="btn" data-act="saveRecipe">Speichern</button>
+    </div>`);
+}
+
+// Everything typed so far into draft (before the editor is drawn again or saved).
+function captureEditor() {
+  const d = draft;
+  d.title = $('#et').value;
+  d.servings = $('#es').value;
+  d.collections = [...document.querySelectorAll('#ecs input:checked')].map((x) => x.value);
+  d.newCollection = $('#ecn').value;
+  d.tags = [...document.querySelectorAll('#etags input:checked')].map((x) => x.value);
+  d.source_url = $('#eu').value;
+  d.steps = $('#ez').value;
+  for (const id of ['eft', 'efc', 'efk', 'efp', 'efh', 'eff']) d.factsRaw[id] = $('#' + id).value;
+  for (const row of document.querySelectorAll('#ei .row.ingredient')) {
+    const i = d.ingredients[Number(row.dataset.i)];
+    Object.assign(i, { name: rowField(row, 'in'), amount: rowField(row, 'ia'), unit: rowField(row, 'iu') || null,
+      note: rowField(row, 'io') || null, prep: rowField(row, 'ip') || null, category: rowField(row, 'ic') || null,
+      open: row.querySelector('.ing-more').open });
+  }
+}
+const redraw = () => { captureEditor(); showEditor(); };
+
+async function editRecipe(id) {
+  const [, collections, r, all, ingredients] = await Promise.all([loadMeta(), api('collections'), id ? api('recipes/' + id) : null,
+    api('recipes'), api('ingredients')]);
+  known = new Map(ingredients.map((i) => [nameKey(i.name), i.category]));
+  const v = r || { title: '', servings: defaultServings({ servings: 2 }), collection: currentCollection(), also_in: [], source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null };
+  const f = v.facts || {};
+  const n = f.nutrition || {};
+  photoChange = null;
+  editFacts = v.facts || null;
+  draft = {
+    id, title: v.title, servings: v.servings, servings_guessed: v.servings_guessed, source_url: v.source_url || '',
+    allCollections: collections.map((c) => c.name), collections: recipeCollections(v).filter(Boolean), newCollection: '', mainBefore: v.collection,
+    tags: [...v.tags], knownTags: [...new Set(all.flatMap((x) => x.tags))].sort((a, b) => a.localeCompare(b, 'de')),
+    ingredients: (v.ingredients.length ? v.ingredients : [{}]).map((i) => ({ ...i, amount: i.amount == null ? '' : num(i.amount) })),
+    steps: v.steps.join('\n'), photoSrc: v.thumbnail, tidied: false, tidyNote: '',
+    factsRaw: { eft: f.prep_minutes, efc: f.cook_minutes, efk: n.kcal, efp: n.protein, efh: n.carbs, eff: n.fat },
+  };
+  showEditor();
+}
+on('editRecipe', (el) => editRecipe(el.dataset.id ? +el.dataset.id : null));
+
+on('addIngredient', () => {
+  captureEditor();
+  draft.ingredients.push({});
+  showEditor();
+  $(`#ei .row[data-i="${draft.ingredients.length - 1}"] .in`).focus();
+});
+on('removeIngredient', (el) => {
+  captureEditor();
+  draft.ingredients.splice(Number(el.dataset.i), 1);
+  showEditor();
+});
+// A new name takes the category it has elsewhere (unless one was chosen for it); the line under it follows.
+on('ingredientEdited', (el) => {
+  const row = el.closest('.row');
+  const i = draft.ingredients[Number(row.dataset.i)];
+  if (el.classList.contains('in')) {
+    i.name = el.value;
+    i.product = null;
+  }
+  if (el.classList.contains('ic')) i.category = el.value || null;
+  row.querySelector('.note').textContent = noteOf(i);
+  if (el.classList.contains('in') || el.classList.contains('ic')) $('#etags').innerHTML = String(tagChips());
+});
+
+// Scanning adds the product's name as an ingredient and links the product to it (decision 0076).
+on('scanIngredient', () => {
+  captureEditor();
+  return scanDialog({
+    title: 'Zutat scannen', onCancel: showEditor,
+    onProduct: async (product) => {
+      await api('ingredients/product', 'PUT', { name: product.name, product_id: product.id });
+      draft.ingredients = draft.ingredients.filter((i) => i.name || i.amount);
+      draft.ingredients.push({ name: product.name, amount: '', unit: 'g', product });
+      showEditor();
+      $(`#ei .row[data-i="${draft.ingredients.length - 1}"] .ia`).focus();
+    },
+  });
+});
+
+on('addTag', () => {
+  captureEditor();
+  const tag = $('#etn').value.trim();
+  if (tag && !draft.tags.some((t) => t.toLowerCase() === tag.toLowerCase())) draft.tags.push(tag);
+  showEditor();
+  $('#etn').focus();
+});
 
 // Today's rules for the ingredients of an older recipe (decision 0068): the model's proposal fills the
 // rows; nothing is saved until "Speichern", which then keeps the links of renamed ingredients.
-let editTidied = false;
 on('tidyIngredients', async (el) => {
+  captureEditor();
   const { ingredients, error } = readIngredients();
   if (error) return ($('#em').textContent = error);
   if (!ingredients.length) return ($('#em').textContent = 'Noch keine Zutaten zum Aufräumen.');
@@ -323,11 +477,11 @@ on('tidyIngredients', async (el) => {
   $('#eth').textContent = 'Claude räumt die Zutaten auf …';
   try {
     const r = await api('recipes/tidy', 'POST', { ingredients });
-    $('#ei').innerHTML = '';
-    r.ingredients.forEach(ingredientRow);
-    editTidied = true;
-    $('#eth').textContent = r.changed ? `${r.changed === 1 ? '1 Zutat' : `${r.changed} Zutaten`} geändert. Bitte prüfen und speichern.`
+    draft.ingredients = r.ingredients.map((i) => ({ ...i, amount: i.amount == null ? '' : num(i.amount) }));
+    draft.tidied = true;
+    draft.tidyNote = r.changed ? `${r.changed === 1 ? '1 Zutat' : `${r.changed} Zutaten`} geändert. Bitte prüfen und speichern.`
       : 'Die Zutaten entsprechen schon den Regeln.';
+    showEditor();
   } catch (e) {
     $('#eth').textContent = '';
     if (e.offline) throw e;
@@ -336,7 +490,6 @@ on('tidyIngredients', async (el) => {
     el.disabled = false;
   }
 });
-on('removeIngredient', (el) => el.closest('.ing').remove());
 
 // --- Photo: chosen in the editor, uploaded on save ----------------------------------------------
 // null: unchanged, a Blob: new photo, 'remove': delete the current one.
@@ -344,20 +497,20 @@ let photoChange = null;
 const PHOTO_MAX_PX = 1600;
 const PHOTO_TIMEOUT_MS = 30000;
 
-const photoPreview = (src, title) => (src ? html`<img src="${src}" alt="">` : placeholder(title));
-
 on('photoPicked', async (el) => {
   const file = el.files[0];
   el.value = ''; // the same file can be picked again
   if (!file) return;
+  captureEditor();
   photoChange = await shrinkPhoto(file, PHOTO_MAX_PX);
-  $('#ep').innerHTML = String(photoPreview(URL.createObjectURL(photoChange)));
-  $('#ep-remove').hidden = false;
+  draft.photoSrc = URL.createObjectURL(photoChange);
+  showEditor();
 });
-on('removePhoto', (el) => {
+on('removePhoto', () => {
+  captureEditor();
   photoChange = 'remove';
-  $('#ep').innerHTML = String(photoPreview(null, $('#et').value));
-  el.hidden = true;
+  draft.photoSrc = null;
+  showEditor();
 });
 
 async function savePhoto(id) {
@@ -366,68 +519,17 @@ async function savePhoto(id) {
   photoChange = null;
 }
 
-async function editRecipe(id) {
-  const [, collections, r] = await Promise.all([loadMeta(), api('collections'), id ? api('recipes/' + id) : null]);
-  const v = r || { title: '', servings: defaultServings({ servings: 2 }), collection: currentCollection(), also_in: [], source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null };
-  photoChange = null;
-  editTidied = false;
-  editFacts = v.facts || null;
-  const f = v.facts || {};
-  const n = f.nutrition || {};
-  const numberField = (fid, label, value) => html`<label>${label}<input id="${fid}" inputmode="decimal" value="${value ?? ''}"></label>`;
-  openDialog(html`
-    <h3>${id ? 'Rezept bearbeiten' : 'Neues Rezept'}</h3>
-    <div class="photo">
-      <div id="ep">${photoPreview(v.thumbnail, v.title)}</div>
-      <div class="photo-actions">
-        <label class="btn secondary">${icon('camera')}Foto wählen<input id="ef" type="file" accept="image/*" data-change="photoPicked" hidden></label>
-        <button class="btn danger" id="ep-remove" data-act="removePhoto" ${v.thumbnail ? '' : html`hidden`}>${icon('delete')}Entfernen</button>
-      </div>
-    </div>
-    <label>Titel<input id="et" value="${v.title}"></label>
-    <div class="two">
-      <label>Portionen<input id="es" inputmode="numeric" value="${v.servings}">${v.servings_guessed
-        ? html`<span class="hint">Nicht im Rezept angegeben, bitte prüfen.</span>` : ''}</label>
-      <label>Sammlung${collectionPicker('ec', collections.map((c) => c.name), v.collection)}</label>
-    </div>
-    ${alsoInPicker(collections.map((c) => c.name), v.collection, v.also_in)}
-    <label>Schlagwörter (mit Komma getrennt)<input id="etg" placeholder="z. B. schnell, vegetarisch" value="${v.tags.join(', ')}"></label>
-    <label>Quelle (Link, optional)<input id="eu" type="url" value="${v.source_url}"></label>
-    <h4>Zutaten</h4>
-    <p class="mut small-print">Sorte: zählt beim Einkauf und steht auf der Liste (light, Bio). Zubereitung: steht nur im Rezept (gewürfelt).</p>
-    <div id="ei"></div>
-    <div class="ing-actions">
-      <button class="btn secondary add-ing" data-act="addIngredient">${icon('plus')}Zutat hinzufügen</button>
-      ${id ? html`<button class="btn secondary" data-act="tidyIngredients">${icon('tidy')}Aufräumen</button>` : ''}
-    </div>
-    <p id="eth" class="mut small-print" aria-live="polite"></p>
-    <h4>Zubereitung</h4><textarea id="ez" rows="6" placeholder="Ein Schritt pro Zeile">${v.steps.join('\n')}</textarea>
-    <h4>Zeiten und Nährwerte</h4>
-    <p class="mut small-print">Nährwerte pro Portion; leer lassen, was unbekannt ist.</p>
-    <div class="two">${numberField('eft', 'Arbeitszeit (Min.)', f.prep_minutes)}${numberField('efc', 'Koch-/Backzeit (Min.)', f.cook_minutes)}</div>
-    <div class="two">${numberField('efk', 'kcal', n.kcal)}${numberField('efp', 'Eiweiß (g)', n.protein)}</div>
-    <div class="two">${numberField('efh', 'Kohlenhydrate (g)', n.carbs)}${numberField('eff', 'Fett (g)', n.fat)}</div>
-    <p id="em" class="err"></p>
-    ${id ? html`<button class="btn danger" data-act="deleteRecipe" data-id="${id}" data-title="${v.title}">${icon('delete')}Rezept löschen</button>` : ''}
-    <div class="actions sticky">
-      <button class="btn secondary" data-act="${id ? 'showRecipe' : 'closeDialog'}" data-id="${id || ''}">Abbrechen</button>
-      <button class="btn" data-act="saveRecipe" data-id="${id || ''}">Speichern</button>
-    </div>`);
-  (v.ingredients.length ? v.ingredients : [{}]).forEach(ingredientRow);
-}
-on('editRecipe', (el) => editRecipe(el.dataset.id ? +el.dataset.id : null));
-
 // Times and nutrition as opened in the editor; a value still the same keeps "geschätzt".
 let editFacts = null;
 function readFacts() {
-  const whole = (fid) => {
-    const v = $('#' + fid).value.trim().replace(',', '.');
+  const value = (fid) => {
+    const v = String(draft.factsRaw[fid] ?? '').trim().replace(',', '.');
     if (!v) return null;
     const x = Number(v);
     return Number.isFinite(x) && x >= 0 ? Math.round(x) : NaN;
   };
-  const times = { prep_minutes: whole('eft'), cook_minutes: whole('efc') };
-  const nutrition = { kcal: whole('efk'), protein: whole('efp'), carbs: whole('efh'), fat: whole('eff') };
+  const times = { prep_minutes: value('eft'), cook_minutes: value('efc') };
+  const nutrition = { kcal: value('efk'), protein: value('efp'), carbs: value('efh'), fat: value('eff') };
   if ([...Object.values(times), ...Object.values(nutrition)].some(Number.isNaN)) return null;
   const old = editFacts || {};
   const same = (now, before) => Object.keys(now).every((k) => now[k] === (before?.[k] ?? null));
@@ -435,40 +537,51 @@ function readFacts() {
     nutrition, nutrition_estimated: !!old.nutrition_estimated && same(nutrition, old.nutrition) };
 }
 
-// The ingredient rows; { ingredients } or { error } (German).
+// The ingredients of draft; { ingredients } or { error } (German). Category null: automatic (the server
+// takes the name's category in the recipes or asks the model, decision 0076).
 function readIngredients() {
   const ingredients = [];
-  for (const row of document.querySelectorAll('#ei .ing')) {
-    const field = (c) => row.querySelector(c).value.trim();
-    const name = field('.in');
-    const amount = parseAmount(field('.ia'));
+  for (const i of draft.ingredients) {
+    const name = (i.name || '').trim();
+    const amount = parseAmount(String(i.amount ?? ''));
     if (!name && amount == null) continue; // empty row
     if (!name) return { error: 'Bei einer Zutat fehlt der Name.' };
     if (Number.isNaN(amount) || amount < 0) return { error: `Menge bei „${name}“ ist keine Zahl.` };
-    ingredients.push({ name, amount, unit: field('.iu') || null, category: field('.ic'), note: field('.io') || null, prep: field('.ip') || null });
+    ingredients.push({ name, amount, unit: i.unit || null, category: i.category || known.get(nameKey(name)) || null,
+      note: i.note || null, prep: i.prep || null });
   }
   return { ingredients };
 }
 
+// The collections: the main one stays main while it is chosen, else the first chosen; a new name
+// typed joins them. None: "Unsortiert".
+function readCollections() {
+  const chosen = [...draft.collections];
+  const typed = draft.newCollection.trim();
+  if (typed && !chosen.some((c) => c.toLowerCase() === typed.toLowerCase())) chosen.push(typed);
+  const before = draft.id ? draft.mainBefore : null;
+  const main = chosen.find((c) => before && c.toLowerCase() === before.toLowerCase()) || chosen[0] || 'Unsortiert';
+  return { collection: main, also_in: chosen.filter((c) => c !== main) };
+}
+
 // Reads the form; returns the request body or a German error message.
 function readEditor() {
+  captureEditor();
   const { ingredients, error } = readIngredients();
   if (error) return { error };
   const body = {
-    title: $('#et').value.trim(),
-    servings: +$('#es').value,
-    collection: pickedCollection('ec'),
-    also_in: pickedAlsoIn(),
-    source_url: $('#eu').value.trim() || null,
+    title: draft.title.trim(),
+    servings: +draft.servings,
+    ...readCollections(),
+    source_url: draft.source_url.trim() || null,
     ingredients,
-    steps: $('#ez').value.split('\n').map((s) => s.trim()).filter(Boolean),
-    tags: $('#etg').value.split(/[,;]/).map((s) => s.trim()).filter(Boolean),
+    steps: draft.steps.split('\n').map((s) => s.trim()).filter(Boolean),
+    tags: draft.tags,
     facts: readFacts(),
-    ...(editTidied ? { tidied: true } : {}),
+    ...(draft.tidied ? { tidied: true } : {}),
   };
   if (!body.facts) return { error: 'Zeiten und Nährwerte müssen Zahlen sein.' };
   if (!body.title) return { error: 'Bitte einen Titel eingeben.' };
-  if (!body.collection) return { error: NEW_COLLECTION_MISSING };
   if (!(body.servings >= 1)) return { error: 'Portionen müssen mindestens 1 sein.' };
   return { body };
 }
@@ -476,10 +589,10 @@ function readEditor() {
 on('saveRecipe', async (el) => {
   const { body, error } = readEditor();
   if (error) return ($('#em').textContent = error);
-  const id = el.dataset.id;
+  el.disabled = true;
   try {
-    const saved = await api(id ? 'recipes/' + id : 'recipes', id ? 'PUT' : 'POST', body);
-    el.dataset.id = saved.id; // saving again (photo upload failed) must not create a second recipe
+    const saved = await api(draft.id ? 'recipes/' + draft.id : 'recipes', draft.id ? 'PUT' : 'POST', body);
+    draft.id = saved.id; // saving again (photo upload failed) must not create a second recipe
     try {
       await savePhoto(saved.id);
     } catch (e) {
@@ -489,6 +602,7 @@ on('saveRecipe', async (el) => {
     await render();
     await showRecipe(saved.id);
   } catch (e) {
+    el.disabled = false;
     if (e.offline) throw e;
     $('#em').textContent = e.message;
   }

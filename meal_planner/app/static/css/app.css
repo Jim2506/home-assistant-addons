@@ -98,24 +98,11 @@ h3[autofocus]:focus { outline: none; } /* takes the dialog's initial focus inste
 .icon-btn.over { position: absolute; top: 12px; left: 12px; color: var(--text-primary-color); background: var(--scrim-color); }
 .icon-btn.over.right { left: auto; right: 12px; }
 .icon-btn.over:hover, .icon-btn.over:focus-visible { background: var(--scrim-strong-color); }
-.add-ing { margin-top: 10px; }
-.ing-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.ing-actions .add-ing { margin-top: 0; }
-#ep > img, #ep > .ph { display: grid; width: 96px; height: 96px; border-radius: 12px; object-fit: cover; }
-.photo-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-/* Editor ingredient: amount, unit, name, remove / category, variant / preparation */
-.ing {
-  display: grid; grid-template-columns: 60px 72px 1fr 1fr auto; grid-template-areas: "a u n n x" "c c c o o" "p p p p p";
-  gap: 6px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--divider-color);
-}
-.ing input, .ing select { margin: 0; min-width: 0; }
-.ing .in { grid-area: n; }
-.ing .ia { grid-area: a; }
-.ing .iu { grid-area: u; }
-.ing .ic { grid-area: c; }
-.ing .io { grid-area: o; }
-.ing .ip { grid-area: p; }
-.ing .icon-btn { grid-area: x; }
+/* Editor: the details of an ingredient row (variant, preparation, category), suggested tags dashed */
+.ing-more { margin-top: 6px; }
+.ing-more > summary { font-size: 13px; color: var(--secondary-text-color); cursor: pointer; padding: 4px 0; }
+.ing-more input, .ing-more select { margin: 6px 0 0; }
+label.chip.toggle.suggested:not(:has(input:checked)) { border-style: dashed; color: var(--secondary-text-color); }
 .chips.pad { margin: 0 16px; }
 .chip.removable { padding-right: 0; color: var(--primary-text-color); }
 .chip.removable .icon-btn { width: 32px; height: 32px; }

@@ -128,10 +128,6 @@ table.days tr.mut td { color: var(--secondary-text-color); }
 .week-sum small { font-size: 12px; }
 
 /* Recipes: editor rows with amount and unit, sharing */
-.row.ingredient { align-items: flex-start; }
-.row.ingredient > img, .row.ingredient > .ph { width: 44px; height: 44px; border-radius: 8px; object-fit: contain; flex: none; font-size: 18px; margin-top: 4px; }
-.row.ingredient .input-row input { flex: 1; margin: 6px 0 0; }
-.row.ingredient .input-row select { flex: 2; width: auto; min-width: 0; margin: 6px 0 0; }
 .row.product > .ph { width: 44px; height: 44px; border-radius: 8px; flex: none; font-size: 18px; }
 .share-persons { margin: 4px 0 0 32px; }
 dialog .share-persons label.row.toggle { gap: 12px; align-items: center; padding: 6px 0 0; }

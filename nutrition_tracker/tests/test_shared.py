@@ -21,6 +21,7 @@ SHARED = (
     "app/static/js/icons.js",
     "app/static/js/photos.js",
     "app/static/js/product-form.js",
+    "app/static/js/recipe-form.js",
     "app/static/js/theme.js",
     "app/static/js/ui.js",
     "tests/test_claude.py",

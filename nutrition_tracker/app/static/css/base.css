@@ -274,6 +274,19 @@ dialog label.btn.shot.done { border-color: var(--success-color, var(--primary-co
 }
 dialog :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; } /* a dialog starts on its heading (review FE-6) */
 
+/* The recipe editors of both add-ons (js/recipe-form.js, decision 0076): photo, ingredient rows, the
+   buttons under them. A row: picture, name (or a field), amount and unit, a line under it, remove. */
+.photo { flex-wrap: wrap; }
+.photo-preview { width: 96px; height: 96px; border-radius: 12px; object-fit: cover; flex: none; }
+.row.ingredient { align-items: flex-start; }
+.row.ingredient > img, .row.ingredient > .ph { width: 44px; height: 44px; border-radius: 8px; object-fit: contain; flex: none; font-size: 18px; margin-top: 4px; }
+.row.ingredient .in { margin: 0; }
+.row.ingredient .input-row input { flex: 1; margin: 6px 0 0; }
+.row.ingredient .input-row select { flex: 2; width: auto; min-width: 0; margin: 6px 0 0; }
+.row.ingredient .input-row > .mut { flex: none; margin-top: 6px; }
+dialog .list > .row.ingredient { padding: 10px 12px; }
+.ing-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
 /* Floating button for the main action of a page ("+") */
 .fab {
   position: fixed; right: 16px; bottom: calc(var(--nav-h) + var(--safe-bottom) + 16px); z-index: 4;

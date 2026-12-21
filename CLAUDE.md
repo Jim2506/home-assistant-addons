@@ -58,11 +58,12 @@ meal_planner/
   app/ideas.py             what to cook: suggestion ranking, recipes for what is at home, filling a week, swapping (0064)
   app/household.py         the household size, the default servings wherever none are given (0074)
   app/products.py          recipe nutrition from ingredients (Open Food Facts is in off.py)
+  app/categories.py        the editor's automatic categories: known names from the recipes, new ones in one Claude call (0076)
   app/ha_sensors.py        today's and tomorrow's meals as HA sensors
   app/timers.py            cooking timers kept on the server too; an HA event when one ends (0062)
   app/ha_states.py         sensors as MQTT entities with the Mosquitto add-on, else REST states (shared; 0055)
   app/link.py              finds the other add-on through the Supervisor, calls it (same file in both add-ons; 0042)
-  app/static/              frontend: index.html, css/app.css, js/ (ES modules, no build step)
+  app/static/              frontend: index.html, css/base.css (shared) + css/app.css, js/ (ES modules, no build step), media/awake.mp4 (0076)
   tests/                   pytest suite (not shipped in the image)
 nutrition_tracker/         same files as above (config.yaml, Dockerfile, build.yaml, apparmor.txt, DOCS.md, CHANGELOG.md, translations/, tests/)
   app/main.py, config.py, schema.py, models.py, state.py, routes/   as in the Essensplaner (0049)
@@ -76,7 +77,7 @@ nutrition_tracker/         same files as above (config.yaml, Dockerfile, build.y
 
 ## Shared files
 
-Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/claude.py`, `app/claude_calls.py`, `app/routes/usage.py`, `app/db.py`, `app/ha_states.py`, `app/link.py`, `app/off.py`, `js/api.js`, `js/photos.js`, `js/theme.js`, `js/ui.js`, and `tests/test_claude.py`, `test_claude_calls.py`, `test_db.py`, `test_ha_states.py`, `test_link.py`, `test_off.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`).
+Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/claude.py`, `app/claude_calls.py`, `app/routes/usage.py`, `app/db.py`, `app/ha_states.py`, `app/link.py`, `app/off.py`, `css/base.css`, `js/api.js`, `js/format.js`, `js/icons.js`, `js/photos.js`, `js/product-form.js`, `js/recipe-form.js`, `js/theme.js`, `js/ui.js`, and `tests/test_claude.py`, `test_claude_calls.py`, `test_db.py`, `test_ha_states.py`, `test_link.py`, `test_off.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`; `app.css` holds each app's own rules on top of `base.css`; `product-form.js` takes the app's parts through `setProductHooks`). Something both apps do should look and work the same: build it from the shared parts ([0076](.docs/decisions/0076-shared-ui-and-recipe-editor.md)).
 
 ## Home Assistant rules
 
@@ -131,7 +132,7 @@ See [0012](.docs/decisions/0012-frontend-modules.md).
 - Views register with `registerView(tab, fn)` and are imported in `js/app.js`.
 - Re-renders replace `#app`; don't redraw an input the user is typing in (see search in `collections.js`).
 - Something clickable is a `<button>`; a card that contains buttons gets `role="button"`, `tabindex="0"` and `data-enter` like its `data-act`. Sheets, questions and subpages each hold one history entry, so the back gesture closes them (`ui.js`, [0058](.docs/decisions/0058-back-gesture-and-accessibility.md)); open them with `openDialog()`/`ask()` and change pages through `render()`, never with `history` directly.
-- Look ([0019](.docs/decisions/0019-visual-system.md)): colors only via HA theme variables in `css/app.css` (no hard-coded colors), icons via `icon(name)` from `js/icons.js` (add MDI paths there; no emojis), buttons `.btn` / `.btn.secondary` / `.icon-btn` with `aria-label` when icon-only. No `confirm()`/`alert()`: use `ask()` and `toast()` from `core.js`; prefer undo via `toast(…, {action: 'Rückgängig'})` over asking ([0020](.docs/decisions/0020-screen-redesign.md)).
+- Look ([0019](.docs/decisions/0019-visual-system.md)): colors only via HA theme variables, defined in `css/base.css` (no hard-coded colors), icons via `icon(name)` from `js/icons.js` (add MDI paths there; no emojis), buttons `.btn` / `.btn.secondary` / `.icon-btn` with `aria-label` when icon-only. No `confirm()`/`alert()`: use `ask()` and `toast()` from `core.js`; prefer undo via `toast(…, {action: 'Rückgängig'})` over asking ([0020](.docs/decisions/0020-screen-redesign.md)).
 
 ## Docs upkeep
 
