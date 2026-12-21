@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
+from app import config, main
 from test_ui import PHONE, base_url, expect, local, playwright_api  # noqa: F401 (fixtures used by the tests)
 
 pytestmark = pytest.mark.screenshots
@@ -53,9 +54,14 @@ def browser():
 
 
 @pytest.fixture
-def phone(browser, base_url):  # noqa: F811
+def phone(browser, base_url, monkeypatch):  # noqa: F811
     """phone() -> a page of the app on a 390 px phone at 2x, German, without animations, with the sample
     data. The test fails on JavaScript errors, like the browser tests."""
+    # conftest points config.THUMBS at the test's temp folder, but the app serves thumbs/ from the folder
+    # it was started with: store the pictures there (each test overwrites the files of its recipe ids).
+    served = next(r.app.directory for r in main.app.routes if getattr(r, "name", "") == "thumbs")
+    os.makedirs(served, exist_ok=True)
+    monkeypatch.setattr(config, "THUMBS", str(served))
     errors, contexts = [], []
 
     def make():
@@ -78,8 +84,22 @@ def enter(api, product, day, time_, amount, unit="g", portion=None):
                                                   "amount": amount, "unit": unit, "portion": portion})
 
 
-def seed(api):
-    """Goals, body values, products, today's meals and the earlier days of this week; returns the products by name."""
+GRADIENT_JPEG = """([center, edge]) => {
+  const c = document.createElement('canvas');
+  c.width = 640; c.height = 480;
+  const g = c.getContext('2d');
+  const fill = g.createRadialGradient(220, 170, 0, 220, 170, 560);
+  fill.addColorStop(0, center);
+  fill.addColorStop(1, edge);
+  g.fillStyle = fill;
+  g.fillRect(0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.9).split(',')[1];
+}"""
+
+
+def seed(api, photo=None):
+    """Goals, body values, products, today's meals and the earlier days of this week; returns the products by
+    name. photo: the recipe's picture (base64 JPEG), a colored gradient drawn in the browser."""
     api.put("/api/profile", json={"height_cm": 178, "start_weight": 92, "target_weight": 82,
                                   "goals": {"kcal": 2100, "fat": 70, "carbs": 230, "protein": 130}})
     products = {}
@@ -99,7 +119,8 @@ def seed(api):
         api.put(f"/api/measurements/weight/{(TODAY - timedelta(days=days_ago)).isoformat()}", json={"value": kg})
     api.post("/api/recipes", json={"name": "Milch mit Proteinpulver", "servings": 1, "items": [
         {"product_id": products["Vollmilch 3,5 %"]["id"], "amount": 300, "unit": "ml"},
-        {"product_id": products["Proteinpulver Vanille"]["id"], "amount": 1, "unit": "portion", "portion": "Messlöffel"}]})
+        {"product_id": products["Proteinpulver Vanille"]["id"], "amount": 1, "unit": "portion", "portion": "Messlöffel"},
+        {"quick": {"name": "Honig (1 TL)", "kcal": 20, "carbs": 5}, "amount": 1}], "photo": photo})
     return products
 
 
@@ -143,11 +164,13 @@ def test_tracker_overview(phone, local):  # noqa: F811
 
 
 def test_tracker_recipe(phone, local):  # noqa: F811
-    seed(local)
     page = phone()
+    seed(local, photo=page.evaluate(GRADIENT_JPEG, ["#f5e6c8", "#c9a36b"]))
+    page.reload()
     page.get_by_role("button", name="Rezepte").click()
     page.locator("#rl").get_by_role("button", name=re.compile("Milch mit Proteinpulver")).click()
-    expect(page.locator("#dlg .values")).to_contain_text("306 kcal")
+    expect(page.locator("#dlg .values")).to_contain_text("326 kcal")
+    page.wait_for_function("[...document.images].every((i) => i.complete && i.naturalWidth > 0)")
     save(page, "tracker-recipe")
 
 

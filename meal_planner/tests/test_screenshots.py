@@ -293,3 +293,18 @@ def test_check_ingredients(phone, client, base_url):  # noqa: F811
     expect(page.locator("#cl .ck")).to_have_count(6)
     expect(page.locator("#cl .row", has_text="Olivenöl").locator(".ck")).not_to_be_checked()  # pantry staple
     save(page, "check-ingredients")
+
+
+def test_fill_week(phone, client, base_url):  # noqa: F811
+    page = open_app(phone, client, base_url)
+    client.put("/api/household", json={"persons": 3})
+    page.reload()
+    page.click("nav >> text=Planer")
+    for _ in range(2):
+        page.click("[aria-label='Nächste Woche']")
+    expect(page.locator(".card.meal")).to_have_count(0)
+    page.click("text=Woche füllen")
+    expect(page.locator("#fwp")).to_have_value("3")  # the household
+    page.click("#fwc >> text=Mittag")
+    page.select_option("#fwm", "Mittag")
+    save(page, "fill-week")
