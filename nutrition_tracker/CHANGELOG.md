@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+
+- Profil → "Sichern und wiederherstellen": download your diary with profile, goals, measurements, own recipes and favourites, plus all products with pictures, as one file, and restore it, e.g. on another installation. Restoring only adds what isn't there yet, to the person restoring.
+
 ## 0.7.11
 
 - The Home Assistant sensors are only sent again after changes that affect them (entries, goals, weight), not after product edits, favourites or searches.

@@ -309,9 +309,11 @@ BACKUP_FORMAT = "essensplaner"
 
 
 class BackupRecipe(RecipeIn):
+    id: int | None = None  # its id when saved: the plan and the shopping list of the file refer to it (version 2)
     rating: int | None = Field(None, ge=1, le=5)
     notes: Annotated[str, StringConstraints(max_length=2000)] | None = None
     photo: str | None = None  # base64 JPEG of an own or downloaded picture
+    servings_guessed: bool = False
 
 
 class BackupProduct(ProductIn):
@@ -320,12 +322,54 @@ class BackupProduct(ProductIn):
     source: Literal["openfoodfacts", "photo", "manual", "estimate"] = "manual"
 
 
+class BackupPlanEntry(BaseModel):
+    """A plan entry; id, recipe and leftover_of are the ids in the file (decision 0065)."""
+    id: int
+    day: date
+    recipe: int | None = None
+    servings: int | None = Field(None, ge=1, le=100)
+    leftover_of: int | None = None
+    meal: Literal[MEALS] | None = None
+    title: PlanTitle | None = None
+    thaw: list[IngredientName] = Field(default_factory=list, max_length=50)
+
+
+class BackupList(BaseModel):
+    """The shopping list as the undo of "Liste leeren" keeps it; plan_id and recipe_id are ids in the file."""
+    recipes: list[RestoreRecipeIn] = Field(default_factory=list, max_length=2000)
+    items: list[RestoreItemIn] = Field(default_factory=list, max_length=5000)
+
+
+class BackupEstimate(BaseModel):
+    """Estimated nutrition per 100 g of an ingredient without product, and grams per unit (decision 0034)."""
+    name: IngredientName
+    kcal: float | None = Field(None, ge=0, le=10000)
+    protein: float | None = Field(None, ge=0, le=1000)
+    carbs: float | None = Field(None, ge=0, le=1000)
+    fat: float | None = Field(None, ge=0, le=1000)
+    unit_grams: dict[Annotated[str, StringConstraints(max_length=40)], Annotated[float, Field(ge=0, le=100000)] | None] = \
+        Field(default_factory=dict, max_length=50)
+
+
+class BackupCount(BaseModel):
+    """An item added to the list by hand, and how often (the "Häufig" suggestions)."""
+    name: RequiredText
+    count: int = Field(ge=1, le=1_000_000)
+
+
 class BackupIn(BaseModel):
+    """Version 1: recipes, collections, pantry staples and products (decisions 0029, 0034). Version 2 adds
+    the plan, the shopping list, the estimates and the items added by hand (decision 0065)."""
     format: Literal[BACKUP_FORMAT]
+    version: int = Field(1, ge=1, le=2)
     recipes: list[BackupRecipe] = Field(max_length=10000)
     collections: list[Text] = Field(default_factory=list, max_length=1000)
     pantry: list[IngredientName] = Field(default_factory=list, max_length=10000)
     products: list[BackupProduct] = Field(default_factory=list, max_length=10000)
+    plan: list[BackupPlanEntry] = Field(default_factory=list, max_length=100000)
+    shopping: BackupList = Field(default_factory=BackupList)
+    estimates: list[BackupEstimate] = Field(default_factory=list, max_length=20000)
+    manual_history: list[BackupCount] = Field(default_factory=list, max_length=10000)
 
 
 # German labels for validation errors; FastAPI's default messages are English.
@@ -346,4 +390,7 @@ FIELD_LABELS = {
     "fiber": "Ballaststoffe", "salt": "Salz", "portions": "Portionen", "grams": "Gramm", "image_url": "Bild",
     "photo": "Foto", "product_id": "Produkt", "thaw": "Im Tiefkühler", "image": "Foto", "products": "Produkte", "links": "Zutaten",
     "eid": "Eintrag", "items": "Artikel", "to_taste": "Nach Belieben", "manual": "Von Hand", "cleared": "Entfernt",
+    "id": "Nummer", "version": "Version", "plan": "Plan", "shopping": "Einkaufsliste", "estimates": "Nährwert-Schätzungen",
+    "unit_grams": "Gramm pro Einheit", "manual_history": "Häufig von Hand", "count": "Anzahl",
+    "servings_guessed": "Portionen geschätzt",
 }

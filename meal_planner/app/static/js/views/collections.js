@@ -268,12 +268,12 @@ on('collectionMenu', (el) => {
       <button class="btn" data-act="renameCollection" data-id="${c.id}">${icon('edit')}Umbenennen</button>
     </div>`);
 });
-// --- Backup: all recipes as one file (decision 0029) --------------------------------------------
+// --- Backup: everything as one file (decisions 0029, 0065) ---------------------------------------
 const RESTORE_TIMEOUT_MS = 120000;
 on('backupDialog', () => openDialog(html`
   <h3>Sichern und wiederherstellen</h3>
-  <p>Alle Rezepte mit Fotos, Bewertungen und Schlagwörtern als eine Datei, z. B. zum Umzug oder als zusätzliche Sicherung. Home-Assistant-Backups enthalten die Rezepte schon.</p>
-  <p class="mut">Beim Wiederherstellen kommen nur Rezepte dazu, die es noch nicht gibt; nichts wird überschrieben.</p>
+  <p>Alle Rezepte mit Fotos, Bewertungen und Notizen, dazu Plan, Einkaufsliste, Vorrat, Produkte und Nährwert-Schätzungen als eine Datei, z. B. zum Umzug oder als zusätzliche Sicherung. Home-Assistant-Backups enthalten das alles schon.</p>
+  <p class="mut">Beim Wiederherstellen kommt nur dazu, was es noch nicht gibt; nichts wird überschrieben.</p>
   <div class="actions">
     <a class="btn secondary" href="api/backup" download>${icon('download')}Datei sichern</a>
     <label class="btn">${icon('upload')}Aus Datei wiederherstellen<input id="bf" type="file" accept="application/json,.json" data-change="restoreBackup" hidden></label>
@@ -293,10 +293,11 @@ on('restoreBackup', async (el) => {
     return;
   }
   try {
-    const { added, skipped } = await api('backup', 'POST', data, { timeout: RESTORE_TIMEOUT_MS });
+    const { added, skipped, planned } = await api('backup', 'POST', data, { timeout: RESTORE_TIMEOUT_MS });
     closeDialog();
     await render();
-    toast(`${recipeCount(added)} hinzugefügt${skipped ? `, ${skipped} schon vorhanden` : ''}.`);
+    const plan = planned ? `, ${planned} ${planned === 1 ? 'Planeintrag' : 'Planeinträge'}` : '';
+    toast(`${recipeCount(added)} hinzugefügt${skipped ? `, ${skipped} schon vorhanden` : ''}${plan}.`);
   } catch (e) {
     if (e.offline) throw e;
     $('#bm').textContent = e.status === 422 ? 'Die Datei ist keine gültige Essensplaner-Sicherung.' : e.message;

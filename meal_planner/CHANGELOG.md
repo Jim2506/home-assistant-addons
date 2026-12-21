@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.0
+
+- "Sichern und wiederherstellen" now saves everything: besides recipes, collections, pantry and products also the plan (with meals, leftovers and freezer marks), the shopping list with what is checked, the nutrition estimates of the ingredients and the items often added by hand. Restoring still only adds what isn't there yet; older backup files still work.
+
 ## 0.28.0
 
 - "Was kochen wir?" has a field "Was ist da?": enter what is in the fridge (e.g. "Zucchini, Feta") and get the recipes that use most of it, with what else they need. Plurals, synonyms and compounds count ("Tomaten" finds "Kirschtomaten"); spices, oils and the pantry staples count as at home.

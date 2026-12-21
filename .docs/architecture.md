@@ -131,8 +131,8 @@ All under the ingress root; JSON in/out; error `detail` strings are German (show
 | POST | `api/shopping/restore` | `{recipes?, items?}` as the deletes answer them: undo ([0048](decisions/0048-ux-quick-wins.md)). Recipes whose plan entry or recipe is gone, or that are on the list again, are skipped; manual items come back if not on the list; derived items get their checked/cleared state back |
 | GET | `api/pantry` | Pantry staples (names) |
 | PUT | `api/pantry` | `{name, have}`: add or remove a staple → the list |
-| GET | `api/backup` | Download of all recipes (with photos as base64), collections, pantry and products (with pictures and linked names) as `essensplaner-DATE.json` ([0029](decisions/0029-backup-file.md)); after the move the products come from the Ernährungstagebuch ([0057](decisions/0057-data-at-the-boundaries.md)) |
-| POST | `api/backup` | Such a file: adds recipes not yet saved (same title and link = skipped) and products not yet saved (same EAN, or name and brand) with their links → `{added, skipped}`; after the move the products go to the Ernährungstagebuch's import first (same EAN = the one there), and if it refuses nothing is restored (0057) |
+| GET | `api/backup` | Download as `essensplaner-DATE.json`, version 2 ([0065](decisions/0065-complete-backups.md)): all recipes (with photos as base64, `id`, `servings_guessed`), collections, pantry, products (with pictures and linked names), the plan, the shopping list (`{recipes, items}` as its undo keeps them), `estimates`, `manual_history` ([0029](decisions/0029-backup-file.md)); after the move the products come from the Ernährungstagebuch ([0057](decisions/0057-data-at-the-boundaries.md)) |
+| POST | `api/backup` | Such a file (version 1 or 2): adds recipes not yet saved (same title and link = skipped) and products not yet saved (same EAN, or name and brand) with their links, plan entries not yet there (same day, meal, recipe or title), the list through `shopping.restore_state`, missing estimates, the larger count by hand → `{added, skipped, planned}`; after the move the products go to the Ernährungstagebuch's import first (same EAN = the one there), and if it refuses nothing is restored (0057) |
 
 ## Shopping list
 
@@ -232,6 +232,8 @@ Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for p
 | `POST api/searched` `{product_id}` | remember a product picked from a search |
 | `GET api/favorites`, `PUT/DELETE api/favorites/{id}` | favourites |
 | `PUT/DELETE api/measurements/{kind}/{day}` `{value}` | set (idempotent) or remove a measurement; no future days, plausible ranges |
+| `GET api/backup` | the person's file `ernaehrungstagebuch-DATE.json` ([0065](decisions/0065-complete-backups.md)): profile, entries (not deleted), measurements, own recipes with items and sharing, favourites, recipe favourites, and all products with pictures (base64); references are ids in the file |
+| `POST api/backup` | such a file, added to the calling person: products by EAN or name and brand (`catalog.product_here`), own recipes by name, entries by id, measurements by day, the profile only if none; entries without `plan_id` → `{entries, recipes, products, measurements}` |
 | `GET api/report?kind=&days=` | values of the period with `change` and (weight) `bmi`, `latest`, `first`; for weight `start` (profile, else first weight), `target`, `since_start`, `to_target`, `progress` (0–100), `bmi` |
 | `GET api/persons` | the other persons of the installation (for sharing) |
 | `GET api/recipes?q=`, `GET api/recipes/{id}` | recipes this person sees (own and shared with them) with `owner`, `mine`, `shared_all`, `shared_with` (own only), `favorite`, `totals`, `per_portion`, `portion_grams`, `basis` (per 100 g with the portion "Portion"), `items` |

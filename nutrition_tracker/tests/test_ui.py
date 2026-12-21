@@ -6,6 +6,7 @@ Needs `pip install -r requirements-ui.txt` and a browser: by default the install
 per-test temporary database as the API tests; every test fails on JavaScript errors.
 Without ingress headers, the browser is the local person.
 """
+import json
 import os
 import re
 import socket
@@ -16,7 +17,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main, products, sensor_feed, state
+from app import db, main, products, sensor_feed, state
 
 pytestmark = pytest.mark.ui
 playwright_api = pytest.importorskip("playwright.sync_api")
@@ -216,6 +217,27 @@ def test_goals_in_the_profile_show_in_the_diary(page, local):
     expect(page.locator(".summary")).to_contain_text("noch 1.630 kcal")
     expect(page.locator(".macros")).to_contain_text("/120")
     expect(page.locator(".macros")).to_contain_text("noch 107 g")  # 120 - 13.5 Eiweiß
+
+
+def test_backup_and_restore(page, local, tmp_path):
+    """Decision 0065: the file is downloaded from the profile; a restore brings the entries back into the diary."""
+    p = seed_product(local)
+    seed_entry(local, p["id"], amount=100)
+    path = tmp_path / "sicherung.json"
+    path.write_text(json.dumps(local.get("/api/backup").json()), encoding="utf-8")
+    bad = tmp_path / "kaputt.json"
+    bad.write_text("kein json", encoding="utf-8")
+    db.q("DELETE FROM entries")
+    page.get_by_role("button", name="Profil").click()
+    page.get_by_role("button", name="Sichern und wiederherstellen").click()
+    expect(page.locator("dialog a.btn")).to_have_attribute("href", "api/backup")
+    upload = page.locator("dialog input[type=file]")
+    upload.set_input_files(str(bad))
+    expect(page.locator("#bm")).to_have_text("Die Datei ist keine Sicherung des Ernährungstagebuchs.")
+    upload.set_input_files(str(path))
+    expect(page.locator("#toast")).to_contain_text("Wiederhergestellt: 1 Eintrag, 0 Rezepte, 0 Produkte, 0 Messwerte.")
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator(".row.entry")).to_contain_text("Haferflocken")
 
 
 def test_saving_the_profile_offline_says_it_needs_a_connection(page):

@@ -1,9 +1,9 @@
 // Profil: day goals (the week goal is 7 x), body data and where the meal slots start. Private per person.
 import { api } from '../api.js';
-import { $, on, registerView, toast } from '../core.js';
+import { $, closeDialog, on, openDialog, render, registerView, toast } from '../core.js';
 import { html, num } from '../format.js';
 import { icon } from '../icons.js';
-import { profile } from '../store.js';
+import { prefetch, profile } from '../store.js';
 
 const GOALS = [['kcal', 'kcal'], ['fat', 'Fett (g)'], ['carbs', 'Kohlenhydrate (g)'], ['protein', 'Eiweiß (g)']];
 
@@ -18,7 +18,8 @@ registerView('profile', async () => {
         ? html`<p class="mut">${icon('account')}<span>Angemeldet als <b>${p.person.name}</b>. Tagebuch, Ziele und Favoriten sieht nur diese Person; die Produkte teilen sich alle.</span></p>`
         : html`<p class="notice">${icon('idea')}<span>Kein Home-Assistant-Benutzer erkannt (Aufruf außerhalb von Home Assistant). Alles wird unter „${p.person.name}“ gespeichert.</span></p>`}
       <div class="list"><button class="row product" data-act="tab" data-tab="prod">${icon('product')}<span>Produkte<small class="note">Alle Produkte mit Nährwerten ansehen, scannen, ändern</small></span>${icon('next')}</button>
-        ${p.llm ? html`<button class="row product" data-act="tab" data-tab="usage">${icon('usage')}<span>KI-Nutzung<small class="note">Aufrufe von Claude mit Tokens und Kosten</small></span>${icon('next')}</button>` : ''}</div>
+        ${p.llm ? html`<button class="row product" data-act="tab" data-tab="usage">${icon('usage')}<span>KI-Nutzung<small class="note">Aufrufe von Claude mit Tokens und Kosten</small></span>${icon('next')}</button>` : ''}
+        <button class="row product" data-act="backupDialog">${icon('download')}<span>Sichern und wiederherstellen<small class="note">Meine Einträge, Ziele, Messwerte und Rezepte als Datei</small></span>${icon('next')}</button></div>
       ${p.planner ? html`<p class="mut small-print">${icon('planner')}<span>Verbunden mit dem Essensplaner: seine Rezepte stehen unter Rezepte, „Gegessen?“ im Planer trägt hier ein, und er nutzt diese Produkte.</span></p>` : ''}
       <h4>Ziele pro Tag</h4>
       <div class="grid2">${GOALS.map(([k, label]) => field('g-' + k, label, p.goals[k]))}</div>
@@ -64,6 +65,45 @@ on('toggleSensors', async (el) => {
     throw e;
   }
   profile().catch(() => {});
+});
+
+// Backup file (decision 0065): this person's data and all products; restoring adds, nothing is overwritten.
+const RESTORE_TIMEOUT_MS = 120000;
+on('backupDialog', () => openDialog(html`
+  <h3>Sichern und wiederherstellen</h3>
+  <p>Dein Tagebuch mit Profil, Zielen, Messwerten, eigenen Rezepten und Favoriten, dazu alle Produkte mit Fotos, als eine Datei, z. B. zum Umzug oder als zusätzliche Sicherung. Home-Assistant-Backups enthalten das alles schon.</p>
+  <p class="mut">Beim Wiederherstellen kommt nur dazu, was es noch nicht gibt, und zwar zu dir; nichts wird überschrieben.</p>
+  <div class="actions">
+    <a class="btn secondary" href="api/backup" download>${icon('download')}Datei sichern</a>
+    <label class="btn">${icon('upload')}Aus Datei wiederherstellen<input type="file" accept="application/json,.json" data-change="restoreBackup" hidden></label>
+  </div>
+  <p id="bm" class="err" role="status"></p>
+  <div class="actions"><button class="btn secondary" data-act="closeDialog">Schließen</button></div>`));
+
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+on('restoreBackup', async (el) => {
+  const file = el.files[0];
+  el.value = '';
+  if (!file) return;
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    $('#bm').textContent = 'Die Datei ist keine Sicherung des Ernährungstagebuchs.';
+    return;
+  }
+  try {
+    const n = await api('backup', 'POST', data, { timeout: RESTORE_TIMEOUT_MS });
+    closeDialog();
+    await prefetch(); // the phone's copy gets the restored days, products and recipes
+    await render();
+    const parts = [count(n.entries, 'Eintrag', 'Einträge'), count(n.recipes, 'Rezept', 'Rezepte'),
+      count(n.products, 'Produkt', 'Produkte'), count(n.measurements, 'Messwert', 'Messwerte')];
+    toast(`Wiederhergestellt: ${parts.join(', ')}.`);
+  } catch (e) {
+    $('#bm').textContent = e.offline ? 'Ohne Verbindung lässt sich nichts wiederherstellen.'
+      : e.status === 422 ? 'Die Datei ist keine gültige Sicherung des Ernährungstagebuchs.' : e.message;
+  }
 });
 
 const weekText = (kcal) => (kcal ? `Wochenziel: ${num(Math.round(kcal * 7))} kcal (7 × Tagesziel)` : 'Das Wochenziel ist 7 × das Tagesziel.');

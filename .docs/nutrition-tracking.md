@@ -63,7 +63,7 @@ Bottom navigation of the tracker: **Übersicht**, **Tagebuch**, **Rezepte**, **B
 - "Teilen" in the recipe: with chosen persons of this installation, or with everyone ("Alle in diesem Home Assistant"). Persons are the HA users who have opened the tracker at least once. Sharing is undone the same way.
 - Shared recipes appear in the others' "Meine Rezepte" with "von <Name>". They can enter them in their diary and add them to their favourites; only the creator can change or delete them. "Als eigenes Rezept kopieren" makes a private copy to change.
 - Diary entries copy the values, so a later change, unsharing or deleting doesn't change anyone's history.
-- Nothing leaves the installation: no links, no export to other Home Assistants. The backup contains all recipes with owner and sharing.
+- Nothing leaves the installation: no links, no export to other Home Assistants. The backup contains all recipes with owner and sharing. (Later each person got a backup file of their own data, [0065](decisions/0065-complete-backups.md).)
 
 ## Offline
 

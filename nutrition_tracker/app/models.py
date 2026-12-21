@@ -1,4 +1,5 @@
 """Request bodies and field types of the API, and the German labels of their fields."""
+import json
 from datetime import date
 from typing import Annotated, Literal
 
@@ -24,6 +25,10 @@ FIELD_LABELS = {
     "kind": "Art", "value": "Wert", "days": "Zeitraum", "from": "Von", "to": "Bis",
     "planner_recipe_id": "Rezept aus dem Essensplaner", "plan_id": "Planeintrag", "meal": "Mahlzeit",
     "thumbnail": "Bild", "products": "Produkte", "ref": "Produkt", "plans": "Planeinträge", "on": "Sensoren", "base": "Stand",
+    "format": "Format", "version": "Version", "profile": "Profil", "favorites": "Favoriten", "recipes": "Rezepte",
+    "recipe_favorites": "Lieblingsrezepte", "entries": "Einträge", "measurements": "Messwerte", "id": "Nummer",
+    "product": "Produkt", "recipe": "Rezept", "shared_all": "Für alle", "shared_with": "Geteilt mit",
+    "per_portion": "Pro Portion",
 }
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
@@ -229,3 +234,106 @@ Kind = Literal["weight", "hip", "waist"]
 
 class MeasurementIn(BaseModel):
     value: float = Field(gt=0, le=1000)
+
+
+# --- Backup file (decision 0065) -------------------------------------------------------------------
+
+BACKUP_FORMAT = "ernaehrungstagebuch"
+Amount = Annotated[float, Field(ge=0, le=100000)]
+
+
+class BasisPortionIn(BaseModel):
+    name: RequiredText
+    grams: float = Field(gt=0, le=100000)
+
+
+class BasisIn(BaseModel):
+    """The copy of values an entry or a recipe item keeps: per 100 g, or per portion (per_portion)."""
+    kcal: Amount | None = None
+    protein: Amount | None = None
+    carbs: Amount | None = None
+    fat: Amount | None = None
+    saturated_fat: Amount | None = None
+    sugar: Amount | None = None
+    fiber: Amount | None = None
+    salt: Amount | None = None
+    portions: list[BasisPortionIn] = Field(default_factory=list, max_length=10)
+    piece_grams: Amount | None = None
+    package_grams: Amount | None = None
+    per_portion: bool = False
+
+    def stored(self):
+        v = self.model_dump()
+        if not v["per_portion"]:
+            del v["per_portion"]
+        return json.dumps(v, ensure_ascii=False)
+
+
+class BackupProductIn(ProductIn):
+    id: int  # its id in the file: entries, recipes and favourites refer to it
+
+
+class BackupItemIn(BaseModel):
+    product: int | None = None  # a product of the file; None: kept as it was saved
+    name: RequiredText
+    brand: Text | None = None
+    amount: float = Field(gt=0, le=100000)
+    unit: Unit
+    portion: Text | None = None
+    grams: Amount
+    basis: BasisIn
+
+
+class BackupRecipeIn(BaseModel):
+    id: int
+    name: RequiredText
+    servings: float = Field(gt=0, le=100)
+    total_grams: float | None = Field(None, gt=0, le=100000)
+    shared_all: bool = False
+    shared_with: list[Annotated[str, StringConstraints(max_length=200)]] = Field(default_factory=list, max_length=100)
+    items: list[BackupItemIn] = Field(min_length=1, max_length=100)
+
+
+class BackupEntryIn(BaseModel):
+    id: EntryId
+    day: date
+    time: ClockTime
+    slot: Slot
+    product: int | None = None
+    recipe: int | None = None  # an own recipe of the file
+    planner_recipe_id: int | None = None  # the Essensplaner's recipe it came from
+    name: RequiredText
+    brand: Text | None = None
+    image: Annotated[str, StringConstraints(max_length=500)] | None = None
+    amount: float | None = Field(None, gt=0, le=100000)
+    unit: Unit | None = None
+    portion: Text | None = None
+    grams: Amount | None = None
+    basis: BasisIn | None = None
+    kcal: float | None = Field(None, ge=0, le=20000)
+    protein: float | None = Field(None, ge=0, le=2000)
+    carbs: float | None = Field(None, ge=0, le=2000)
+    fat: float | None = Field(None, ge=0, le=2000)
+    saturated_fat: float | None = Field(None, ge=0, le=2000)
+    sugar: float | None = Field(None, ge=0, le=2000)
+    fiber: float | None = Field(None, ge=0, le=2000)
+    salt: float | None = Field(None, ge=0, le=2000)
+
+
+class BackupMeasurementIn(BaseModel):
+    kind: Kind
+    day: date
+    value: float = Field(gt=0, le=1000)
+
+
+class BackupIn(BaseModel):
+    """One person's diary, profile, measurements, own recipes and favourites, with all products."""
+    format: Literal[BACKUP_FORMAT]
+    version: int = Field(1, ge=1, le=1)
+    profile: ProfileIn | None = None
+    products: list[BackupProductIn] = Field(default_factory=list, max_length=20000)
+    favorites: list[int] = Field(default_factory=list, max_length=20000)
+    recipes: list[BackupRecipeIn] = Field(default_factory=list, max_length=5000)
+    recipe_favorites: list[int] = Field(default_factory=list, max_length=5000)
+    entries: list[BackupEntryIn] = Field(default_factory=list, max_length=200000)
+    measurements: list[BackupMeasurementIn] = Field(default_factory=list, max_length=50000)

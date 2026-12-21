@@ -1,6 +1,6 @@
 # 0029: Backup of all recipes as one file
 
-- **Status:** accepted
+- **Status:** accepted; the file's scope (recipes only, see Consequences) extended by [0065](0065-complete-backups.md)
 - **Date:** 2026-12-18
 
 ## Context

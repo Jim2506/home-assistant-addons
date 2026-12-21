@@ -42,7 +42,6 @@ Ernährungstagebuch and the link (open from [nutrition-tracking.md](nutrition-tr
 
 9. ★ **Planned kcal per day** in the Essensplaner's planner ("ca. 1.850 kcal geplant").
 10. ★ **The linked product on the shopping list**, under the ingredient.
-11. ★ **Complete backups in both add-ons.** The tracker has no backup file yet. The Essensplaner's covers recipes (with their nutrition per portion), collections, pantry staples and products with their links, but not the per-ingredient nutrition estimates (`ingredient_estimates`, which cost Claude calls to redo), the plan (with meals, leftovers and freezer marks), the shopping list, the items often added by hand and `servings_guessed`.
 
 The review of 2026-12-20 is worked off completely (decisions [0044](decisions/0044-security-boundaries.md) to [0063](decisions/0063-internals.md)).
 
@@ -90,7 +89,7 @@ Roughly by priority.
 
 All six phases are done ([nutrition-tracking.md](nutrition-tracking.md#phases)). Known gaps:
 
-- A backup file (export/import) like the Essensplaner's (idea 11); until then HA's add-on backup covers the database.
+- The backup file is per person ([0065](decisions/0065-complete-backups.md)); after a restore, "Gegessen?" in the Essensplaner doesn't show past meals as eaten (the link to the plan entry isn't restored).
 - Product search: Open Food Facts results show pictures loaded directly from Open Food Facts by the phone.
 - Offline (0041): products, recipes, favourites and the profile can't be changed offline; the Bericht isn't recomputed offline (waiting values are listed); a day older than two weeks that was never opened online isn't on the phone.
 - Own recipes: no picture yet, and items are products only (no "Prise Salz" with kcal as a quick item) (0039).

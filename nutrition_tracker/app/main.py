@@ -21,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 # config first: it puts the add-on options in the environment before llm is imported (by the routes).
 from app import config, ha_sensors, sensor_feed, state
 from app.models import FIELD_LABELS
-from app.routes import body, diary, favorites, link, planner, products, profile, recipes, sensors, usage
+from app.routes import backup, body, diary, favorites, link, planner, products, profile, recipes, sensors, usage
 from app.schema import init_db
 
 config.setup_logging()
@@ -61,7 +61,8 @@ async def only_ingress(request: Request, call_next):
 
 # Writes that change what the sensors show (a day's sums, the goals, the weight, who has sensors);
 # product, recipe, favorite and search writes don't (diary entries keep copied values; decision 0063).
-SENSOR_PATHS = ("/api/entries", "/api/measurements", "/api/profile", "/api/sensors", "/api/link/eaten", "/api/link/entries")
+SENSOR_PATHS = ("/api/entries", "/api/measurements", "/api/profile", "/api/sensors", "/api/link/eaten", "/api/link/entries",
+                "/api/backup")
 
 
 @app.middleware("http")
@@ -87,7 +88,7 @@ async def german_validation_error(request: Request, exc: RequestValidationError)
     return JSONResponse(status_code=422, content={"detail": "Ungültige Eingabe: " + ", ".join(fields)})
 
 
-for router in (profile.router, products.router, favorites.router, diary.router, recipes.router, planner.router,
+for router in (profile.router, products.router, favorites.router, diary.router, recipes.router, planner.router, backup.router,
                link.router, sensors.router, body.router, usage.router):
     app.include_router(router)
 
