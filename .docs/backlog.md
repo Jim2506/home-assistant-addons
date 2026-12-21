@@ -18,31 +18,31 @@ Out of scope: prices/offers, product images.
 
 Proposed improvements, not scheduled. ★ = recommended next. Move an item to a decision record when it is built.
 
-Planning and cooking (suggested as one batch: 1–4, from choosing what to cook to shopping for it):
+Planning and cooking (suggested as one batch: 1–3, from choosing what to cook to shopping for it):
 
-1. ★ **"Was kann ich damit kochen?"**: enter what is in the fridge ("Zucchini, Feta, Reis") and get recipes ranked by how many of those ingredients they use. Ingredient names are already unified ([0015](decisions/0015-ingredient-names.md)), so it needs no LLM call.
-2. ★ **Plan a whole week in one tap**: fill the empty days from the suggestions ([0028](decisions/0028-multi-day-planning.md)), varying the main ingredient (not pasta three times), then swap single days.
-3. **Day notes without a recipe** ("Essen gehen", "bei Oma"); suggestions and the week plan skip those days. Needs a small table.
-4. ★ **Share the shopping list as text** ("Liste teilen" via the Web Share API → WhatsApp, messages) for someone without HA access.
+1. ★ **"Was kann ich damit kochen?"**: enter what is in the fridge ("Zucchini, Feta, Reis") and get recipes ranked by how many of those ingredients they use. Ingredient names are already unified ([0015](decisions/0015-ingredient-names.md), compared by `name_key`, [0063](decisions/0063-internals.md)), so it needs no LLM call.
+2. ★ **Plan a whole week in one tap**: fill the empty days from the suggestions ([0028](decisions/0028-multi-day-planning.md)), varying the main ingredient (not pasta three times), then swap single days. Days with an entry without recipe ("Essen bei Oma", [0035](decisions/0035-plan-entries-without-recipe.md)) stay as they are.
+3. ★ **Share the shopping list as text** ("Liste teilen" via the Web Share API → WhatsApp, messages) for someone without HA access.
 
 Recipes:
 
-5. **Re-extract older recipes** with the current import rules (unified names, separate `prep`, [0030](decisions/0030-kitchen-batch-2.md)), catching what migration 10's word list missed.
-6. **A recipe in several collections** (tags cover part of it).
-7. **Duplicate detection by title or ingredients**, beyond the same link ([0026](decisions/0026-background-import.md)): the same recipe from a reel and from a blog.
+4. **Re-extract older recipes** with the current import rules (unified names, separate `prep`, [0030](decisions/0030-kitchen-batch-2.md)), catching what migration 10's word list missed.
+5. **A recipe in several collections** (tags cover part of it).
+6. **Duplicate detection by title or ingredients**, beyond the same link ([0026](decisions/0026-background-import.md)): the same recipe from a reel and from a blog.
 
 Home Assistant:
 
-8. **Timers on every device**: stored by the add-on instead of `localStorage` ([0032](decisions/0032-timers-to-taste-blueprints.md)), so a timer started on the phone also shows and rings on the kitchen tablet.
+7. **Timers on every device**: since [0062](decisions/0062-timers-and-polish.md) the add-on knows the running timers (`api/timers`, an HA event when one ends), but only the device that started one shows it. Serving the list to every device would show a timer started on the phone on the kitchen tablet too.
 
 Shopping list:
 
-9. **Undo for checking off** an item (snackbar "Rückgängig"), against mistaps while shopping. Small; fits into any batch.
+8. **"Rückgängig" after checking off** an item. Since [0062](decisions/0062-timers-and-polish.md) a checked item stays in place for 600 ms and a second tap takes it back; an undo toast would also catch a mistap noticed later.
 
 Import and engineering:
 
-10. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
-11. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
+9. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
+10. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
+11. **Prebuilt multi-arch images on GHCR** (`image:` in `config.yaml`, [0056](decisions/0056-ha-base-image-and-apparmor.md)), so HA downloads the add-on instead of building it on the device.
 
 Ernährungstagebuch and the link (open from [nutrition-tracking.md](nutrition-tracking.md)):
 
@@ -50,9 +50,7 @@ Ernährungstagebuch and the link (open from [nutrition-tracking.md](nutrition-tr
 13. **The linked product on the shopping list**, under the ingredient.
 14. **Backup file** (export/import) for the tracker, like the Essensplaner's.
 
-From the review of 2026-12-20 (security done in 0.26.1 / 0.6.1, [0044](decisions/0044-security-boundaries.md); data integrity in 0.26.2 / 0.6.2, [0045](decisions/0045-data-integrity.md); HA fit in 0.26.3 / 0.6.3, [0046](decisions/0046-ha-fit.md); UX quick wins in 0.26.5 / 0.6.5, [0048](decisions/0048-ux-quick-wins.md); refactor in 0.26.6 / 0.6.6, [0049](decisions/0049-module-split-and-shared-files.md)); suggested as batches:
-
-15. **Later:** timers that ring with the app closed (UX-5); the remaining polish of the review (UX-7, UX-11 to UX-13, FE-9, FE-11); prebuilt multi-arch images on GHCR (`image:` in `config.yaml`, [0056](decisions/0056-ha-base-image-and-apparmor.md)); a licence; Dependabot for the Docker base image; JavaScript unit tests; faster test setup (a migrated template database).
+The review of 2026-12-20 is worked off completely (decisions [0044](decisions/0044-security-boundaries.md) to [0063](decisions/0063-internals.md)).
 
 Considered and dropped: offering matching recipes when an item is added to the list by hand (too clever for its use), a full offline app (the app can't open without a connection to HA anyway), per-store aisle layouts (stores differ, [0030](decisions/0030-kitchen-batch-2.md)).
 
@@ -68,14 +66,14 @@ Roughly by priority.
 ## Recipes
 
 - A recipe belongs to exactly one collection (tags add cross-cutting groups).
-- Cooking timers are per device: one started on the phone doesn't show on the tablet.
+- Cooking timers show only on the device that started them; with the blueprint "Timer abgelaufen" the phone is notified when one ends, also with the app closed ([0062](decisions/0062-timers-and-polish.md)). They are lost when the add-on restarts.
 - Times and nutrition are often estimates by the model (marked "geschätzt"); the nutrition of recipes from Instagram is rarely in the caption. Linked products ([0034](decisions/0034-products-and-ingredient-nutrition.md)) make the calculated values exact where they are used.
 - Live barcode scanning needs `BarcodeDetector` and camera permission in the Companion app; not yet verified on the household's phones.
 - The shopping list doesn't show the linked product yet; the planner has no day total yet (see [nutrition-tracking.md](nutrition-tracking.md)).
 
 ## Shopping list
 
-- Ingredient names are merged only on exact (case-insensitive) match. New imports reuse existing names ([0015](decisions/0015-ingredient-names.md)), but recipes imported earlier or typed in by hand can still differ ("Zwiebel" / "Zwiebeln"). The "Zutaten" page merges them by hand ([0016](decisions/0016-merge-ingredients.md)); it suggests similar names and a small list of synonyms such as Möhre / Karotte ([0023](decisions/0023-ingredient-suggestions.md)).
+- Ingredient names are merged only when they are the same apart from case, ß/ss and surrounding spaces (`name_key`, [0063](decisions/0063-internals.md)). New imports reuse existing names ([0015](decisions/0015-ingredient-names.md)), but recipes imported earlier or typed in by hand can still differ ("Zwiebel" / "Zwiebeln"). The "Zutaten" page merges them by hand ([0016](decisions/0016-merge-ingredients.md)); it suggests similar names and a small list of synonyms such as Möhre / Karotte ([0023](decisions/0023-ingredient-suggestions.md)).
 - Preparation hints in the variant field of older recipes are moved only for known words (migration 10); others stay until fixed in the editor.
 - Spoons are folded into grams only for ingredients with a known weight per spoon.
 - Left-off ingredients are matched by name: renaming or merging an ingredient later doesn't carry the choice over.
@@ -90,7 +88,9 @@ Roughly by priority.
 
 - Browser tests (`pytest -m ui`) cover the main flows but not every dialog. Live tests (`pytest -m live`) don't run in CI.
 - The add-on linter and the image build run in CI, but nobody installs the built image there: HA builds it again on the device.
-- The Docker base image (HA's `base-python:3.14-alpine3.24`, pinned by tag in `build.yaml`) is not watched by Dependabot; its Alpine packages are not audited ([0047](decisions/0047-locked-dependencies.md), [0056](decisions/0056-ha-base-image-and-apparmor.md)).
+- Dependabot doesn't read `build.yaml` or the base image's dated tags: `tools/check_base_image.py` in the weekly audit reports newer releases instead, and moving the tag is done by hand ([0061](decisions/0061-repository-upkeep.md)).
+- JavaScript has no unit test runner: pure functions are tested table-driven in a page of the running app, as part of `pytest -m ui` ([0063](decisions/0063-internals.md)).
+- The iOS safe areas inside the ingress iframe are taken from HA's page ([0062](decisions/0062-timers-and-polish.md)); not checked on an iPhone yet.
 
 ## Ernährungstagebuch
 
@@ -101,4 +101,4 @@ All six phases are done ([nutrition-tracking.md](nutrition-tracking.md#phases)).
 - Offline (0041): products, recipes, favourites and the profile can't be changed offline; the Bericht isn't recomputed offline (waiting values are listed); a day older than two weeks that was never opened online isn't on the phone.
 - Own recipes: no picture yet, and items are products only (no "Prise Salz" with kcal as a quick item) (0039).
 - With the Essensplaner (0042): its recipe entries don't appear in "Kürzlich eingetragen"; a tracker reinstalled empty after the move isn't refilled; no per-recipe product override.
-- The tracker's sensors (0043) are plain states like the plan sensors: no unique ID, can't be renamed in the UI, gone after an HA restart for up to ten minutes; the key of a person follows the `person.*` entity at the time they were switched on.
+- The tracker's sensors (0043) are, without the Mosquitto add-on, plain states like the plan sensors (see Home Assistant above); the key of a person follows the `person.*` entity at the time they were switched on.
