@@ -2234,3 +2234,66 @@ def test_the_editor_finds_categories_and_adds_scanned_products(open_page, client
     assert [(i["name"], i["amount"], i["category"]) for i in saved] == [
         ("zwiebel", None, "Obst & Gemüse"), ("Mehl", None, "Konserven & Vorräte"), ("Skyr", 150, "Sonstiges")]
     assert next(p for p in client.get("/api/products").json() if p["name"] == "Skyr")["ingredients"] == ["Skyr"]
+
+
+def test_js_suggested_tags(js):
+    """Decision 0077: what the editor suggests from the ingredients, times, nutrition and steps."""
+    def draft(*cats, steps="", kcal="", protein="", minutes="", names=None):
+        names = names or [f"Zutat {n}" for n in range(len(cats))]
+        return {"ingredients": [{"name": n, "category": c} for n, c in zip(names, cats, strict=True)], "steps": steps,
+                "factsRaw": {"eft": minutes, "efc": "", "efk": kcal, "efp": protein}}
+    veg, meat, dairy = "Obst & Gemüse", "Fleisch & Fisch", "Milch, Käse & Eier"
+    check_table(js, "views/recipe.js", "autoTags", [
+        (draft(veg, "Sonstiges"), ["vegetarisch", "vegan"]),
+        (draft(veg, dairy), ["vegetarisch"]),
+        (draft(veg, "Sonstiges", names=["Apfel", "Honig"]), ["vegetarisch"]),
+        (draft(meat, minutes="20", kcal="450", protein="35"), ["schnell", "eiweißreich", "leicht"]),
+        (draft(meat, kcal="800", protein="52"), ["eiweißreich"]),  # a quarter of the kcal
+        (draft(meat, kcal="800", protein="40"), ["eiweißreich"]),  # 30 g and a fifth
+        (draft(meat, kcal="1200", protein="35"), []),
+        (draft(meat, protein="40"), []),  # without kcal: unknown
+        (draft(meat, steps="Im Backofen bei 200 °C backen."), ["ofen"]),
+        (draft(meat, steps="Bei 180 °C 12 Minuten in den Airfryer."), ["airfryer"]),
+        (draft(meat, steps="In der Heißluftfritteuse garen, dann im Ofen überbacken."), ["ofen", "airfryer"]),
+        (draft(meat, steps="Offen köcheln lassen."), []),
+        (draft(), []),
+    ])
+
+
+def test_shopping_items_are_sorted_in_later_and_can_be_changed(open_page, client, monkeypatch):
+    """Decision 0077: an item by hand waits under "Noch nicht einsortiert" until the list is written; the quantity
+    opens a sheet for amount, unit and category, without ticking the item."""
+    from datetime import UTC, datetime, timedelta
+
+    from app import categories
+    rid = seed_recipe(client, "Suppe")
+    client.post("/api/shopping/recipes", json={"recipe_id": rid})
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setattr(categories, "guess", lambda names, person: {"klopapier": "Sonstiges"})
+    pg = open_page()
+    pg.click("nav >> text=Einkaufsliste")
+    pg.fill("#n", "Klopapier")
+    pg.press("#n", "Enter")
+    waiting = pg.locator("h4", has_text="Noch nicht einsortiert")
+    expect(waiting).to_be_visible()
+    pg.locator("#n").blur()  # the list isn't redrawn while one types
+    for _ in range(50):  # until the item reached the server
+        if any(i["name"] == "Klopapier" for i in client.get("/api/shopping").json()["items"]):
+            break
+        pg.wait_for_timeout(100)
+    assert categories.sort_in_list(datetime.now(UTC) + timedelta(minutes=3)) == 1
+    expect(waiting).to_have_count(0, timeout=10000)  # the next poll shows it sorted in
+    expect(pg.locator("h4", has_text="Sonstiges")).to_be_visible()
+
+    potatoes = pg.locator("label.row", has_text="Kartoffeln")
+    potatoes.locator("button.q").click()
+    expect(pg.locator("dialog h3")).to_have_text("Kartoffeln")
+    expect(pg.locator("#iq")).to_have_value("500")
+    pg.fill("#iq", "1")
+    pg.select_option("#iun", "kg")
+    pg.select_option("#icat", "Konserven & Vorräte")
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(potatoes.locator("button.q")).to_have_text("1 kg")
+    expect(potatoes.locator("input")).not_to_be_checked()
+    expect(pg.locator("h4", has_text="Konserven & Vorräte")).to_be_visible()
+    assert client.get(f"/api/recipes/{rid}").json()["ingredients"][0]["category"] == "Konserven & Vorräte"

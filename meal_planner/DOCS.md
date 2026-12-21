@@ -74,7 +74,11 @@ Die App startet im Reiter **Sammlungen**. Er zeigt alle Sammlungen als Kacheln m
   - Für Stück-, Dosen- oder Packungsangaben („1 Packung Frischkäse“) rechnet die App mit dem Packungs- bzw. Stückgewicht des Produkts; das lässt sich im Produkt eintragen.
   - Damit die Kamera live scannen kann, braucht die Companion-App die Kamera-Berechtigung. Ohne sie funktionieren Foto und Eintippen.
 - **Notizen:** Rezept öffnen → **Notiz hinzufügen**, z. B. „Beim nächsten Mal weniger Salz“. Die Notiz steht oben im Rezept und im Kochmodus; antippen ändert sie.
-- **Schlagwörter:** Im Editor unter **Schlagwörter** die passenden antippen (dort stehen alle, die eure Rezepte schon haben) oder ein neues eintippen und mit Enter hinzufügen. „vegetarisch“ (nichts aus „Fleisch & Fisch“) und „schnell“ (höchstens 30 Minuten) schlägt der Editor gestrichelt vor; erst Antippen übernimmt sie. Ein Rezept kann beliebig viele Schlagwörter haben. In einer Sammlung filtern die Schlagwort-Chips oben; die Suche findet Schlagwörter auch.
+- **Schlagwörter:** Im Editor unter **Schlagwörter** die passenden antippen (dort stehen alle, die eure Rezepte schon haben) oder ein neues eintippen und mit Enter hinzufügen. Passende schlägt der Editor gestrichelt vor; erst Antippen übernimmt sie:
+  - „vegetarisch“: nichts aus „Fleisch & Fisch“; „vegan“: auch nichts aus „Milch, Käse & Eier“ und kein Honig.
+  - „schnell“: höchstens 30 Minuten.
+  - „eiweißreich“: mindestens ein Viertel der kcal aus Eiweiß, oder 30 g pro Portion bei mindestens einem Fünftel; „leicht“: höchstens 500 kcal pro Portion.
+  - „ofen“ und „airfryer“: die Zubereitung nennt Backofen, Umluft oder Grad bzw. Airfryer oder Heißluftfritteuse. Ein Rezept kann beliebig viele Schlagwörter haben. In einer Sammlung filtern die Schlagwort-Chips oben; die Suche findet Schlagwörter auch.
 - **Rezept verschieben:** Rezept öffnen → Stift (**Bearbeiten**) → unter **Sammlungen** die alte abwählen und die neue antippen, oder eine neue Sammlung eintippen.
 - **In mehreren Sammlungen:** Im Editor unter **Sammlungen** mehrere antippen, z. B. „Abends“ und „Meal Prep“. Das Rezept steht dann in jeder davon. Wird eine Sammlung gelöscht, bleiben ihre Rezepte in ihren anderen Sammlungen; nur Rezepte, die in keiner anderen sind, kommen nach „Unsortiert“.
 - **Rezept löschen:** Rezept öffnen → Stift (**Bearbeiten**) → **Rezept löschen**. Es verschwindet auch aus Planer und Einkaufsliste.
@@ -147,6 +151,8 @@ Für längere Rezepte geht es oft schneller, den Text in das Textfeld beim Impor
 - Sorten aus den Rezepten stehen klein unter dem Artikel, z. B. „light“ unter Schmelzkäse.
 - Ist eine Zutat mit einem Produkt verknüpft (siehe **Produkte**), steht das Produkt darunter, z. B. „Exquisa Frischkäse light“: So weiß jeder, welches gemeint ist. In der geteilten Liste steht es hinter der Menge.
 - Was du oft von Hand hinzufügst (z. B. Klopapier), steht unten als Vorschlag; antippen setzt es auf die Liste.
+- **Von Hand hinzugefügte Artikel** kommen gleich in die richtige Kategorie, wenn der Essensplaner den Namen kennt (aus den Rezepten oder von früher). Neue stehen erst unter **Noch nicht einsortiert**: Sobald zwei Minuten lang nichts dazukam (spätestens nach zehn Minuten), werden alle zusammen mit einer Anfrage an Claude einsortiert. Wer die Liste zu Hause schreibt, hat sie im Laden sortiert. Was einmal einsortiert ist, merkt sich der Essensplaner. Ohne API-Key landen neue Artikel unter „Sonstiges“.
+- **Artikel ändern:** die Menge rechts antippen (bei Artikeln ohne Menge den Stift). Menge, Einheit und Kategorie lassen sich ändern. Die Kategorie gilt für diesen Namen überall, auch in den Rezepten, damit er beim nächsten Mal gleich richtig steht. Eine neue Menge ersetzt die aus den Rezepten; braucht später ein weiteres Rezept mehr davon, steht die Zutat wieder mit der Rezeptmenge da.
 - **Liste teilen** (Symbol oben) schickt, was noch zu kaufen ist, als Text nach Kategorien (mit den verknüpften Produkten), z. B. per WhatsApp an jemanden ohne Home Assistant. Wo der Browser nicht teilen kann, wird die Liste kopiert und lässt sich in eine Nachricht einfügen.
 - Die Liste ist grob wie ein Supermarkt sortiert: Obst und Gemüse zuerst, dann Brot, Trockenes und Konserven, Gewürze, Getränke, und am Ende Fleisch, Kühlregal und Tiefkühl.
 
@@ -161,7 +167,7 @@ Die Einkaufsliste kann zusätzlich als To-do-Liste in Home Assistant erscheinen.
 
 Danach gilt in beide Richtungen:
 
-- Offene Artikel stehen in der To-do-Liste, Menge und Hinweis in der Beschreibung.
+- Offene Artikel stehen in der To-do-Liste in der Reihenfolge des Supermarkts, wie in der App. Menge, Sorte und Kategorie stehen in der Beschreibung, z. B. „500 g · Obst & Gemüse“. So zeigt auch ein Widget der To-do-Liste auf dem Handy die Liste sortiert. (Die Lokale To-do-Liste lässt sich sortieren; eine Liste, die das nicht kann, bleibt in der Reihenfolge, in der die Artikel dazukamen.)
 - Abhaken auf einer Seite hakt auf der anderen ab.
 - In Home Assistant hinzugefügte Einträge kommen als eigene Artikel in die Einkaufsliste (nach spätestens 15 Sekunden).
 - In Home Assistant gelöschte Einträge gelten hier als erledigt; hier weggeräumte Artikel verschwinden auch in Home Assistant.

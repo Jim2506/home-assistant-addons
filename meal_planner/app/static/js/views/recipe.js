@@ -304,11 +304,28 @@ let known = new Map(); // ingredient name key -> its main category in the recipe
 const nameKey = (name) => name.trim().toLowerCase().replaceAll('ß', 'ss'); // the server's name_key (0063)
 let draft = null;
 
-// "Vegetarisch" when nothing comes from the meat and fish counter, "schnell" at 30 minutes or less.
+// Tags the editor suggests (decisions 0076, 0077); they count only once ticked:
+// vegetarisch: nothing from the meat and fish counter; vegan: nor from the dairy counter, no honey;
+// schnell: 30 minutes or less; eiweißreich: a quarter of the kcal from protein, or 30 g per portion
+// that are a fifth; leicht: 500 kcal
+// or less; ofen / airfryer: the steps say so (degrees alone count for the oven unless the air fryer is named).
+const named = (d) => d.ingredients.filter((i) => (i.name || '').trim());
+const hasCategory = (d, c) => named(d).some((i) => categoryOf(i) === c);
+const AIRFRYER = /airfryer|air fryer|heißluftfritteuse|heissluftfritteuse/i;
+const OVEN = /ofen|umluft|unterhitze/i;
 const AUTO_TAGS = [
-  ['vegetarisch', (d) => d.ingredients.some((i) => i.name) && !d.ingredients.some((i) => categoryOf(i) === 'Fleisch & Fisch')],
+  ['vegetarisch', (d) => named(d).length > 0 && !hasCategory(d, 'Fleisch & Fisch')],
+  ['vegan', (d) => named(d).length > 0 && !hasCategory(d, 'Fleisch & Fisch') && !hasCategory(d, 'Milch, Käse & Eier')
+    && !named(d).some((i) => /honig/i.test(i.name))],
   ['schnell', (d) => { const t = totalMinutes({ prep_minutes: whole(d.factsRaw.eft), cook_minutes: whole(d.factsRaw.efc) }); return t != null && t > 0 && t <= 30; }],
+  ['eiweißreich', (d) => { const p = whole(d.factsRaw.efp); const k = whole(d.factsRaw.efk); const share = p != null && k > 0 ? (p * 4) / k : null;
+    return share != null && (share >= 0.25 || (p >= 30 && share >= 0.2)); }],
+  ['leicht', (d) => { const k = whole(d.factsRaw.efk); return k != null && k > 0 && k <= 500; }],
+  ['ofen', (d) => OVEN.test(d.steps) || (/\d\s*°\s*c?\b|\bgrad\b/i.test(d.steps) && !AIRFRYER.test(d.steps))],
+  ['airfryer', (d) => AIRFRYER.test(d.steps)],
 ];
+// The tags draft d would get suggested, before what is already ticked is left out.
+export const autoTags = (d) => AUTO_TAGS.filter(([, test]) => test(d)).map(([t]) => t);
 const whole = (v) => { const x = parseAmount(String(v ?? '')); return x == null || Number.isNaN(x) ? null : Math.round(x); };
 // The category an ingredient will get: its own choice, else the one its name has in the recipes.
 const categoryOf = (i) => i.category || known.get(nameKey(i.name || '')) || null;
@@ -334,6 +351,15 @@ const noteOf = (i) => [
   [i.note, i.prep].filter(Boolean).join(', '),
 ].filter(Boolean).join(' · ');
 
+// The suggestions follow what is typed; ticked tags stay ticked.
+function refreshTags() {
+  draft.tags = [...document.querySelectorAll('#etags input:checked')].map((x) => x.value);
+  draft.steps = $('#ez').value;
+  for (const id of ['eft', 'efc', 'efk', 'efp', 'efh', 'eff']) draft.factsRaw[id] = $('#' + id).value;
+  $('#etags').innerHTML = String(tagChips());
+}
+on('refreshTags', refreshTags);
+
 function tagChips() {
   const suggested = AUTO_TAGS.filter(([t, test]) => !draft.tags.includes(t) && test(draft)).map(([t]) => t);
   const all = [...new Set([...draft.tags, ...draft.knownTags, ...suggested])];
@@ -344,7 +370,7 @@ function tagChips() {
 function showEditor() {
   const d = draft;
   const f = d.factsRaw;
-  const numberField = (fid, label) => html`<label>${label}<input id="${fid}" inputmode="decimal" value="${f[fid] ?? ''}"></label>`;
+  const numberField = (fid, label) => html`<label>${label}<input id="${fid}" inputmode="decimal" value="${f[fid] ?? ''}" data-input="refreshTags"></label>`;
   openDialog(html`
     <h3>${d.id ? 'Rezept bearbeiten' : 'Neues Rezept'}</h3>
     ${photoField(d.photoSrc, { pick: 'photoPicked', drop: 'removePhoto' })}
@@ -364,7 +390,7 @@ function showEditor() {
     ${ingredientActions([['addIngredient', 'plus', 'Zutat'], ['scanIngredient', 'barcode', 'Scannen'],
       ...(d.id ? [['tidyIngredients', 'tidy', 'Aufräumen']] : [])])}
     <p id="eth" class="mut small-print" aria-live="polite">${d.tidyNote}</p>
-    <h4>Zubereitung</h4><textarea id="ez" rows="6" placeholder="Ein Schritt pro Zeile">${d.steps}</textarea>
+    <h4>Zubereitung</h4><textarea id="ez" rows="6" placeholder="Ein Schritt pro Zeile" data-input="refreshTags">${d.steps}</textarea>
     <h4>Zeiten und Nährwerte</h4>
     <p class="mut small-print">Nährwerte pro Portion; leer lassen, was unbekannt ist.</p>
     <div class="two">${numberField('eft', 'Arbeitszeit (Min.)')}${numberField('efc', 'Koch-/Backzeit (Min.)')}</div>
@@ -440,7 +466,7 @@ on('ingredientEdited', (el) => {
   }
   if (el.classList.contains('ic')) i.category = el.value || null;
   row.querySelector('.note').textContent = noteOf(i);
-  if (el.classList.contains('in') || el.classList.contains('ic')) $('#etags').innerHTML = String(tagChips());
+  if (el.classList.contains('in') || el.classList.contains('ic')) refreshTags();
 });
 
 // Scanning adds the product's name as an ingredient and links the product to it (decision 0076).

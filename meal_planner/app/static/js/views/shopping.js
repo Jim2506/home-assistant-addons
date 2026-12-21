@@ -1,7 +1,7 @@
 // Shopping list tab: renders cache + pending queue, syncs in the background (decision 0010).
 import { api } from '../api.js';
-import { $, closeDialog, on, registerView, render, setApp, state, toast } from '../core.js';
-import { dayShort, fmt, html, recipeCount, sleep } from '../format.js';
+import { $, closeDialog, on, openDialog, registerView, render, setApp, state, toast } from '../core.js';
+import { dayShort, fmt, html, num, parseAmount, recipeCount, sleep } from '../format.js';
 import { icon } from '../icons.js';
 import * as list from '../shopping-store.js';
 import { combineAmounts } from '../units.js';
@@ -40,12 +40,14 @@ function build() {
       <input type="checkbox" data-change="checkItem" data-keys="${JSON.stringify(g.keys)}" data-name="${g.name}" ${g.checked ? html`checked` : ''}>
       <span>${g.name}${g.pending ? html` <small class="mut pending" title="noch nicht übertragen">${icon('pending')}</small>` : ''}${g.note ? html`<small class="note">${g.note}</small>` : ''}${g.product ? html`
         <small class="product-name">${icon('product')}${productName(g.product)}</small>` : ''}</span>
-      <span class="q">${g.quantity}</span>
+      <button class="q" data-act="editItem" data-name="${g.name}" aria-label="${g.name} ändern">${g.quantity || icon('edit')}</button>
     </label>`;
   const groups = groupItems(items);
   const open = groups.filter((g) => !g.checked);
   const done = groups.filter((g) => g.checked);
-  const categories = [...new Set(open.map((i) => i.category))]; // server sorts in store order
+  const waiting = open.filter((g) => g.waiting);
+  const sorted = open.filter((g) => !g.waiting);
+  const categories = [...new Set(sorted.map((i) => i.category))]; // server sorts in store order
 
   return html`
     <div class="hd"><h2>Einkaufsliste</h2>${open.length ? html`<button class="icon-btn" data-act="shareList" title="Liste teilen" aria-label="Liste teilen">${icon('share')}</button>` : ''}${recipes.length || items.length ? html`<button class="btn danger" data-act="clearList">Liste leeren</button>` : ''}</div>
@@ -69,7 +71,9 @@ function build() {
       </details>` : ''}
     ${items.length ? '' : html`<p class="empty">Die Liste ist leer. Rezepte kommen im Planer über den Einkaufswagen dazu.</p>`}
     ${pantry.length ? html`<p class="notice">${icon('pantry')}<span>Vorrat prüfen: ${pantry.join(', ')}</span></p>` : ''}
-    ${categories.map((c) => html`<h4>${c}</h4><div class="list">${open.filter((i) => i.category === c).map(itemRow)}</div>`)}
+    ${waiting.length ? html`<h4>Noch nicht einsortiert</h4><p class="mut small-print">Kommt in ein paar Minuten in die passende Kategorie.</p>
+      <div class="list">${waiting.map(itemRow)}</div>` : ''}
+    ${categories.map((c) => html`<h4>${c}</h4><div class="list">${sorted.filter((i) => i.category === c).map(itemRow)}</div>`)}
     ${done.length ? html`<h4>Erledigt <button class="icon-btn" data-act="clearChecked" title="Erledigte entfernen" aria-label="Erledigte entfernen">${icon('delete')}</button></h4>
       <div class="list">${done.map(itemRow)}</div>` : ''}
     ${frequent.length ? html`<div class="frequent">${icon('history')}${frequent.map((n) => html`
@@ -120,6 +124,8 @@ function groupItems(items) {
     return {
       name: lead.name,
       category: lead.category,
+      waiting: members.some((i) => i.category_pending), // added by hand, sorted in a little later (decision 0077)
+      members,
       // to_taste: some recipe wants "n.B." of it on top of the amount (decision 0032)
       quantity: [...new Set(combineAmounts(lead.name, [
         ...members.filter((i) => !(i.manual && i.amount == null)),
@@ -192,6 +198,52 @@ on('clearChecked', () => {
   });
 });
 on('addFrequent', (el) => change({ k: 'add', name: el.dataset.name }));
+
+// An item's quantity and category (decision 0077): the category goes for the name everywhere, also in the
+// recipes; a new quantity replaces what the recipes ask for (all units of the row). Needs the server.
+let meta = null;
+on('editItem', async (el, event) => {
+  event?.preventDefault(); // the button sits in the row's label: no tick
+  const g = groupItems(list.current().data.items).find((x) => x.name === el.dataset.name);
+  if (!g) return undefined;
+  try {
+    meta ||= await api('meta');
+  } catch (e) {
+    if (!e.offline) throw e;
+    return toast('Dafür ist eine Verbindung zu Home Assistant nötig.');
+  }
+  const one = g.members.length === 1 && !g.members[0].to_taste ? g.members[0] : null;
+  const option = (v, label, selected) => html`<option value="${v}" ${v === selected ? html`selected` : ''}>${label}</option>`;
+  editing = { name: g.name, category: g.category, amount: one ? num(one.amount) : '', unit: one?.unit || '' };
+  return openDialog(html`
+    <h3>${g.name}</h3>
+    ${one ? '' : html`<p class="mut">Jetzt: ${g.quantity || 'ohne Menge'}. Eine neue Menge ersetzt alles.</p>`}
+    <div class="input-row"><input id="iq" inputmode="decimal" aria-label="Menge" placeholder="Menge" value="${editing.amount}">
+      <select id="iun" aria-label="Einheit">${option('', '–', editing.unit)}${meta.units.map((u) => option(u, u, editing.unit))}</select></div>
+    <label>Kategorie<select id="icat">${meta.categories.map((c) => option(c, c, g.category))}</select></label>
+    ${g.members.some((i) => !i.manual) ? html`<p class="mut small-print">Die Kategorie gilt auch in den Rezepten.</p>` : ''}
+    <p id="iem" class="err"></p>
+    <div class="actions sticky">
+      <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
+      <button class="btn" data-act="saveItem">Speichern</button>
+    </div>`);
+});
+let editing = null;
+on('saveItem', async () => {
+  const body = { name: editing.name };
+  const category = $('#icat').value;
+  if (category !== editing.category) body.category = category;
+  const typed = $('#iq').value.trim();
+  const unit = $('#iun').value;
+  if (typed !== editing.amount || unit !== editing.unit) {
+    const amount = parseAmount(typed);
+    if (Number.isNaN(amount) || amount < 0) return ($('#iem').textContent = 'Die Menge ist keine Zahl.');
+    Object.assign(body, { amount, unit: unit || null });
+  }
+  closeDialog();
+  if (Object.keys(body).length > 1) await needsServer(() => api('shopping/item', 'PUT', body));
+  return undefined;
+});
 on('toggleListRecipes', (el) => { state.recipesOpen = el.open; });
 
 // Removing recipes or emptying the list needs the server (the list is rebuilt there).

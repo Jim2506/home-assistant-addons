@@ -92,3 +92,14 @@ def test_older_recipes_are_not_tidied_yet_and_pairs_go_with_their_recipe(old_db)
 def test_older_recipes_are_in_one_collection(old_db):
     schema.init_db()
     assert db.q("SELECT also_in FROM recipes") == [{"also_in": None}]
+
+
+def test_items_added_by_hand_wait_for_no_category(old_db):
+    c = sqlite3.connect(old_db)
+    c.execute("INSERT INTO shopping(name,category,manual) VALUES('Kaffee','Sonstiges',1)")
+    c.execute("INSERT INTO manual_history(key,name,count) VALUES('kaffee','Kaffee',3)")
+    c.commit()
+    c.close()
+    schema.init_db()
+    assert db.q("SELECT category_pending FROM shopping") == [{"category_pending": None}]  # sorted in as before
+    assert db.q("SELECT category FROM manual_history") == [{"category": None}]

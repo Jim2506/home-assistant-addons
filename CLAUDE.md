@@ -58,7 +58,7 @@ meal_planner/
   app/ideas.py             what to cook: suggestion ranking, recipes for what is at home, filling a week, swapping (0064)
   app/household.py         the household size, the default servings wherever none are given (0074)
   app/products.py          recipe nutrition from ingredients (Open Food Facts is in off.py)
-  app/categories.py        the editor's automatic categories: known names from the recipes, new ones in one Claude call (0076)
+  app/categories.py        automatic categories: the editor on saving, items added to the list by hand sorted in later (0076, 0077)
   app/ha_sensors.py        today's and tomorrow's meals as HA sensors
   app/timers.py            cooking timers kept on the server too; an HA event when one ends (0062)
   app/ha_states.py         sensors as MQTT entities with the Mosquitto add-on, else REST states (shared; 0055)

@@ -203,6 +203,15 @@ class ItemIn(BaseModel):
     name: str = Field(max_length=200)
 
 
+class ItemEditIn(BaseModel):
+    """An item of the list, addressed by name (all its units, as the app shows it as one row; decision 0077).
+    category: for the name everywhere. amount and unit, when sent: the item's new quantity (None: none)."""
+    name: RequiredText
+    category: Literal[tuple(importer.CATEGORIES)] | None = None
+    amount: float | None = Field(None, ge=0, le=1_000_000)
+    unit: Literal[tuple(importer.UNITS)] | None = None
+
+
 class RestoreRecipeIn(BaseModel):
     """A recipe that was on the list, as the delete answered it."""
     plan_id: int | None = None
@@ -378,9 +387,11 @@ class BackupEstimate(BaseModel):
 
 
 class BackupCount(BaseModel):
-    """An item added to the list by hand, and how often (the "Häufig" suggestions)."""
+    """An item added to the list by hand, and how often (the "Häufig" suggestions); its learned category (0077).
+    Count 0: a name whose category was only chosen on the list."""
     name: RequiredText
-    count: int = Field(ge=1, le=1_000_000)
+    count: int = Field(ge=0, le=1_000_000)
+    category: Literal[tuple(importer.CATEGORIES)] | None = None
 
 
 class BackupIn(BaseModel):

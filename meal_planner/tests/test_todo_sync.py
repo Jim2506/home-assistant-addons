@@ -5,7 +5,7 @@ import itertools
 import pytest
 
 from app import config, ha_sensors, main, share, shopping, state, todo_sync
-from app.todo_sync import COMPLETED, NEEDS_ACTION, fmt, our_items, plan_sync, their_items
+from app.todo_sync import COMPLETED, NEEDS_ACTION, fmt, order_moves, our_items, plan_sync, their_items
 
 
 def ours(**items):
@@ -74,14 +74,15 @@ def test_fmt_matches_frontend(amount, unit, text):
 
 
 def test_our_items_group_by_name_with_quantity_and_notes():
-    row = lambda name, amount, unit, note=None, checked=0, manual=0: dict(
-        name=name, amount=amount, unit=unit, note=note, checked=checked, manual=manual)
-    items = our_items([row("Butter", 50, "g", "weich"), row("butter", 2, "EL", checked=1),
-                       row("Kaffee", None, None, manual=1), row("Salz", None, None)])
-    assert items == {
-        "butter": {"name": "Butter", "description": "50 g + 2 EL · weich", "checked": False},
-        "kaffee": {"name": "Kaffee", "description": "", "checked": False},
-        "salz": {"name": "Salz", "description": "n.B.", "checked": False},
+    row = lambda name, amount, unit, note=None, checked=0, manual=0, category=None: dict(
+        name=name, amount=amount, unit=unit, note=note, checked=checked, manual=manual, category=category)
+    items = our_items([row("Butter", 50, "g", "weich", category="Milch, Käse & Eier"), row("butter", 2, "EL", checked=1),
+                       row("Kaffee", None, None, manual=1), row("Salz", None, None, category="Gewürze, Öle & Soßen")])
+    assert items == {  # the category in the description and in the rank (decision 0077)
+        "butter": {"name": "Butter", "description": "50 g + 2 EL · weich · Milch, Käse & Eier", "checked": False,
+                   "rank": (7, "butter")},
+        "kaffee": {"name": "Kaffee", "description": "", "checked": False, "rank": (10, "kaffee")},
+        "salz": {"name": "Salz", "description": "n.B. · Gewürze, Öle & Soßen", "checked": False, "rank": (4, "salz")},
     }
 
 
@@ -161,6 +162,13 @@ class FakeHa:
         else:
             self.list = [i for i in self.list if i["uid"] != op[1]]
 
+    def move(self, moves):
+        for uid, previous in moves:
+            item = next(i for i in self.list if i["uid"] == uid)
+            self.list.remove(item)
+            at = 0 if previous is None else next(n for n, i in enumerate(self.list) if i["uid"] == previous) + 1
+            self.list.insert(at, item)
+
     def add(self, name):  # a user adds in HA
         self.apply(("add", name, ""))
 
@@ -183,7 +191,9 @@ def test_full_rounds(client, make_recipe):
     client.post("/api/shopping", json={"name": "Kaffee"})
 
     sync.sync_once()
-    assert ha.view() == {"Kaffee": (False, ""), "Kartoffeln": (False, "500 g"), "Äpfel": (False, "2 Stk.")}
+    assert ha.view() == {"Kaffee": (False, "Sonstiges"), "Kartoffeln": (False, "500 g · Obst & Gemüse"),
+                         "Äpfel": (False, "2 Stk. · Obst & Gemüse")}
+    assert [i["summary"] for i in ha.list] == ["Kartoffeln", "Äpfel", "Kaffee"]  # store order
 
     ha.set("Äpfel", COMPLETED)  # checked in HA (non-ASCII name)
     ha.add("Milch")  # via Assist
@@ -192,7 +202,7 @@ def test_full_rounds(client, make_recipe):
 
     client.post("/api/shopping/check", json={"name": "Kaffee", "unit": None, "checked": True})
     sync.sync_once()
-    assert ha.view()["Kaffee"] == (True, "")
+    assert ha.view()["Kaffee"] == (True, "Sonstiges")
 
     client.delete("/api/shopping/checked")  # clear done items here: gone in HA too
     sync.sync_once()
@@ -314,3 +324,83 @@ def test_sync_starts_only_with_todo_entity(monkeypatch):
             pass
     assert started == ["todo.einkauf"]
     assert state.todo is None  # reset when the app stops
+
+
+
+# --- Store order (decision 0077) ---------------------------------------------------------------
+
+def ha_list(*names, done=()):
+    return [{"uid": n, "summary": n, "status": COMPLETED if n in done else NEEDS_ACTION} for n in names]
+
+
+def ranked(**ranks):
+    return {k.lower(): {"rank": (r, k.lower())} for k, r in ranks.items()}
+
+
+def test_order_moves_put_open_items_in_store_order():
+    ours = ranked(Milch=7, Apfel=0, Brot=1, Eis=8)
+    assert order_moves(ha_list("Apfel", "Brot", "Milch", "Eis"), ours) == []  # in order: nothing to do
+    assert order_moves(ha_list("Milch", "Apfel", "Brot"), ours) == [("Apfel", None), ("Brot", "Apfel")]
+    # done items don't count, someone else's go last
+    assert order_moves(ha_list("Fremd", "Eis", "Alt", "Apfel", done={"Alt"}), ours) == [("Apfel", None), ("Eis", "Apfel")]
+
+
+class FakeWs:
+    def __init__(self, answers):
+        self.sent, self.answers = [], [{"type": "auth_required"}, {"type": "auth_ok"}, *answers]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def send(self, text):
+        self.sent.append(__import__("json").loads(text))
+
+    def recv(self):
+        return __import__("json").dumps(self.answers.pop(0))
+
+
+def test_moves_go_over_the_websocket_and_a_list_without_reordering_is_left_alone():
+    ws = FakeWs([{"id": 1, "success": True}, {"id": 2, "success": True}])
+    ha = todo_sync.HaTodo("tok", "todo.einkauf", ws="ws://x", connect=lambda url, open_timeout: ws)
+    ha.move([("a", None), ("b", "a")])
+    assert ws.sent == [{"type": "auth", "access_token": "tok"},
+                       {"id": 1, "type": "todo/item/move", "entity_id": "todo.einkauf", "uid": "a"},
+                       {"id": 2, "type": "todo/item/move", "entity_id": "todo.einkauf", "uid": "b", "previous_uid": "a"}]
+
+    class Unsorted(FakeHa):
+        moved = 0
+
+        def move(self, moves):
+            self.moved += 1
+            ws = FakeWs([{"id": 1, "success": False, "error": {"code": "not_supported", "message": "no"}}])
+            todo_sync.HaTodo("tok", self.entity, connect=lambda url, open_timeout: ws).move(moves)
+
+    unsorted = Unsorted()
+    unsorted.list = ha_list("Milch", "Apfel")
+    sync = todo_sync.TodoSync(unsorted, FakeStore({"milch": ("Milch", "Milch, Käse & Eier"), "apfel": ("Apfel", "Obst & Gemüse")}))
+    sync.sync_once()
+    sync.sync_once()
+    assert unsorted.moved == 1 and not sync.can_move  # tried once
+
+
+class FakeStore:
+    def __init__(self, items):
+        self.items = items
+
+    def read(self):
+        return [dict(name=n, amount=None, unit=None, category=c, note=None, checked=0, manual=1) for n, c in self.items.values()]
+
+    def last(self):
+        return {k: False for k in self.items}
+
+    def check(self, *a):
+        pass
+
+    def add(self, name):
+        pass
+
+    def save_last(self, mapping):
+        pass

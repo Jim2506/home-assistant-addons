@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.38.0
+
+- Items added to the shopping list by hand get their category: a name known from the recipes or from before at once, new ones under "Noch nicht einsortiert" until the list has been quiet for two minutes (at most ten), then all of them in one Claude call. What was sorted in is remembered.
+- Tapping an item's quantity changes its amount, unit and category. The category sticks to the name, in the recipes too; a new amount replaces the recipes' amount until a recipe needs more.
+- The HA to-do list is kept in store order, with the category in each item's description, so a phone widget of the list reads like the shopping list.
+- The editor suggests more tags where they fit: "vegan", "eiweißreich", "leicht", "ofen" and "airfryer". Suggestions follow the steps and nutrition while typing, and ticked tags stay ticked when an ingredient changes.
+
 ## 0.37.0
 
 - The recipe editor looks and works like the Ernährungstagebuch's: compact ingredient rows; variant, preparation and category are folded away under "Sorte, Zubereitung, Kategorie".

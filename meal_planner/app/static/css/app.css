@@ -215,3 +215,6 @@ label.chip.toggle input { margin: 0; }
 .row.hint > .i { color: var(--primary-color); flex: none; }
 .row.hint .chip { margin-top: 0; flex: none; }
 #app:has(> .fab) { padding-bottom: 72px; } /* the last tile or card scrolls clear of the button */
+/* Shopping list: the quantity opens the item's sheet (decision 0077) */
+.row > button.q { background: none; border: 0; font: inherit; cursor: pointer; padding: 8px 0 8px 12px; margin: -8px 0; min-height: 40px; display: inline-flex; align-items: center; }
+.row > button.q .i { width: 18px; height: 18px; }

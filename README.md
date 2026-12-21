@@ -55,7 +55,7 @@ The UI is German. Code and developer docs are English. The user guides are [meal
 - **Products:** scan the barcode of what you actually buy (values from Open Food Facts, or read from photos of the package) and link it to recipe ingredients; recipe nutrition is calculated from the ingredients, so "Frischkäse" counts as your Frischkäse light.
 - **Household size:** set once how many people you cook for (e.g. 3). Every recipe then opens for that many servings, and planning, the shopping list, suggestions and "Woche füllen" use it, however many servings the recipe was written for.
 - **Servings:** a stepper scales all amounts.
-- **Editing:** the same editor as in the Ernährungstagebuch: compact ingredient rows, add an ingredient by scanning its barcode, collections and tags as chips ("vegetarisch" and "schnell" are suggested). No category to pick: a known ingredient keeps its category, new ones get theirs from Claude on saving, all in one call.
+- **Editing:** the same editor as in the Ernährungstagebuch: compact ingredient rows, add an ingredient by scanning its barcode, collections and tags as chips (it suggests "vegetarisch", "vegan", "schnell", "eiweißreich", "leicht", "ofen" and "airfryer" where they fit). No category to pick: a known ingredient keeps its category, new ones get theirs from Claude on saving, all in one call.
 - **Cooking mode:** one step at a time in large type, and the screen stays on (also when Home Assistant is opened over plain http). A time mentioned in a step ("20 Minuten köcheln") gets a timer button. Timers can be extended or shortened, keep running across steps, after a reload and after a restart of the add-on, show on every device (start on the phone, see it on the kitchen tablet), and ring and vibrate at the end.
 - **Ingredients page:** merge near-duplicate ingredient names (it suggests them, including synonyms like Möhre / Karotte), mark pantry staples, and bring recipes imported under older rules up to date (one name per ingredient, variant and preparation apart), one at a time in the editor or all in the background. Renaming an ingredient keeps what was unticked for the shopping list and the "Liegt im Tiefkühler" marks in the plan.
 - **Duplicates:** recipes with the same title or mostly the same ingredients are pointed out, on import and as a hint in the ⋮ menu.
@@ -92,7 +92,8 @@ The UI is German. Code and developer docs are English. The user guides are [meal
   - kg/g and l/ml are combined.
   - Spoons are converted where possible, e.g. Butter 50 g + 2 EL shows as 80 g.
 - **Order:** items are grouped by category, roughly in the order of a walk through a supermarket: fresh produce first, chilled and frozen goods last.
-- **Manual items:** add your own items. Things you add often show up as one-tap chips.
+- **Manual items:** add your own items. A name it knows goes straight into its category; new ones are sorted in together a few minutes after the list is written, in one Claude call, so the list written at home is sorted by the time you're in the store. Things you add often show up as one-tap chips.
+- **Changing an item:** tap its quantity to change amount, unit or category; a category sticks to the name, in the recipes too.
 - **Products:** an item linked to a product names it ("Exquisa Frischkäse light"), so whoever shops buys the right one.
 - **Sharing** the list as text, e.g. to WhatsApp for someone without Home Assistant.
 - **Offline:** the list works without a connection. Checking items off and adding them are queued and synced when the phone is back online, across several devices.
@@ -111,7 +112,7 @@ The UI is German. Code and developer docs are English. The user guides are [meal
 ### Home Assistant integration
 
 - **Sidebar tab** via ingress. The app follows the Home Assistant theme, light or dark.
-- **To-do list sync (optional):** two-way sync of the shopping list with an HA to-do list (e.g. *Local To-do*). This makes the list available in widgets, on dashboards and by voice ("Füge Milch zur Einkaufsliste hinzu").
+- **To-do list sync (optional):** two-way sync of the shopping list with an HA to-do list (e.g. *Local To-do*). This makes the list available in widgets, on dashboards and by voice ("Füge Milch zur Einkaufsliste hinzu"). Open items are kept in store order with their category in the description, so a phone widget of the to-do list reads like the shopping list.
 - **Sensors:** `sensor.essensplaner_heute` and `sensor.essensplaner_morgen` hold the planned meals, for dashboards, voice assistants or automations. With the Mosquitto add-on they are proper MQTT entities of an "Essensplaner" device; without it, plain states.
 - **Blueprints** in [blueprints/](blueprints/automation/essensplaner/): a morning notification "Heute gibt es …", an evening reminder of what to thaw for tomorrow, and a notification when a cooking timer ends, also with the app closed. Import links are in [DOCS.md](meal_planner/DOCS.md#fertige-automationen).
 - **Share target:** links shared to Home Assistant from the Companion app are imported.

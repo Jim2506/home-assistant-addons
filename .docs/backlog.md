@@ -18,7 +18,6 @@ Out of scope: prices/offers, product images.
 
 Proposed improvements, not scheduled. ★ = recommended next. Move an item to a decision record when it is built.
 
-- ★ **Shopping list after use (2026-12-21)**: categories of items added by hand in bulk a few minutes later (known names at once, new ones in one call, as `app/categories.py` does for the editor); amount, unit and category of an item editable; the HA to-do list sorted in store order with the category in the description, for a phone widget.
 - **Year in review** across both add-ons: the most cooked dish, how much meat, how long cooked.
 
 The review of 2026-12-20 is worked off completely (decisions [0044](decisions/0044-security-boundaries.md) to [0063](decisions/0063-internals.md)).

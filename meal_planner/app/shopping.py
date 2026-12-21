@@ -139,6 +139,18 @@ def restore_state(c, recipes, items):
     return added
 
 
+def add_manual(c, name, category):
+    """An item added by hand (in the app or in HA). category: the one known for its name; None: it waits and is
+    sorted in with the others a little later (categories.sort_in_list, decision 0077), unless there is no
+    model to ask."""
+    from app import categories, claude
+    pending = None if category or not claude.available() else categories.now_text()
+    item = run(c, "INSERT INTO shopping(name,category,manual,category_pending) VALUES(?,?,1,?)",
+               name, category or "Sonstiges", pending)
+    remember_manual(c, name)
+    return item
+
+
 def remember_manual(c, name):
     """Count an item added by hand, for the "Häufig" suggestions."""
     run(c, "INSERT INTO manual_history(key,name,count) VALUES(?,?,1) "
@@ -176,7 +188,7 @@ class TodoStore:
 
     @staticmethod
     def read():
-        return q("SELECT name,amount,unit,note,to_taste,checked,manual FROM shopping WHERE cleared=0")
+        return q("SELECT name,amount,unit,category,note,to_taste,checked,manual FROM shopping WHERE cleared=0")
 
     @staticmethod
     def check(lname, checked):
@@ -188,11 +200,12 @@ class TodoStore:
     @staticmethod
     def add(name):
         """Manual item from HA; skipped if the name is already on the list (a retried sync)."""
+        from app import categories
+        category = categories.known().get(name_key(name))
         with tx() as c:
             if any(name_key(r["name"]) == name_key(name) for r in run(c, "SELECT name FROM shopping WHERE cleared=0")):
                 return
-            run(c, "INSERT INTO shopping(name,category,manual) VALUES(?,?,1)", name.strip(), "Sonstiges")
-            remember_manual(c, name.strip())
+            add_manual(c, name.strip(), category)
 
     @staticmethod
     def last():
