@@ -81,10 +81,41 @@ def one_entry_per_plan(c):
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS entries_plan ON entries(person_id, plan_id) WHERE deleted=0 AND plan_id IS NOT NULL")
 
 
+# References between tables (table, column, parent table whose id it holds), kept by the delete
+# functions by hand (decision 0063). tests/test_references.py checks that every *_id column is listed here
+# or in OUTSIDE_REFERENCES, and that deleting through the API leaves nothing pointing nowhere.
+REFERENCES = (
+    ("profiles", "person_id", "persons"),
+    ("entries", "person_id", "persons"),
+    ("entries", "product_id", "products"),
+    ("entries", "recipe_id", "recipes"),
+    ("favorites", "person_id", "persons"),
+    ("favorites", "product_id", "products"),
+    ("searched", "person_id", "persons"),
+    ("searched", "product_id", "products"),
+    ("recipes", "owner_id", "persons"),
+    ("recipe_items", "recipe_id", "recipes"),
+    ("recipe_items", "product_id", "products"),
+    ("recipe_shares", "recipe_id", "recipes"),
+    ("recipe_shares", "person_id", "persons"),
+    ("recipe_favorites", "person_id", "persons"),
+    ("recipe_favorites", "recipe_id", "recipes"),
+    ("measurements", "person_id", "persons"),
+    ("ha_sensors", "person_id", "persons"),
+)
+OUTSIDE_REFERENCES = {
+    ("entries", "planner_recipe_id"),  # a recipe in the Essensplaner's database
+    ("entries", "plan_id"),  # a plan entry there
+}
+
+
 def init_db():
     persons.seen.clear()
-    db.create(SCHEMA, MIGRATIONS, "entries", logging.getLogger("nutrition_tracker.db"))
+    log = logging.getLogger("nutrition_tracker.db")
+    db.create(SCHEMA, MIGRATIONS, "entries", log)
     with tx() as c:
+        for found in db.orphans(c, REFERENCES):
+            log.warning("references without their row: %s", found)
         for p in run(c, "SELECT id, image FROM products WHERE image LIKE 'thumbs/%'"):
             if not os.path.isfile(os.path.join(config.THUMBS, p["image"].split("?")[0].removeprefix("thumbs/"))):
                 run(c, "UPDATE products SET image=NULL WHERE id=?", p["id"])

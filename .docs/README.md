@@ -66,6 +66,7 @@
   - [0060: Retired Claude models, the real SDK in tests, deprecations as errors, Open Food Facts limits](decisions/0060-outside-services-and-dependencies.md)
   - [0061: Licence, linting, pinned base image and actions, and generated screenshots](decisions/0061-repository-upkeep.md)
   - [0062: Timers with the app closed, theme colors, safe areas and touch polish](decisions/0062-timers-and-polish.md)
+  - [0063: Database internals, one name key, faster and broader tests, settled yt-dlp releases](decisions/0063-internals.md)
 
 ## Origin
 

@@ -11,9 +11,11 @@ ENV PIP_ROOT_USER_ACTION=ignore PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 COPY requirements.txt .
 # Every package pinned and hashed (decision 0047); yt-dlp unpinned on purpose and kept current at
-# runtime (decisions 0021, 0024), so it is installed on its own, outside the hash check.
+# runtime (decisions 0021, 0024), so it is installed on its own, outside the hash check, and like
+# the runtime update only in a release that is three days old, from PyPI alone (HA's wheel index has
+# no upload times; decision 0063).
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
- && pip install --no-cache-dir yt-dlp
+ && pip install --isolated --root-user-action=ignore --no-cache-dir --uploaded-prior-to=P3D yt-dlp
 COPY app ./app
 # Docker's health check replaces config.yaml's watchdog (decision 0059): with the add-on's watchdog
 # switched on, the Supervisor restarts it when api/health stops answering.

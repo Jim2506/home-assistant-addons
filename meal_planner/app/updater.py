@@ -5,6 +5,11 @@ was built goes stale. Inside HA the add-on upgrades yt-dlp with pip shortly afte
 once a day. The upgrade lives in the container only: after a restart the image's version is back
 until the next upgrade. The importer calls the `yt-dlp` command per import, so a new version is
 used from the next import on, without a restart.
+
+Only releases at least SETTLE_DAYS old are taken (pip's --uploaded-prior-to): a broken or malicious
+upload is usually found and pulled within that time, before it reaches every installation with the
+Supervisor token in its environment (decision 0063). --isolated ignores PIP_EXTRA_INDEX_URL: HA's
+wheel index, which the base image adds, has no upload times, and yt-dlp comes from PyPI anyway.
 """
 import asyncio
 import logging
@@ -15,8 +20,9 @@ log = logging.getLogger("meal_planner.updater")
 
 INTERVAL_S = 24 * 3600
 START_DELAY_S = 30  # let the app come up first
-PIP = [sys.executable, "-m", "pip", "install", "--upgrade", "--quiet", "--no-cache-dir",
-       "--disable-pip-version-check", "yt-dlp"]
+SETTLE_DAYS = 3
+PIP = [sys.executable, "-m", "pip", "install", "--isolated", "--root-user-action=ignore", "--upgrade", "--quiet",
+       "--no-cache-dir", f"--uploaded-prior-to=P{SETTLE_DAYS}D", "--disable-pip-version-check", "yt-dlp"]
 
 
 def run(cmd, timeout):

@@ -10,6 +10,7 @@ from app.models import CollectionIn, MergeIn
 from app.recipes import ingredient_list, recipe_ingredients
 from app.schema import DEFAULT_COLLECTION, ensure_collection
 from app.shopping import merge_left_off, rebuild_list
+from app.names import name_key
 
 router = APIRouter()
 
@@ -95,12 +96,12 @@ def merge_ingredients(b: MergeIn):
     The merged ingredients take the category most used for them and the target. A name that is the target
     plus a variant ("Schmelzkäse light" → "Schmelzkäse") keeps the variant as note.
     """
-    keys = {n.casefold() for n in b.names}
-    target_key = b.target.casefold()
+    keys = {name_key(n) for n in b.names}
+    target_key = name_key(b.target)
     with tx() as c:
         rows = recipe_ingredients(c)
-        affected = [i for _, ings in rows for i in ings if (i.get("name") or "").strip().casefold() in keys | {target_key}]
-        if not any((i["name"].strip().casefold() in keys) for i in affected):
+        affected = [i for _, ings in rows for i in ings if name_key(i.get("name")) in keys | {target_key}]
+        if not any((name_key(i["name"]) in keys) for i in affected):
             raise HTTPException(404, "Zutat nicht gefunden")
         category = Counter(i.get("category") or "Sonstiges" for i in affected).most_common(1)[0][0]
         changed = 0
@@ -108,9 +109,9 @@ def merge_ingredients(b: MergeIn):
             hit = False
             for i in ings:
                 name = (i.get("name") or "").strip()
-                if name.casefold() not in keys | {target_key}:
+                if name_key(name) not in keys | {target_key}:
                     continue
-                if name.casefold().startswith(target_key + " ") and name.casefold() != target_key:
+                if name_key(name).startswith(target_key + " ") and name_key(name) != target_key:
                     variant = " ".join(name.split()[len(b.target.split()):])  # casefold may change length
                     i["note"] = f"{variant}, {i['note']}" if i.get("note") else variant
                 i["name"], i["category"] = b.target, category

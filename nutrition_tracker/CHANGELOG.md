@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.11
+
+- The Home Assistant sensors are only sent again after changes that affect them (entries, goals, weight), not after product edits, favourites or searches.
+- "Last seen" of a person is kept up to date (once a day); a request without Home Assistant's user headers is logged as a warning.
+- The database runs in WAL mode, so reading no longer waits while the add-on writes in the background; at start the log warns about references that point to deleted rows.
+- Only the two newest database copies made before schema updates are kept, so Home Assistant backups no longer grow with every update.
+
 ## 0.7.10
 
 - Diary: the add button moves out of the way while scrolling down and comes back when scrolling up.

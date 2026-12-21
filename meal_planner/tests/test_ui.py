@@ -1724,3 +1724,74 @@ def test_an_update_offers_a_reload(open_page, monkeypatch):
     pg.click("nav >> text=Planer")
     expect(pg.locator("#toast")).to_contain_text("Das Add-on wurde aktualisiert.")
     expect(pg.locator("#toast button")).to_have_text("Neu laden")
+
+
+# --- JavaScript logic, table-driven (decision 0063) --------------------------------------------------
+# Pure functions of the modules, called in a page of the running app: no build step, no Node, and one
+# browser page for a whole table instead of a user flow per case.
+
+CALL = """async ([module, fn, args]) => {
+  const result = (await import('./js/' + module))[fn](...args);
+  if (typeof result === 'number' && Number.isNaN(result)) return 'NaN';
+  return result?.constructor?.name === 'Safe' ? String(result) : result;
+}"""
+
+
+@pytest.fixture
+def js(browser, base_url):
+    context = browser.new_context()
+    pg = context.new_page()
+    errors = []
+    pg.on("pageerror", errors.append)
+    pg.route(base_url + "js-test", lambda route: route.fulfill(content_type="text/html", body="<!doctype html><title>JS</title>"))
+    pg.goto(base_url + "js-test")
+
+    def call(module, fn, *args):
+        return pg.evaluate(CALL, [module, fn, list(args)])
+    call.page = pg
+    yield call
+    context.close()
+    assert not errors
+
+
+def check_table(js, module, fn, cases):
+    wrong = [(args, want, got) for *args, want in cases if (got := js(module, fn, *args)) != want]
+    assert not wrong, wrong
+
+
+def test_js_amounts_and_formatting(js):
+    check_table(js, "format.js", "parseAmount", [
+        ("1,5", 1.5), ("1.5", 1.5), ("1/2", 0.5), ("1 / 4", 0.25), (" 3 ", 3), ("", None), ("2 Stück", "NaN")])
+    check_table(js, "format.js", "fmt", [
+        (1500, "g", "1,5 kg"), (999, "g", "999 g"), (2500, "ml", "2,5 l"), (None, "g", "n.B."), (0.25, "TL", "0,3 TL"), (3, None, "3")])
+    check_table(js, "format.js", "minutes", [(75, "1 Std. 15 Min."), (60, "1 Std."), (45, "45 Min."), (0, "0 Min.")])
+
+
+def test_js_html_escapes_what_it_puts_in(js):
+    check_table(js, "format.js", "html", [
+        (["<b>", "</b>"], '<i>&"', "<b>&lt;i&gt;&amp;&quot;</b>"),
+        (["<b>", "</b>"], ["a<", "b"], "<b>a&lt;b</b>"),
+        (["<b>", "</b>"], None, "<b></b>"),
+        (["<b>", "</b>"], False, "<b></b>"),
+        (["<b>", "</b>"], 0, "<b>0</b>"),
+    ])
+
+
+def test_js_shopping_queue_applies_to_the_cached_list(js):
+    """The offline queue on top of the last server state (decision 0010): checks by name and unit
+    (case and ß/ss ignored), added items, "clear checked" and its undo."""
+    js.page.evaluate("""() => {
+      localStorage.setItem('meal_planner.shop', JSON.stringify({recipes: [], items: [
+        {id: 1, name: 'Milch', unit: 'l', checked: 0}, {id: 2, name: 'Weißwein', unit: 'ml', checked: 0},
+        {id: 3, name: 'Milch', unit: null, checked: 0}]}));
+      localStorage.setItem('meal_planner.queue', JSON.stringify([
+        {k: 'check', name: 'milch ', unit: 'l', checked: true},
+        {k: 'check', name: 'WEISSWEIN', unit: 'ml', checked: true},
+        {k: 'add', name: 'Brot'},
+        {k: 'clear'},
+        {k: 'restore', items: [{id: 1, name: 'Milch', unit: 'l', checked: 1}, {id: 3, name: 'Milch', unit: null, checked: 0}]},
+      ]));
+    }""")
+    items = js("shopping-store.js", "current")["data"]["items"]
+    assert [(i["name"], i["unit"], i["checked"], i.get("pending")) for i in items] == [
+        ("Milch", None, 0, None), ("Brot", None, 0, 1), ("Milch", "l", 1, 1)]  # the unchecked Milch wasn't cleared: not restored twice

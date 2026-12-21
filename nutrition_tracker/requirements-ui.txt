@@ -45,6 +45,10 @@ click==8.5.1
     #   -c requirements-dev.txt
     #   -c requirements.txt
     #   uvicorn
+coverage==7.18.0
+    # via
+    #   -c requirements-dev.txt
+    #   -r requirements-dev.in
 docstring-parser==0.18.0
     # via
     #   -c requirements-dev.txt

@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app import importer, products
+from app.names import name_key
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -21,8 +22,8 @@ def unique_names(names):
     """Without empty names and case-insensitive duplicates, first spelling kept."""
     seen, result = set(), []
     for n in names:
-        if n and n.casefold() not in seen:
-            seen.add(n.casefold())
+        if n and name_key(n) not in seen:
+            seen.add(name_key(n))
             result.append(n)
     return result
 
@@ -179,10 +180,6 @@ class RangeIn(BaseModel):
 
 class ItemIn(BaseModel):
     name: str = Field(max_length=200)
-
-
-class CheckIn(BaseModel):
-    checked: bool
 
 
 class RestoreRecipeIn(BaseModel):

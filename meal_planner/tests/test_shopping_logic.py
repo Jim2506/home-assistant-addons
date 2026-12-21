@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from app.names import name_key
 from app.shopping import aggregate, needs_more
 
 
@@ -27,6 +28,15 @@ def test_merges_case_insensitively_and_keeps_first_spelling():
     assert list(agg) == [("zwiebel", "Stk.")]
     assert agg[("zwiebel", "Stk.")] == {"name": "Zwiebel", "amount": 3, "unit": "Stk.", "category": "Sonstiges", "note": None,
                                         "to_taste": False}
+
+
+def test_one_key_for_names_with_sharp_s_and_in_the_excluded_list():
+    """name_key everywhere (decision 0063): ß and ss are the same item, and the check dialog's
+    exclusions match the list's keys."""
+    agg = aggregate([entry(2, 2, ("Weißwein", 100, "ml")), entry(2, 2, ("WEISSWEIN", 200, "ml"))])
+    assert list(agg) == [("weisswein", "ml")] and agg[("weisswein", "ml")]["amount"] == 300
+    excluded = {**entry(2, 2, ("Weißwein", 100, "ml")), "excluded": json.dumps([name_key("Weisswein")])}
+    assert aggregate([excluded]) == {}
 
 
 def test_to_taste_in_the_same_unit_is_kept_next_to_the_amount():

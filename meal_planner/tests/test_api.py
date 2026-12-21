@@ -25,12 +25,9 @@ def items(client):
     return {i["name"]: (i["amount"], i["unit"], i["checked"]) for i in client.get("/api/shopping").json()["items"]}
 
 
-def item_id(client, name):
-    return next(i["id"] for i in client.get("/api/shopping").json()["items"] if i["name"] == name)
-
-
 def check(client, name, value=True):
-    client.patch(f"/api/shopping/{item_id(client, name)}", json={"checked": value})
+    item = next(i for i in client.get("/api/shopping").json()["items"] if i["name"] == name)
+    client.post("/api/shopping/check", json={"name": name, "unit": item["unit"], "checked": value})
 
 
 # --- Import -----------------------------------------------------------------------
@@ -1448,3 +1445,8 @@ def test_api_answers_carry_the_add_on_version(client, monkeypatch):
     assert client.get("/api/health").headers["x-addon-version"] == "1.2.3"
     assert client.get("/api/does-not-exist").headers["x-addon-version"] == "1.2.3"
     assert "x-addon-version" not in client.get("/").headers
+
+
+def test_the_old_check_by_id_is_gone(client):
+    """Removed in 0.27.11 (decision 0063): the app checks by name and unit (api/shopping/check)."""
+    assert client.patch("/api/shopping/1", json={"checked": True}).status_code == 405

@@ -6,6 +6,7 @@ import json
 
 from app import importer
 from app.db import q, run, tx
+from app.names import name_key
 
 TO_BASE = {"kg": ("g", 1000), "l": ("ml", 1000)}
 CAT_ORDER = {c: n for n, c in enumerate(importer.CATEGORIES)}
@@ -27,14 +28,14 @@ def aggregate(entries):
         f = (p["ps"] or p["rs"] or 1) / (p["rs"] or 1)
         excluded = set(json.loads(p.get("excluded") or "[]"))
         for i in json.loads(p["ingredients"]):
-            if i["name"].strip().casefold() in excluded:  # unticked in the check dialog / pantry
+            if name_key(i["name"]) in excluded:  # unticked in the check dialog / pantry
                 continue
             amt, unit = i.get("amount"), i.get("unit")
             if amt is not None and unit in TO_BASE:
                 unit, m = TO_BASE[unit]
                 amt *= m
             e = agg.setdefault(
-                (i["name"].strip().lower(), unit),
+                (name_key(i["name"]), unit),
                 {"name": i["name"].strip(), "amount": None, "unit": unit,
                  "category": i.get("category") or "Sonstiges", "note": None, "to_taste": False},
             )
@@ -43,7 +44,7 @@ def aggregate(entries):
             else:
                 e["to_taste"] = True
             note = (i.get("note") or "").strip()
-            if note and note.lower() not in [n.lower() for n in (e["note"] or "").split(", ") if n]:
+            if note and name_key(note) not in [name_key(n) for n in (e["note"] or "").split(", ") if n]:
                 e["note"] = f'{e["note"]}, {note}' if e["note"] else note
     for e in agg.values():
         e["to_taste"] = e["to_taste"] and e["amount"] is not None  # only "n.B." anyway: nothing to add
@@ -69,7 +70,7 @@ def rebuild_list(c):
         "JOIN recipes r ON r.id=s.recipe_id",
     )
     agg = aggregate(entries)
-    old = {(r["name"].lower(), r["unit"]): r
+    old = {(name_key(r["name"]), r["unit"]): r
            for r in run(c, "SELECT name,unit,amount,checked,cleared FROM shopping WHERE manual=0")}
     run(c, "DELETE FROM shopping WHERE manual=0")
     for k, e in agg.items():
@@ -97,10 +98,10 @@ def excluded_json(c, recipe_id, names, thaw=None):
     if names is None:
         staples = pantry_names(c)
         ings = json.loads(run(c, "SELECT ingredients FROM recipes WHERE id=?", recipe_id)[0]["ingredients"])
-        keys = [i["name"].strip().casefold() for i in ings if i["name"].strip().casefold() in staples]
-        keys += [n.casefold() for n in json.loads(thaw or "[]")]
+        keys = [name_key(i["name"]) for i in ings if name_key(i["name"]) in staples]
+        keys += [name_key(n) for n in json.loads(thaw or "[]")]
     else:
-        keys = [n.casefold() for n in names]
+        keys = [name_key(n) for n in names]
     keys = list(dict.fromkeys(keys))
     return json.dumps(keys, ensure_ascii=False) if keys else None
 
@@ -113,7 +114,7 @@ def removed_recipes(rows):
 def remember_manual(c, name):
     """Count an item added by hand, for the "Häufig" suggestions."""
     run(c, "INSERT INTO manual_history(key,name,count) VALUES(?,?,1) "
-           "ON CONFLICT(key) DO UPDATE SET count=count+1, name=excluded.name", name.casefold(), name)
+           "ON CONFLICT(key) DO UPDATE SET count=count+1, name=excluded.name", name_key(name), name)
 
 
 def merge_left_off(c, keys, target_key, target):
@@ -137,7 +138,7 @@ def merge_left_off(c, keys, target_key, target):
         names = json.loads(r["thaw"])
         new = renamed(names, str.casefold, target)
         if new is not None:  # the target may already be there in another spelling
-            new = [n for i, n in enumerate(new) if n.casefold() not in {m.casefold() for m in new[:i]}]
+            new = [n for i, n in enumerate(new) if name_key(n) not in {name_key(m) for m in new[:i]}]
             run(c, "UPDATE plan SET thaw=? WHERE id=?", json.dumps(new, ensure_ascii=False), r["id"])
 
 
@@ -153,14 +154,14 @@ class TodoStore:
     def check(lname, checked):
         with tx() as c:
             for r in run(c, "SELECT id,name FROM shopping WHERE cleared=0"):
-                if r["name"].strip().lower() == lname:
+                if name_key(r["name"]) == lname:
                     run(c, "UPDATE shopping SET checked=? WHERE id=?", int(checked), r["id"])
 
     @staticmethod
     def add(name):
         """Manual item from HA; skipped if the name is already on the list (a retried sync)."""
         with tx() as c:
-            if any(r["name"].strip().lower() == name.strip().lower() for r in run(c, "SELECT name FROM shopping WHERE cleared=0")):
+            if any(name_key(r["name"]) == name_key(name) for r in run(c, "SELECT name FROM shopping WHERE cleared=0")):
                 return
             run(c, "INSERT INTO shopping(name,category,manual) VALUES(?,?,1)", name.strip(), "Sonstiges")
             remember_manual(c, name.strip())

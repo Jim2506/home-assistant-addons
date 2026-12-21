@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import socket
 import tempfile
 
@@ -33,15 +34,33 @@ def no_transport(*a, **k):
     raise AssertionError("unexpected HTTP request in test")
 
 
+TEMPLATE = {}
+
+
+def fresh_database(path):
+    """A new, fully migrated database at path. init_db() takes about 70 ms; it runs once per test run
+    into a template, which each test gets a copy of (well under 1 ms; decision 0063)."""
+    if "path" not in TEMPLATE:
+        template = os.path.join(tempfile.mkdtemp(prefix="meal_planner_template_"), "template.db")
+        before = db.DB
+        db.DB = template
+        try:
+            schema.init_db()
+        finally:
+            db.DB = before
+        TEMPLATE["path"] = template
+    shutil.copyfile(TEMPLATE["path"], path)
+
+
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch, request):
     """Fresh database and thumbnail folder per test; no network, no LLM calls unless a test stubs them."""
     monkeypatch.setattr(db, "DB", str(tmp_path / "test.db"))
     monkeypatch.setattr(config, "THUMBS", str(tmp_path))
     monkeypatch.setattr(config, "OPTS", {})
+    fresh_database(db.DB)
     monkeypatch.setattr(config, "SESSION_COOKIES", str(tmp_path / "instagram_session.txt"))
     monkeypatch.setattr(config, "ADDON_CONFIG_COOKIES", str(tmp_path / "addon_config" / "instagram_cookies.txt"))
-    schema.init_db()
     claude._recent.clear()  # each test starts with a fresh minute of Claude actions
     off.forget()  # and with no Open Food Facts answers kept
 

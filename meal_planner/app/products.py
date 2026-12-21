@@ -5,6 +5,7 @@ checks are in off.py (shared with the Ernährungstagebuch, decision 0049).
 """
 import requests  # noqa: F401  (tests stub products.requests.get)
 
+from app.names import name_key
 from app.off import (  # noqa: F401  (used as products.*)
     KJ_PER_KCAL, MACROS, NUTRIENT_LIMITS, NUTRIENTS, OFF_FIELDS, OFF_KEYS, OFF_SEARCH_URL, OFF_URL, SEARCH_RESULTS, USER_AGENT,
     Busy, lookup_off, nutrients_of, number, off_draft, photo_draft, search_off, text, valid_ean,
@@ -33,7 +34,7 @@ def ingredient_grams(ingredient, product=None, estimate=None):
     if unit in FIXED_GRAMS:
         return amount * FIXED_GRAMS[unit]
     if unit in ("EL", "TL"):
-        per_el = GRAMS_PER_EL.get(ingredient["name"].strip().casefold(), DEFAULT_EL_GRAMS)
+        per_el = GRAMS_PER_EL.get(name_key(ingredient["name"]), DEFAULT_EL_GRAMS)
         return amount * per_el / (3 if unit == "TL" else 1)
     if product:
         weight = product.get("piece_grams") if unit == "Stk." else product.get("package_grams") if unit in ("Dose", "Packung") else None
@@ -56,7 +57,7 @@ def recipe_nutrition(recipe, products, estimates):
         if i.get("amount") is None:  # "Salz nach Belieben": counts as nothing
             without_amount += 1
             continue
-        key = i["name"].strip().casefold()
+        key = name_key(i["name"])
         product, estimate = products.get(key), estimates.get(key)
         values = product if product and product.get("kcal") is not None else estimate if estimate and estimate.get("kcal") is not None else None
         grams = ingredient_grams(i, product, estimate)

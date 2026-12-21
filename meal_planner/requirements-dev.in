@@ -4,5 +4,6 @@
 -r requirements.in
 -c requirements.txt
 pytest==9.2.0
+coverage==7.18.0
 httpx==0.29.0
 PyYAML==6.0.5

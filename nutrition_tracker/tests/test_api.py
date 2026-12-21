@@ -3,9 +3,10 @@ import logging
 import uuid
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
-from app import claude, config, db, llm, main, products
+from app import claude, config, db, llm, main, persons, products
 from conftest import REAL_CALL_TOOL
 
 DAY = "2026-12-21"
@@ -34,6 +35,27 @@ def test_person_comes_from_the_ingress_headers(client):
 def test_without_headers_everything_belongs_to_one_local_person():
     me = TestClient(main.app).get("/api/profile").json()["person"]
     assert me == {"id": "local", "name": "Ich", "identified": False}
+
+
+def test_without_headers_inside_home_assistant_a_warning_is_logged(monkeypatch, caplog):
+    """Ingress always sends the user; if it ever doesn't, everyone would share one diary (decision 0063)."""
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
+    monkeypatch.setattr(persons, "warned", set())
+    request = Request({"type": "http", "method": "GET", "path": "/api/profile", "headers": []})
+    with caplog.at_level(logging.WARNING, logger="nutrition_tracker.persons"):
+        assert persons.person(request)["id"] == "local"
+        persons.person(request)
+    assert caplog.text.count("without Home Assistant user headers") == 1
+
+
+def test_last_seen_is_written_once_a_day(client):
+    client.get("/api/profile")
+    db.q("UPDATE persons SET last_seen='2026-01-01T00:00:00'")
+    client.get("/api/profile")
+    assert db.q("SELECT last_seen FROM persons")[0]["last_seen"] == "2026-01-01T00:00:00"  # the same day: not written again
+    persons.seen["u-anna"] = ("Anna", "2026-01-01")  # as if the day had changed
+    client.get("/api/profile")
+    assert db.q("SELECT last_seen FROM persons")[0]["last_seen"] > "2026-01-01T00:00:00"
 
 
 def test_renamed_ha_user_is_updated(client):

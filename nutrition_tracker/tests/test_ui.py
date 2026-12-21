@@ -654,3 +654,61 @@ def test_the_add_dialog_tabs_say_which_is_selected(page):
     expect(tabs.nth(0)).to_have_attribute("aria-selected", "false")
     expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")
     expect(page.locator("#ar")).to_have_attribute("role", "tabpanel")
+
+
+# --- JavaScript logic, table-driven (decision 0063) --------------------------------------------------
+# Pure functions of the modules, called in a page of the running app: no build step, no Node, and one
+# browser page for a whole table instead of a user flow per case.
+
+CALL = """async ([module, fn, args]) => {
+  const result = (await import('./js/' + module))[fn](...args);
+  if (typeof result === 'number' && Number.isNaN(result)) return 'NaN';
+  return result?.constructor?.name === 'Safe' ? String(result) : result;
+}"""
+
+
+@pytest.fixture
+def js(browser, base_url):
+    context = browser.new_context()
+    pg = context.new_page()
+    errors = []
+    pg.on("pageerror", errors.append)
+    pg.route(base_url + "js-test", lambda route: route.fulfill(content_type="text/html", body="<!doctype html><title>JS</title>"))
+    pg.goto(base_url + "js-test")
+
+    def call(module, fn, *args):
+        return pg.evaluate(CALL, [module, fn, list(args)])
+    call.page = pg
+    yield call
+    context.close()
+    assert not errors
+
+
+def check_table(js, module, fn, cases):
+    wrong = [(args, want, got) for *args, want in cases if (got := js(module, fn, *args)) != want]
+    assert not wrong, wrong
+
+
+def test_js_amounts_slots_and_search(js):
+    check_table(js, "format.js", "parseAmount", [("1,5", 1.5), ("1/2", 0.5), ("", None), ("viel", "NaN")])
+    times = {"noon_from": "11:00", "evening_from": "15:00"}
+    check_table(js, "format.js", "slotAt", [("07:00", times, "morning"), ("11:00", times, "noon"), ("14:59", times, "noon"),
+                                            ("15:00", times, "evening"), ("23:59", times, "evening")])
+    products = [{"name": "Haferflocken", "brand": "Kölln"}, {"name": "Hafermilch", "brand": None}, {"name": "Milch", "brand": "Weihenstephan"}]
+    check_table(js, "store.js", "searchCopy", [
+        (products, "hafer", products[:2]), (products, "MILCH hafer", products[1:2]), (products, "kölln hafer", products[:1]),
+        (products, "  ", products), (products, "reis", [])])
+
+
+def test_js_values_of_an_entry_as_the_server_computes_them(js):
+    """Offline the phone computes an entry's values itself (decision 0041); this is that arithmetic."""
+    powder = {"kcal": 380, "protein": 80, "carbs": 6, "fat": 5, "portions": [{"name": "Messlöffel", "grams": 30}],
+              "piece_grams": None, "package_grams": 500}
+    check_table(js, "store.js", "unitGrams", [
+        (powder, "g", None, 1), (powder, "ml", None, 1), (powder, "portion", "Messlöffel", 30), (powder, "portion", "Tasse", None),
+        (powder, "piece", None, None), (powder, "package", None, 500), (powder, "dl", None, None)])
+    entry = js("store.js", "entryOf", "e1", {"day": "2026-12-21", "time": "08:00", "product_id": 7, "amount": 2, "unit": "portion",
+                                             "portion": "Messlöffel"}, {"name": "Proteinpulver", "basis": powder})
+    assert (entry["slot"], entry["grams"], entry["kcal"], entry["protein"], entry["sugar"]) == ("morning", 60, 228, 48, None)
+    quick = js("store.js", "entryOf", "e2", {"day": "2026-12-21", "time": "19:30", "name": "Kuchen", "kcal": 412.36})
+    assert (quick["slot"], quick["kcal"], quick["grams"], quick["basis"]) == ("evening", 412.4, None, None)

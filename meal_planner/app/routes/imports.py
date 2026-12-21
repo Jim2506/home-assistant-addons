@@ -27,7 +27,8 @@ def check_import(b: ImportIn):
 
 @router.post("/api/recipes/import", dependencies=[Depends(claude_action)])
 def import_recipe(b: ImportIn):
-    """Synchronous import (waits for the result); the UI uses the background jobs below."""
+    """Synchronous import (waits for the result) for scripts and the tests; the UI uses the background
+    jobs below (decisions 0026, 0063)."""
     check_import(b)
     try:
         return import_and_store(b.url, b.caption, b.collection, b.images)

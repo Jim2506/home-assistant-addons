@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.11
+
+- Ingredient names are compared the same way everywhere: "Weißwein" and "Weisswein" are one item on the shopping list, in the pantry, the check dialog and the to-do sync.
+- yt-dlp updates (option `update_ytdlp`) only take releases that are at least three days old, so a faulty release is usually withdrawn before it arrives.
+- The plan is indexed by day and recipe; the old check-off by item id (`PATCH api/shopping/{id}`), unused by the app, is gone.
+- The database runs in WAL mode, so reading no longer waits while the add-on writes in the background; at start the log warns about references that point to deleted rows.
+- Only the two newest database copies made before schema updates are kept, so Home Assistant backups no longer grow with every update.
+
 ## 0.27.10
 
 - Cooking timers can ring on the phone with the Essensplaner closed or the screen locked: the new blueprint "Essensplaner: Timer abgelaufen" sends a notification when one ends. The page still rings itself while it is open.

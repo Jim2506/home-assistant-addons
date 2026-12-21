@@ -12,6 +12,7 @@ from app.product_store import (PRODUCT_COLUMNS, duplicate_ean, jpeg_of, local_pr
                                store_product_image)
 from app.routes.imports import claude_action
 from app.tracker_bridge import in_tracker, tracker_json, tracker_product, tracker_product_list
+from app.names import name_key
 
 router = APIRouter()
 
@@ -155,17 +156,17 @@ def link_product(b: ProductLinkIn, request: Request):
     """The product the household uses for an ingredient name, in every recipe (case ignored)."""
     if in_tracker():
         if b.product_id is None:
-            q("DELETE FROM tracker_products WHERE key=?", b.name.casefold())
+            q("DELETE FROM tracker_products WHERE key=?", name_key(b.name))
         else:
             tracker_json("GET", f"/api/link/products/{b.product_id}", request)  # 404 if it isn't there
-            q("INSERT OR REPLACE INTO tracker_products(key,name,product_id) VALUES(?,?,?)", b.name.casefold(), b.name, b.product_id)
+            q("INSERT OR REPLACE INTO tracker_products(key,name,product_id) VALUES(?,?,?)", name_key(b.name), b.name, b.product_id)
         return {"name": b.name, "product_id": b.product_id}
     with tx() as c:
         if b.product_id is None:
-            run(c, "DELETE FROM ingredient_products WHERE key=?", b.name.casefold())
+            run(c, "DELETE FROM ingredient_products WHERE key=?", name_key(b.name))
         else:
             if not run(c, "SELECT id FROM products WHERE id=?", b.product_id):
                 raise HTTPException(404, "Produkt nicht gefunden")
             run(c, "INSERT OR REPLACE INTO ingredient_products(key,name,product_id) VALUES(?,?,?)",
-                b.name.casefold(), b.name, b.product_id)
+                name_key(b.name), b.name, b.product_id)
     return {"name": b.name, "product_id": b.product_id}

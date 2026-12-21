@@ -1,29 +1,58 @@
-"""SQLite access and versioned migrations (decisions 0025, 0045).
+"""SQLite access and versioned migrations (decisions 0025, 0045, 0063).
 
 The same file in both add-ons: tests/test_shared.py fails when the copies differ (decision 0049).
 DB is set by the add-on's config before the first call; tests point it at a file of their own.
 """
+import glob
 import logging
+import os
 import re
 import sqlite3
 from contextlib import contextmanager
+from contextvars import ContextVar
 
 DB = None  # path of the database file
+KEEP_BACKUPS = 2  # migration backups kept: the newest ones (decision 0063)
+
+_open = ContextVar("db_connection", default=None)  # the connection of the tx() this code runs in
+
+
+def connect():
+    c = sqlite3.connect(DB, timeout=15)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA foreign_keys=ON")  # enforced where a table declares them (new tables; decision 0063)
+    return c
 
 
 @contextmanager
 def tx(immediate=False):
     """One connection, one transaction: commit on success, roll back on error. immediate: take the write
     lock at the start, so what is read in it can't change before it is written (check, then insert;
-    decision 0045)."""
-    c = sqlite3.connect(DB, timeout=15)
-    c.row_factory = sqlite3.Row
+    decision 0045). Inside another tx() (also through q() or a service function) the outer connection is
+    used, in a savepoint: no second connection that would wait for the first one's lock, and an error
+    undoes only the inner part (decision 0063)."""
+    outer = _open.get()
+    if outer is not None:
+        if immediate and not outer.in_transaction:
+            outer.execute("BEGIN IMMEDIATE")
+        outer.execute("SAVEPOINT nested")
+        try:
+            yield outer
+        except BaseException:
+            outer.execute("ROLLBACK TO nested")
+            outer.execute("RELEASE nested")
+            raise
+        outer.execute("RELEASE nested")
+        return
+    c = connect()
+    token = _open.set(c)
     try:
         with c:
             if immediate:
                 c.execute("BEGIN IMMEDIATE")
             yield c
     finally:
+        _open.reset(token)
         c.close()
 
 
@@ -36,6 +65,19 @@ def run(c, sql, *a):
 def q(sql, *a):
     with tx() as c:
         return run(c, sql, *a)
+
+
+def orphans(c, references):
+    """References that point nowhere: "table.column → parent: n" for each (table, column, parent) whose
+    non-NULL values are missing from parent.id. The add-ons keep their references by hand, since SQLite
+    can't add foreign keys to existing tables without rebuilding them (decision 0063)."""
+    found = []
+    for table, column, parent in references:
+        n = c.execute(f"SELECT count(*) FROM {table} WHERE {column} IS NOT NULL "
+                      f"AND {column} NOT IN (SELECT id FROM {parent})").fetchone()[0]
+        if n:
+            found.append(f"{table}.{column} → {parent}: {n}")
+    return found
 
 
 def ensure_column(c, table, column, ddl):
@@ -72,7 +114,8 @@ def migrate(migrations, data_table, log=None):
     """Apply the missing migrations: (name, step(connection)) pairs, numbered from 1 by their place.
     The schema version is SQLite's PRAGMA user_version, the number applied. Each step runs in one
     transaction with its version bump. Before changing a database with rows in data_table, a copy is
-    saved next to it (<db>.before-vN.bak, overwritten by the next migration to vN)."""
+    saved next to it (<db>.before-vN.bak, overwritten by the next migration to vN); of these copies the
+    newest KEEP_BACKUPS stay, so HA backups don't grow with every schema change."""
     log = log or logging.getLogger("db")
     c = sqlite3.connect(DB, timeout=15, isolation_level=None)  # transactions explicit: DDL must not autocommit
     c.row_factory = sqlite3.Row
@@ -87,6 +130,7 @@ def migrate(migrations, data_table, log=None):
             backup = sqlite3.connect(f"{DB}.before-v{latest}.bak")
             c.backup(backup)
             backup.close()
+            prune_backups()
         for number, (name, step) in enumerate(migrations[version:], version + 1):
             c.execute("BEGIN IMMEDIATE")
             try:
@@ -101,9 +145,28 @@ def migrate(migrations, data_table, log=None):
         c.close()
 
 
+def prune_backups():
+    """Delete all but the newest KEEP_BACKUPS migration backups (by the version in their name)."""
+    def number(path):
+        found = re.search(r"\.before-v(\d+)\.bak$", path)
+        return int(found.group(1)) if found else -1
+    for old in sorted(glob.glob(f"{glob.escape(DB)}.before-v*.bak"), key=number)[:-KEEP_BACKUPS]:
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+
+
 def create(schema, migrations, data_table, log=None):
-    """Tables as first created (schema: CREATE TABLE IF NOT EXISTS statements), then the migrations."""
+    """Tables as first created (schema: CREATE TABLE IF NOT EXISTS statements), then the migrations.
+    The file is switched to WAL (kept in the file): readers no longer wait for a writer, and the
+    imports, syncs and sensors write next to the requests (decision 0063)."""
     with tx() as c:
         for stmt in schema:
             c.execute(stmt)
     migrate(migrations, data_table, log)
+    c = sqlite3.connect(DB, timeout=15)
+    try:
+        c.execute("PRAGMA journal_mode=WAL")
+    finally:
+        c.close()

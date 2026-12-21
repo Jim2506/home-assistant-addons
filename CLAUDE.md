@@ -51,6 +51,7 @@ meal_planner/
   app/updater.py           keeps yt-dlp current inside the running add-on
   app/todo_sync.py         two-way sync of the shopping list with an HA to-do list
   app/similar.py           suggestions of probably identical ingredient names
+  app/names.py             name_key(): the one way ingredient and item names are compared (0063)
   app/products.py          recipe nutrition from ingredients (Open Food Facts is in off.py)
   app/ha_sensors.py        today's and tomorrow's meals as HA sensors
   app/timers.py            cooking timers kept on the server too; an HA event when one ends (0062)
@@ -96,7 +97,7 @@ uvicorn app.main:app --port 8100   # data in ./ or $NUTRITION_TRACKER_DATA; with
 
 ```sh
 cd meal_planner
-pytest              # offline: API, shopping rules, importer, frontend static checks (about a minute)
+pytest              # offline: API, shopping rules, importer, frontend static checks (about half a minute)
 pytest -m ui        # opt-in browser tests (pip install -r requirements-ui.txt; uses installed Edge, or UI_BROWSER_CHANNEL="" + `playwright install chromium`)
 pytest -m screenshots  # rewrites ../screenshots/ with sample data (needs what -m ui needs)
 pytest -m live      # opt-in, calls the real Anthropic API (needs ANTHROPIC_API_KEY, costs money)
@@ -107,12 +108,14 @@ pytest -m ui        # browser tests, as above
 ```
 
 - Every behaviour change comes with tests. API behaviour goes in `tests/test_api.py`, pure shopping rules in `tests/test_shopping_logic.py`, import logic in `tests/test_importer.py`, user flows in `tests/test_ui.py`. Run `pytest -m ui` after frontend changes.
-- `tests/conftest.py` isolates each test (temp DB via `db.DB` and `schema.init_db()`; API tests don't run the lifespan) and **blocks network and LLM calls** (any `requests` call and any socket to a host other than localhost fail the test); stub `importer.extract_recipe`, `fetch_page`, `fetch_caption` etc. explicitly with `monkeypatch`. In the tracker, `products.requests.get` and `llm.call_tool` are blocked; the `client` fixture sends the ingress headers of a person "Anna", `ben` those of a second person. In both add-ons the clients come from the ingress address (`link.INGRESS_IP`): inside HA (`SUPERVISOR_TOKEN` set) every other caller gets 403 ([0044](.docs/decisions/0044-security-boundaries.md)).
+- `tests/conftest.py` isolates each test (temp DB via `db.DB`: a copy of a template that `schema.init_db()` builds once per run; API tests don't run the lifespan) and **blocks network and LLM calls** (any `requests` call and any socket to a host other than localhost fail the test); stub `importer.extract_recipe`, `fetch_page`, `fetch_caption` etc. explicitly with `monkeypatch`. In the tracker, `products.requests.get` and `llm.call_tool` are blocked; the `client` fixture sends the ingress headers of a person "Anna", `ben` those of a second person. In both add-ons the clients come from the ingress address (`link.INGRESS_IP`): inside HA (`SUPERVISOR_TOKEN` set) every other caller gets 403 ([0044](.docs/decisions/0044-security-boundaries.md)).
 - Tests are not part of the Docker image (`Dockerfile` copies only `app/`).
+- Pure frontend functions get table-driven tests in `tests/test_ui.py` (the `js` fixture imports a module in a page of the running app; [0063](.docs/decisions/0063-internals.md)).
+- New tables: declare foreign keys (they are enforced); a new `*_id` column in an existing table goes into `schema.REFERENCES` (or `OUTSIDE_REFERENCES`), which `tests/test_references.py` checks.
 - Lint: `ruff check .` from the repository root (`pip install -r tools/requirements-lint.txt`); CI runs it ([0061](.docs/decisions/0061-repository-upkeep.md)).
 - Deprecation warnings fail the tests (`filterwarnings` in `pytest.ini`): fix our call, or add a narrow `ignore` for a third-party package there ([0060](.docs/decisions/0060-outside-services-and-dependencies.md)).
 - Dependencies: change pins in `requirements*.in`, then run `tools/lock-requirements.sh` (Docker); `tests/test_addon.py` fails if a lock file is stale. [.github/workflows/audit.yml](.github/workflows/audit.yml) runs `pip-audit` weekly and on requirement changes ([0047](.docs/decisions/0047-locked-dependencies.md)).
-- CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs `ruff check .`, `pytest` and `pytest -m ui` (Chromium, `UI_BROWSER_CHANNEL=""`) for both add-ons on every push and pull request, plus the add-on linter and a `docker build` whose image must answer `api/health`. Live tests stay local.
+- CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs `ruff check .`, `pytest` under `coverage` (fails below 93 % / 92 %) and `pytest -m ui` (Chromium, `UI_BROWSER_CHANNEL=""`) for both add-ons on every push and pull request, plus the add-on linter and a `docker build` whose image must answer `api/health`. Live tests stay local.
 
 ## Frontend conventions
 

@@ -1,4 +1,5 @@
 import os
+import shutil
 import socket
 import tempfile
 
@@ -13,7 +14,7 @@ for var in ("MEAL_PLANNER_URL", "SUPERVISOR_TOKEN"):  # no Essensplaner unless a
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import claude, config, db, link, llm, main, off, products, schema, state  # noqa: E402
+from app import claude, config, db, link, llm, main, off, persons, products, schema, state  # noqa: E402
 
 # What the app's startup (main.lifespan) makes; API tests use TestClient without it.
 os.makedirs(config.THUMBS, exist_ok=True)
@@ -37,12 +38,31 @@ REAL_CALL_TOOL = llm.call_tool
 BEN = {"X-Remote-User-Id": "u-ben", "X-Remote-User-Name": "ben", "X-Remote-User-Display-Name": "Ben"}
 
 
+TEMPLATE = {}
+
+
+def fresh_database(path):
+    """A new, fully migrated database at path. init_db() takes about 70 ms; it runs once per test run
+    into a template, which each test gets a copy of (well under 1 ms; decision 0063)."""
+    if "path" not in TEMPLATE:
+        template = os.path.join(tempfile.mkdtemp(prefix="nutrition_tracker_template_"), "template.db")
+        before = db.DB
+        db.DB = template
+        try:
+            schema.init_db()
+        finally:
+            db.DB = before
+        TEMPLATE["path"] = template
+    shutil.copyfile(TEMPLATE["path"], path)
+    persons.seen.clear()  # what init_db() does besides the database
+
+
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     """Fresh database and picture folder per test; no network, no LLM calls unless a test stubs them."""
     monkeypatch.setattr(db, "DB", str(tmp_path / "test.db"))
     monkeypatch.setattr(config, "THUMBS", str(tmp_path))
-    schema.init_db()
+    fresh_database(db.DB)
     claude._recent.clear()  # each test starts with a fresh minute of Claude actions
     off.forget()  # and with no Open Food Facts answers kept
 

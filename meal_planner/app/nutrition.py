@@ -5,6 +5,7 @@ from app import importer, products, state
 from app.db import run, tx
 from app.product_store import product_out
 from app.tracker_bridge import in_tracker
+from app.names import name_key
 
 ESTIMATE_BATCH = 40  # ingredient names per model call
 
@@ -35,7 +36,7 @@ def needs_estimates(r, prods, ests):
         name = (i.get("name") or "").strip()
         if not name or i.get("amount") is None:
             continue
-        key, unit = name.casefold(), i.get("unit") or "Stk."
+        key, unit = name_key(name), i.get("unit") or "Stk."
         product, estimate = prods.get(key), ests.get(key)
         has_values = (product and product.get("kcal") is not None) or estimate
         weighed = (unit not in products.COUNTED or products.ingredient_grams(i, product) is not None
@@ -61,7 +62,7 @@ def fill_estimates(recipes):
         answer = importer.estimate_ingredients(batch)
         with tx() as c:
             for item in batch:
-                key = item["name"].casefold()
+                key = name_key(item["name"])
                 old, new = ests.get(key), answer.get(key) or {}
                 unit_grams = {**(old or {}).get("unit_grams", {}), **dict.fromkeys(item["units"]), **new.get("unit_grams", {})}
                 values = {k: new.get(k) if new else (old or {}).get(k) for k in products.MACROS}
@@ -78,7 +79,7 @@ def with_nutrition(r, known=None):
     known: known_values(), when it is called for many recipes."""
     prods, ests = known or known_values()
     for i in r["ingredients"]:
-        p = prods.get((i.get("name") or "").strip().casefold())
+        p = prods.get(name_key(i.get("name")))
         i["product"] = {k: p[k] for k in ("id", "name", "brand", "image")} if p else None
     calc = products.recipe_nutrition(r, prods, ests)
     facts = r.get("facts") or {}

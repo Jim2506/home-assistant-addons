@@ -47,7 +47,9 @@ jobs:
       # check our command line against today's release (decision 0060).
       - if: matrix.addon == 'meal_planner'
         run: pip install yt-dlp
-      - run: pytest
+      # Coverage a little below today's (95 % / 94 %), so a drop shows; the slowest tests are listed (decision 0063).
+      - run: coverage run --source=app -m pytest --durations=10
+      - run: coverage report --skip-covered --show-missing --fail-under=${{ matrix.addon == 'meal_planner' && 93 || 92 }}
 
   ui:
     name: ${{ matrix.addon }} pytest -m ui (Playwright)
@@ -93,6 +95,9 @@ jobs:
           path: ./${{ matrix.addon }}
       - name: Build the image HA builds
         run: docker build --build-arg BUILD_VERSION=ci-check -t addon ./${{ matrix.addon }}
+      - name: The image knows time zones
+        # The Supervisor passes TZ; date.today() and midnight in the app rely on the image's zone data (decision 0063).
+        run: docker run --rm --entrypoint python3 -e TZ=Europe/Berlin addon -c "import time; assert time.tzname == ('CET', 'CEST'), time.tzname"
       - name: The image starts, the app sees the container's environment, and Docker's health check passes
         # The version comes from the environment: s6-overlay starts the CMD with an empty one unless
         # with-contenv passes it on (decision 0058), and then SUPERVISOR_TOKEN and TZ would be missing too.
