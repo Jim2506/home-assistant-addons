@@ -4,7 +4,8 @@ configuration:
     description: Needed to extract recipes.
   model:
     name: Model
-    description: Claude model used to import recipes and read package photos.
+    description: >-
+      Claude model used to import recipes and read package photos. Leave empty (recommended) for the add-on's default model, which moves with updates.
   model_simple:
     name: Model for simple tasks
     description: >-

@@ -13,7 +13,7 @@ for var in ("NUTRITION_TRACKER_URL", "SUPERVISOR_TOKEN"):  # no Ernährungstageb
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import claude, config, db, importer, link, main, schema, state, tracker_bridge  # noqa: E402
+from app import claude, config, db, importer, link, main, off, schema, state, tracker_bridge  # noqa: E402
 
 REAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
 
@@ -43,6 +43,7 @@ def isolated(tmp_path, monkeypatch, request):
     monkeypatch.setattr(config, "ADDON_CONFIG_COOKIES", str(tmp_path / "addon_config" / "instagram_cookies.txt"))
     schema.init_db()
     claude._recent.clear()  # each test starts with a fresh minute of Claude actions
+    off.forget()  # and with no Open Food Facts answers kept
 
     # Any request through requests, and any socket to another host, fails the test (stub what you need).
     # Live tests (pytest -m live) reach the Anthropic API through the SDK's own HTTP client, so sockets stay open.

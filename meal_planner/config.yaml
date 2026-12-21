@@ -1,5 +1,5 @@
 name: Essensplaner
-version: "0.27.7"
+version: "0.27.8"
 slug: meal_planner
 description: Rezepte aus Instagram importieren, Wochenplaner und Einkaufsliste
 url: https://github.com/Jim2506/home-assistant-addons
@@ -19,7 +19,7 @@ map:
   - share:ro  # older setups keep the cookie file in /share
 options:
   anthropic_api_key: ""
-  model: "claude-sonnet-5-5"
+  model: ""  # empty: claude.DEFAULT_MODEL, which moves with updates (decision 0060)
   model_simple: "claude-haiku-5-5"
   claude_daily_limit: 50
   instagram_sessionid: ""
@@ -30,7 +30,7 @@ options:
   log_level: info
 schema:
   anthropic_api_key: password
-  model: str
+  model: str?
   model_simple: str?
   claude_daily_limit: int(0,)?
   log_level: list(debug|info|warning|error)?

@@ -25,6 +25,11 @@ from app import claude_calls, db
 DEFAULT_MODEL = "claude-sonnet-5-5"  # the add-on option model sets ANTHROPIC_MODEL
 # For the simple calls; the option model_simple sets ANTHROPIC_MODEL_SIMPLE, empty = the model above (0051).
 DEFAULT_SIMPLE_MODEL = "claude-haiku-5-5"
+# Options HA keeps per installation, so a new default in config.yaml never reaches existing ones (review
+# DEP-6). An option that is empty or names a model that was once the add-on's default follows the
+# defaults above, which move with each add-on update: add the old default here when changing one.
+PAST_DEFAULTS = {"main": {"", "claude-sonnet-5-5"}, "simple": {"claude-haiku-5-5"}}
+_retired = {}  # model the API doesn't know -> the default used instead (logged, shown on KI-Nutzung)
 TIMEOUT_S = 180  # a hanging request must not hold a worker thread for the SDK's default of ten minutes
 RUNNING = 4  # calls at once
 WAIT_S = 60  # how long a call waits for a free place
@@ -155,9 +160,34 @@ def client():
 
 
 def models():
-    """{main, simple}: the models in use, from the add-on options."""
-    main = os.environ.get("ANTHROPIC_MODEL") or DEFAULT_MODEL
-    return {"main": main, "simple": os.environ.get("ANTHROPIC_MODEL_SIMPLE", DEFAULT_SIMPLE_MODEL) or main}
+    """{main, simple, replaced}: the models in use, from the add-on options (past defaults follow the
+    current ones), and {option: model used} for options the API answered "not found" to."""
+    main = os.environ.get("ANTHROPIC_MODEL", "")
+    main = DEFAULT_MODEL if main in PAST_DEFAULTS["main"] else main
+    simple = os.environ.get("ANTHROPIC_MODEL_SIMPLE", DEFAULT_SIMPLE_MODEL)
+    simple = DEFAULT_SIMPLE_MODEL if simple in PAST_DEFAULTS["simple"] else simple or main  # empty: as main (0051)
+    replaced = {m: _retired[m] for m in (main, simple) if m in _retired}
+    return {"main": _retired.get(main, main), "simple": _retired.get(simple, simple), "replaced": replaced}
+
+
+def create(model, purpose, max_tokens, **request):
+    """messages.create -> (model used, message). A model the API doesn't know (retired, mistyped) is replaced
+    by the add-on's default for its kind, once per call, logged, and stays replaced until the add-on
+    restarts; KI-Nutzung shows it (review DEP-6)."""
+    import anthropic
+
+    def send(m):
+        return client().messages.create(model=m, **request, **request_options(m, purpose, max_tokens))
+    try:
+        return model, send(model)
+    except getattr(anthropic, "NotFoundError", ()) as e:
+        default = DEFAULT_SIMPLE_MODEL if purpose in SIMPLE else DEFAULT_MODEL
+        if model == default:
+            raise
+        logging.getLogger("claude").warning("model %s not found (%s); using %s instead, please change the add-on option",
+                                            model, e, default)
+        _retired[model] = default
+        return default, send(default)
 
 
 def request_options(model, purpose, max_tokens):
@@ -179,14 +209,13 @@ def call_tool(system, tool, content, missing, max_tokens=8000):
     if not _running.acquire(timeout=WAIT_S):
         raise RuntimeError("Claude ist gerade ausgelastet. Bitte gleich noch einmal versuchen.")
     try:
-        msg = client().messages.create(
-            model=model,
+        model, msg = create(
+            model, purpose, max_tokens,
             system=system,
             tools=[tool],
             # Forcing the tool ({"type": "tool"}) is rejected by models that think; the prompt asks for the call instead.
             tool_choice={"type": "auto", "disable_parallel_tool_use": True},
             messages=[{"role": "user", "content": content}],
-            **request_options(model, purpose, max_tokens),
         )
     except Exception as e:
         if not (german := german_error(e)):

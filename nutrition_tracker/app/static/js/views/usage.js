@@ -26,6 +26,9 @@ registerView('usage', async () => {
     <p class="row mut small-print">Jeder Aufruf von Claude mit seinen Tokens. Die Kosten sind zum Listenpreis von Anthropic geschätzt;
       was wirklich abgerechnet wird, steht in der Anthropic Console.
       Modelle: ${model(u.models.main)}, für einfache Aufgaben ${model(u.models.simple)}.</p>
+    ${Object.entries(u.models.replaced).map(([gone, used]) => html`<div class="off" role="alert">${icon('alert')}<span>Das eingestellte
+      Modell ${gone} gibt es bei Anthropic nicht (mehr). Bis zum nächsten Neustart wird ${used} verwendet. Bitte in der
+      Add-on-Konfiguration das Feld leeren oder ein anderes Modell eintragen.</span></div>`)}
     <h4>Pro Monat</h4>
     ${u.months.length ? html`<div class="list">${u.months.map((m) => html`
       <div class="row"><span>${monthName(m.month)}<small class="note">${count(m.calls)} ${m.calls === 1 ? 'Aufruf' : 'Aufrufe'} ·

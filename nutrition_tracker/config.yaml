@@ -1,5 +1,5 @@
 name: Ernährungstagebuch
-version: "0.7.7"
+version: "0.7.8"
 slug: nutrition_tracker
 description: Ernährungstagebuch mit Kalorien, Makros und Produkt-Scanner, privat pro Person
 url: https://github.com/Jim2506/home-assistant-addons
@@ -17,13 +17,13 @@ panel_title: Ernährung
 panel_admin: false  # every HA user keeps their own diary, so all must see the panel
 options:
   anthropic_api_key: ""
-  model: "claude-sonnet-5-5"
+  model: ""  # empty: claude.DEFAULT_MODEL, which moves with updates (decision 0060)
   model_simple: "claude-haiku-5-5"
   claude_daily_limit: 50
   log_level: info
 schema:
   anthropic_api_key: password?
-  model: str
+  model: str?
   model_simple: str?
   claude_daily_limit: int(0,)?
   log_level: list(debug|info|warning|error)?

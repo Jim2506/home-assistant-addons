@@ -7,7 +7,7 @@ Rezepte aus Instagram importieren, im Wochenplaner einplanen und daraus eine Ein
 | Option | Beschreibung |
 |---|---|
 | `anthropic_api_key` | API-Key von Anthropic. Pflicht: ohne ihn lassen sich keine Rezepte importieren. Planer und Einkaufsliste funktionieren auch ohne. |
-| `model` | Claude-Modell für den Rezept-Import und das Auslesen von Packungsfotos. Standard: `claude-sonnet-5-5`. |
+| `model` | Claude-Modell für den Rezept-Import und das Auslesen von Packungsfotos. Leer (Standard, empfohlen): das Add-on nimmt sein Standardmodell, derzeit `claude-sonnet-5-5`, und wechselt mit Updates auf neuere. Ein Modell, das Anthropic nicht (mehr) kennt, ersetzt das Add-on durch sein Standardmodell und zeigt das unter KI-Nutzung. |
 | `model_simple` | Günstigeres Claude-Modell für einfache Aufgaben: Zeiten und Nährwerte, Zutatenwerte, Strichcodes auf Fotos. Standard: `claude-haiku-5-5` (etwa ein Zwanzigstel des Preises). Leer lassen, um dafür auch `model` zu nehmen. |
 | `claude_daily_limit` | Höchstens so viele Anfragen an Claude pro Person und Tag (Rezept importieren, Zeiten und Nährwerte ermitteln, Packung oder Strichcode lesen). Standard: 50, 0 = keine Grenze. Unabhängig davon sind es höchstens 10 pro Minute. Über das Handy geteilte Links zählen zusammen als eine Person. |
 | `instagram_sessionid` | Optional. Instagram-Login für den Import, siehe [Instagram-Login](#instagram-login). |

@@ -11,7 +11,7 @@ Das Add-on funktioniert allein. Ist auch der Essensplaner installiert, arbeiten 
 | Option | Beschreibung |
 |---|---|
 | `anthropic_api_key` | Optional. API-Key von Anthropic. Wird gebraucht, um Packungsfotos auszulesen, Strichcodes auf Fotos zu lesen (falls das Handy es nicht selbst kann) und Nährwerte allgemeiner Lebensmittel zu schätzen. Scannen, Open Food Facts und das Tagebuch funktionieren ohne. |
-| `model` | Claude-Modell zum Auslesen der Packungsfotos. Standard: `claude-sonnet-5-5`. |
+| `model` | Claude-Modell zum Auslesen der Packungsfotos. Leer (Standard, empfohlen): das Add-on nimmt sein Standardmodell, derzeit `claude-sonnet-5-5`, und wechselt mit Updates auf neuere. Ein Modell, das Anthropic nicht (mehr) kennt, ersetzt das Add-on durch sein Standardmodell und zeigt das unter KI-Nutzung. |
 | `model_simple` | Günstigeres Claude-Modell für einfache Aufgaben: Schätzungen allgemeiner Lebensmittel, Strichcodes auf Fotos. Standard: `claude-haiku-5-5` (etwa ein Zwanzigstel des Preises). Leer lassen, um dafür auch `model` zu nehmen. |
 | `claude_daily_limit` | Höchstens so viele Anfragen an Claude pro Person und Tag (Packung oder Strichcode lesen, Lebensmittel schätzen). Standard: 50, 0 = keine Grenze. Unabhängig davon sind es höchstens 10 pro Minute. |
 | `log_level` | Wie ausführlich das Protokoll des Add-ons ist: `debug`, `info`, `warning` oder `error`. Standard: `info`. Jede einzelne Anfrage steht erst bei `debug` im Protokoll. |

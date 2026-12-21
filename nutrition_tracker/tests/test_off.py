@@ -106,3 +106,79 @@ def test_a_reading_becomes_a_usable_draft(reading):
     d = off.photo_draft(reading)
     check(d)
     assert d["source"] == "photo" and d["ean"] is None
+
+
+# --- Asking Open Food Facts: a cache and its limits per minute (review NT-9) ---------------------------------
+
+def counting(data, status=200):
+    """A get that answers data and counts its calls (with what it sent)."""
+    calls = []
+
+    def get(url, **k):
+        calls.append(k)
+        return answer(data, status)
+    return get, calls
+
+
+def test_a_product_asked_twice_is_fetched_once():
+    get, calls = counting({"status": 1, "product": GOOD})
+    first = off.lookup_off(EAN, get=get)
+    first["name"] = "geändert"  # a caller changing its draft doesn't change the kept answer
+    assert off.lookup_off(EAN, get=get)["name"] == "Skyr"
+    assert off.lookup_off(EAN, get=get) is not None and len(calls) == 1
+    assert "github.com" in calls[0]["headers"]["User-Agent"]  # Open Food Facts asks for a way to reach us
+
+
+def test_an_unknown_product_is_kept_too_but_not_an_error():
+    get, calls = counting({}, status=404)
+    assert off.lookup_off(EAN, get=get) is None and off.lookup_off(EAN, get=get) is None
+    assert len(calls) == 1
+
+    def down(*a, **k):
+        calls.append(k)
+        raise off.requests.ConnectionError("down")
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="nicht erreichbar"):
+            off.lookup_off("4006040000013", get=down)
+    assert len(calls) == 3  # asked again: it may be back
+
+
+def test_the_same_search_in_other_spelling_is_one_search():
+    get, calls = counting({"products": []})
+    for text in ("Skyr Natur", "skyr  natur", " SKYR natur "):
+        assert off.search_off(text, get=get) == []
+    assert len(calls) == 1
+
+
+def test_searches_are_limited_per_minute(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(off.time, "monotonic", lambda: now[0])
+    get, calls = counting({"products": []})
+    for n in range(off.PER_MINUTE["search"]):
+        off.search_off(f"Suche {n}", get=get)
+    with pytest.raises(off.Busy, match="10 Suchen pro Minute. Bitte in 60 s"):
+        off.search_off("eine zu viel", get=get)
+    off.search_off("Suche 3", get=get)  # kept answers don't count
+    off.lookup_off(EAN, get=counting({"status": 1, "product": GOOD})[0])  # product reads have their own limit
+    now[0] += 60
+    off.search_off("eine zu viel", get=get)
+    assert len(calls) == off.PER_MINUTE["search"] + 1
+
+
+def test_kept_answers_expire(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(off.time, "monotonic", lambda: now[0])
+    get, calls = counting({"status": 1, "product": GOOD})
+    off.lookup_off(EAN, get=get)
+    now[0] += off.CACHE_S
+    off.lookup_off(EAN, get=get)
+    assert len(calls) == 2
+
+
+def test_the_cache_keeps_only_the_latest(monkeypatch):
+    monkeypatch.setattr(off, "CACHE_SIZE", 2)
+    monkeypatch.setitem(off.PER_MINUTE, "search", 100)
+    get, calls = counting({"products": []})
+    for text in ("eins", "zwei", "drei", "eins"):
+        off.search_off(text, get=get)
+    assert len(calls) == 4 and len(off._cache) == 2

@@ -121,6 +121,19 @@ def test_open_food_facts_search_returns_drafts(client, monkeypatch):
     assert client.get("/api/products/off", params={"text": "Milch"}).status_code == 502
 
 
+def test_too_many_open_food_facts_searches_answer_429(client, monkeypatch):
+    import types
+
+    from app import off
+    monkeypatch.setitem(off.PER_MINUTE, "search", 1)
+    monkeypatch.setattr(products.requests, "get", lambda *a, **k: types.SimpleNamespace(
+        status_code=200, raise_for_status=lambda: None, json=lambda: {"products": []}))
+    assert client.get("/api/products/off", params={"text": "Milch"}).json() == []
+    assert client.get("/api/products/off", params={"text": "milch"}).json() == []  # kept, not asked again
+    r = client.get("/api/products/off", params={"text": "Quark"})
+    assert r.status_code == 429 and "1 Suchen pro Minute" in r.json()["detail"]
+
+
 def test_picking_an_open_food_facts_result_saves_it_once(client, monkeypatch):
     calls = []
 

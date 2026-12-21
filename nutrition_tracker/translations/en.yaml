@@ -7,7 +7,8 @@ configuration:
       diary work without it.
   model:
     name: Model
-    description: Claude model used to read package photos.
+    description: >-
+      Claude model used to read package photos. Leave empty (recommended) for the add-on's default model, which moves with updates.
   model_simple:
     name: Model for simple tasks
     description: >-

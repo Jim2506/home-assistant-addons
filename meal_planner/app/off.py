@@ -2,6 +2,11 @@
 
 The same file in both add-ons: tests/test_shared.py fails when the copies differ (decision 0049).
 """
+import copy
+import threading
+import time
+from collections import OrderedDict, deque
+
 import requests
 
 # Per 100 g (or 100 ml), as on the EU nutrition table.
@@ -15,9 +20,55 @@ OFF_FIELDS = ("code,product_name,product_name_de,brands,quantity,product_quantit
               "serving_size,serving_quantity,image_front_url,image_url,image_front_small_url,nutriments")
 OFF_KEYS = {"kcal": "energy-kcal_100g", "protein": "proteins_100g", "carbs": "carbohydrates_100g", "fat": "fat_100g",
             "saturated_fat": "saturated-fat_100g", "sugar": "sugars_100g", "fiber": "fiber_100g", "salt": "salt_100g"}
-USER_AGENT = "HomeAssistantMealAddons/1.0 (Essensplaner, Ernaehrungstagebuch)"  # Open Food Facts asks clients to name themselves
+# Open Food Facts asks clients to name themselves and say where to reach them.
+USER_AGENT = "HomeAssistantMealAddons/1.0 (Essensplaner, Ernaehrungstagebuch; https://github.com/Jim2506/home-assistant-addons)"
 KJ_PER_KCAL = 4.184
 SEARCH_RESULTS = 20
+
+# Open Food Facts allows 100 product reads and 10 searches a minute per client (review NT-9). Answers are kept
+# for a while, so a product scanned twice or a search repeated is asked once; errors are not kept.
+PER_MINUTE = {"lookup": 100, "search": 10}
+CACHE_S = 15 * 60
+CACHE_SIZE = 500
+_cache = OrderedDict()  # (kind, key) -> (time, answer)
+_requests = {kind: deque() for kind in PER_MINUTE}
+_lock = threading.Lock()
+
+
+class Busy(RuntimeError):
+    """Too many requests to Open Food Facts in the last minute; the message is German."""
+
+
+def cached(kind, key, ask):
+    """The answer to (kind, key): from the cache while it is fresh, else ask() within the limit per minute."""
+    now = time.monotonic()
+    with _lock:
+        hit = _cache.get((kind, key))
+        if hit and now - hit[0] < CACHE_S:
+            return copy.deepcopy(hit[1])  # callers change drafts
+        sent = _requests[kind]
+        while sent and now - sent[0] >= 60:
+            sent.popleft()
+        if len(sent) >= PER_MINUTE[kind]:
+            wait = max(1, round(60 - (now - sent[0])))
+            raise Busy(f"Open Food Facts erlaubt nur {PER_MINUTE[kind]} "
+                       f"{'Suchen' if kind == 'search' else 'Abfragen'} pro Minute. Bitte in {wait} s noch einmal versuchen.")
+        sent.append(now)
+    answer = ask()
+    with _lock:
+        _cache[(kind, key)] = (time.monotonic(), answer)
+        _cache.move_to_end((kind, key))
+        while len(_cache) > CACHE_SIZE:
+            _cache.popitem(last=False)
+    return copy.deepcopy(answer)
+
+
+def forget():
+    """Empty the cache and the request counts (tests)."""
+    with _lock:
+        _cache.clear()
+        for sent in _requests.values():
+            sent.clear()
 
 
 def valid_ean(code):
@@ -97,8 +148,11 @@ def photo_draft(answer):
 
 
 def lookup_off(ean, get=None):
-    """Product draft from Open Food Facts, or None if it doesn't know the EAN."""
-    get = get or requests.get
+    """Product draft from Open Food Facts, or None if it doesn't know the EAN (cached, limited: see cached)."""
+    return cached("lookup", ean, lambda: ask_lookup(ean, get or requests.get))
+
+
+def ask_lookup(ean, get):
     try:
         r = get(OFF_URL.format(ean), params={"fields": OFF_FIELDS}, headers={"User-Agent": USER_AGENT}, timeout=15)
         if r.status_code == 404:
@@ -113,9 +167,12 @@ def lookup_off(ean, get=None):
 
 
 def search_off(text, get=None):
-    """Product drafts from Open Food Facts whose name matches text, German products first.
-    Only products with a valid EAN, a name and kcal: the others can't be entered sensibly."""
-    get = get or requests.get
+    """Product drafts from Open Food Facts whose name matches text, German products first (cached, limited:
+    see cached). Only products with a valid EAN, a name and kcal: the others can't be entered sensibly."""
+    return cached("search", " ".join(text.casefold().split()), lambda: ask_search(text, get or requests.get))
+
+
+def ask_search(text, get):
     params = {"search_terms": text, "search_simple": 1, "action": "process", "json": 1, "page_size": 40,
               "fields": OFF_FIELDS, "tagtype_0": "countries", "tag_contains_0": "contains", "tag_0": "germany", "lc": "de"}
     try:

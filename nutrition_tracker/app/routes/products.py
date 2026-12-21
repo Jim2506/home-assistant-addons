@@ -50,6 +50,8 @@ def lookup_product(ean: str, me: Person):
         return {"product": get_product(own[0]["id"], me)}
     try:
         draft = products.lookup_off(ean)
+    except products.Busy as e:
+        raise HTTPException(429, str(e)) from e
     except RuntimeError as e:
         raise HTTPException(502, str(e)) from e
     if not draft:
@@ -63,6 +65,8 @@ def search_off(text: Annotated[str, Field(min_length=2, max_length=100)]):
     minute, so the app searches there only on request."""
     try:
         return products.search_off(text.strip())
+    except products.Busy as e:
+        raise HTTPException(429, str(e)) from e
     except RuntimeError as e:
         raise HTTPException(502, str(e)) from e
 
@@ -74,6 +78,8 @@ def save_off_product(b: OffPickIn, me: Person):
         return get_product(own[0]["id"], me)
     try:
         draft = products.lookup_off(b.ean)
+    except products.Busy as e:
+        raise HTTPException(429, str(e)) from e
     except RuntimeError as e:
         raise HTTPException(502, str(e)) from e
     if not draft or not draft["name"]:
