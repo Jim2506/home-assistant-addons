@@ -17,6 +17,7 @@ import asyncio
 import logging
 
 import requests
+from app.names import name_key
 
 log = logging.getLogger("meal_planner.todo_sync")
 
@@ -42,7 +43,7 @@ def our_items(rows):
     grouped by name like the list in the app: one row, all units, done when all are checked."""
     groups = {}
     for r in rows:
-        groups.setdefault(r["name"].strip().lower(), []).append(r)
+        groups.setdefault(name_key(r["name"]), []).append(r)
     items = {}
     for key, members in groups.items():
         lead = next((m for m in members if not m["manual"]), members[0])
@@ -63,7 +64,7 @@ def their_items(ha_items):
     """HA to-do items -> {lname: {uid, name, description, checked}}; duplicates after the first are ignored."""
     items = {}
     for i in ha_items:
-        key = (i.get("summary") or "").strip().lower()
+        key = name_key(i.get("summary"))
         if key and key not in items:
             items[key] = {"uid": i["uid"], "name": i["summary"].strip(), "description": i.get("description") or "",
                           "checked": i.get("status") == COMPLETED}

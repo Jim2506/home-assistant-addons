@@ -1,0 +1,5 @@
+# The browser tests (pytest -m ui) on top of the test tools; requirements-ui.txt is generated from this
+# file like requirements-dev.txt (decisions 0047, 0061), so the offline tests don't install Playwright.
+-r requirements-dev.in
+-c requirements-dev.txt
+playwright==1.66.0

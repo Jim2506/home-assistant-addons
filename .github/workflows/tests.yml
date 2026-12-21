@@ -12,6 +12,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: ruff (both add-ons, tools)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install -r tools/requirements-lint.txt
+      - run: ruff check --output-format=github .
+
   tests:
     name: ${{ matrix.addon }} pytest (offline)
     runs-on: ubuntu-latest
@@ -24,8 +36,8 @@ jobs:
       run:
         working-directory: ${{ matrix.addon }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14"  # same as the Docker images (HA base image, decision 0056)
           cache: pip
@@ -35,7 +47,9 @@ jobs:
       # check our command line against today's release (decision 0060).
       - if: matrix.addon == 'meal_planner'
         run: pip install yt-dlp
-      - run: pytest
+      # Coverage a little below today's (95 % / 94 %), so a drop shows; the slowest tests are listed (decision 0063).
+      - run: coverage run --source=app -m pytest --durations=10
+      - run: coverage report --skip-covered --show-missing --fail-under=${{ matrix.addon == 'meal_planner' && 93 || 92 }}
 
   ui:
     name: ${{ matrix.addon }} pytest -m ui (Playwright)
@@ -51,13 +65,13 @@ jobs:
     env:
       UI_BROWSER_CHANNEL: ""  # bundled Chromium instead of Edge
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: ${{ matrix.addon }}/requirements*.txt
-      - run: pip install -r requirements-dev.txt
+      - run: pip install -r requirements-ui.txt
       - run: python -m playwright install --with-deps chromium
       - run: pytest -m ui
 
@@ -74,13 +88,16 @@ jobs:
           - addon: nutrition_tracker
             port: 8100
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Lint config.yaml like the add-on store does
-        uses: frenck/action-addon-linter@v2
+        uses: frenck/action-addon-linter@479f4f053b96ed00a83ce2c7d8f858e22475aa98  # v2.21.3
         with:
           path: ./${{ matrix.addon }}
       - name: Build the image HA builds
         run: docker build --build-arg BUILD_VERSION=ci-check -t addon ./${{ matrix.addon }}
+      - name: The image knows time zones
+        # The Supervisor passes TZ; date.today() and midnight in the app rely on the image's zone data (decision 0063).
+        run: docker run --rm --entrypoint python3 -e TZ=Europe/Berlin addon -c "import time; assert time.tzname == ('CET', 'CEST'), time.tzname"
       - name: The image starts, the app sees the container's environment, and Docker's health check passes
         # The version comes from the environment: s6-overlay starts the CMD with an empty one unless
         # with-contenv passes it on (decision 0058), and then SUPERVISOR_TOKEN and TZ would be missing too.

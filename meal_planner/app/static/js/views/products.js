@@ -42,7 +42,7 @@ registerView('prod', async () => {
     <p class="row mut">Eure Produkte mit den Nährwerten von der Packung. Mit einer Zutat verknüpft, rechnen die Rezepte mit diesen Werten statt mit allgemeinen Schätzungen.</p>
     ${tracker ? html`<p class="notice">${icon('nutrition')}<span>Die Produkte liegen im Ernährungstagebuch: Änderungen hier gelten auch dort, und dort gescannte Produkte stehen hier zur Auswahl.</span></p>` : ''}
     <div class="pad-actions"><button class="btn" data-act="scanProduct">${icon('barcode')}Produkt scannen</button></div>
-    ${products.length > 6 ? html`<div class="search">${icon('search')}<input id="pq" type="search" aria-label="Produkte filtern" placeholder="Produkte filtern …" value="${filter}" data-input="filterProducts"></div>` : ''}
+    ${products.length > 6 ? html`<div class="search">${icon('search')}<input enterkeyhint="search" id="pq" type="search" aria-label="Produkte filtern" placeholder="Produkte filtern …" value="${filter}" data-input="filterProducts"></div>` : ''}
     <div id="pl">${productRows()}</div>`;
 }, 'rec');
 
@@ -118,7 +118,7 @@ export async function scanDialog(forIngredient = null) {
     <label class="btn secondary">${icon('camera')}${live ? 'Foto vom Strichcode' : 'Strichcode fotografieren'}
       <input type="file" accept="image/*" capture="environment" hidden data-change="barcodePhoto"></label>
     <label>EAN-Nummer (unter dem Strichcode)
-      <span class="input-row"><input id="se" inputmode="numeric" autocomplete="off" data-enter="eanEntered">
+      <span class="input-row"><input enterkeyhint="done" id="se" inputmode="numeric" autocomplete="off" data-enter="eanEntered">
       <button class="btn secondary" data-act="eanEntered">Suchen</button></span></label>
     <p class="err" id="sm" role="status"></p>
     <button class="chip" data-act="productWithoutCode">${icon('camera')}Kein Strichcode? Packung fotografieren</button>
@@ -370,7 +370,7 @@ async function linkDialog(product) {
   openDialog(html`
     <h3>Für welche Zutaten?</h3>
     <p class="mut">Rezepte mit diesen Zutaten rechnen dann mit „${product.name}“.</p>
-    <div class="search">${icon('search')}<input type="search" aria-label="Zutaten filtern" placeholder="Zutaten filtern …" data-input="filterLinks"></div>
+    <div class="search">${icon('search')}<input enterkeyhint="search" type="search" aria-label="Zutaten filtern" placeholder="Zutaten filtern …" data-input="filterLinks"></div>
     <div id="ll">${linkRows()}</div>
     <div class="actions sticky"><button class="btn" data-act="linksDone">Fertig</button></div>`);
 }

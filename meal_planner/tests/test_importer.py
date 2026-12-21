@@ -3,6 +3,7 @@ import base64
 import os
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
@@ -218,7 +219,7 @@ ORIGINAL_FETCH_CAPTION = importer.fetch_caption
 @pytest.mark.parametrize("pasted", ["abc%3A123", ' "abc%3A123" ', "sessionid=abc%3A123"])
 def test_session_cookie_file_for_ytdlp(tmp_path, pasted):
     path = importer.write_session_cookies(pasted, str(tmp_path / "s.txt"))
-    lines = open(path, encoding="utf-8").read().splitlines()
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
     assert lines[0] == "# Netscape HTTP Cookie File"
     domain, _, cpath, secure, expires, name, value = lines[1].split("\t")
     assert (domain, cpath, secure, name, value) == (".instagram.com", "/", "TRUE", "sessionid", "abc%3A123")
@@ -581,7 +582,8 @@ def test_instaloader_against_a_login_wall_asks_once_and_the_next_method_runs(mon
         r._content = b"<html><head><title>Instagram</title></head><body>Melde dich an</body></html>"
         return r
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
-    with pytest.raises(Exception):
+    import instaloader
+    with pytest.raises(instaloader.exceptions.InstaloaderException):
         importer.via_instaloader(REEL)
     assert sent == ["https://www.instagram.com/p/C9xYz12AbCd/"]
     fake_ytdlp(monkeypatch, returncode=1, stderr="ERROR: login required")

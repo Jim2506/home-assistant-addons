@@ -27,7 +27,7 @@ def recipe_out(r, items, me, shares=()):
         "basis": {**per100, "portions": [{"name": PORTION, "grams": portion_grams}] if portion_grams else [],
                   "piece_grams": None, "package_grams": None},
         "items": [{**{k: i[k] for k in ("pos", "product_id", "name", "brand", "image", "amount", "unit", "portion", "grams", "basis")},
-                   **v} for i, v in zip(items, vals)],
+                   **v} for i, v in zip(items, vals, strict=True)],
     }
 
 

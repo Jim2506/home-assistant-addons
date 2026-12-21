@@ -176,6 +176,18 @@ def test_the_middleware_wakes_the_sensors_after_a_change(client, ha, make_produc
     assert ha_wake.is_set()
 
 
+
+def test_writes_that_change_no_sum_leave_the_sensors_alone(client, ha, make_product):
+    """Products, favorites and searches don't change a day's sums: no publishing for them (decision 0063)."""
+    ha_wake = state.SENSORS.wake
+    p = make_product()
+    client.put(f"/api/favorites/{p['id']}")
+    client.post("/api/searched", json={"product_id": p["id"]})
+    assert not ha_wake.is_set()
+    client.put(f"/api/measurements/weight/{TODAY}", json={"value": 70})
+    assert ha_wake.is_set()
+
+
 def test_publishes_again_when_home_assistant_lost_the_states():
     """HA forgets states set over its API when it restarts: the next check publishes them again (0046)."""
     fake = FakeHa()
@@ -223,7 +235,8 @@ def test_a_change_from_a_worker_thread_wakes_the_loop():
         task = asyncio.create_task(sensors.run())
         await asyncio.sleep(0.05)
         worker = threading.Thread(target=sensors.changed)
-        worker.start(); worker.join()
+        worker.start()
+        worker.join()
         await asyncio.sleep(0.05)
         task.cancel()
     asyncio.run(scenario())

@@ -13,12 +13,13 @@ from starlette.concurrency import run_in_threadpool
 
 # config first: the add-on options must be in the environment before the importer is imported.
 from app import config  # noqa: I001
-from app import ha_sensors, importer, share, state, todo_sync, updater
+from app import ha_sensors, importer, share, state, timers, todo_sync, updater
 from app import jobs, tracker_bridge  # noqa: F401  (they create state.import_jobs, facts_filler, tracker_products)
 from app.db import q
 from app.models import FIELD_LABELS
 from app.plan import plan_of_day
 from app.routes import backup, collections, imports, link, plan, products, recipes, shopping, tracker, usage
+from app.routes import timers as timer_routes
 from app.schema import init_db
 from app.shopping import TodoStore
 
@@ -50,8 +51,11 @@ async def lifespan(_app):
         if entity := (config.OPTS.get("todo_entity") or "").strip():
             state.todo = todo_sync.TodoSync(todo_sync.HaTodo(token, entity), TodoStore)
             tasks.append(asyncio.create_task(state.todo.run()))
+        state.cook_timers = timers.CookTimers(timers.ha_event(token))
     yield
-    state.todo = state.sensors = None
+    if state.cook_timers:
+        state.cook_timers.stop_all()
+    state.todo = state.sensors = state.cook_timers = None
     for t in tasks:
         t.cancel()
 
@@ -110,7 +114,7 @@ def meta():
     return {"units": importer.UNITS, "categories": importer.CATEGORIES}
 
 
-for area in (imports, recipes, products, tracker, link, collections, plan, shopping, backup, usage):
+for area in (imports, recipes, products, tracker, link, collections, plan, shopping, backup, usage, timer_routes):
     app.include_router(area.router)
 
 # The thumbnail folder is created at startup (lifespan), hence no check here.

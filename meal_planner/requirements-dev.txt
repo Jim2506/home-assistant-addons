@@ -43,6 +43,8 @@ click==8.5.1
     # via
     #   -c requirements.txt
     #   uvicorn
+coverage==7.18.0
+    # via -r requirements-dev.in
 docstring-parser==0.18.0
     # via
     #   -c requirements.txt
@@ -59,8 +61,6 @@ frostwork==0.2.2
     # via
     #   -c requirements.txt
     #   w3lib
-greenlet==3.5.6
-    # via playwright
 h11==0.16.0
     # via
     #   -c requirements.txt
@@ -139,8 +139,6 @@ paho-mqtt==2.2.0
     # via
     #   -c requirements.txt
     #   -r requirements.in
-playwright==1.66.0
-    # via -r requirements-dev.in
 pluggy==1.7.0
     # via pytest
 pydantic==2.14.4

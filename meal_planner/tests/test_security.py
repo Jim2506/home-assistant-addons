@@ -95,7 +95,7 @@ def test_every_redirect_is_checked(web):
     with pytest.raises(RuntimeError, match="eigenen Netz"):
         importer.fetch_page("https://blog.example/rezept")
     assert asked == ["https://blog.example/rezept", "https://www.blog.example/rezept"]
-    pages["https://www.blog.example/rezept"] = page(200, content="<p>Suppe</p>".encode())
+    pages["https://www.blog.example/rezept"] = page(200, content=b"<p>Suppe</p>")
     assert importer.fetch_page("https://blog.example/rezept") == ("<p>Suppe</p>", "https://www.blog.example/rezept")
 
 

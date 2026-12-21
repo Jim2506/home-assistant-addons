@@ -1,6 +1,6 @@
 """Browser tests (opt-in: pytest -m ui).
 
-Needs `pip install playwright` and a browser: by default the installed Microsoft Edge
+Needs `pip install -r requirements-ui.txt` and a browser: by default the installed Microsoft Edge
 (UI_BROWSER_CHANNEL=msedge); set UI_BROWSER_CHANNEL="" to use Playwright's Chromium
 (`playwright install chromium`). The app runs in a background thread against the same
 per-test temporary database as the API tests; every test fails on JavaScript errors.
@@ -390,6 +390,24 @@ def test_week_button_adds_planned_meals(open_page, client):
     expect(pg.locator("details summary")).to_have_text("Für 1 Rezept")
 
 
+
+def test_a_checked_item_stays_in_place_for_a_moment(open_page, client):
+    """Rows don't move under the thumb during fast check-offs; ticking again in time takes it back (UX-13)."""
+    client.post("/api/shopping", json={"name": "Brot"})
+    client.post("/api/shopping", json={"name": "Milch"})
+    pg = open_page()
+    pg.click("nav >> text=Einkaufsliste")
+    row(pg, "Brot").locator("input").check()
+    expect(row(pg, "Brot")).to_have_class(re.compile(r"\bchecking\b"))
+    expect(row(pg, "Brot")).not_to_have_class(re.compile(r"\bdone\b"))
+    expect(row(pg, "Brot")).to_have_class(re.compile(r"\bdone\b"))  # then it moves to Erledigt
+    row(pg, "Milch").locator("input").check()
+    row(pg, "Milch").locator("input").uncheck()  # changed its mind in time
+    pg.wait_for_timeout(900)
+    expect(row(pg, "Milch")).not_to_have_class(re.compile(r"\bdone\b"))
+    checked = {i["name"]: i["checked"] for i in client.get("/api/shopping").json()["items"]}
+    assert checked == {"Brot": 1, "Milch": 0}
+
 def test_offline_changes_are_queued_and_synced(open_page, client):
     rid = seed_recipe(client)
     pid = client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid}).json()["id"]
@@ -411,9 +429,11 @@ def test_offline_changes_are_queued_and_synced(open_page, client):
     assert server() == {"Kartoffeln": 0, "Sahne": 0, "Salz": 0}
 
     row(b, "Salz").locator("input").check()  # second phone, online
+    expect(row(b, "Salz")).to_have_class(re.compile(r"\bdone\b"))  # sent after a moment in place (UX-13)
     a.click("nav >> text=Planer")
     expect(a.locator("#app h2")).to_have_text("Keine Verbindung")
-    a.click("nav >> text=Einkaufsliste")
+    a.locator("#app").get_by_role("button", name="Zur Einkaufsliste").click()  # the way out (review UX-11)
+    expect(a.locator("nav .on")).to_have_text("Einkaufsliste")
     a.locator("details summary").click()
     a.locator("details [data-act=unlistRecipe]").click()
     expect(a.locator("#toast")).to_have_text("Dafür ist eine Verbindung zu Home Assistant nötig.")
@@ -610,6 +630,23 @@ def test_follows_home_assistant_theme(open_page, base_url):
     expect(html).to_have_attribute("data-theme", "light")
     expect(app.locator("nav button.on")).to_have_css("color", "rgb(0, 150, 136)")
     expect(app.locator("body")).to_have_css("background-color", "rgb(250, 250, 250)")
+
+
+HA_APP_PAGE = """<!doctype html><html style="--primary-color: #03a9f4; --safe-area-inset-top: 20px; --safe-area-inset-bottom: 34px">
+<body style="margin: 0"><iframe src="./" style="position: fixed; left: 0; right: 0; bottom: 0; top: 56px;
+  width: 100%; height: calc(100% - 56px); border: 0"></iframe></body></html>"""
+
+
+def test_nav_keeps_clear_of_the_home_indicator_inside_home_assistant(open_page, base_url):
+    """env() is 0 inside the ingress iframe: the app takes the safe areas from HA's page, as far as
+    the frame overlaps them (here the bottom inset, but not the top one, which HA's toolbar covers)."""
+    pg = open_page()
+    pg.route(base_url + "ha-app", lambda route: route.fulfill(content_type="text/html", body=HA_APP_PAGE))
+    pg.goto(base_url + "ha-app")
+    app = pg.frame_locator("iframe")
+    expect(app.locator("nav")).to_have_css("padding-bottom", "34px")
+    html = app.locator("html")
+    assert html.evaluate("el => getComputedStyle(el).getPropertyValue('--safe-top')").strip() == "0px"
 
 
 def test_default_theme_outside_home_assistant(open_page):
@@ -1139,6 +1176,68 @@ def test_cooking_mode_keeps_ingredients_open_and_adjusts_timers(open_page, clien
     expect(pg.locator(".cook-ing")).not_to_have_attribute("open", "")
 
 
+
+
+SWIPE = """([from, to]) => {
+  const el = document.querySelector('.cook-step');
+  const y = el.getBoundingClientRect().top + 10;
+  const touch = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+  el.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(from)], changedTouches: [touch(from)], bubbles: true }));
+  el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(to)], bubbles: true }));
+}"""
+
+
+def test_swiping_changes_the_cooking_step(browser, base_url, open_page, client):
+    """Left for the next step, right for the one before; a short move is a tap (review UX-13)."""
+    client.post("/api/recipes", json={"title": "Nudeln", "servings": 2, "steps": ["Wasser kochen", "Nudeln rein", "Abgießen"],
+                                      "ingredients": [{"name": "Nudeln", "amount": 250, "unit": "g"}]})
+    context = browser.new_context(viewport=PHONE, has_touch=True)
+    try:
+        pg = open_page(context)
+        pg.locator(".tile", has_text="Alle Rezepte").click()
+        pg.locator(".card").click()
+        pg.click("dialog >> text=Kochmodus")
+        expect(pg.locator(".cook-step")).to_have_text("Wasser kochen")
+        pg.evaluate(SWIPE, [300, 120])
+        expect(pg.locator(".cook-step")).to_have_text("Nudeln rein")
+        pg.evaluate(SWIPE, [300, 280])  # too short
+        expect(pg.locator(".cook-step")).to_have_text("Nudeln rein")
+        pg.evaluate(SWIPE, [100, 300])
+        expect(pg.locator(".cook-step")).to_have_text("Wasser kochen")
+        pg.evaluate(SWIPE, [100, 300])  # the first step stays
+        expect(pg.locator(".cook-step")).to_have_text("Wasser kochen")
+    finally:
+        context.close()
+
+def test_cooking_timers_are_reported_to_the_server(open_page, client, monkeypatch):
+    """Inside HA the server fires an event when a timer ends, for a phone notification (decision 0062)."""
+    from app import timers
+    cook_timers = timers.CookTimers(lambda data: None)
+    monkeypatch.setattr(state, "cook_timers", cook_timers)
+    client.post("/api/recipes", json={"title": "Nudeln", "servings": 2, "steps": ["Nudeln 10 Minuten kochen"],
+                                      "ingredients": [{"name": "Nudeln", "amount": 250, "unit": "g"}]})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    pg.click("dialog >> text=Timer 10 Min.")
+    key = pg.evaluate("JSON.parse(localStorage.getItem('cookTimers'))[0].key")
+    deadline = time.monotonic() + 5
+    while cook_timers.running() != [key] and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert cook_timers.running() == [key]
+    timer = cook_timers.timers[key]
+    assert 590 <= timer.interval <= 600 and timer.args[1]["recipe"] == "Nudeln"
+    pg.click("#timerctl [aria-label='Fünf Minuten mehr']")
+    while cook_timers.timers.get(key) is timer and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert 890 <= cook_timers.timers[key].interval <= 900  # restarted with the new time
+    pg.click("#timerctl [aria-label^='Timer 10 Min. beenden']")
+    while cook_timers.running() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert cook_timers.running() == []
+    cook_timers.stop_all()
+
 def test_times_and_nutrition_in_the_recipe(open_page, client, monkeypatch):
     from app import importer
     rid = seed_recipe(client, "Linsensuppe")
@@ -1625,3 +1724,74 @@ def test_an_update_offers_a_reload(open_page, monkeypatch):
     pg.click("nav >> text=Planer")
     expect(pg.locator("#toast")).to_contain_text("Das Add-on wurde aktualisiert.")
     expect(pg.locator("#toast button")).to_have_text("Neu laden")
+
+
+# --- JavaScript logic, table-driven (decision 0063) --------------------------------------------------
+# Pure functions of the modules, called in a page of the running app: no build step, no Node, and one
+# browser page for a whole table instead of a user flow per case.
+
+CALL = """async ([module, fn, args]) => {
+  const result = (await import('./js/' + module))[fn](...args);
+  if (typeof result === 'number' && Number.isNaN(result)) return 'NaN';
+  return result?.constructor?.name === 'Safe' ? String(result) : result;
+}"""
+
+
+@pytest.fixture
+def js(browser, base_url):
+    context = browser.new_context()
+    pg = context.new_page()
+    errors = []
+    pg.on("pageerror", errors.append)
+    pg.route(base_url + "js-test", lambda route: route.fulfill(content_type="text/html", body="<!doctype html><title>JS</title>"))
+    pg.goto(base_url + "js-test")
+
+    def call(module, fn, *args):
+        return pg.evaluate(CALL, [module, fn, list(args)])
+    call.page = pg
+    yield call
+    context.close()
+    assert not errors
+
+
+def check_table(js, module, fn, cases):
+    wrong = [(args, want, got) for *args, want in cases if (got := js(module, fn, *args)) != want]
+    assert not wrong, wrong
+
+
+def test_js_amounts_and_formatting(js):
+    check_table(js, "format.js", "parseAmount", [
+        ("1,5", 1.5), ("1.5", 1.5), ("1/2", 0.5), ("1 / 4", 0.25), (" 3 ", 3), ("", None), ("2 Stück", "NaN")])
+    check_table(js, "format.js", "fmt", [
+        (1500, "g", "1,5 kg"), (999, "g", "999 g"), (2500, "ml", "2,5 l"), (None, "g", "n.B."), (0.25, "TL", "0,3 TL"), (3, None, "3")])
+    check_table(js, "format.js", "minutes", [(75, "1 Std. 15 Min."), (60, "1 Std."), (45, "45 Min."), (0, "0 Min.")])
+
+
+def test_js_html_escapes_what_it_puts_in(js):
+    check_table(js, "format.js", "html", [
+        (["<b>", "</b>"], '<i>&"', "<b>&lt;i&gt;&amp;&quot;</b>"),
+        (["<b>", "</b>"], ["a<", "b"], "<b>a&lt;b</b>"),
+        (["<b>", "</b>"], None, "<b></b>"),
+        (["<b>", "</b>"], False, "<b></b>"),
+        (["<b>", "</b>"], 0, "<b>0</b>"),
+    ])
+
+
+def test_js_shopping_queue_applies_to_the_cached_list(js):
+    """The offline queue on top of the last server state (decision 0010): checks by name and unit
+    (case and ß/ss ignored), added items, "clear checked" and its undo."""
+    js.page.evaluate("""() => {
+      localStorage.setItem('meal_planner.shop', JSON.stringify({recipes: [], items: [
+        {id: 1, name: 'Milch', unit: 'l', checked: 0}, {id: 2, name: 'Weißwein', unit: 'ml', checked: 0},
+        {id: 3, name: 'Milch', unit: null, checked: 0}]}));
+      localStorage.setItem('meal_planner.queue', JSON.stringify([
+        {k: 'check', name: 'milch ', unit: 'l', checked: true},
+        {k: 'check', name: 'WEISSWEIN', unit: 'ml', checked: true},
+        {k: 'add', name: 'Brot'},
+        {k: 'clear'},
+        {k: 'restore', items: [{id: 1, name: 'Milch', unit: 'l', checked: 1}, {id: 3, name: 'Milch', unit: null, checked: 0}]},
+      ]));
+    }""")
+    items = js("shopping-store.js", "current")["data"]["items"]
+    assert [(i["name"], i["unit"], i["checked"], i.get("pending")) for i in items] == [
+        ("Milch", None, 0, None), ("Brot", None, 0, 1), ("Milch", "l", 1, 1)]  # the unchecked Milch wasn't cleared: not restored twice

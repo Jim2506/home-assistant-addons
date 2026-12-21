@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from app.db import q, run
 from app.models import MEALS
 from app.shopping import excluded_json, pantry_names, rebuild_list
+from app.names import name_key
 
 # Within a day: Frühstück, Mittag, Abend, then entries without a slot.
 MEAL_ORDER = "CASE p.meal " + " ".join(f"WHEN '{m}' THEN {n}" for n, m in enumerate(MEALS)) + f" ELSE {len(MEALS)} END"
@@ -51,8 +52,8 @@ def set_thaw(c, pid, names, old):
     listed = run(c, "SELECT id,recipe_id,excluded FROM shopping_recipes WHERE plan_id=?", pid)
     if not listed:
         return
-    keys, staples = {n.casefold() for n in names}, pantry_names(c)
-    unmarked = {n.casefold() for n in old} - keys - set(staples)
+    keys, staples = {name_key(n) for n in names}, pantry_names(c)
+    unmarked = {name_key(n) for n in old} - keys - set(staples)
     excluded = [k for k in json.loads(listed[0]["excluded"] or "[]") if k not in unmarked] + sorted(keys)
     run(c, "UPDATE shopping_recipes SET excluded=? WHERE id=?", excluded_json(c, None, excluded), listed[0]["id"])
     rebuild_list(c)

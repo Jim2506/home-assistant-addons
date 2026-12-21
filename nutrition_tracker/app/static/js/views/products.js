@@ -46,7 +46,7 @@ registerView('prod', async () => {
       <button class="btn" data-act="scanProduct">${icon('barcode')}Produkt scannen</button>
       <button class="btn secondary" data-act="newProduct">${icon('plus')}Von Hand</button>
     </div>
-    ${products.length > 6 ? html`<div class="search">${icon('search')}<input id="pq" type="search" aria-label="Produkte filtern" placeholder="Produkte filtern …" value="${filter}" data-input="filterProducts"></div>` : ''}
+    ${products.length > 6 ? html`<div class="search">${icon('search')}<input enterkeyhint="search" id="pq" type="search" aria-label="Produkte filtern" placeholder="Produkte filtern …" value="${filter}" data-input="filterProducts"></div>` : ''}
     <div id="pl">${productRows()}</div>`;
 }, 'profile');
 
@@ -122,7 +122,7 @@ export async function scanDialog(onProduct = null, onUnknownOffline = null) {
     <label class="btn secondary">${icon('camera')}${live ? 'Foto vom Strichcode' : 'Strichcode fotografieren'}
       <input type="file" accept="image/*" capture="environment" hidden data-change="barcodePhoto"></label>
     <label>EAN-Nummer (unter dem Strichcode)
-      <span class="input-row"><input id="se" inputmode="numeric" autocomplete="off" data-enter="eanEntered">
+      <span class="input-row"><input enterkeyhint="done" id="se" inputmode="numeric" autocomplete="off" data-enter="eanEntered">
       <button class="btn secondary" data-act="eanEntered">Suchen</button></span></label>
     <p class="err" id="sm" role="status"></p>
     <button class="chip" data-act="productWithoutCode">${icon('camera')}Kein Strichcode? Packung fotografieren</button>

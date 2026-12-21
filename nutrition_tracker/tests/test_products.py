@@ -80,5 +80,6 @@ def test_an_estimate_is_repaired():
     d = llm.food_draft({"known": True, "name": "x" * 1000, "kcal": "130,5", "protein": "viel", "fat": -1, "piece_grams": "abc",
                         "portions": {"name": "Portion"}, "extra": [1]})
     assert (d["name"], d["kcal"], d["protein"], d["fat"], d["piece_grams"], d["portions"]) == ("x" * 200, 130.5, None, None, None, [])
-    d = llm.food_draft({"known": True, "name": "Reis", "kcal": 130, "portions": [None, {"name": 5, "grams": 10}, {"name": "x" * 500, "grams": "150"}]})
+    d = llm.food_draft({"known": True, "name": "Reis", "kcal": 130,
+                        "portions": [None, {"name": 5, "grams": 10}, {"name": "x" * 500, "grams": "150"}]})
     assert d["portions"] == [{"name": "x" * 200, "grams": 150}]

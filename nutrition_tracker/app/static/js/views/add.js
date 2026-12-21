@@ -229,7 +229,7 @@ function parkDialog(ean) {
   openDialog(html`
     <h3>Unbekanntes Produkt</h3>
     <p class="mut">EAN ${ean} ist nicht auf dem Handy, und ohne Verbindung lässt es sich nicht nachschlagen. Die Menge wird gemerkt; sobald Home Assistant erreichbar ist, wird das Produkt bei Open Food Facts gesucht und eingetragen.</p>
-    <label>Menge (g)<input id="pa" inputmode="decimal" autocomplete="off" value="100" data-enter="parkEntry"></label>
+    <label>Menge (g)<input enterkeyhint="done" id="pa" inputmode="decimal" autocomplete="off" value="100" data-enter="parkEntry"></label>
     ${whenFields(ctx.slot, ctx.day === today() ? nowTime() : defaultTime(ctx.slot))}
     <p class="err" id="fm" role="status"></p>
     <div class="actions sticky">
@@ -318,7 +318,7 @@ export function amountForm({ product = null, recipe = null, entry = null }) {
     <small class="mut">${about}</small>
     ${isNew && ctx.day !== today() ? html`<p class="mut small-print">Für ${dayLabel(ctx.day)}</p>` : ''}
     <div class="two amount">
-      <label>Menge<input id="fa" inputmode="decimal" autocomplete="off" value="${num(current.amount)}" data-input="amountChanged" data-enter="saveEntry"></label>
+      <label>Menge<input enterkeyhint="done" id="fa" inputmode="decimal" autocomplete="off" value="${num(current.amount)}" data-input="amountChanged" data-enter="saveEntry"></label>
       <label>Einheit<select id="fu" data-change="amountChanged">${unitOptions(basis, isRecipe).map(([k, label]) => html`<option value="${k}" ${k === unitKey ? html`selected` : ''}>${label}</option>`)}</select></label>
     </div>
     <div class="values" id="fv"></div>

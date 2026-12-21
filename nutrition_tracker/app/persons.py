@@ -1,10 +1,12 @@
 """Persons (decision 0038): the HA users that open the tracker, as a FastAPI dependency.
 
 HA's ingress sends the logged-in user; the Supervisor sets these headers itself and drops ones the
-browser sends. Inside HA only ingress requests get here (only_ingress), so they can be trusted. Without them (local development, tests without headers) everything belongs to one
-local person.
+browser sends. Inside HA only ingress requests get here (only_ingress), so they can be trusted. Without
+them (local development, tests without headers) everything belongs to one local person.
 """
-from datetime import datetime
+import logging
+import os
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -12,7 +14,9 @@ from fastapi import Depends, Request
 from app.db import q
 
 LOCAL_PERSON = ("local", "Ich")
-seen = {}  # person id -> name as last stored, so a request doesn't write the person every time
+seen = {}  # person id -> (name, day) as last stored: the person is written when the name changes, once a day else
+log = logging.getLogger("nutrition_tracker.persons")
+warned = set()  # the first path that came without user headers inside HA: warned once
 
 
 def person(request: Request):
@@ -21,12 +25,17 @@ def person(request: Request):
     identified = bool(uid)
     if not uid:
         uid, name = LOCAL_PERSON
+        if os.environ.get("SUPERVISOR_TOKEN") and not warned:
+            # Inside HA ingress always sends the user; without it everyone would share one diary (decision 0063).
+            warned.add(request.url.path)
+            log.warning("request without Home Assistant user headers: it goes to the shared person %r", name)
     name = name[:100] or "Unbekannt"
-    if seen.get(uid) != name:
+    today = date.today().isoformat()
+    if seen.get(uid) != (name, today):
         now = datetime.now().isoformat(timespec="seconds")
         q("INSERT INTO persons(id,name,first_seen,last_seen) VALUES(?,?,?,?) "
           "ON CONFLICT(id) DO UPDATE SET name=excluded.name, last_seen=excluded.last_seen", uid, name, now, now)
-        seen[uid] = name
+        seen[uid] = (name, today)
     return {"id": uid, "name": name, "identified": identified}
 
 

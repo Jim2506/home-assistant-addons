@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from app.db import q, run, tx
 from app.models import RecipeIn
 from app.nutrition import with_nutrition
+from app.names import name_key
 
 
 def parse_recipe(r):
@@ -50,8 +51,8 @@ def known_ingredient_names():
     for row in q("SELECT ingredients FROM recipes"):
         counts.update(i["name"].strip() for i in json.loads(row["ingredients"]) if i.get("name", "").strip())
     best = {}
-    for name, n in counts.most_common():
-        best.setdefault(name.casefold(), name)
+    for name, _ in counts.most_common():
+        best.setdefault(name_key(name), name)
     return list(best.values())
 
 
@@ -70,7 +71,7 @@ def ingredient_list():
             name = (i.get("name") or "").strip()
             if not name:
                 continue
-            key = name.casefold()
+            key = name_key(name)
             names.setdefault(key, Counter())[name] += 1
             recipes.setdefault(key, set()).add(rid)
             categories.setdefault(key, Counter())[i.get("category") or "Sonstiges"] += 1

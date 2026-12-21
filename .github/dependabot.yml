@@ -17,7 +17,14 @@ updates:
     groups:
       python:
         patterns: ["*"]
+  - package-ecosystem: pip  # ruff for the lint job
+    directory: /tools
+    schedule:
+      interval: weekly
+  # Actions are pinned by commit SHA with the version as a comment; Dependabot updates both (decision 0061).
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+# The base image is not here: build.yaml pins a dated release of HA's image, which the docker ecosystem
+# neither reads nor orders; tools/check_base_image.py in the weekly audit workflow watches it (0061).

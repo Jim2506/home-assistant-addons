@@ -1,4 +1,4 @@
-"""The shared database module (app/db.py, decisions 0025, 0045, 0049): migrations with their own tables,
+"""The shared database module (app/db.py, decisions 0025, 0045, 0049, 0063): migrations with their own tables,
 independent of either add-on's schema. The same file in both add-ons (tests/test_shared.py)."""
 import sqlite3
 
@@ -84,8 +84,59 @@ def test_ids_are_not_given_twice_after_autoincrement(path):
 
 def test_immediate_transactions_and_rollback(path):
     db.create(SCHEMA, STEPS, "things")
-    with pytest.raises(ValueError):
-        with db.tx(immediate=True) as c:
-            db.run(c, "INSERT INTO things(name) VALUES('weg')")
-            raise ValueError
+    with pytest.raises(ValueError), db.tx(immediate=True) as c:
+        db.run(c, "INSERT INTO things(name) VALUES('weg')")
+        raise ValueError
     assert db.q("SELECT count(*) AS n FROM things") == [{"n": 0}]
+
+
+def test_only_the_newest_migration_backups_are_kept(path):
+    for n in (1, 2, 3, 10):
+        (path.parent / f"shared.db.before-v{n}.bak").write_bytes(b"old")
+    (path.parent / "other.db.before-v1.bak").write_bytes(b"not ours")
+    db.prune_backups()
+    assert sorted(p.name for p in path.parent.glob("*.bak")) == ["other.db.before-v1.bak", "shared.db.before-v10.bak",
+                                                                 "shared.db.before-v3.bak"]
+
+
+def test_a_migration_prunes_old_backups(path):
+    db.create(SCHEMA, STEPS[:1], "things")
+    db.q("INSERT INTO things(name, size) VALUES('Topf', 3)")
+    (path.parent / "shared.db.before-v0.bak").write_bytes(b"old")
+    (path.parent / "shared.db.before-v1.bak").write_bytes(b"old")
+    db.create(SCHEMA, STEPS, "things")
+    assert sorted(p.name for p in path.parent.glob("*.bak")) == ["shared.db.before-v1.bak", "shared.db.before-v2.bak"]
+
+
+def test_the_database_runs_in_wal_mode_with_foreign_keys(path):
+    db.create(SCHEMA, STEPS, "things")
+    assert db.q("PRAGMA journal_mode")[0]["journal_mode"] == "wal"
+    assert db.q("PRAGMA foreign_keys")[0]["foreign_keys"] == 1
+
+
+def test_a_nested_transaction_joins_the_outer_one(path):
+    """q() and tx() inside a tx() use its connection: no second connection waiting for the first one's lock."""
+    db.create(SCHEMA, STEPS, "things")
+    with db.tx(immediate=True) as c:
+        db.run(c, "INSERT INTO things(name) VALUES('Topf')")
+        assert db.q("SELECT name FROM things") == [{"name": "Topf"}]  # sees the outer, uncommitted row
+        with db.tx(immediate=True) as inner:
+            assert inner is c
+            db.run(inner, "INSERT INTO things(name) VALUES('Pfanne')")
+        db.q("INSERT INTO things(name) VALUES('Sieb')")
+    assert [r["name"] for r in db.q("SELECT name FROM things ORDER BY id")] == ["Topf", "Pfanne", "Sieb"]
+
+
+def test_an_error_in_a_nested_transaction_undoes_only_its_part(path):
+    db.create(SCHEMA, STEPS, "things")
+    with db.tx() as c:
+        db.run(c, "INSERT INTO things(name) VALUES('Topf')")
+        with pytest.raises(ValueError), db.tx() as inner:
+            db.run(inner, "INSERT INTO things(name) VALUES('Pfanne')")
+            raise ValueError
+    assert db.q("SELECT name FROM things") == [{"name": "Topf"}]
+    with pytest.raises(ValueError), db.tx() as c:
+        db.run(c, "INSERT INTO things(name) VALUES('Sieb')")
+        db.q("INSERT INTO things(name) VALUES('Kelle')")
+        raise ValueError
+    assert db.q("SELECT name FROM things") == [{"name": "Topf"}]  # the outer error undoes the joined q() too

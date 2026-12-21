@@ -1,6 +1,6 @@
 # Home Assistant's Python base image (Alpine, s6-overlay as init); build.yaml names it per architecture,
 # the default is for a plain docker build (CI, local). Decision 0056.
-ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base-python:3.14-alpine3.24
+ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base-python:3.14-alpine3.24-2026.11.1
 FROM ${BUILD_FROM}
 ARG BUILD_ARCH=amd64
 ARG BUILD_VERSION=dev
@@ -11,9 +11,11 @@ ENV PIP_ROOT_USER_ACTION=ignore PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 COPY requirements.txt .
 # Every package pinned and hashed (decision 0047); yt-dlp unpinned on purpose and kept current at
-# runtime (decisions 0021, 0024), so it is installed on its own, outside the hash check.
+# runtime (decisions 0021, 0024), so it is installed on its own, outside the hash check, and like
+# the runtime update only in a release that is three days old, from PyPI alone (HA's wheel index has
+# no upload times; decision 0063).
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
- && pip install --no-cache-dir yt-dlp
+ && pip install --isolated --root-user-action=ignore --no-cache-dir --uploaded-prior-to=P3D yt-dlp
 COPY app ./app
 # Docker's health check replaces config.yaml's watchdog (decision 0059): with the add-on's watchdog
 # switched on, the Supervisor restarts it when api/health stops answering.

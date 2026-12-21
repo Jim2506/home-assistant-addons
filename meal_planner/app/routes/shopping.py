@@ -7,8 +7,9 @@ import json
 from fastapi import APIRouter, HTTPException
 
 from app import importer
-from app.db import q, run, tx
-from app.models import CheckByKeyIn, CheckIn, ItemIn, ListRecipeIn, ListServingsIn, PantryIn, RangeIn, RestoreIn
+from app.db import run, tx
+from app.models import CheckByKeyIn, ItemIn, ListRecipeIn, ListServingsIn, PantryIn, RangeIn, RestoreIn
+from app.names import name_key
 from app.shopping import (CAT_ORDER, FREQUENT_LIMIT, FREQUENT_MIN, ITEM_COLUMNS, LIST_RECIPE_COLUMNS, excluded_json,
                           pantry_list, pantry_names, rebuild_list, remember_manual, removed_recipes)
 
@@ -30,9 +31,9 @@ def shopping():
         items = run(c, "SELECT id,name,amount,unit,category,note,to_taste,checked,manual FROM shopping WHERE cleared=0")
         staples = pantry_names(c)
         history = run(c, "SELECT key,name FROM manual_history WHERE count>=? ORDER BY count DESC, name", FREQUENT_MIN)
-    on_list = {i["name"].strip().casefold() for i in items}
+    on_list = {name_key(i["name"]) for i in items}
     frequent = [h["name"] for h in history if h["key"] not in on_list][:FREQUENT_LIMIT]
-    items.sort(key=lambda i: (i["checked"], CAT_ORDER.get(i["category"], len(CAT_ORDER)), i["name"].lower()))
+    items.sort(key=lambda i: (i["checked"], CAT_ORDER.get(i["category"], len(CAT_ORDER)), name_key(i["name"])))
     reminder = {}
     for r in recipes_on_list:
         r["excluded"] = json.loads(r["excluded"] or "[]")
@@ -76,7 +77,8 @@ def add_list_range(b: RangeIn):
     pantry staples. Leftover entries are skipped: their cook day buys for them."""
     with tx() as c:
         entries = run(c, "SELECT p.id,p.recipe_id,p.servings,p.thaw FROM plan p WHERE p.day>=? AND p.day<? "
-                         "AND p.recipe_id IS NOT NULL AND p.leftover_of IS NULL AND NOT EXISTS (SELECT 1 FROM shopping_recipes s WHERE s.plan_id=p.id)",
+                         "AND p.recipe_id IS NOT NULL AND p.leftover_of IS NULL "
+                         "AND NOT EXISTS (SELECT 1 FROM shopping_recipes s WHERE s.plan_id=p.id)",
                       b.start.isoformat(), b.end.isoformat())
         ids = [run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(?,?,?,?)",
                    p["id"], p["recipe_id"], p["servings"], excluded_json(c, p["recipe_id"], None, p["thaw"]))
@@ -113,9 +115,9 @@ def pantry():
 def set_pantry(b: PantryIn):
     with tx() as c:
         if b.have:
-            run(c, "INSERT OR REPLACE INTO pantry(key,name) VALUES(?,?)", b.name.casefold(), b.name)
+            run(c, "INSERT OR REPLACE INTO pantry(key,name) VALUES(?,?)", name_key(b.name), b.name)
         else:
-            run(c, "DELETE FROM pantry WHERE key=?", b.name.casefold())
+            run(c, "DELETE FROM pantry WHERE key=?", name_key(b.name))
     return pantry_list()
 
 
@@ -194,15 +196,9 @@ def clear_list():
 def check_by_key(b: CheckByKeyIn):
     """Used by the frontend's offline queue (decision 0010). Case-insensitive name match,
     exact unit match; updating nothing is not an error (item may be gone meanwhile)."""
-    key = b.name.casefold()
+    key = name_key(b.name)
     with tx() as c:
         rows = run(c, "SELECT id,name FROM shopping WHERE unit IS ?", b.unit or None)
-        ids = [r["id"] for r in rows if r["name"].strip().casefold() == key]
+        ids = [r["id"] for r in rows if name_key(r["name"]) == key]
         c.executemany("UPDATE shopping SET checked=? WHERE id=?", [(int(b.checked), i) for i in ids])
     return {"updated": len(ids)}
-
-
-@router.patch("/api/shopping/{iid}")
-def check(iid: int, b: CheckIn):
-    q("UPDATE shopping SET checked=? WHERE id=?", int(b.checked), iid)
-    return {"ok": True}

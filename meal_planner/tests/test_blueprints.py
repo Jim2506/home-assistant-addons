@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from app import ha_sensors
+from app import ha_sensors, timers
 
 BLUEPRINTS = sorted((Path(__file__).parents[2] / "blueprints" / "automation" / "essensplaner").glob("*.yaml"))  # the tracker tests its own
 REPO = "https://github.com/Jim2506/home-assistant-addons/blob/main/"
@@ -34,7 +34,7 @@ def inputs_used(node):
 
 
 def test_there_are_blueprints():
-    assert {p.name for p in BLUEPRINTS} == {"heute.yaml", "auftauen.yaml"}
+    assert {p.name for p in BLUEPRINTS} == {"heute.yaml", "auftauen.yaml", "timer.yaml"}
 
 
 @pytest.mark.parametrize("path", BLUEPRINTS, ids=lambda p: p.name)
@@ -51,7 +51,7 @@ def test_blueprint_is_complete(path):
             assert selector["device"]["filter"] == [{"integration": "mobile_app"}]
 
 
-@pytest.mark.parametrize("path", BLUEPRINTS, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", [p for p in BLUEPRINTS if p.name != "timer.yaml"], ids=lambda p: p.name)
 def test_blueprint_uses_the_add_ons_sensors(path):
     text = path.read_text(encoding="utf-8")
     sensors = {f"sensor.essensplaner_{key}" for key, _ in ha_sensors.DAYS}
@@ -59,3 +59,10 @@ def test_blueprint_uses_the_add_ons_sensors(path):
     assert used and used <= sensors
     attributes = set(re.findall(r"state_attr\('sensor\.essensplaner_\w+', '(\w+)'\)", text))
     assert attributes <= {"meals", "count", "frozen", "meat_fish", "thaw", "date"}
+
+
+def test_the_timer_blueprint_listens_to_the_add_ons_event():
+    doc = yaml.load((BLUEPRINTS[0].parent / "timer.yaml").read_text(encoding="utf-8"), Loader=Loader)
+    assert doc["triggers"] == [{"trigger": "event", "event_type": timers.EVENT}]
+    message = doc["actions"][0]["message"]
+    assert set(re.findall(r"trigger\.event\.data\.(\w+)", message)) <= {"label", "recipe", "user_id", "user_name"}

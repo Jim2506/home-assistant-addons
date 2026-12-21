@@ -139,10 +139,10 @@ def move_products():
             r.raise_for_status()
             ids |= r.json()["ids"]
         with tx() as c:
-            for l in run(c, "SELECT * FROM ingredient_products"):
-                if str(l["product_id"]) in ids:
+            for row in run(c, "SELECT * FROM ingredient_products"):
+                if str(row["product_id"]) in ids:
                     run(c, "INSERT OR REPLACE INTO tracker_products(key,name,product_id) VALUES(?,?,?)",
-                        l["key"], l["name"], ids[str(l["product_id"])])
+                        row["key"], row["name"], ids[str(row["product_id"])])
             run(c, "INSERT OR REPLACE INTO settings(key,value) VALUES('products_moved',?)", date.today().isoformat())
         state.tracker_products.changed()
         logging.getLogger("meal_planner.link").info("%d products moved to the Ernährungstagebuch", len(own))

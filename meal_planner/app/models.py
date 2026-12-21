@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app import importer, products
+from app.names import name_key
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -21,8 +22,8 @@ def unique_names(names):
     """Without empty names and case-insensitive duplicates, first spelling kept."""
     seen, result = set(), []
     for n in names:
-        if n and n.casefold() not in seen:
-            seen.add(n.casefold())
+        if n and name_key(n) not in seen:
+            seen.add(name_key(n))
             result.append(n)
     return result
 
@@ -109,6 +110,13 @@ class NotesIn(BaseModel):
     notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
 
 
+class TimerIn(BaseModel):
+    """A cooking timer the browser started (decision 0062)."""
+    seconds: int = Field(ge=1, le=24 * 3600)
+    label: str = Field(min_length=1, max_length=40)
+    recipe: str = Field("", max_length=200)
+
+
 class RatingIn(BaseModel):
     rating: int | None = Field(None, ge=1, le=5)  # None removes the rating
 
@@ -172,10 +180,6 @@ class RangeIn(BaseModel):
 
 class ItemIn(BaseModel):
     name: str = Field(max_length=200)
-
-
-class CheckIn(BaseModel):
-    checked: bool
 
 
 class RestoreRecipeIn(BaseModel):
@@ -316,14 +320,17 @@ class BackupIn(BaseModel):
 
 # German labels for validation errors; FastAPI's default messages are English.
 FIELD_LABELS = {
+    "seconds": "Dauer", "label": "Bezeichnung", "recipe": "Rezept",
     "title": "Titel", "servings": "Portionen", "collection": "Sammlung", "source_url": "Quelle",
     "ingredients": "Zutaten", "steps": "Zubereitung", "name": "Name", "amount": "Menge", "unit": "Einheit",
     "note": "Hinweis", "category": "Kategorie", "day": "Datum", "recipe_id": "Rezept", "plan_id": "Planeintrag",
     "start": "Start", "end": "Ende", "days": "Tage", "checked": "Abgehakt", "url": "Link", "caption": "Text",
     "names": "Zutaten", "target": "Neuer Name", "rating": "Bewertung", "prep": "Zubereitungshinweis",
     "tags": "Schlagwörter", "force": "Trotzdem importieren", "meal_prep": "Meal Prep",
-    "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen", "facts": "Zeiten und Nährwerte", "prep_minutes": "Arbeitszeit",
-    "cook_minutes": "Koch-/Backzeit", "kcal": "kcal", "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett", "excluded": "Weggelassene Zutaten", "have": "Vorrat", "recipes": "Rezepte",
+    "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen",
+    "facts": "Zeiten und Nährwerte", "prep_minutes": "Arbeitszeit", "cook_minutes": "Koch-/Backzeit", "kcal": "kcal",
+    "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett", "excluded": "Weggelassene Zutaten", "have": "Vorrat",
+    "recipes": "Rezepte",
     "format": "Format", "ean": "EAN", "brand": "Marke", "quantity": "Füllmenge", "package_grams": "Packungsgewicht",
     "piece_grams": "Gewicht pro Stück", "saturated_fat": "Gesättigte Fettsäuren", "sugar": "Zucker",
     "fiber": "Ballaststoffe", "salt": "Salz", "portions": "Portionen", "grams": "Gramm", "image_url": "Bild",

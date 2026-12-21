@@ -50,6 +50,17 @@ def test_fits_home_assistant():
         assert (ADDON / name).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 
 
+def test_one_repository_address_everywhere():
+    """repository.yaml, config.yaml, the README's "add repository" button and the blueprints' source_url
+    name the same GitHub repository; rename the remote and all of them must follow (review REPO-7)."""
+    from urllib.parse import quote
+    repo = re.search(r"^url: (\S+)$", (ADDON.parent / "repository.yaml").read_text(encoding="utf-8"), re.M)[1]
+    assert re.search(r"^url: (\S+)$", (ADDON / "config.yaml").read_text(encoding="utf-8"), re.M)[1] == repo
+    assert f"repository_url={quote(repo, safe='')}" in (ADDON.parent / "README.md").read_text(encoding="utf-8")
+    for blueprint in (ADDON.parent / "blueprints").rglob("*.yaml"):
+        assert f"source_url: {repo}/blob/main/" in blueprint.read_text(encoding="utf-8"), blueprint
+
+
 def test_slug_never_changes():
     """HA ties /data (the database) to the slug: a new slug loses everything."""
     assert re.search(r"^slug: meal_planner$", (ADDON / "config.yaml").read_text(encoding="utf-8"), re.M)
@@ -65,15 +76,19 @@ def pins(name):
 
 
 def test_lock_files_match_their_inputs():
-    """requirements.txt and requirements-dev.txt are generated from the *.in files (decision 0047);
-    after changing a pin there, run tools/lock-requirements.sh."""
-    image, dev = pins("requirements.txt"), pins("requirements-dev.txt")
+    """requirements.txt, requirements-dev.txt and requirements-ui.txt are generated from the *.in files
+    (decisions 0047, 0061); after changing a pin there, run tools/lock-requirements.sh."""
+    image, dev, ui = pins("requirements.txt"), pins("requirements-dev.txt"), pins("requirements-ui.txt")
     for source, locked, target in (("requirements.in", image, "requirements.txt"),
-                                   ("requirements-dev.in", dev, "requirements-dev.txt")):
+                                   ("requirements-dev.in", dev, "requirements-dev.txt"),
+                                   ("requirements-ui.in", ui, "requirements-ui.txt")):
         stale = {p: v for p, v in pins(source).items() if locked.get(p) != v}
         assert not stale, f"{target} doesn't match {source} for {stale}: run tools/lock-requirements.sh"
     differ = {p: (v, dev.get(p)) for p, v in image.items() if dev.get(p) != v}
     assert not differ, f"tests would run other versions than the image: {differ}"
+    differ = {p: (v, ui.get(p)) for p, v in dev.items() if ui.get(p) != v}
+    assert not differ, f"browser tests would run other versions than the offline tests: {differ}"
+    assert "playwright" not in dev  # the offline tests don't need it (review REPO-6)
 
 
 def test_image_installs_only_hashed_packages():
@@ -93,6 +108,10 @@ def test_built_on_home_assistants_base_image():
     assert sorted(build) == sorted(arches)
     tag = build["amd64"].removeprefix("ghcr.io/home-assistant/amd64-base-python:")
     assert all(image == f"ghcr.io/home-assistant/{arch}-base-python:{tag}" for arch, image in build.items())
+    # A dated release, not the tag HA moves with every release (decision 0061); both add-ons on the same one.
+    assert re.fullmatch(r"\d+\.\d+-alpine\d+\.\d+-\d{4}\.\d+\.\d+", tag), tag
+    other = "nutrition_tracker" if slug == "meal_planner" else "meal_planner"
+    assert build["amd64"] in (ADDON.parent / other / "build.yaml").read_text(encoding="utf-8")
     dockerfile = (ADDON / "Dockerfile").read_text(encoding="utf-8")
     assert f"ARG BUILD_FROM={build['amd64']}\n" in dockerfile and 'LABEL io.hass.type="addon"' in dockerfile
     assert build["amd64"] in (ADDON.parent / "tools" / "lock-requirements.sh").read_text(encoding="utf-8")

@@ -68,7 +68,7 @@ function quickEntry(r, label, unit) {
     <div class="quick-measure">
       <span>Heute</span>
       <button class="icon-btn" data-act="stepMeasure" data-dir="-1" aria-label="Weniger">${icon('minus')}</button>
-      <input id="mv" inputmode="decimal" autocomplete="off" value="${start == null ? '' : dec(start)}" placeholder="${unit}" aria-label="${label} heute in ${unit}" data-enter="saveToday">
+      <input enterkeyhint="done" id="mv" inputmode="decimal" autocomplete="off" value="${start == null ? '' : dec(start)}" placeholder="${unit}" aria-label="${label} heute in ${unit}" data-enter="saveToday">
       <button class="icon-btn" data-act="stepMeasure" data-dir="1" aria-label="Mehr">${icon('plus')}</button>
       <button class="btn" data-act="saveToday">${todays == null ? 'Eintragen' : 'Ändern'}</button>
     </div>`;
@@ -170,7 +170,7 @@ function measureDialog(day, value) {
     <h3>${label}</h3>
     <div class="two">
       <label>Tag<input id="md" type="date" value="${day}" max="${today()}"></label>
-      <label>${label} (${unit})<input id="mx" inputmode="decimal" autocomplete="off" value="${value == null ? '' : dec(value)}" data-enter="saveMeasureDialog"></label>
+      <label>${label} (${unit})<input enterkeyhint="done" id="mx" inputmode="decimal" autocomplete="off" value="${value == null ? '' : dec(value)}" data-enter="saveMeasureDialog"></label>
     </div>
     <p class="err" id="mm" role="status"></p>
     <div class="actions sticky">

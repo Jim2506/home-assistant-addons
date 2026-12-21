@@ -1,7 +1,8 @@
 // Cooking mode: one step at a time in large type, full screen, and the screen stays on
 // (Screen Wake Lock API, where the browser offers it: secure context, not every webview).
 // Durations in a step ("20 Minuten köcheln") become timer buttons (decision 0030); timers are
-// kept on the device and survive a reload (decision 0032).
+// kept on the device and survive a reload (decision 0032). The server learns of each timer too and fires an
+// HA event when it ends, for a notification while the page is closed (decision 0062).
 import { api } from '../api.js';
 import { $, on, openDialog, toast } from '../core.js';
 import { fmt, html } from '../format.js';
@@ -128,14 +129,21 @@ const runTimers = () => {
   ticker ||= setInterval(tick, 1000);
   tick();
 };
+// The server's copy of a timer (decision 0062). Best effort: offline or outside HA the page still rings.
+const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
+const report = (t) => api(`timers/${t.key}`, 'PUT', { seconds: Math.max(1, left(t)), label: t.label, recipe: t.recipe || '' }).catch(() => {});
+const unreport = (t) => t?.key && api(`timers/${t.key}`, 'DELETE').catch(() => {});
 on('startTimer', (el) => {
   unlockAudio();
-  timers.push({ id: nextTimer++, label: el.dataset.label, end: Date.now() + el.dataset.seconds * 1000 });
+  const t = { id: nextTimer++, key: newKey(), label: el.dataset.label, recipe: el.dataset.recipe, end: Date.now() + el.dataset.seconds * 1000 };
+  timers.push(t);
   saveTimers();
   renderTimers();
   runTimers();
+  report(t);
 });
 on('stopTimer', (el) => {
+  unreport(timers.find((t) => t.id === +el.dataset.id));
   timers = timers.filter((t) => t.id !== +el.dataset.id);
   saveTimers();
   renderTimers();
@@ -150,6 +158,7 @@ on('adjustTimer', (el) => {
   t.end = Math.max(t.end + +el.dataset.delta * 1000, Date.now() + MIN_LEFT_MS);
   saveTimers();
   tick();
+  if (t.key) report(t);
 });
 // Timers from before a reload; also when the add-on page was in the background meanwhile.
 if (timers.length) {
@@ -189,7 +198,7 @@ function show() {
     ${r.notes ? html`<p class="notice">${icon('note')}<span>${r.notes}</span></p>` : ''}
     <p class="cook-step" aria-live="polite">${r.steps[step]}</p>
     <div class="chips">${durations(r.steps[step]).map((d) => html`
-      <button class="chip" data-act="startTimer" data-seconds="${d.seconds}" data-label="${d.label}">${icon('timer')}Timer ${d.label}</button>`)}</div>
+      <button class="chip" data-act="startTimer" data-seconds="${d.seconds}" data-label="${d.label}" data-recipe="${r.title}">${icon('timer')}Timer ${d.label}</button>`)}</div>
     <div id="timerctl" class="timer-ctl">${timerRows()}</div>
     <details class="cook-ing" ${cook.ingredientsOpen ? html`open` : ''}><summary>Zutaten für ${servings} Portionen</summary>
       <ul class="ingredients">${r.ingredients.map((i) => html`
@@ -208,17 +217,37 @@ function show() {
 
 on('cook', async (el) => {
   const r = await api('recipes/' + el.dataset.id);
-  if (!r.steps.length) return;
+  if (!r.steps.length) return toast('Dieses Rezept hat keine Schritte.');
   cook = { r, servings: +el.dataset.servings || r.servings, step: 0, linked: await trackerLinked() };
   show();
   await keepAwake();
   $('#dlg').addEventListener('close', letSleep, { once: true });
 });
-on('cookStep', (el) => {
+function goStep(delta) {
+  const step = Math.min(cook.r.steps.length - 1, Math.max(0, cook.step + delta));
+  if (step === cook.step) return;
   cook.ingredientsOpen = !!$('.cook-ing')?.open; // stays open on the next step
-  cook.step = Math.min(cook.r.steps.length - 1, Math.max(0, cook.step + +el.dataset.delta));
+  cook.step = step;
   show();
-});
+}
+on('cookStep', (el) => goStep(+el.dataset.delta));
+// Swiping left or right changes the step, like turning a page (review UX-13); taps, vertical scrolling and
+// the controls (timers, ingredients, buttons) stay as they are.
+const SWIPE_PX = 60;
+let swipe = null;
+document.addEventListener('touchstart', (e) => {
+  const t = e.touches[0];
+  swipe = cook && e.touches.length === 1 && e.target.closest('#dlg.cooking') && !e.target.closest('button, details, .timer-ctl')
+    ? { x: t.clientX, y: t.clientY } : null;
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  if (!swipe || !cook) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - swipe.x;
+  const dy = t.clientY - swipe.y;
+  swipe = null;
+  if (Math.abs(dx) >= SWIPE_PX && Math.abs(dy) < Math.abs(dx) / 2) goStep(dx < 0 ? 1 : -1);
+}, { passive: true });
 on('cookEaten', (el) => recordEaten({ recipe_id: +el.dataset.id }));
 // Back to the recipe (the dialog stays open, so release the lock here).
 on('stopCooking', (el) => {

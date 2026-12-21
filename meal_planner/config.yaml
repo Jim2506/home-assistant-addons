@@ -1,5 +1,5 @@
 name: Essensplaner
-version: "0.27.8"
+version: "0.27.11"
 slug: meal_planner
 description: Rezepte aus Instagram importieren, Wochenplaner und Einkaufsliste
 url: https://github.com/Jim2506/home-assistant-addons
@@ -7,7 +7,7 @@ arch: [amd64, aarch64]
 ingress: true
 init: false  # the base image's s6-overlay is the init (decision 0056)
 backup: cold  # stopped while HA backs up /data, so the SQLite file is copied whole (decision 0046)
-homeassistant_api: true  # share listener (mobile_app.share events, notifications), to-do sync, plan sensors
+homeassistant_api: true  # share listener (mobile_app.share events, notifications), to-do sync, plan sensors, timer events
 services:
   - mqtt:want  # the sensors as MQTT entities when the Mosquitto add-on is there (decision 0055)
 hassio_api: true  # finds the Ernährungstagebuch of the same repository (add-on info, decision 0042)

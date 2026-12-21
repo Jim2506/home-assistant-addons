@@ -1,0 +1,22 @@
+# Settings for the tools that check both add-ons; each add-on is built from its own folder and doesn't
+# read this file. `ruff check .` from here (CI: .github/workflows/tests.yml, decision 0061).
+[tool.ruff]
+line-length = 150
+target-version = "py314"  # the Python of HA's base image (decision 0056)
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, bugbear, pyupgrade, simplify, async
+select = ["E", "F", "W", "B", "UP", "SIM", "ASYNC"]
+ignore = [
+    "E731",    # a named lambda for a one-line helper is fine here
+    "SIM105",  # try/except/pass reads as plainly as contextlib.suppress
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests wait for a fake's side effect by polling, which is what they mean.
+"*/tests/*" = ["ASYNC110"]
+# The model's prompts and tool schemas keep one rule per line (the line is part of the prompt), and the
+# released SCHEMA statements are never edited (CLAUDE.md).
+"meal_planner/app/importer.py" = ["E501"]
+"nutrition_tracker/app/llm.py" = ["E501"]
+"meal_planner/app/schema.py" = ["E501"]

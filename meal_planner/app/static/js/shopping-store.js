@@ -27,8 +27,9 @@ export const isOnline = () => online;
 export const markOffline = () => { online = false; };
 export const hasCache = () => store.get('shop', null) !== null;
 
-const sameItem = (item, op) =>
-  item.name.trim().toLowerCase() === op.name.trim().toLowerCase() && (item.unit || null) === (op.unit || null);
+// The server's name_key (decision 0063): case and ß/ss don't make another item.
+const nameKey = (name) => name.trim().toLowerCase().replaceAll('ß', 'ss');
+const sameItem = (item, op) => nameKey(item.name) === nameKey(op.name) && (item.unit || null) === (op.unit || null);
 
 // Cached server state with the pending queue applied. sig changes whenever the visible state does.
 export function current() {

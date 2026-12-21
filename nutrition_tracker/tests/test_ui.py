@@ -1,12 +1,13 @@
 """Browser tests (opt-in: pytest -m ui).
 
-Needs `pip install playwright` and a browser: by default the installed Microsoft Edge
+Needs `pip install -r requirements-ui.txt` and a browser: by default the installed Microsoft Edge
 (UI_BROWSER_CHANNEL=msedge); set UI_BROWSER_CHANNEL="" to use Playwright's Chromium
 (`playwright install chromium`). The app runs in a background thread against the same
 per-test temporary database as the API tests; every test fails on JavaScript errors.
 Without ingress headers, the browser is the local person.
 """
 import os
+import re
 import socket
 import threading
 import time
@@ -114,6 +115,24 @@ def test_portions_in_the_amount_form(page, local):
     expect(page.locator(".slot", has_text="Mittags").locator(".row.entry")).to_contain_text("2 × Scheibe (80 g)")
 
 
+
+def test_the_add_button_leaves_while_scrolling_down(page, local):
+    """It would cover the kcal at the end of a row (review UX-7); scrolling up brings it back."""
+    product = seed_product(local)
+    for n in range(12):
+        seed_entry(local, product["id"], time_=f"{7 + n:02d}:00")
+    page.reload()
+    expect(page.locator(".row.entry")).to_have_count(12)
+    fab = page.get_by_role("button", name="Mahlzeit eintragen")
+    expect(fab).to_be_visible()
+    page.mouse.wheel(0, 600)
+    expect(fab).to_have_class(re.compile(r"\baway\b"))
+    page.mouse.wheel(0, -300)
+    expect(fab).not_to_have_class(re.compile(r"\baway\b"))
+    fab.click()
+    expect(page.locator("#dlg[open] h3")).to_contain_text("eintragen")
+
+
 def test_quick_entry_edit_and_delete_with_undo(page):
     page.get_by_role("button", name="Abends eintragen").click()
     page.get_by_role("button", name="Schnelleintrag (nur kcal)").click()
@@ -197,6 +216,19 @@ def test_goals_in_the_profile_show_in_the_diary(page, local):
     expect(page.locator(".summary")).to_contain_text("noch 1.630 kcal")
     expect(page.locator(".macros")).to_contain_text("/120")
     expect(page.locator(".macros")).to_contain_text("noch 107 g")  # 120 - 13.5 Eiweiß
+
+
+def test_saving_the_profile_offline_says_it_needs_a_connection(page):
+    """Goals are not queued like entries; offline the form says so and keeps the input (review UX-11)."""
+    page.get_by_role("button", name="Profil").click()
+    page.locator("#g-kcal").fill("1800")
+    go_offline(page)
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#pm")).to_contain_text("Ohne Verbindung lässt sich das Profil nicht speichern")
+    expect(page.locator("#g-kcal")).to_have_value("1800")
+    page.context.set_offline(False)
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#week")).to_contain_text("12600 kcal")
 
 
 def test_favorites(page, local):
@@ -622,3 +654,61 @@ def test_the_add_dialog_tabs_say_which_is_selected(page):
     expect(tabs.nth(0)).to_have_attribute("aria-selected", "false")
     expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")
     expect(page.locator("#ar")).to_have_attribute("role", "tabpanel")
+
+
+# --- JavaScript logic, table-driven (decision 0063) --------------------------------------------------
+# Pure functions of the modules, called in a page of the running app: no build step, no Node, and one
+# browser page for a whole table instead of a user flow per case.
+
+CALL = """async ([module, fn, args]) => {
+  const result = (await import('./js/' + module))[fn](...args);
+  if (typeof result === 'number' && Number.isNaN(result)) return 'NaN';
+  return result?.constructor?.name === 'Safe' ? String(result) : result;
+}"""
+
+
+@pytest.fixture
+def js(browser, base_url):
+    context = browser.new_context()
+    pg = context.new_page()
+    errors = []
+    pg.on("pageerror", errors.append)
+    pg.route(base_url + "js-test", lambda route: route.fulfill(content_type="text/html", body="<!doctype html><title>JS</title>"))
+    pg.goto(base_url + "js-test")
+
+    def call(module, fn, *args):
+        return pg.evaluate(CALL, [module, fn, list(args)])
+    call.page = pg
+    yield call
+    context.close()
+    assert not errors
+
+
+def check_table(js, module, fn, cases):
+    wrong = [(args, want, got) for *args, want in cases if (got := js(module, fn, *args)) != want]
+    assert not wrong, wrong
+
+
+def test_js_amounts_slots_and_search(js):
+    check_table(js, "format.js", "parseAmount", [("1,5", 1.5), ("1/2", 0.5), ("", None), ("viel", "NaN")])
+    times = {"noon_from": "11:00", "evening_from": "15:00"}
+    check_table(js, "format.js", "slotAt", [("07:00", times, "morning"), ("11:00", times, "noon"), ("14:59", times, "noon"),
+                                            ("15:00", times, "evening"), ("23:59", times, "evening")])
+    products = [{"name": "Haferflocken", "brand": "Kölln"}, {"name": "Hafermilch", "brand": None}, {"name": "Milch", "brand": "Weihenstephan"}]
+    check_table(js, "store.js", "searchCopy", [
+        (products, "hafer", products[:2]), (products, "MILCH hafer", products[1:2]), (products, "kölln hafer", products[:1]),
+        (products, "  ", products), (products, "reis", [])])
+
+
+def test_js_values_of_an_entry_as_the_server_computes_them(js):
+    """Offline the phone computes an entry's values itself (decision 0041); this is that arithmetic."""
+    powder = {"kcal": 380, "protein": 80, "carbs": 6, "fat": 5, "portions": [{"name": "Messlöffel", "grams": 30}],
+              "piece_grams": None, "package_grams": 500}
+    check_table(js, "store.js", "unitGrams", [
+        (powder, "g", None, 1), (powder, "ml", None, 1), (powder, "portion", "Messlöffel", 30), (powder, "portion", "Tasse", None),
+        (powder, "piece", None, None), (powder, "package", None, 500), (powder, "dl", None, None)])
+    entry = js("store.js", "entryOf", "e1", {"day": "2026-12-21", "time": "08:00", "product_id": 7, "amount": 2, "unit": "portion",
+                                             "portion": "Messlöffel"}, {"name": "Proteinpulver", "basis": powder})
+    assert (entry["slot"], entry["grams"], entry["kcal"], entry["protein"], entry["sugar"]) == ("morning", 60, 228, 48, None)
+    quick = js("store.js", "entryOf", "e2", {"day": "2026-12-21", "time": "19:30", "name": "Kuchen", "kcal": 412.36})
+    assert (quick["slot"], quick["kcal"], quick["grams"], quick["basis"]) == ("evening", 412.4, None, None)

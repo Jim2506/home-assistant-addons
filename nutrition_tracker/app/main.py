@@ -59,6 +59,11 @@ async def only_ingress(request: Request, call_next):
     return await call_next(request)
 
 
+# Writes that change what the sensors show (a day's sums, the goals, the weight, who has sensors);
+# product, recipe, favorite and search writes don't (diary entries keep copied values; decision 0063).
+SENSOR_PATHS = ("/api/entries", "/api/measurements", "/api/profile", "/api/sensors", "/api/link/eaten", "/api/link/entries")
+
+
 @app.middleware("http")
 async def revalidate_static(request: Request, call_next):
     """Frontend files and pictures: always revalidate, so phones never mix modules of two versions."""
@@ -67,8 +72,8 @@ async def revalidate_static(request: Request, call_next):
         response.headers.setdefault("Cache-Control", "no-cache")
         return response
     response.headers["X-Addon-Version"] = config.VERSION
-    if request.method != "GET" and response.status_code < 400 and state.SENSORS:
-        state.SENSORS.changed()  # an entry, measurement or goal may have changed: publish the sensors now
+    if request.method != "GET" and response.status_code < 400 and state.SENSORS and request.url.path.startswith(SENSOR_PATHS):
+        state.SENSORS.changed()  # an entry, measurement or goal changed: publish the sensors now
     return response
 
 

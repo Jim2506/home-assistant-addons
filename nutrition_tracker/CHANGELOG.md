@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.11
+
+- The Home Assistant sensors are only sent again after changes that affect them (entries, goals, weight), not after product edits, favourites or searches.
+- "Last seen" of a person is kept up to date (once a day); a request without Home Assistant's user headers is logged as a warning.
+- The database runs in WAL mode, so reading no longer waits while the add-on writes in the background; at start the log warns about references that point to deleted rows.
+- Only the two newest database copies made before schema updates are kept, so Home Assistant backups no longer grow with every update.
+
+## 0.7.10
+
+- Diary: the add button moves out of the way while scrolling down and comes back when scrolling up.
+- Saving the profile without a connection says so; the entries stay in the form.
+- The colors of messages, the placeholder pictures and the delete buttons follow the Home Assistant theme; messages are dark in a light theme and light in a dark one.
+- In the iOS app the bottom bar keeps clear of the home indicator inside Home Assistant.
+- On the phone keyboard, the enter key of search and input fields says what it does (search, done).
+
+## 0.7.9
+
+- The add-on is built on a fixed release of Home Assistant's Python image instead of one that changes without notice; a weekly check reports newer releases and known vulnerabilities in the image.
+- Code cleanups found by the new linter; no change in behaviour.
+- The repository has a licence (MIT).
+
 ## 0.7.8
 
 - The model option may stay empty, and is empty in new installations: the add-on then uses its recommended model and moves on with updates. Installations that kept the old default follow it too. If Anthropic no longer knows the model entered, the add-on uses its default and KI-Nutzung says to change the option, instead of every Claude call failing.

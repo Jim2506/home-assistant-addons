@@ -111,7 +111,36 @@ function change(...ops) {
   if (state.tab === 'shop') setApp(build());
   refreshQuietly();
 }
-on('checkItem', (el) => change(...JSON.parse(el.dataset.keys).map(([name, unit]) => ({ k: 'check', name, unit, checked: el.checked }))));
+// A checked item stays where it is for a moment before it moves to "Erledigt", so rows don't shift under the
+// thumb during fast check-offs; ticking it again meanwhile takes it back without a change (review UX-13).
+const CHECK_DELAY_MS = 600;
+const checking = new Map(); // data-keys -> { el, timer }
+const checkNow = (el) => change(...JSON.parse(el.dataset.keys).map(([name, unit]) => ({ k: 'check', name, unit, checked: el.checked })));
+on('checkItem', (el) => {
+  const id = el.dataset.keys;
+  if (checking.has(id)) {
+    clearTimeout(checking.get(id).timer);
+    checking.delete(id);
+    el.closest('.row')?.classList.remove('checking');
+    if (!el.checked) return; // taken back in time: nothing was sent
+  }
+  if (!el.checked) return checkNow(el);
+  el.closest('.row')?.classList.add('checking');
+  checking.set(id, { el, timer: setTimeout(() => {
+    checking.delete(id);
+    checkNow(el);
+  }, CHECK_DELAY_MS) });
+});
+// Leaving the app right after a tick must not lose it: send what is waiting at once.
+const flushChecks = () => {
+  for (const [id, { el, timer }] of checking) {
+    clearTimeout(timer);
+    checking.delete(id);
+    checkNow(el);
+  }
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushChecks(); });
+addEventListener('pagehide', flushChecks);
 on('addItem', () => {
   const name = $('#n').value.trim();
   if (!name) return;

@@ -1,8 +1,9 @@
 name: Dependency audit
 
-# Known vulnerabilities in the locked dependencies of both add-ons (decision 0047). Weekly, because a
-# new advisory can appear without any change here; a failed scheduled run sends GitHub's usual
-# failure notification. Also on every change to a requirements file, and by hand.
+# Known vulnerabilities in the locked dependencies of both add-ons (decision 0047), in the built images
+# (Alpine packages included) and a newer release of the base image (decision 0061). Weekly, because a
+# new advisory or release can appear without any change here; a failed scheduled run sends GitHub's
+# usual failure notification. Also on every change to a requirements file or the image, and by hand.
 on:
   schedule:
     - cron: "17 5 * * 1"  # Mondays 05:17 UTC
@@ -10,10 +11,16 @@ on:
   push:
     paths:
       - "*/requirements*.txt"
+      - "*/Dockerfile"
+      - "*/build.yaml"
+      - "tools/check_base_image.py"
       - ".github/workflows/audit.yml"
   pull_request:
     paths:
       - "*/requirements*.txt"
+      - "*/Dockerfile"
+      - "*/build.yaml"
+      - "tools/check_base_image.py"
       - ".github/workflows/audit.yml"
 
 permissions:
@@ -32,8 +39,8 @@ jobs:
       run:
         working-directory: ${{ matrix.addon }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14"  # same as the Docker images (HA base image, decision 0056)
       - run: pip install pip-audit==2.10.1
@@ -49,3 +56,32 @@ jobs:
         run: |
           echo yt-dlp > "$RUNNER_TEMP/ytdlp.txt"
           pip-audit --strict -r "$RUNNER_TEMP/ytdlp.txt"
+
+  image:
+    name: ${{ matrix.addon }} image scan (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        addon: [meal_planner, nutrition_tracker]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: docker build -t addon ./${{ matrix.addon }}
+      # Known HIGH and CRITICAL vulnerabilities with a fix available, in Alpine's packages and the Python
+      # packages of the image (yt-dlp at today's release included).
+      - name: Trivy
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
+            image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 --no-progress addon
+
+  base-image:
+    name: newer base image release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python tools/check_base_image.py

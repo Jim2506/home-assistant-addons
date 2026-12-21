@@ -39,7 +39,7 @@ function kcalDialog(body, message) {
   openDialog(html`
     <h3>Wie viele kcal?</h3>
     <p class="mut">${message} Für das Ernährungstagebuch reicht eine Schätzung für eine Portion.</p>
-    <label>kcal pro Portion<input id="ek" inputmode="numeric" autocomplete="off" data-enter="saveEatenKcal"></label>
+    <label>kcal pro Portion<input enterkeyhint="done" id="ek" inputmode="numeric" autocomplete="off" data-enter="saveEatenKcal"></label>
     <p class="err" id="em" role="status"></p>
     <div class="actions">
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>

@@ -16,6 +16,7 @@ from app.recipes import facts_json, parse_recipe, recipe_values
 from app.schema import ensure_collection
 from app.shopping import pantry_list
 from app.tracker_bridge import MOVE_BATCH, checked_product, in_tracker, tracker_json
+from app.names import name_key
 
 router = APIRouter()
 
@@ -99,16 +100,16 @@ def import_backup(b: BackupIn):
     added = skipped = 0
     tracker_ids = products_to_tracker(b.products) if b.products and in_tracker() else None
     with tx() as c:
-        existing = {(r["title"].strip().casefold(), importer.normalize_url(r["source_url"]))
+        existing = {(name_key(r["title"]), importer.normalize_url(r["source_url"]))
                     for r in run(c, "SELECT title,source_url FROM recipes")}
         for name in b.collections:
             if name:
                 ensure_collection(c, name)
         for name in b.pantry:
-            run(c, "INSERT OR IGNORE INTO pantry(key,name) VALUES(?,?)", name.casefold(), name)
+            run(c, "INSERT OR IGNORE INTO pantry(key,name) VALUES(?,?)", name_key(name), name)
         photos = []
         for r in b.recipes:
-            key = (r.title.casefold(), importer.normalize_url(r.source_url))
+            key = (name_key(r.title), importer.normalize_url(r.source_url))
             if key in existing:
                 skipped += 1
                 continue
@@ -131,7 +132,7 @@ def import_backup(b: BackupIn):
         if tracker_ids is not None:
             for p, pid in zip(b.products, tracker_ids, strict=True):
                 for name in p.links:
-                    run(c, "INSERT OR IGNORE INTO tracker_products(key,name,product_id) VALUES(?,?,?)", name.casefold(), name, pid)
+                    run(c, "INSERT OR IGNORE INTO tracker_products(key,name,product_id) VALUES(?,?,?)", name_key(name), name, pid)
             state.tracker_products.changed()
         for p in (b.products if tracker_ids is None else ()):  # same EAN, or same name and brand: only the links are added
             same = (run(c, "SELECT id FROM products WHERE ean=?", p.ean) if p.ean else
@@ -149,5 +150,5 @@ def import_backup(b: BackupIn):
                 except HTTPException:
                     pass  # broken picture in the file: product without picture
             for name in p.links:
-                run(c, "INSERT OR IGNORE INTO ingredient_products(key,name,product_id) VALUES(?,?,?)", name.casefold(), name, pid)
+                run(c, "INSERT OR IGNORE INTO ingredient_products(key,name,product_id) VALUES(?,?,?)", name_key(name), name, pid)
     return {"added": added, "skipped": skipped}

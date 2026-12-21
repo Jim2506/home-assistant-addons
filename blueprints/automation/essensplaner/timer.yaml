@@ -1,0 +1,32 @@
+# Notification when a cooking timer of the Essensplaner ends, also with the app closed (decision 0062).
+blueprint:
+  name: "Essensplaner: Timer abgelaufen"
+  description: >-
+    Schickt eine Benachrichtigung aufs Handy, sobald ein Timer aus dem Kochmodus des
+    Essensplaners abgelaufen ist, z. B. „Timer 10 Min. ist abgelaufen – Cremige
+    Tomaten-Pasta“. So klingelt der Timer auch, wenn die App zu ist oder der Bildschirm
+    gesperrt. Ist die Seite offen, klingelt sie zusätzlich selbst.
+  domain: automation
+  source_url: https://github.com/Jim2506/home-assistant-addons/blob/main/blueprints/automation/essensplaner/timer.yaml
+  input:
+    notify_device:
+      name: Handy
+      description: Gerät mit der Home-Assistant-App, das die Nachricht bekommt.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+mode: queued
+
+triggers:
+  - trigger: event
+    event_type: essensplaner_timer_finished
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: Timer abgelaufen
+    message: >-
+      Timer {{ trigger.event.data.label }} ist abgelaufen{{ ' – ' ~ trigger.event.data.recipe if trigger.event.data.recipe else '' }}.

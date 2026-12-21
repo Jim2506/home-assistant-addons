@@ -2,6 +2,7 @@
 import asyncio
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -24,6 +25,13 @@ def test_update_reports_versions_before_and_after():
     assert updater.update_ytdlp(runner) == ("2026.01.01", "2026.12.01")
     assert runner.calls[1][-2:] == ["--disable-pip-version-check", "yt-dlp"]
     assert "--upgrade" in runner.calls[1]
+    assert "--uploaded-prior-to=P3D" in runner.calls[1]  # only releases that had three days to be pulled (decision 0063)
+    assert "--isolated" in runner.calls[1]  # without HA's wheel index, which has no upload times
+
+
+def test_the_image_waits_as_long_as_the_runtime_update():
+    dockerfile = Path(updater.__file__).parents[1] / "Dockerfile"
+    assert f"--uploaded-prior-to=P{updater.SETTLE_DAYS}D yt-dlp" in dockerfile.read_text(encoding="utf-8")
 
 
 def test_update_raises_last_pip_line():

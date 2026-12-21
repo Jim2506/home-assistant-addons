@@ -21,7 +21,10 @@ const views = {};
 export const registerView = (tab, fn, navTab = tab) => { views[tab] = { fn, navTab }; };
 export const setApp = (markup) => { $('#app').innerHTML = String(markup); };
 
-const OFFLINE_NOTICE = () => html`<h2>Keine Verbindung</h2><div class="off">${icon('offline')}<span>Home Assistant ist gerade nicht erreichbar. Die Einkaufsliste funktioniert offline weiter.</span></div>`;
+// Every tab but the shopping list needs the server; offline it says so and leads to the list (review UX-11).
+const OFFLINE_NOTICE = () => html`<h2>Keine Verbindung</h2><div class="off">${icon('offline')}<span>Home Assistant ist gerade nicht erreichbar. Die Einkaufsliste funktioniert offline weiter.</span></div>
+  <div class="actions offline-actions"><button class="btn" data-act="tab" data-tab="shop">${icon('shopping')}Zur Einkaufsliste</button>
+  <button class="btn secondary" data-act="reload">${icon('refresh')}Neu laden</button></div>`;
 
 // Renders can overlap (tab tapped while the previous one still loads); only the latest one is shown.
 let renderSeq = 0;

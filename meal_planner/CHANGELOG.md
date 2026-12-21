@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.27.11
+
+- Ingredient names are compared the same way everywhere: "Weißwein" and "Weisswein" are one item on the shopping list, in the pantry, the check dialog and the to-do sync.
+- yt-dlp updates (option `update_ytdlp`) only take releases that are at least three days old, so a faulty release is usually withdrawn before it arrives.
+- The plan is indexed by day and recipe; the old check-off by item id (`PATCH api/shopping/{id}`), unused by the app, is gone.
+- The database runs in WAL mode, so reading no longer waits while the add-on writes in the background; at start the log warns about references that point to deleted rows.
+- Only the two newest database copies made before schema updates are kept, so Home Assistant backups no longer grow with every update.
+
+## 0.27.10
+
+- Cooking timers can ring on the phone with the Essensplaner closed or the screen locked: the new blueprint "Essensplaner: Timer abgelaufen" sends a notification when one ends. The page still rings itself while it is open.
+- Cooking mode: swipe left or right to change the step. A recipe without steps says so instead of opening an empty cooking mode.
+- Shopping list: a checked item stays in place for a moment (crossed out) before it moves down, so a wrong tap can be undone where it happened.
+- Without a connection, the notice offers "Zur Einkaufsliste", which works offline.
+- The colors of messages, the placeholder pictures and the delete buttons follow the Home Assistant theme; messages are dark in a light theme and light in a dark one.
+- In the iOS app the bottom bar keeps clear of the home indicator inside Home Assistant.
+- On the phone keyboard, the enter key of search and input fields says what it does (search, done).
+
+## 0.27.9
+
+- The add-on is built on a fixed release of Home Assistant's Python image instead of one that changes without notice; a weekly check reports newer releases and known vulnerabilities in the image.
+- Code cleanups found by the new linter; no change in behaviour.
+- The repository has a licence (MIT).
+
 ## 0.27.8
 
 - The model option may stay empty, and is empty in new installations: the add-on then uses its recommended model and moves on with updates. Installations that kept the old default follow it too. If Anthropic no longer knows the model entered, the add-on uses its default and KI-Nutzung says to change the option, instead of every Claude call failing.

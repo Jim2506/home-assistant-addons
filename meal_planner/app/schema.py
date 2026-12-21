@@ -116,12 +116,34 @@ MIGRATIONS = (
     # Ids of deleted plan entries and recipes are never given again: the Ernährungstagebuch keeps them
     # in its entries ("Gegessen?"), the shopping list and import jobs too (decision 0045).
     ("plan, recipes: AUTOINCREMENT", lambda c: (autoincrement(c, "plan"), autoincrement(c, "recipes"))),
+    # The week view reads the plan by day; "last cooked" and the suggestions by recipe and day (decision 0063).
+    ("plan indexes", lambda c: (c.execute("CREATE INDEX IF NOT EXISTS plan_day ON plan(day)"),
+                                c.execute("CREATE INDEX IF NOT EXISTS plan_recipe_day ON plan(recipe_id, day)"))),
 )
 
 
+# References between tables (table, column, parent table whose id it holds), kept by the delete
+# functions by hand (decision 0063). tests/test_references.py checks that every *_id column is listed here
+# or in OUTSIDE_REFERENCES, and that deleting through the API leaves nothing pointing nowhere.
+REFERENCES = (
+    ("plan", "recipe_id", "recipes"),
+    ("plan", "leftover_of", "plan"),
+    ("shopping_recipes", "plan_id", "plan"),
+    ("shopping_recipes", "recipe_id", "recipes"),
+    ("ingredient_products", "product_id", "products"),
+)
+OUTSIDE_REFERENCES = {
+    ("import_jobs", "recipe_id"),  # history of an import; the recipe may be deleted since
+    ("tracker_products", "product_id"),  # a product in the Ernährungstagebuch's database
+}
+
+
 def init_db():
-    db.create(SCHEMA, MIGRATIONS, "recipes", logging.getLogger("meal_planner.db"))
+    log = logging.getLogger("meal_planner.db")
+    db.create(SCHEMA, MIGRATIONS, "recipes", log)
     with tx() as c:
+        for found in db.orphans(c, REFERENCES):
+            log.warning("references without their row: %s", found)
         # Jobs still running belonged to the previous start: they won't finish anymore.
         run(c, "UPDATE import_jobs SET status='failed', error=? WHERE status='running'",
             "Abgebrochen: Das Add-on wurde während des Imports neu gestartet. Bitte noch einmal importieren.")

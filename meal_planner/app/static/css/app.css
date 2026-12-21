@@ -20,6 +20,16 @@
   --font: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, Noto, -apple-system, system-ui, sans-serif));
   --nav-h: 64px;
   --tap: 44px;
+  /* Toast like HA's snackbar: the text color on the background color, so it inverts with the theme */
+  --toast-background-color: var(--primary-text-color);
+  --toast-text-color: var(--primary-background-color);
+  /* Dims the page behind a sheet and under buttons on a picture; the only colors outside the theme */
+  --scrim-color: rgba(0, 0, 0, .45);
+  --scrim-strong-color: rgba(0, 0, 0, .6);
+  --shadow-color: rgba(0, 0, 0, .3);
+  /* Safe areas: env() is 0 inside HA's ingress iframe, so theme.js sets the part of HA's insets the frame overlaps */
+  --safe-top: env(safe-area-inset-top);
+  --safe-bottom: env(safe-area-inset-bottom);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) {
@@ -42,7 +52,7 @@
 html { -webkit-tap-highlight-color: transparent; }
 body {
   margin: 0; font: 16px/1.4 var(--font); background: var(--primary-background-color); color: var(--primary-text-color);
-  padding-bottom: calc(var(--nav-h) + 16px + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--nav-h) + 16px + var(--safe-bottom));
 }
 [hidden] { display: none !important; }
 
@@ -78,6 +88,7 @@ button:disabled { opacity: .5; cursor: default; }
 .icon-btn.on { color: var(--primary-color); background: var(--tint); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .actions .btn { flex: 1 1 auto; }
+.offline-actions { margin: 8px 16px; }
 
 /* Form fields */
 input, select, textarea {
@@ -108,8 +119,8 @@ input[type=checkbox]:checked::after { transform: scale(1); }
 
 /* Bottom navigation: icon + label, active item with a pill */
 nav {
-  position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: flex; height: calc(var(--nav-h) + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom); background: var(--card-background-color); border-top: 1px solid var(--divider-color);
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: flex; height: calc(var(--nav-h) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom); background: var(--card-background-color); border-top: 1px solid var(--divider-color);
 }
 nav button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 500; color: var(--secondary-text-color); }
 nav .pill { display: grid; place-items: center; width: 56px; height: 30px; border-radius: 15px; transition: background-color .15s; }
@@ -130,6 +141,8 @@ nav .on .pill { background: var(--tint); }
 .list > .row { min-height: 52px; }
 label.row { cursor: pointer; }
 .done > span:not(.q) { text-decoration: line-through; }
+/* Just checked: crossed out in place for a moment before it moves to Erledigt (shopping.js CHECK_DELAY_MS). */
+.row.checking > span { text-decoration: line-through; color: var(--secondary-text-color); }
 .done { color: var(--secondary-text-color); }
 .done input[type=checkbox]:checked { background: var(--secondary-text-color); border-color: var(--secondary-text-color); }
 .pending { display: inline-block; vertical-align: -3px; }
@@ -138,7 +151,7 @@ label.row { cursor: pointer; }
 
 /* Action bar above the nav (ingredients page, shopping list input); hidden while empty */
 .bar:not(:empty) {
-  position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); z-index: 4; display: flex; align-items: center; gap: 8px;
+  position: sticky; bottom: calc(var(--nav-h) + var(--safe-bottom)); z-index: 4; display: flex; align-items: center; gap: 8px;
   margin-top: 12px; padding: 10px 16px; background: var(--primary-background-color); border-top: 1px solid var(--divider-color);
 }
 .bar input { margin: 0; border-radius: 24px; }
@@ -151,7 +164,7 @@ label.row { cursor: pointer; }
 .card > img, .card > .ph { width: 72px; height: 72px; object-fit: cover; flex: none; align-self: stretch; }
 /* Placeholder without a picture: first letter on a color derived from the title (format.js) */
 .ph {
-  display: grid; place-items: center; font-size: 28px; font-weight: 500; color: #fff;
+  display: grid; place-items: center; font-size: 28px; font-weight: 500; color: var(--text-primary-color);
   background: linear-gradient(135deg, hsl(var(--ph-hue, 200) 55% 58%), hsl(calc(var(--ph-hue, 200) + 30) 50% 45%));
 }
 .card b { flex: 1; min-width: 0; padding: 10px 0; font-weight: 500; }
@@ -239,18 +252,18 @@ h4 .icon-btn .i { width: 20px; height: 20px; }
 dialog {
   --pad: 24px;
   border: 0; border-radius: 28px; padding: var(--pad); width: min(92vw, 480px); max-height: 88vh; overflow: auto; overscroll-behavior: contain;
-  background: var(--card-background-color); color: var(--primary-text-color); box-shadow: 0 8px 32px rgba(0, 0, 0, .3);
+  background: var(--card-background-color); color: var(--primary-text-color); box-shadow: 0 8px 32px var(--shadow-color);
 }
 /* Phones: the main dialog is a bottom sheet over the full width */
 @media (max-width: 600px) {
   #dlg {
     --pad: 20px;
     width: 100%; max-width: 100%; margin: auto 0 0; max-height: 94vh; border-radius: 28px 28px 0 0;
-    padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--pad) + var(--safe-bottom));
   }
 }
 #ask { width: min(88vw, 360px); }
-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+dialog::backdrop { background: var(--scrim-color); }
 dialog h4 { margin: 20px 0 6px; }
 dialog ul, dialog ol { padding-left: 22px; margin: 0; }
 .ingredients { list-style: none; padding: 0; border-top: 1px solid var(--divider-color); }
@@ -277,16 +290,16 @@ h3[autofocus]:focus { outline: none; } /* takes the dialog's initial focus inste
 .hero > img, .hero > .ph { width: 100%; height: 220px; object-fit: cover; }
 .hero > img { display: block; }
 .hero > .ph { font-size: 72px; }
-.icon-btn.over { position: absolute; top: 12px; left: 12px; color: #fff; background: rgba(0, 0, 0, .4); }
+.icon-btn.over { position: absolute; top: 12px; left: 12px; color: var(--text-primary-color); background: var(--scrim-color); }
 .icon-btn.over.right { left: auto; right: 12px; }
-.icon-btn.over:hover, .icon-btn.over:focus-visible { background: rgba(0, 0, 0, .6); }
+.icon-btn.over:hover, .icon-btn.over:focus-visible { background: var(--scrim-strong-color); }
 /* Actions that stay visible at the bottom of a long dialog */
 .actions.sticky {
   position: sticky; bottom: calc(-1 * var(--pad)); z-index: 1; margin: 20px calc(-1 * var(--pad)) calc(-1 * var(--pad));
   padding: 12px var(--pad) var(--pad); background: var(--card-background-color); border-top: 1px solid var(--divider-color);
 }
-#dlg .actions.sticky { padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom)); }
-.btn.destructive { background: var(--error-color); color: #fff; }
+#dlg .actions.sticky { padding-bottom: calc(var(--pad) + var(--safe-bottom)); }
+.btn.destructive { background: var(--error-color); color: var(--text-primary-color); }
 .add-ing { margin-top: 10px; }
 .small-print { font-size: 13px; }
 /* Editor photo: preview and choose/remove */
@@ -385,10 +398,10 @@ label.row.toggle small { display: block; }
 .timer-row .icon-btn { width: 36px; }
 #timerbar {
   position: fixed; inset: 0 0 auto; z-index: 5; justify-content: center; margin: 0;
-  padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; background: var(--primary-background-color); border-bottom: 1px solid var(--divider-color);
+  padding: calc(var(--safe-top) + 8px) 12px 8px; background: var(--primary-background-color); border-bottom: 1px solid var(--divider-color);
 }
 /* no scroll anchoring: the browser would otherwise scroll by the strip's height when it appears */
-body.has-timers { padding-top: calc(env(safe-area-inset-top) + 53px); overflow-anchor: none; }
+body.has-timers { padding-top: calc(var(--safe-top) + 53px); overflow-anchor: none; }
 #timerbar[hidden] { display: none; }
 .cook-step { flex: 1; font-size: 24px; line-height: 1.45; margin: 16px 0; }
 .cook-ing { margin: 0 0 8px; }
@@ -398,15 +411,15 @@ body.has-timers { padding-top: calc(env(safe-area-inset-top) + 53px); overflow-a
 
 /* Snackbar above the navigation */
 #toast {
-  position: fixed; inset: auto 12px calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px); border: 0; width: auto;
+  position: fixed; inset: auto 12px calc(var(--nav-h) + var(--safe-bottom) + 12px); border: 0; width: auto;
   max-width: 560px; margin: 0 auto; overflow: visible;
 }
 #toast:popover-open {
   display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 16px; min-height: 48px;
-  border-radius: 8px; background: #323232; color: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, .3);
+  border-radius: 8px; background: var(--toast-background-color); color: var(--toast-text-color); box-shadow: 0 4px 16px var(--shadow-color);
 }
 #toast span { flex: 1; padding: 8px 0; }
-#toast button { color: color-mix(in srgb, var(--primary-color) 60%, #fff); font-weight: 500; padding: 10px 12px; border-radius: 4px; }
+#toast button { color: color-mix(in srgb, var(--primary-color) 60%, var(--toast-text-color)); font-weight: 500; padding: 10px 12px; border-radius: 4px; }
 
 /* Products (decision 0034) */
 .pad-actions { display: flex; gap: 8px; padding: 4px 16px 12px; }

@@ -70,3 +70,10 @@ def test_preparation_hints_move_out_of_the_note(old_db):
     assert [(i["note"], i.get("prep")) for i in after] == [
         ("rot", "fein gehackt"), (None, "zimmerwarm"), ("gemahlen", None), ("light", "gerieben")]
     assert db.q("SELECT note FROM shopping") == [{"note": "rot"}]
+
+
+def test_the_plan_is_indexed_by_day_and_recipe(old_db):
+    schema.init_db()
+    assert {r["name"] for r in db.q("PRAGMA index_list(plan)")} >= {"plan_day", "plan_recipe_day"}
+    plan = db.q("EXPLAIN QUERY PLAN SELECT max(day) FROM plan WHERE recipe_id=? AND day<=?", 1, "2026-12-21")
+    assert any("plan_recipe_day" in r["detail"] for r in plan)
