@@ -43,6 +43,10 @@ jobs:
           cache: pip
           cache-dependency-path: ${{ matrix.addon }}/requirements*.txt
       - run: pip install -r requirements-dev.txt
+      # The image installs yt-dlp unpinned and the add-on keeps it current (decision 0024), so the tests
+      # check our command line against today's release (decision 0060).
+      - if: matrix.addon == 'meal_planner'
+        run: pip install yt-dlp
       - run: pytest
 
   ui:
