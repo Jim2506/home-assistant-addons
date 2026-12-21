@@ -269,6 +269,19 @@ def test_recipe_nutrition_uses_the_products_there(client, tracker, make_recipe):
     assert tracker_side.get(f"/api/link/recipes/{rid}").json()["title"] == "Brot mit Frischkäse"
 
 
+def test_the_shopping_list_shows_the_product_there(client, tracker, make_recipe):
+    tracker.products[100] = {"id": 100, "name": "Magerquark", "brand": "Milsani", "kcal": 67, "image": None, "portions": []}
+    client.get("/api/products")  # the (empty) move
+    client.put("/api/ingredients/product", json={"name": "Quark", "product_id": 100})
+    rid = make_recipe("Quarkspeise", ings=[("Quark", 500, "g", "Kühlregal")])
+    client.post("/api/shopping/recipes", json={"recipe_id": rid})
+    [item] = client.get("/api/shopping").json()["items"]
+    assert item["product"] == {"id": 100, "name": "Magerquark", "brand": "Milsani", "image": None}
+    tracker.up = False  # stopped: the list still loads, without the products there
+    r = client.get("/api/shopping")
+    assert r.status_code == 200 and r.json()["items"][0]["product"] is None
+
+
 # --- Broken answers of the Ernährungstagebuch (review ARCH-4, TEST-3) -----------------------------
 
 MESSY = {"id": 103, "name": "x" * 1000, "brand": ["Arla"], "kcal": "160", "protein": "viel", "fat": -1, "package_grams": "200",

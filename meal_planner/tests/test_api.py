@@ -1,4 +1,5 @@
 """API tests: FastAPI TestClient against a temporary SQLite database, importer stubbed."""
+import json
 import logging
 import os
 import sqlite3
@@ -974,11 +975,11 @@ def test_backup_round_trip(client, tmp_path):
     assert (rec["title"], rec["rating"], rec["tags"], rec["ingredients"][0]["prep"]) == ("Salat", 4, ["Sommer"], "gewürfelt")
     assert rec["photo"]
 
-    assert client.post("/api/backup", json=backup).json() == {"added": 0, "skipped": 1}  # already there
+    assert client.post("/api/backup", json=backup).json() == {"added": 0, "skipped": 1, "planned": 0}  # already there
 
     db.q("DELETE FROM recipes")
     db.q("DELETE FROM pantry")
-    assert client.post("/api/backup", json=backup).json() == {"added": 1, "skipped": 0}
+    assert client.post("/api/backup", json=backup).json() == {"added": 1, "skipped": 0, "planned": 0}
     [new] = client.get("/api/recipes").json()
     assert (new["title"], new["rating"], new["tags"], new["collection"]) == ("Salat", 4, ["Sommer"], "Unsortiert")
     assert new["thumbnail"].startswith(f"thumbs/{new['id']}.jpg")
@@ -995,6 +996,91 @@ def test_backup_keeps_times_and_nutrition(client):
     db.q("DELETE FROM recipes")
     client.post("/api/backup", json=backup)
     assert client.get("/api/recipes").json()[0]["facts"] == facts
+
+
+def fill_planner(client, make_recipe):
+    """A plan with a recipe, a meal-prep series, an entry without recipe; a list with a checked item, an item
+    by hand and its count; an estimate and a recipe whose servings were guessed."""
+    soup = make_recipe("Suppe", ings=[ONION])
+    curry = make_recipe("Curry", ings=[("Reis", 200, "g", "Nudeln, Reis & Getreide")])
+    db.q("UPDATE recipes SET servings_guessed=1 WHERE id=?", curry)
+    day = TODAY + timedelta(days=1)
+    client.post("/api/plan", json={"day": TODAY.isoformat(), "recipe_id": soup, "meal": "Abend"})
+    client.post("/api/plan", json={"days": [day.isoformat(), (day + timedelta(days=1)).isoformat()], "recipe_id": curry,
+                                   "servings": 2, "meal_prep": True})
+    client.post("/api/plan", json={"day": TODAY.isoformat(), "title": "Essen bei Oma", "meal": "Mittag"})
+    pid = client.get(f"/api/plan?start={TODAY.isoformat()}&days=1").json()[0]["id"]
+    client.put(f"/api/plan/{pid}", json={"thaw": ["Zwiebel"]})
+    client.post("/api/shopping/recipes/range", json={"start": TODAY.isoformat(), "end": (day + timedelta(days=1)).isoformat()})
+    check(client, "Reis")
+    client.post("/api/shopping", json={"name": "Kaffee"})
+    db.q("INSERT INTO ingredient_estimates(key,name,kcal,protein,carbs,fat,unit_grams) VALUES('lauch','Lauch',31,1.8,6,0.3,'{\"Stk.\": 300}')")
+
+
+def planner_state(client):
+    week = client.get(f"/api/plan?start={TODAY.isoformat()}&days=3").json()
+    titles = {e["id"]: e["title"] for e in week}
+    return {
+        "plan": sorted((e["day"], e["title"], e["meal"], e["servings"], titles.get(e["leftover_of"]), e["thaw"], bool(e["list_id"]))
+                       for e in week),
+        "items": items(client),
+        "manual": [(i["name"], i["manual"]) for i in client.get("/api/shopping").json()["items"] if i["manual"]],
+        "estimates": [{**e, "unit_grams": json.loads(e["unit_grams"])}
+                      for e in db.q("SELECT name,kcal,protein,carbs,fat,unit_grams FROM ingredient_estimates")],
+        "counts": db.q("SELECT name,count FROM manual_history"),
+        "guessed": db.q("SELECT title FROM recipes WHERE servings_guessed=1"),
+    }
+
+
+def test_backup_has_the_plan_list_estimates_and_counts(client, make_recipe):
+    """Decision 0065: everything of the household's planning, not only the recipes."""
+    fill_planner(client, make_recipe)
+    before = planner_state(client)
+    backup = client.get("/api/backup").json()
+    assert backup["version"] == 2 and len(backup["plan"]) == 4 and backup["estimates"][0]["unit_grams"] == {"Stk.": 300}
+    for table in ("shopping", "shopping_recipes", "plan", "recipes", "ingredient_estimates", "manual_history"):
+        db.q(f"DELETE FROM {table}")
+
+    assert client.post("/api/backup", json=backup).json() == {"added": 2, "skipped": 0, "planned": 4}
+    assert planner_state(client) == before
+    assert before["items"]["Reis"][2] and before["manual"] == [("Kaffee", 1)]
+
+
+def test_restoring_twice_adds_nothing_and_keeps_what_is_here(client, make_recipe):
+    fill_planner(client, make_recipe)
+    backup = client.get("/api/backup").json()
+    db.q("UPDATE manual_history SET count=5")
+    db.q("UPDATE ingredient_estimates SET kcal=40")
+    before = planner_state(client)
+    assert client.post("/api/backup", json=backup).json() == {"added": 0, "skipped": 2, "planned": 0}
+    assert planner_state(client) == before  # the larger count and the estimate here stay
+
+
+def test_restoring_a_plan_next_to_another_one(client, make_recipe):
+    """Into a planner with its own week: the file's entries are added, its recipes found by title and link."""
+    fill_planner(client, make_recipe)
+    backup = client.get("/api/backup").json()
+    db.q("DELETE FROM plan")
+    db.q("DELETE FROM shopping_recipes")
+    db.q("DELETE FROM shopping")
+    other = make_recipe("Salat")
+    plan(client, other)
+    assert client.post("/api/backup", json=backup).json()["planned"] == 4
+    week = client.get(f"/api/plan?start={TODAY.isoformat()}&days=3").json()
+    assert sorted(e["title"] for e in week) == ["Curry", "Curry", "Essen bei Oma", "Salat", "Suppe"]
+    assert {"Zwiebel", "Reis", "Kaffee"} <= set(items(client))
+
+
+def test_a_version_1_backup_still_restores(client):
+    old = {"format": "essensplaner", "version": 1, "recipes": [manual()], "collections": [], "pantry": []}
+    assert client.post("/api/backup", json=old).json() == {"added": 1, "skipped": 0, "planned": 0}
+
+
+def test_plan_entries_whose_recipe_is_not_in_the_file_are_left_out(client):
+    backup = {"format": "essensplaner", "version": 2, "recipes": [manual(id=7)], "plan": [
+        {"id": 1, "day": TODAY.isoformat(), "recipe": 7}, {"id": 2, "day": TODAY.isoformat(), "recipe": 8},
+        {"id": 3, "day": TODAY.isoformat(), "recipe": 7, "leftover_of": 9}, {"id": 4, "day": TODAY.isoformat()}]}
+    assert client.post("/api/backup", json=backup).json()["planned"] == 1
 
 
 def test_backup_rejects_other_files(client):

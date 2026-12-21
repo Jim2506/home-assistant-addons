@@ -52,6 +52,7 @@ meal_planner/
   app/todo_sync.py         two-way sync of the shopping list with an HA to-do list
   app/similar.py           suggestions of probably identical ingredient names
   app/names.py             name_key(): the one way ingredient and item names are compared (0063)
+  app/ideas.py             what to cook: suggestion ranking, recipes for what is at home, filling a week, swapping (0064)
   app/products.py          recipe nutrition from ingredients (Open Food Facts is in off.py)
   app/ha_sensors.py        today's and tomorrow's meals as HA sensors
   app/timers.py            cooking timers kept on the server too; an HA event when one ends (0062)
@@ -76,7 +77,7 @@ Each add-on is built from its own folder, so code both need is copied, byte-iden
 ## Home Assistant rules
 
 - **Never change `slug`** (`meal_planner`, `nutrition_tracker`) once installed: HA ties `/data` to it, so a new slug means losing the database.
-- **Bump `version`** in the changed add-on's `config.yaml` for every change that should reach HA; otherwise HA does not rebuild. Add an entry for the new version at the top of its `CHANGELOG.md` (English, user-facing; HA shows it in the add-on's changelog). `tests/test_addon.py` checks this.
+- **Bump `version`** in the changed add-on's `config.yaml` for every change that should reach HA; otherwise HA does not rebuild. A release with new features bumps the minor number (0.27.x → 0.28.0); fixes, polish and internals bump the patch number. Add an entry for the new version at the top of its `CHANGELOG.md` (English, user-facing; HA shows it in the add-on's changelog). `tests/test_addon.py` checks this.
 - The UI runs behind **ingress** under a dynamic path prefix: always use **relative** URLs (`api/...`, `thumbs/...`), never leading `/`.
 - Persistent data lives in `/data` (`meal_planner.db` or `nutrition_tracker.db`, `thumbs/`); it is included in HA backups. Add-on options arrive in `/data/options.json`.
 - Schema changes: append a step to `MIGRATIONS` in `schema.py` (versioned via `PRAGMA user_version`, one transaction per step, backup before migrating; [0025](.docs/decisions/0025-versioned-migrations.md)). Never change or reorder released migrations; don't edit existing `SCHEMA` tables, only add new ones. Add a test to `tests/test_migrations.py`. The tracker has the same mechanism (`app/db.py` runs both; its generic tests are `tests/test_db.py`).

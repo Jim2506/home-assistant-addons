@@ -13,7 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app import products, state
-from app.catalog import insert_product
+from app.catalog import product_here
 from app.db import q, run, tx
 from app.diary import entry_out, insert_entry, own_entry, stamp
 from app.models import EatenIn, MoveIn
@@ -81,17 +81,4 @@ def eaten(me: Person, plans: Annotated[str, Query(max_length=4000, pattern=r"^[0
 def import_products(b: MoveIn):
     """The Essensplaner's products, moved here once: {ids: {its id: id here}}. A product with the same EAN
     (or without EAN, the same name and brand) is already here and is used as it is."""
-    ids = {}
-    for p in b.products:
-        same = (q("SELECT id FROM products WHERE ean=?", p.ean) if p.ean else
-                q("SELECT id FROM products WHERE ean IS NULL AND name=? COLLATE NOCASE AND coalesce(brand,'')=? COLLATE NOCASE",
-                  p.name, p.brand or ""))
-        if same:
-            ids[str(p.ref)] = same[0]["id"]
-            continue
-        p = p.model_copy(update={"image_url": None})
-        try:
-            ids[str(p.ref)] = insert_product(p)
-        except HTTPException:  # a broken picture: the product comes without it
-            ids[str(p.ref)] = insert_product(p.model_copy(update={"photo": None}))
-    return {"ids": ids}
+    return {"ids": {str(p.ref): product_here(p)[0] for p in b.products}}

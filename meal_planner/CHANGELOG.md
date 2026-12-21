@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.30.0
+
+- Planner: each day shows the planned kcal per person, one portion of each meal ("ca. 1.850 kcal"; "mind. …" when a meal has no values).
+- Shopping list: an item whose ingredient is linked to a product shows that product under its name (e.g. "Exquisa Frischkäse light"), also in the shared text.
+
+## 0.29.0
+
+- "Sichern und wiederherstellen" now saves everything: besides recipes, collections, pantry and products also the plan (with meals, leftovers and freezer marks), the shopping list with what is checked, the nutrition estimates of the ingredients and the items often added by hand. Restoring still only adds what isn't there yet; older backup files still work.
+
+## 0.28.0
+
+- "Was kochen wir?" has a field "Was ist da?": enter what is in the fridge (e.g. "Zucchini, Feta") and get the recipes that use most of it, with what else they need. Plurals, synonyms and compounds count ("Tomaten" finds "Kirschtomaten"); spices, oils and the pantry staples count as at home.
+- Planner: "Woche füllen" plans a suggestion on every empty day from today on, without repeating the main ingredient (not pasta twice in a week); "Rückgängig" takes them all back.
+- Planner: "Anderes Rezept" in a meal's ⋮ menu swaps it for the next suggestion; leftover days and the shopping list follow.
+- Shopping list: "Liste teilen" sends what is still to buy as text, by category, e.g. to WhatsApp (or copies it where the browser can't share).
+
 ## 0.27.11
 
 - Ingredient names are compared the same way everywhere: "Weißwein" and "Weisswein" are one item on the shopping list, in the pantry, the check dialog and the to-do sync.

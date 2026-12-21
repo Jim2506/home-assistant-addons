@@ -86,6 +86,25 @@ def duplicate_ean(c, ean, pid=None):
         raise HTTPException(409, f"Dieses Produkt ist schon gespeichert: „{dup[0]['name']}“.")
 
 
+def same_product(b: ProductIn):
+    """The id of the product already here with the same EAN, or without EAN the same name and brand; else None."""
+    same = (q("SELECT id FROM products WHERE ean=?", b.ean) if b.ean else
+            q("SELECT id FROM products WHERE ean IS NULL AND name=? COLLATE NOCASE AND coalesce(brand,'')=? COLLATE NOCASE",
+              b.name, b.brand or ""))
+    return same[0]["id"] if same else None
+
+
+def product_here(b: ProductIn):
+    """(id, new): the same product already here, or this one added; a broken picture is left off."""
+    if (pid := same_product(b)) is not None:
+        return pid, False
+    b = b.model_copy(update={"image_url": None})
+    try:
+        return insert_product(b), True
+    except HTTPException:
+        return insert_product(b.model_copy(update={"photo": None})), True
+
+
 def insert_product(b: ProductIn):
     data = jpeg_of(b)
     with tx() as c:

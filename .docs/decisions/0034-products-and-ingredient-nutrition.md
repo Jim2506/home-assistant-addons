@@ -1,6 +1,6 @@
 # 0034: Products from barcodes, nutrition calculated from ingredients
 
-- **Status:** accepted
+- **Status:** accepted; estimates are in the backup file since [0065](0065-complete-backups.md); the list's product and the day total since [0066](0066-day-kcal-and-list-products.md)
 - **Date:** 2026-12-20
 
 ## Context

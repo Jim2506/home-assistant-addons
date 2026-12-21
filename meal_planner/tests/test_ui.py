@@ -922,6 +922,90 @@ def test_what_shall_we_cook(open_page, client):
     expect(pg.locator(".card.meal")).to_contain_text("Lieblingscurry")
 
 
+def ings(*items):
+    return [{"name": n, "amount": a, "unit": u, "category": c} for n, a, u, c in items]
+
+
+def test_what_can_i_cook_with_what_is_at_home(open_page, client):
+    seed_recipe(client, "Zucchini-Tarte", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse"), ("Feta", 200, "g", "Milch, Käse & Eier"),
+                                                           ("Blätterteig", 1, "Packung", "Sonstiges")))
+    seed_recipe(client, "Linsensuppe", ingredients=ings(("Linsen", 200, "g", "Nudeln, Reis & Getreide")))
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("text=Was kochen wir?")
+    pg.fill("#have", "zucchini, Feta")
+    pg.press("#have", "Enter")
+    expect(pg.locator("dialog .card")).to_have_count(1)
+    expect(pg.locator("dialog .card")).to_contain_text("mit zucchini, Feta · fehlt: Blätterteig")
+    pg.locator("dialog .card").click()
+    pg.click("dialog button >> text=Einplanen")
+    expect(pg.locator(".card.meal")).to_contain_text("Zucchini-Tarte")
+    pg.click("text=Was kochen wir?")
+    expect(pg.locator("#have")).to_have_value("")  # a new dialog starts with the ranking again
+    pg.fill("#have", "Kaviar")
+    pg.click("dialog [aria-label='Rezepte dazu']")
+    expect(pg.locator("dialog .empty")).to_have_text("Kein Rezept mit „Kaviar“.")
+    pg.click("dialog >> text=Alle Vorschläge")
+    expect(pg.locator("dialog .card")).to_have_count(1)  # the ranking: the Tarte is planned now
+
+
+def test_fill_the_week_and_swap_a_day(open_page, client):
+    seed_recipe(client, "Spaghetti Carbonara", ingredients=ings(("Spaghetti", 250, "g", "Nudeln, Reis & Getreide")))
+    seed_recipe(client, "Penne all'arrabbiata", ingredients=ings(("Penne", 250, "g", "Nudeln, Reis & Getreide")))
+    seed_recipe(client, "Hähnchencurry", ingredients=ings(("Hähnchenbrust", 400, "g", "Fleisch & Fisch")))
+    seed_recipe(client, "Ratatouille", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse")))
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("text=Woche füllen")
+    expect(pg.locator("#toast")).to_contain_text("3 Gerichte eingeplant · für 4 Tage passte nichts")
+    expect(pg.locator(".card.meal")).to_have_count(3)  # one pasta dish only
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.meal")).to_have_count(0)
+
+    pg.click("text=Woche füllen")
+    expect(pg.locator(".card.meal")).to_have_count(3)
+    pasta = pg.locator(".card.meal", has_text=re.compile("Spaghetti|Penne"))
+    first = pasta.locator("b").inner_text()
+    pasta.locator("[data-act='mealMenu']").click()
+    pg.click("dialog >> text=Anderes Rezept")
+    expect(pg.locator("dialog h3")).to_have_text("Penne all'arrabbiata" if first.startswith("Spaghetti") else "Spaghetti Carbonara")
+    pg.click("dialog >> text=Anderes Rezept")  # both pasta dishes offered; curry and ratatouille are in the week
+    expect(pg.locator("#toast")).to_contain_text("Kein weiterer Vorschlag für diese Woche.")
+    pg.click("dialog >> text=Abbrechen")
+    expect(pg.locator(".card.meal")).to_have_count(3)
+
+
+def test_the_shopping_list_is_shared_as_text(open_page, client):
+    client.post("/api/shopping", json={"name": "Milch"})
+    client.post("/api/shopping", json={"name": "Brot"})
+    client.post("/api/shopping/check", json={"name": "Brot", "unit": None, "checked": True})
+    context = open_page.new_context()
+    context.add_init_script("navigator.share = (data) => { window.shared = data; return Promise.resolve(); };")
+    pg = open_page(context)
+    pg.click("nav >> text=Einkaufsliste")
+    pg.click("[aria-label='Liste teilen']")
+    pg.wait_for_function("window.shared")
+    assert pg.evaluate("window.shared") == {"title": "Einkaufsliste", "text": "Einkaufsliste\n\nSonstiges\n• Milch"}  # checked items stay out
+
+
+def test_planned_kcal_per_day_and_the_product_on_the_list(open_page, client):
+    """Decision 0066: the day shows what is planned per person; the list names the linked product."""
+    rid = seed_recipe(client, "Linsensuppe")
+    db.q("UPDATE recipes SET facts=? WHERE id=?", '{"nutrition": {"kcal": 512}}', rid)
+    pid = client.post("/api/products", json={"name": "Schlagsahne 30 %", "brand": "Weihenstephan", "kcal": 290}).json()["id"]
+    client.put("/api/ingredients/product", json={"name": "Sahne", "product_id": pid})
+    pid_plan = client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid}).json()["id"]
+    client.post("/api/plan", json={"day": date.today().isoformat(), "title": "Kuchen bei Oma"})
+    client.post("/api/shopping/recipes", json={"plan_id": pid_plan})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    expect(pg.locator(".day.today .day-kcal")).to_have_text(re.compile(r"mind\. \d"))
+    pg.click("nav >> text=Einkaufsliste")
+    expect(row(pg, "Sahne").locator(".product-name")).to_have_text("Weihenstephan Schlagsahne 30 %")
+    expect(row(pg, "Kartoffeln").locator(".product-name")).to_have_count(0)
+
+
 # --- Cooking mode, tags, preparation hints ------------------------------------------------------
 
 def test_cooking_mode_steps(open_page, client):
@@ -1765,6 +1849,18 @@ def test_js_amounts_and_formatting(js):
     check_table(js, "format.js", "fmt", [
         (1500, "g", "1,5 kg"), (999, "g", "999 g"), (2500, "ml", "2,5 l"), (None, "g", "n.B."), (0.25, "TL", "0,3 TL"), (3, None, "3")])
     check_table(js, "format.js", "minutes", [(75, "1 Std. 15 Min."), (60, "1 Std."), (45, "45 Min."), (0, "0 Min.")])
+
+
+def test_js_planned_kcal_of_a_day_and_the_product_in_the_shared_list(js):
+    """Decision 0066: one portion of each meal; "mind." when a meal has no values."""
+    check_table(js, "views/planner.js", "dayKcalText", [
+        ([], ""), ([{"kcal": None}], ""), ([{"kcal": 512}, {"kcal": 1338.4}], "ca. 1.850 kcal"),
+        ([{"kcal": 640}, {"kcal": None}], "mind. 640 kcal"), ([{"kcal": 0}], "ca. 0 kcal")])
+    item = {"name": "Frischkäse", "amount": 200, "unit": "g", "category": "Kühlregal", "checked": 0, "manual": 0}
+    check_table(js, "views/shopping.js", "listText", [
+        ([{**item, "product": {"name": "Frischkäse light", "brand": "Exquisa"}}],
+         "Einkaufsliste\n\nKühlregal\n• Frischkäse – 200 g · Exquisa Frischkäse light"),
+        ([{**item, "product": None}], "Einkaufsliste\n\nKühlregal\n• Frischkäse – 200 g")])
 
 
 def test_js_html_escapes_what_it_puts_in(js):

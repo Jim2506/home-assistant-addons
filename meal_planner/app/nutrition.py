@@ -2,7 +2,7 @@
 import json
 
 from app import importer, products, state
-from app.db import run, tx
+from app.db import q, run, tx
 from app.product_store import product_out
 from app.tracker_bridge import in_tracker
 from app.names import name_key
@@ -10,23 +10,25 @@ from app.names import name_key
 ESTIMATE_BATCH = 40  # ingredient names per model call
 
 
-def known_values():
-    """(products, estimates) by casefolded ingredient name: the linked products and the generic values.
-    The products are the Ernährungstagebuch's once they moved there (decision 0042)."""
-    tracker = in_tracker(move=False)  # a read path: no move here (review MP-5)
-    with tx() as c:
-        if tracker:
-            links = run(c, "SELECT key, product_id FROM tracker_products")
-        else:
-            linked = run(c, "SELECT l.key, p.* FROM ingredient_products l JOIN products p ON p.id = l.product_id")
-        estimates = run(c, "SELECT * FROM ingredient_estimates")
-    if tracker:
+def linked_products():
+    """The linked products by ingredient name key. They are the Ernährungstagebuch's once they moved
+    there (decision 0042)."""
+    if in_tracker(move=False):  # a read path: no move here (review MP-5)
+        links = q("SELECT key, product_id FROM tracker_products")
         found = state.tracker_products.get()
-        prods = {row["key"]: found[row["product_id"]] for row in links if row["product_id"] in found}
-    else:
-        prods = {p.pop("key"): product_out(p) for p in linked}
-    ests = {e["key"]: {**e, "unit_grams": json.loads(e["unit_grams"] or "{}")} for e in estimates}
-    return prods, ests
+        return {row["key"]: found[row["product_id"]] for row in links if row["product_id"] in found}
+    return {p.pop("key"): product_out(p) for p in q("SELECT l.key, p.* FROM ingredient_products l JOIN products p ON p.id = l.product_id")}
+
+
+def known_values():
+    """(products, estimates) by name key: the linked products and the generic values."""
+    ests = {e["key"]: {**e, "unit_grams": json.loads(e["unit_grams"] or "{}")} for e in q("SELECT * FROM ingredient_estimates")}
+    return linked_products(), ests
+
+
+def product_label(p):
+    """A linked product as the recipe and the shopping list show it under an ingredient."""
+    return {k: p[k] for k in ("id", "name", "brand", "image")} if p else None
 
 
 def needs_estimates(r, prods, ests):
@@ -79,8 +81,7 @@ def with_nutrition(r, known=None):
     known: known_values(), when it is called for many recipes."""
     prods, ests = known or known_values()
     for i in r["ingredients"]:
-        p = prods.get(name_key(i.get("name")))
-        i["product"] = {k: p[k] for k in ("id", "name", "brand", "image")} if p else None
+        i["product"] = product_label(prods.get(name_key(i.get("name"))))
     calc = products.recipe_nutrition(r, prods, ests)
     facts = r.get("facts") or {}
     given = facts.get("nutrition") if facts.get("nutrition") and any(v is not None for v in facts["nutrition"].values()) else None

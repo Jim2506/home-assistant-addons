@@ -6,12 +6,12 @@ import json
 
 from fastapi import APIRouter, HTTPException
 
-from app import importer
 from app.db import run, tx
 from app.models import CheckByKeyIn, ItemIn, ListRecipeIn, ListServingsIn, PantryIn, RangeIn, RestoreIn
 from app.names import name_key
+from app.nutrition import linked_products, product_label
 from app.shopping import (CAT_ORDER, FREQUENT_LIMIT, FREQUENT_MIN, ITEM_COLUMNS, LIST_RECIPE_COLUMNS, excluded_json,
-                          pantry_list, pantry_names, rebuild_list, remember_manual, removed_recipes)
+                          pantry_list, pantry_names, rebuild_list, remember_manual, removed_recipes, restore_state)
 
 router = APIRouter()
 
@@ -38,6 +38,9 @@ def shopping():
     for r in recipes_on_list:
         r["excluded"] = json.loads(r["excluded"] or "[]")
         reminder.update((k, staples[k]) for k in r["excluded"] if k in staples)
+    linked = linked_products()  # the product to buy, shown under the item (decision 0066)
+    for i in items:
+        i["product"] = product_label(linked.get(name_key(i["name"])))
     return {"recipes": recipes_on_list, "items": items,
             "pantry": sorted(reminder.values(), key=str.casefold), "frequent": frequent}
 
@@ -137,27 +140,7 @@ def restore_list(b: RestoreIn):
     """Undo of a removal (decision 0048): recipes not on the list again (and whose plan entry and recipe
     still exist) come back, manual items not on the list come back, derived items get their state back."""
     with tx(immediate=True) as c:
-        added = 0
-        for r in b.recipes:
-            if not run(c, "SELECT 1 FROM recipes WHERE id=?", r.recipe_id):
-                continue
-            if r.plan_id is not None and (not run(c, "SELECT 1 FROM plan WHERE id=?", r.plan_id)
-                                          or run(c, "SELECT 1 FROM shopping_recipes WHERE plan_id=?", r.plan_id)):
-                continue
-            run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(?,?,?,?)",
-                r.plan_id, r.recipe_id, r.servings, excluded_json(c, r.recipe_id, r.excluded))
-            added += 1
-        if added:
-            rebuild_list(c)
-        for i in b.items:
-            if i.manual:
-                if not run(c, "SELECT 1 FROM shopping WHERE manual=1 AND name=? COLLATE NOCASE AND unit IS ?", i.name, i.unit):
-                    category = i.category if i.category in importer.CATEGORIES else "Sonstiges"
-                    run(c, "INSERT INTO shopping(name,amount,unit,category,note,to_taste,checked,manual) VALUES(?,?,?,?,?,?,?,1)",
-                        i.name, i.amount, i.unit, category, i.note, int(i.to_taste), int(i.checked))
-            else:
-                run(c, "UPDATE shopping SET checked=?, cleared=? WHERE manual=0 AND name=? COLLATE NOCASE AND unit IS ?",
-                    int(i.checked), int(i.cleared), i.name, i.unit)
+        restore_state(c, b.recipes, b.items)
     return {"ok": True}
 
 

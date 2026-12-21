@@ -38,7 +38,8 @@ function build() {
   const itemRow = (g) => html`
     <label class="row ${g.checked ? 'done' : ''}">
       <input type="checkbox" data-change="checkItem" data-keys="${JSON.stringify(g.keys)}" ${g.checked ? html`checked` : ''}>
-      <span>${g.name}${g.pending ? html` <small class="mut pending" title="noch nicht übertragen">${icon('pending')}</small>` : ''}${g.note ? html`<small class="note">${g.note}</small>` : ''}</span>
+      <span>${g.name}${g.pending ? html` <small class="mut pending" title="noch nicht übertragen">${icon('pending')}</small>` : ''}${g.note ? html`<small class="note">${g.note}</small>` : ''}${g.product ? html`
+        <small class="product-name">${icon('product')}${productName(g.product)}</small>` : ''}</span>
       <span class="q">${g.quantity}</span>
     </label>`;
   const groups = groupItems(items);
@@ -47,7 +48,7 @@ function build() {
   const categories = [...new Set(open.map((i) => i.category))]; // server sorts in store order
 
   return html`
-    <div class="hd"><h2>Einkaufsliste</h2>${recipes.length || items.length ? html`<button class="btn danger" data-act="clearList">Liste leeren</button>` : ''}</div>
+    <div class="hd"><h2>Einkaufsliste</h2>${open.length ? html`<button class="icon-btn" data-act="shareList" title="Liste teilen" aria-label="Liste teilen">${icon('share')}</button>` : ''}${recipes.length || items.length ? html`<button class="btn danger" data-act="clearList">Liste leeren</button>` : ''}</div>
     ${list.isOnline() ? '' : html`<p class="off">${icon('offline')}<span>Offline – ${pending
       ? `${pending} ${pending === 1 ? 'Änderung wird' : 'Änderungen werden'} übertragen, sobald wieder Verbindung besteht.`
       : 'die Liste zeigt den letzten Stand.'}</span></p>`}
@@ -76,6 +77,33 @@ function build() {
     <div class="bar"><input id="n" placeholder="Artikel hinzufügen …" aria-label="Artikel hinzufügen" autocapitalize="sentences" enterkeyhint="done" data-enter="addItem"><button class="btn round" data-act="addItem" title="Hinzufügen" aria-label="Hinzufügen">${icon('plus')}</button></div>`;
 }
 
+// "Liste teilen" (decision 0064): what is still to buy as plain text, by category, for someone without
+// Home Assistant. The phone's share sheet where there is one, else the clipboard.
+const productName = (p) => (p.brand ? `${p.brand} ${p.name}` : p.name);
+
+export function listText(items) {
+  const open = groupItems(items).filter((g) => !g.checked);
+  const categories = [...new Set(open.map((g) => g.category))];
+  return ['Einkaufsliste', ...categories.flatMap((c) => ['', c, ...open.filter((g) => g.category === c)
+    .map((g) => `• ${g.name}${g.note ? ` (${g.note})` : ''}${g.quantity ? ` – ${g.quantity}` : ''}${g.product ? ` · ${productName(g.product)}` : ''}`)])].join('\n');
+}
+on('shareList', async () => {
+  const text = listText(list.current().data.items);
+  if (navigator.share) {
+    try {
+      return await navigator.share({ title: 'Einkaufsliste', text });
+    } catch (e) {
+      if (e.name === 'AbortError') return undefined; // closed the share sheet
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return toast('Liste kopiert: in eine Nachricht einfügen.');
+  } catch {
+    return toast('Teilen geht in diesem Browser nicht.');
+  }
+});
+
 // Items with the same name (case ignored) but different units are one row with one checkbox for
 // all of them; spoons are folded into ml, or into g for ingredients with a known weight
 // (units.js), otherwise shown as "50 g + 2 EL". The server keeps them apart; a row counts as
@@ -101,6 +129,7 @@ function groupItems(items) {
       checked: members.every((i) => i.checked),
       note: [...new Set(members.flatMap((i) => (i.note ? i.note.split(', ') : [])))].join(', '),
       pending: members.some((i) => i.pending),
+      product: members.find((i) => i.product)?.product || null, // the linked product to buy (decision 0066)
     };
   });
 }

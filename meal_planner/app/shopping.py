@@ -111,6 +111,34 @@ def removed_recipes(rows):
     return [{**r, "excluded": json.loads(r["excluded"] or "[]")} for r in rows]
 
 
+def restore_state(c, recipes, items):
+    """Bring back list recipes (RestoreRecipeIn) not on the list again, whose plan entry and recipe still
+    exist; manual items (RestoreItemIn) not on the list; the checked state of derived items. Used by undo
+    (decision 0048) and by the backup file (decision 0065). Returns the number of recipes added."""
+    added = 0
+    for r in recipes:
+        if not run(c, "SELECT 1 FROM recipes WHERE id=?", r.recipe_id):
+            continue
+        if r.plan_id is not None and (not run(c, "SELECT 1 FROM plan WHERE id=?", r.plan_id)
+                                      or run(c, "SELECT 1 FROM shopping_recipes WHERE plan_id=?", r.plan_id)):
+            continue
+        run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(?,?,?,?)",
+            r.plan_id, r.recipe_id, r.servings, excluded_json(c, r.recipe_id, r.excluded))
+        added += 1
+    if added:
+        rebuild_list(c)
+    for i in items:
+        if i.manual:
+            if not run(c, "SELECT 1 FROM shopping WHERE manual=1 AND name=? COLLATE NOCASE AND unit IS ?", i.name, i.unit):
+                category = i.category if i.category in importer.CATEGORIES else "Sonstiges"
+                run(c, "INSERT INTO shopping(name,amount,unit,category,note,to_taste,checked,manual) VALUES(?,?,?,?,?,?,?,1)",
+                    i.name, i.amount, i.unit, category, i.note, int(i.to_taste), int(i.checked))
+        else:
+            run(c, "UPDATE shopping SET checked=?, cleared=? WHERE manual=0 AND name=? COLLATE NOCASE AND unit IS ?",
+                int(i.checked), int(i.cleared), i.name, i.unit)
+    return added
+
+
 def remember_manual(c, name):
     """Count an item added by hand, for the "Häufig" suggestions."""
     run(c, "INSERT INTO manual_history(key,name,count) VALUES(?,?,1) "
