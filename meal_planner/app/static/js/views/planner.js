@@ -71,6 +71,7 @@ registerView('plan', async () => {
   const days = Array.from({ length: 7 }, (_, i) => addDays(state.week, i));
   const today = iso(new Date());
   const thisWeek = iso(monday(new Date())) === start;
+  const emptyAhead = days.some((d) => iso(d) >= today && !entries.some((p) => p.day === iso(d)));
   return html`
     <h2>Planer</h2>
     <div class="wk">
@@ -83,6 +84,7 @@ registerView('plan', async () => {
     <div class="sortbar">
       <button class="chip" data-act="suggestMeals">${icon('idea')}Was kochen wir?</button>
       ${!entries.length && before ? html`<button class="chip" data-act="copyWeek">${icon('copy')}Vorwoche übernehmen</button>` : ''}
+      ${emptyAhead ? html`<button class="chip" data-act="fillWeek">${icon('fillWeek')}Woche füllen</button>` : ''}
     </div>
     ${days.map((d) => {
       const day = iso(d);
@@ -134,8 +136,9 @@ function freezerPicker(p, recipe) {
       <label class="chip toggle"><input type="checkbox" value="${i.name}" ${marked.has(fold(i.name)) ? html`checked` : ''}>${i.name}</label>`)}</div>`;
 }
 
-on('mealMenu', async (el) => {
-  const p = byId(el.dataset.id);
+on('mealMenu', (el) => mealMenu(el.dataset.id));
+async function mealMenu(id) {
+  const p = byId(id);
   const recipe = p.recipe_id != null && !p.leftover_of ? await api('recipes/' + p.recipe_id) : null;
   const days = Array.from({ length: 28 }, (_, i) => addDays(state.week, i - 7));
   openDialog(html`
@@ -148,11 +151,43 @@ on('mealMenu', async (el) => {
     </div>
     <label>Mahlzeit${mealSelect('mm', p.meal || '')}</label>
     ${recipe ? freezerPicker(p, recipe) : ''}
+    ${recipe ? html`<button class="btn secondary block" data-act="swapMeal" data-id="${p.id}">${icon('shuffle')}Anderes Rezept</button>` : ''}
     <div class="actions">
       <button class="btn danger" data-act="deletePlan" data-id="${p.id}">${icon('delete')}Entfernen</button>
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="saveMeal" data-id="${p.id}">Speichern</button>
     </div>`);
+}
+
+// "Anderes Rezept" (decision 0064): the next suggestion for this week, not one offered before for this
+// entry; leftover days and the shopping list follow on the server. The menu stays open for another tap.
+const offered = new Map(); // plan entry id -> recipe ids it had
+on('swapMeal', async (el) => {
+  const p = byId(el.dataset.id);
+  const skip = [...new Set([...(offered.get(p.id) || []), p.recipe_id])];
+  try {
+    const recipe = await api(`plan/${p.id}/swap`, 'POST', { skip });
+    offered.set(p.id, [...skip, recipe.id]);
+  } catch (e) {
+    if (e.status === 404) return toast('Kein weiterer Vorschlag für diese Woche.');
+    throw e;
+  }
+  await render();
+  return mealMenu(p.id);
+});
+
+// "Woche füllen" (decision 0064): a suggestion on every empty day from today on, the main ingredient varying.
+on('fillWeek', async () => {
+  const { added, ids, empty } = await api('plan/fill', 'POST', { start: iso(state.week) });
+  await render();
+  if (!added) return toast('Für die leeren Tage passt gerade kein Vorschlag.');
+  toast(`${added} ${added === 1 ? 'Gericht' : 'Gerichte'} eingeplant${empty ? ` · für ${empty} ${empty === 1 ? 'Tag' : 'Tage'} passte nichts` : ''}`, {
+    action: 'Rückgängig',
+    run: async () => {
+      for (const id of ids) await api('plan/' + id, 'DELETE');
+      return render();
+    },
+  });
 });
 
 on('saveMeal', async (el) => {
@@ -247,9 +282,47 @@ on('copyWeek', async () => {
 // "Was kochen wir?": well rated recipes not cooked for a while, from the server. "Andere
 // Vorschläge" pages through the ranking (back to the start at its end); tag chips narrow it.
 const SUGGEST_LIMIT = 6;
-let suggest = { offset: 0, tag: null };
+let suggest = { offset: 0, tag: null, have: '' };
+
+// "Was ist da?" (decision 0064): recipes for what is at home instead of the ranking.
+const haveField = () => html`
+  <div class="search have">${icon('fridge')}<input id="have" type="search" enterkeyhint="search" data-enter="haveSearch"
+    aria-label="Was ist da? Zutaten mit Komma getrennt" placeholder="Was ist da? z. B. Zucchini, Feta" value="${suggest.have}">
+    <button class="icon-btn" data-act="haveSearch" title="Rezepte dazu" aria-label="Rezepte dazu">${icon('search')}</button></div>`;
+
+async function haveDialog() {
+  const today = new Date();
+  const start = iso(state.week) > iso(today) ? state.week : today;
+  const list = await api('plan/with?have=' + encodeURIComponent(suggest.have));
+  openDialog(html`
+    <h3>Was kochen wir?</h3>
+    ${haveField()}
+    ${list.length ? list.map((r) => html`
+      <div class="card" data-act="planSuggestion" data-enter="planSuggestion" data-id="${r.id}" data-servings="${r.servings}" data-start="${iso(start)}"
+        role="button" tabindex="0">
+        ${thumb(r.thumbnail, r.title)}<b>${r.title}<small>mit ${r.uses.join(', ')}${r.missing.length
+          ? ` · fehlt: ${r.missing.slice(0, 3).join(', ')}${r.missing.length > 3 ? ` und ${r.missing.length - 3} mehr` : ''}`
+          : ' · alles da'}</small></b>
+        <span class="icon-btn" aria-hidden="true">${icon('plan')}</span>
+      </div>`)
+      : html`<p class="empty">Kein Rezept mit „${suggest.have}“.</p>`}
+    <p class="mut">Gewürze, Öle und der Vorrat zählen als da.</p>
+    <div class="actions">
+      <button class="btn secondary" data-act="closeDialog">Schließen</button>
+      <button class="btn secondary" data-act="haveClear">Alle Vorschläge</button>
+    </div>`, { cls: 'suggest' });
+}
+on('haveSearch', () => {
+  suggest = { offset: 0, tag: null, have: $('#have').value.trim() };
+  return suggestDialog();
+});
+on('haveClear', () => {
+  suggest = { offset: 0, tag: null, have: '' };
+  return suggestDialog();
+});
 
 async function suggestDialog() {
+  if (suggest.have) return haveDialog();
   const today = new Date();
   const start = iso(state.week) > iso(today) ? state.week : today;
   const query = (offset) => `plan/suggestions?start=${iso(start)}&limit=${SUGGEST_LIMIT}&offset=${offset}`
@@ -265,6 +338,7 @@ async function suggestDialog() {
   const more = list.length === SUGGEST_LIMIT || suggest.offset > 0;
   openDialog(html`
     <h3>Was kochen wir?</h3>
+    ${haveField()}
     <p class="mut">Gut bewertete Rezepte, die länger nicht dran waren.</p>
     ${tags.length ? html`<div class="chips">${tags.map((t) => html`
       <button class="chip ${suggest.tag === t ? 'on' : ''}" data-act="suggestTag" data-tag="${t}"
@@ -282,7 +356,7 @@ async function suggestDialog() {
     </div>`, { cls: 'suggest' });
 }
 on('suggestMeals', () => {
-  suggest = { offset: 0, tag: null };
+  suggest = { offset: 0, tag: null, have: '' };
   return suggestDialog();
 });
 on('suggestBack', suggestDialog);
@@ -291,7 +365,7 @@ on('moreSuggestions', () => {
   return suggestDialog();
 });
 on('suggestTag', (el) => {
-  suggest = { offset: 0, tag: suggest.tag === el.dataset.tag ? null : el.dataset.tag };
+  suggest = { offset: 0, tag: suggest.tag === el.dataset.tag ? null : el.dataset.tag, have: '' };
   return suggestDialog();
 });
 on('planSuggestion', (el) => planForm({

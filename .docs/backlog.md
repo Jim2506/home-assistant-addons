@@ -18,37 +18,31 @@ Out of scope: prices/offers, product images.
 
 Proposed improvements, not scheduled. ★ = recommended next. Move an item to a decision record when it is built.
 
-Planning and cooking (suggested as one batch: 1–3, from choosing what to cook to shopping for it):
-
-1. ★ **"Was kann ich damit kochen?"**: enter what is in the fridge ("Zucchini, Feta, Reis") and get recipes ranked by how many of those ingredients they use. Ingredient names are already unified ([0015](decisions/0015-ingredient-names.md), compared by `name_key`, [0063](decisions/0063-internals.md)), so it needs no LLM call.
-2. ★ **Plan a whole week in one tap**: fill the empty days from the suggestions ([0028](decisions/0028-multi-day-planning.md)), varying the main ingredient (not pasta three times), then swap single days. Days with an entry without recipe ("Essen bei Oma", [0035](decisions/0035-plan-entries-without-recipe.md)) stay as they are.
-3. ★ **Share the shopping list as text** ("Liste teilen" via the Web Share API → WhatsApp, messages) for someone without HA access.
-
 Recipes:
 
-4. **Re-extract older recipes** with the current import rules (unified names, separate `prep`, [0030](decisions/0030-kitchen-batch-2.md)), catching what migration 10's word list missed.
-5. **A recipe in several collections** (tags cover part of it).
-6. **Duplicate detection by title or ingredients**, beyond the same link ([0026](decisions/0026-background-import.md)): the same recipe from a reel and from a blog.
+1. **Re-extract older recipes** with the current import rules (unified names, separate `prep`, [0030](decisions/0030-kitchen-batch-2.md)), catching what migration 10's word list missed.
+2. **A recipe in several collections** (tags cover part of it).
+3. **Duplicate detection by title or ingredients**, beyond the same link ([0026](decisions/0026-background-import.md)): the same recipe from a reel and from a blog.
 
 Home Assistant:
 
-7. **Timers on every device**: since [0062](decisions/0062-timers-and-polish.md) the add-on knows the running timers (`api/timers`, an HA event when one ends), but only the device that started one shows it. Serving the list to every device would show a timer started on the phone on the kitchen tablet too.
+4. **Timers on every device**: since [0062](decisions/0062-timers-and-polish.md) the add-on knows the running timers (`api/timers`, an HA event when one ends), but only the device that started one shows it. Serving the list to every device would show a timer started on the phone on the kitchen tablet too.
 
 Shopping list:
 
-8. **"Rückgängig" after checking off** an item. Since [0062](decisions/0062-timers-and-polish.md) a checked item stays in place for 600 ms and a second tap takes it back; an undo toast would also catch a mistap noticed later.
+5. **"Rückgängig" after checking off** an item. Since [0062](decisions/0062-timers-and-polish.md) a checked item stays in place for 600 ms and a second tap takes it back; an undo toast would also catch a mistap noticed later.
 
 Import and engineering:
 
-9. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
-10. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
-11. **Prebuilt multi-arch images on GHCR** (`image:` in `config.yaml`, [0056](decisions/0056-ha-base-image-and-apparmor.md)), so HA downloads the add-on instead of building it on the device.
+6. **Instagram login for instaloader**, the fallback after yt-dlp (see Known limitations).
+7. **Batch API for "fill in all recipes"**: half the price for the one call that runs over many recipes at once; results arrive within minutes to hours instead of one by one ([0051](decisions/0051-claude-call-log-and-simple-model.md)).
+8. **Prebuilt multi-arch images on GHCR** (`image:` in `config.yaml`, [0056](decisions/0056-ha-base-image-and-apparmor.md)), so HA downloads the add-on instead of building it on the device.
 
-Ernährungstagebuch and the link (open from [nutrition-tracking.md](nutrition-tracking.md)):
+Ernährungstagebuch and the link (open from [nutrition-tracking.md](nutrition-tracking.md); suggested as the next batch):
 
-12. **Planned kcal per day** in the Essensplaner's planner ("ca. 1.850 kcal geplant").
-13. **The linked product on the shopping list**, under the ingredient.
-14. **Backup file** (export/import) for the tracker, like the Essensplaner's.
+9. ★ **Planned kcal per day** in the Essensplaner's planner ("ca. 1.850 kcal geplant").
+10. ★ **The linked product on the shopping list**, under the ingredient.
+11. ★ **Complete backups in both add-ons.** The tracker has no backup file yet. The Essensplaner's covers recipes (with their nutrition per portion), collections, pantry staples and products with their links, but not the per-ingredient nutrition estimates (`ingredient_estimates`, which cost Claude calls to redo), the plan (with meals, leftovers and freezer marks), the shopping list, the items often added by hand and `servings_guessed`.
 
 The review of 2026-12-20 is worked off completely (decisions [0044](decisions/0044-security-boundaries.md) to [0063](decisions/0063-internals.md)).
 
@@ -96,7 +90,7 @@ Roughly by priority.
 
 All six phases are done ([nutrition-tracking.md](nutrition-tracking.md#phases)). Known gaps:
 
-- A backup file (export/import) like the Essensplaner's; until then HA's add-on backup covers the database.
+- A backup file (export/import) like the Essensplaner's (idea 11); until then HA's add-on backup covers the database.
 - Product search: Open Food Facts results show pictures loaded directly from Open Food Facts by the phone.
 - Offline (0041): products, recipes, favourites and the profile can't be changed offline; the Bericht isn't recomputed offline (waiting values are listed); a day older than two weeks that was never opened online isn't on the phone.
 - Own recipes: no picture yet, and items are products only (no "Prise Salz" with kcal as a quick item) (0039).

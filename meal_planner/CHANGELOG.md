@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.0
+
+- "Was kochen wir?" has a field "Was ist da?": enter what is in the fridge (e.g. "Zucchini, Feta") and get the recipes that use most of it, with what else they need. Plurals, synonyms and compounds count ("Tomaten" finds "Kirschtomaten"); spices, oils and the pantry staples count as at home.
+- Planner: "Woche füllen" plans a suggestion on every empty day from today on, without repeating the main ingredient (not pasta twice in a week); "Rückgängig" takes them all back.
+- Planner: "Anderes Rezept" in a meal's ⋮ menu swaps it for the next suggestion; leftover days and the shopping list follow.
+- Shopping list: "Liste teilen" sends what is still to buy as text, by category, e.g. to WhatsApp (or copies it where the browser can't share).
+
 ## 0.27.11
 
 - Ingredient names are compared the same way everywhere: "Weißwein" and "Weisswein" are one item on the shopping list, in the pantry, the check dialog and the to-do sync.

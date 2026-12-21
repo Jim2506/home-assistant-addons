@@ -100,6 +100,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary-col
 .search { position: relative; margin: 0 16px 8px; }
 .search .i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--secondary-text-color); pointer-events: none; }
 .search input { padding-left: 44px; border-radius: 24px; }
+/* "Was ist da?" in the suggestions (decision 0064): the search button at the end of the field */
+.search.have input { padding-right: 52px; }
+.search.have .icon-btn { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); }
+.search.have .icon-btn .i { position: static; transform: none; color: inherit; }
 
 /* Round check, also used for selections: big tap target for one-handed use in the store */
 input[type=checkbox] {

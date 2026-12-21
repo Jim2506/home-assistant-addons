@@ -146,6 +146,16 @@ class PlanMoveIn(BaseModel):
     meal: Literal[(*MEALS, "")] | None = None  # "" removes the slot, None keeps it
 
 
+class PlanFillIn(BaseModel):
+    """Fill the empty days of [start, start + days) from today on (decision 0064)."""
+    start: date
+    days: int = Field(7, ge=1, le=14)
+
+
+class PlanSwapIn(BaseModel):
+    skip: list[int] = Field(default_factory=list, max_length=200)  # recipes offered before for this entry
+
+
 class PlanCopyIn(BaseModel):
     source: date  # first day of the week to copy
     target: date  # first day it is copied to
@@ -330,7 +340,7 @@ FIELD_LABELS = {
     "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen",
     "facts": "Zeiten und Nährwerte", "prep_minutes": "Arbeitszeit", "cook_minutes": "Koch-/Backzeit", "kcal": "kcal",
     "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett", "excluded": "Weggelassene Zutaten", "have": "Vorrat",
-    "recipes": "Rezepte",
+    "recipes": "Rezepte", "skip": "Schon vorgeschlagen",
     "format": "Format", "ean": "EAN", "brand": "Marke", "quantity": "Füllmenge", "package_grams": "Packungsgewicht",
     "piece_grams": "Gewicht pro Stück", "saturated_fat": "Gesättigte Fettsäuren", "sugar": "Zucker",
     "fiber": "Ballaststoffe", "salt": "Salz", "portions": "Portionen", "grams": "Gramm", "image_url": "Bild",

@@ -5,9 +5,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app import plan
-from app.db import q, run, tx
-from app.models import PlanCopyIn, PlanIn, PlanMoveIn, unique_names
+from app import ideas
+from app.db import run, tx
+from app.models import PlanCopyIn, PlanFillIn, PlanIn, PlanMoveIn, PlanSwapIn, unique_names
 from app.plan import insert_plan, plan_entries, set_thaw
 from app.shopping import rebuild_list
 
@@ -57,23 +57,40 @@ def plan_suggestions(start: date, days: Annotated[int, Query(ge=1, le=31)] = 7,
     """"Was kochen wir?": well rated recipes not cooked for a while (decision 0028). Recipes planned in
     the range or cooked in the last RECENT_DAYS are left out; unrated counts as 3 stars. offset pages
     through the ranking ("Andere Vorschläge"), tag keeps recipes with that tag (decision 0030)."""
-    today = date.today()
-    rows = q(
-        "SELECT r.id,r.title,r.thumbnail,r.rating,r.collection,r.servings,r.tags,"
-        "(SELECT MAX(p.day) FROM plan p WHERE p.recipe_id=r.id AND p.day<=?) last_cooked,"
-        "EXISTS(SELECT 1 FROM plan p WHERE p.recipe_id=r.id AND p.day>=? AND p.day<?) planned FROM recipes r",
-        today.isoformat(), start.isoformat(), (start + timedelta(days=days)).isoformat())
+    with tx() as c:
+        return [ideas.public(r) for r in ideas.suggestions(c, start, days, tag)[offset:offset + limit]]
 
-    def score(r):
-        since = (today - date.fromisoformat(r["last_cooked"])).days if r["last_cooked"] else plan.NEVER_COOKED_DAYS
-        return (r["rating"] or 3) * 10 + min(since, 90) / 3
 
-    fresh = [r for r in rows if not r["planned"] and not (
-        r["last_cooked"] and (today - date.fromisoformat(r["last_cooked"])).days < plan.RECENT_DAYS)]
-    if tag:
-        fresh = [r for r in fresh if tag.casefold() in (t.casefold() for t in json.loads(r["tags"] or "[]"))]
-    fresh.sort(key=lambda r: (-score(r), -r["id"]))
-    return [{k: v for k, v in r.items() if k not in ("planned", "tags")} for r in fresh[offset:offset + limit]]
+@router.get("/api/plan/with")
+def plan_with(have: Annotated[str, Query(min_length=1, max_length=500)]):
+    """"Was kann ich damit kochen?" (decision 0064): have is what is at home, comma-separated. Recipes that
+    use the most of it first, each with uses (the entered foods it needs) and missing (what else, without
+    pantry staples and spices)."""
+    with tx() as c:
+        return ideas.with_what(c, have.split(","))
+
+
+@router.post("/api/plan/fill")
+def fill_plan(b: PlanFillIn):
+    """"Woche füllen" (decision 0064): a suggestion on every empty day from today on, the main ingredient
+    varying → {added, ids, empty} (ids for undo; empty: days no suggestion fitted)."""
+    with tx(immediate=True) as c:
+        ids, empty = ideas.fill_week(c, b.start, b.days)
+    return {"added": len(ids), "ids": ids, "empty": empty}
+
+
+@router.post("/api/plan/{pid}/swap")
+def swap_plan(pid: int, b: PlanSwapIn):
+    """"Anderes Rezept" (decision 0064): the next suggestion for this entry's week instead of its recipe;
+    leftover days and the shopping list follow, the servings stay → the new recipe."""
+    with tx(immediate=True) as c:
+        if not (row := run(c, "SELECT recipe_id, leftover_of FROM plan WHERE id=?", pid)):
+            raise HTTPException(404, "Planeintrag nicht gefunden")
+        if row[0]["recipe_id"] is None or row[0]["leftover_of"] is not None:
+            raise HTTPException(400, "Nur ein geplantes Rezept lässt sich tauschen, keine Reste und keine eigenen Einträge.")
+        if (recipe := ideas.swap(c, pid, b.skip)) is None:
+            raise HTTPException(404, "Kein weiterer Vorschlag für diese Woche.")
+    return recipe
 
 
 @router.post("/api/plan/copy")

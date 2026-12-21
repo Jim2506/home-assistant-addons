@@ -922,6 +922,73 @@ def test_what_shall_we_cook(open_page, client):
     expect(pg.locator(".card.meal")).to_contain_text("Lieblingscurry")
 
 
+def ings(*items):
+    return [{"name": n, "amount": a, "unit": u, "category": c} for n, a, u, c in items]
+
+
+def test_what_can_i_cook_with_what_is_at_home(open_page, client):
+    seed_recipe(client, "Zucchini-Tarte", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse"), ("Feta", 200, "g", "Milch, Käse & Eier"),
+                                                           ("Blätterteig", 1, "Packung", "Sonstiges")))
+    seed_recipe(client, "Linsensuppe", ingredients=ings(("Linsen", 200, "g", "Nudeln, Reis & Getreide")))
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("text=Was kochen wir?")
+    pg.fill("#have", "zucchini, Feta")
+    pg.press("#have", "Enter")
+    expect(pg.locator("dialog .card")).to_have_count(1)
+    expect(pg.locator("dialog .card")).to_contain_text("mit zucchini, Feta · fehlt: Blätterteig")
+    pg.locator("dialog .card").click()
+    pg.click("dialog button >> text=Einplanen")
+    expect(pg.locator(".card.meal")).to_contain_text("Zucchini-Tarte")
+    pg.click("text=Was kochen wir?")
+    expect(pg.locator("#have")).to_have_value("")  # a new dialog starts with the ranking again
+    pg.fill("#have", "Kaviar")
+    pg.click("dialog [aria-label='Rezepte dazu']")
+    expect(pg.locator("dialog .empty")).to_have_text("Kein Rezept mit „Kaviar“.")
+    pg.click("dialog >> text=Alle Vorschläge")
+    expect(pg.locator("dialog .card")).to_have_count(1)  # the ranking: the Tarte is planned now
+
+
+def test_fill_the_week_and_swap_a_day(open_page, client):
+    seed_recipe(client, "Spaghetti Carbonara", ingredients=ings(("Spaghetti", 250, "g", "Nudeln, Reis & Getreide")))
+    seed_recipe(client, "Penne all'arrabbiata", ingredients=ings(("Penne", 250, "g", "Nudeln, Reis & Getreide")))
+    seed_recipe(client, "Hähnchencurry", ingredients=ings(("Hähnchenbrust", 400, "g", "Fleisch & Fisch")))
+    seed_recipe(client, "Ratatouille", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse")))
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("text=Woche füllen")
+    expect(pg.locator("#toast")).to_contain_text("3 Gerichte eingeplant · für 4 Tage passte nichts")
+    expect(pg.locator(".card.meal")).to_have_count(3)  # one pasta dish only
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.meal")).to_have_count(0)
+
+    pg.click("text=Woche füllen")
+    expect(pg.locator(".card.meal")).to_have_count(3)
+    pasta = pg.locator(".card.meal", has_text=re.compile("Spaghetti|Penne"))
+    first = pasta.locator("b").inner_text()
+    pasta.locator("[data-act='mealMenu']").click()
+    pg.click("dialog >> text=Anderes Rezept")
+    expect(pg.locator("dialog h3")).to_have_text("Penne all'arrabbiata" if first.startswith("Spaghetti") else "Spaghetti Carbonara")
+    pg.click("dialog >> text=Anderes Rezept")  # both pasta dishes offered; curry and ratatouille are in the week
+    expect(pg.locator("#toast")).to_contain_text("Kein weiterer Vorschlag für diese Woche.")
+    pg.click("dialog >> text=Abbrechen")
+    expect(pg.locator(".card.meal")).to_have_count(3)
+
+
+def test_the_shopping_list_is_shared_as_text(open_page, client):
+    client.post("/api/shopping", json={"name": "Milch"})
+    client.post("/api/shopping", json={"name": "Brot"})
+    client.post("/api/shopping/check", json={"name": "Brot", "unit": None, "checked": True})
+    context = open_page.new_context()
+    context.add_init_script("navigator.share = (data) => { window.shared = data; return Promise.resolve(); };")
+    pg = open_page(context)
+    pg.click("nav >> text=Einkaufsliste")
+    pg.click("[aria-label='Liste teilen']")
+    pg.wait_for_function("window.shared")
+    assert pg.evaluate("window.shared") == {"title": "Einkaufsliste", "text": "Einkaufsliste\n\nSonstiges\n• Milch"}  # checked items stay out
+
+
 # --- Cooking mode, tags, preparation hints ------------------------------------------------------
 
 def test_cooking_mode_steps(open_page, client):

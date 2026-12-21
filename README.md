@@ -64,7 +64,9 @@ The UI is German. Code and developer docs are English. The user guides are [meal
 - **Planning:** plan a recipe on one or several days, with servings and a meal slot (Frühstück, Mittag, Abend). Days without a recipe get a plain text entry ("Essen bei Oma") as a reminder.
 - **Meal prep:** cook once, eat the leftovers on the following days, and shop only for the cooking day.
 - **Changing the plan:** move a meal to another day or change its servings; a removed meal can be brought back with undo. "Vorwoche übernehmen" copies last week's meals into an empty week.
-- **"Was kochen wir?"** suggests well-rated recipes you haven't cooked for a while. It can page through more suggestions and filter them by tag.
+- **"Was kochen wir?"** suggests well-rated recipes you haven't cooked for a while. It can page through more suggestions and filter them by tag, or find recipes for what is in the fridge ("Was ist da?").
+- **"Woche füllen"** plans a suggestion on every empty day without repeating the main ingredient; "Anderes Rezept" swaps a single day.
+- **Sharing the shopping list** as text, e.g. to WhatsApp for someone without Home Assistant.
 
 <table>
   <tr>

@@ -47,7 +47,7 @@ function build() {
   const categories = [...new Set(open.map((i) => i.category))]; // server sorts in store order
 
   return html`
-    <div class="hd"><h2>Einkaufsliste</h2>${recipes.length || items.length ? html`<button class="btn danger" data-act="clearList">Liste leeren</button>` : ''}</div>
+    <div class="hd"><h2>Einkaufsliste</h2>${open.length ? html`<button class="icon-btn" data-act="shareList" title="Liste teilen" aria-label="Liste teilen">${icon('share')}</button>` : ''}${recipes.length || items.length ? html`<button class="btn danger" data-act="clearList">Liste leeren</button>` : ''}</div>
     ${list.isOnline() ? '' : html`<p class="off">${icon('offline')}<span>Offline – ${pending
       ? `${pending} ${pending === 1 ? 'Änderung wird' : 'Änderungen werden'} übertragen, sobald wieder Verbindung besteht.`
       : 'die Liste zeigt den letzten Stand.'}</span></p>`}
@@ -75,6 +75,31 @@ function build() {
       <button class="chip" data-act="addFrequent" data-name="${n}" aria-label="${n} hinzufügen">${n}</button>`)}</div>` : ''}
     <div class="bar"><input id="n" placeholder="Artikel hinzufügen …" aria-label="Artikel hinzufügen" autocapitalize="sentences" enterkeyhint="done" data-enter="addItem"><button class="btn round" data-act="addItem" title="Hinzufügen" aria-label="Hinzufügen">${icon('plus')}</button></div>`;
 }
+
+// "Liste teilen" (decision 0064): what is still to buy as plain text, by category, for someone without
+// Home Assistant. The phone's share sheet where there is one, else the clipboard.
+export function listText(items) {
+  const open = groupItems(items).filter((g) => !g.checked);
+  const categories = [...new Set(open.map((g) => g.category))];
+  return ['Einkaufsliste', ...categories.flatMap((c) => ['', c, ...open.filter((g) => g.category === c)
+    .map((g) => `• ${g.name}${g.note ? ` (${g.note})` : ''}${g.quantity ? ` – ${g.quantity}` : ''}`)])].join('\n');
+}
+on('shareList', async () => {
+  const text = listText(list.current().data.items);
+  if (navigator.share) {
+    try {
+      return await navigator.share({ title: 'Einkaufsliste', text });
+    } catch (e) {
+      if (e.name === 'AbortError') return undefined; // closed the share sheet
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return toast('Liste kopiert: in eine Nachricht einfügen.');
+  } catch {
+    return toast('Teilen geht in diesem Browser nicht.');
+  }
+});
 
 // Items with the same name (case ignored) but different units are one row with one checkbox for
 // all of them; spoons are folded into ml, or into g for ingredients with a known weight
