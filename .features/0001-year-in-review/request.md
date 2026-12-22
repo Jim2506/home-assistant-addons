@@ -27,7 +27,8 @@ Started with `/feature "Year in review"` on 2026-12-23. The idea is in [.docs/ba
   - **Ernährungstagebuch announcement** (changes AC-11): a **prominent card at the top of the first view** (Übersicht) during the window. The card can be closed; afterwards the review stays reachable through a less prominent entry (e.g. the Profil row). When resumed, decide whether the Essensplaner gets the same card for consistency (AC-10 proposes the ⋮ row with a dot).
   - **New recipes:** first cooked ever in that year, by the plan; hidden in the first year of use.
   - Not asked, taken as analysed unless the user objects: meat and fish as kg plus meals with and without, no judgement; days without a plan counted from the year's first planned day.
-  - **Parked** by the user. Resume with `/feature 0001`: update AC-10/AC-11 to the card decision, then approval and tests.
+- 2026-12-23: **the Essensplaner gets the same card** at the top of its first view (Sammlungen), closable, then reachable through the less prominent entry (the ⋮ "Mehr" row): the same look and behaviour in both apps. Changes AC-10 (no ⋮ dot).
+  - **Parked** by the user. Resume with `/feature 0001`: update AC-10/AC-11 to the card decision (both apps), then approval and tests.
 
 ## Log
 
@@ -35,3 +36,4 @@ Started with `/feature "Year in review"` on 2026-12-23. The idea is in [.docs/ba
 - 2026-12-23: feature started.
 - 2026-12-23: analysed (recommendation: go); waiting for the user's decisions.
 - 2026-12-23: parked by the user at Gate A; decisions on window, tracker card and "new" recorded.
+- 2026-12-23: decided that the Essensplaner gets the same closable card (still parked).
