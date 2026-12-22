@@ -15,13 +15,25 @@
 
 ### General foods (tracker)
 
-- **About 150 foods ship with the tracker** in `app/foods.json`: fruit, vegetables, potatoes, bread, grains, meat, fish, dairy, nuts and more.
-  - Values per 100 g come from USDA FoodData Central, SR Legacy (public domain), with the FDC id kept per food. Carbohydrates are given without fibre, as on EU labels; salt is sodium × 2.5.
-  - Each food has a German name, the weight of a piece where it has one (Banane 120 g, Lauch 200 g) and portions ("Scheibe", "Handvoll").
-  - Open Food Facts was considered as the source. It describes branded products, and its generic entries are user data of mixed quality, so USDA was chosen.
+- **168 foods ship with the tracker** in `app/foods.json`: fruit, vegetables, potatoes, bread, grains, meat, fish, dairy, nuts, and kitchen staples such as passierte Tomaten, Tomatenmark, Kokosmilch and water.
+  - Values per 100 g come from the **Bundeslebensmittelschlüssel (BLS) 4.0** of the Max Rubner-Institut, the German national food composition table. Since December 2025 it is open data under CC BY 4.0. The BLS code is kept per food.
+    - It is German: German foods and names, carbohydrates as "verfügbar" (without fibre, as on EU labels) and salt given directly, so nothing is converted.
+    - Attribution, as CC BY asks: on the products page under "Allgemeine Lebensmittel", in `DOCS.md` and in the README.
+    - A value BLS gives as below the limit of detection counts as 0; a value it doesn't give stays empty (only fibre of Ahornsirup).
+  - **Sources considered:**
+    - USDA FoodData Central was the first choice (public domain). Compared with a year of a real fddb diary, its values often differ from German food tables, by up to double for leek (61 kcal for the whole leek against about 30).
+    - The Swiss food composition database is free to use with attribution and has German names too, but it describes Swiss foods; BLS is the German table.
+    - Open Food Facts describes branded products, and its generic entries are user data of mixed quality.
+  - Where BLS has no own entry, the nearest food gives the values: Cherrytomaten are Tomate, Rote Zwiebel is Speisezwiebel, Spitzpaprika is red Gemüsepaprika. Herbs BLS lacks (Dill, Koriander, Minze) are left out.
+  - Each food has a German name, the weight of a piece where it has one (Banane 120 g, Lauch 200 g) and portions ("Scheibe", "Handvoll", "Dose").
+- **Other names are part of the name**, after "/", as BLS and fddb write them: "Lauch/Porree", "Möhre/Karotte", "Körniger Frischkäse/Hüttenkäse". So every search finds them without a new column: the server, the offline copy on the phone, the recipe editor and the Essensplaner.
 - **They are ordinary products with `source = "generic"`**, added by a migration (`catalog.seed_foods`). A product without EAN of the same name is left alone. They can be edited like every product; deleting one keeps the diary entries.
-- **Search treats them like own products.** Words at the start of a name come first ("Lauch" before "Knoblauch"). A general food with a piece weight starts in the amount form with "1 Stück". The search result notes "allgemein".
-- **The products page folds them** under "Allgemeine Lebensmittel": a row "149 Lebensmittel ohne Strichcode" opens the list. A filter searches them too.
+- **Search treats them like own products.**
+  - What this person enters most comes first, as before.
+  - Then the name that is the word ("Lauch/Porree"), then names starting with it, then other names starting with it ("Frühlingszwiebel/Lauchzwiebel"), then the rest ("Knoblauch"): `name_rank`.
+  - A German plural finds the singular: a word is also tried without "en", "n", "e" or "s" when at least 4 letters stay ("Tomaten" finds "Tomate", "Möhren" finds "Möhre/Karotte"). The phone's offline search (`store.searchCopy`) does the same.
+  - A general food with a piece weight starts in the amount form with "1 Stück". The search result notes "allgemein".
+- **The products page folds them** under "Allgemeine Lebensmittel": a row "168 Lebensmittel ohne Strichcode" opens the list, with the source named. A filter searches them too.
 
 ### One search (tracker)
 
@@ -45,7 +57,7 @@
   - Each row shows "in 3 Rezepten · category". The list shows 8, with "Alle N zeigen".
 - **Tapping a row opens the ingredient dialog the recipe view already uses.** The dialog offers:
   - **Scannen**;
-  - **Allgemeines Lebensmittel**: with the tracker installed, the general foods whose name matches (equal, or one starts with the other, at least 4 letters);
+  - **Allgemeines Lebensmittel**: with the tracker installed, the general foods whose name matches (`sameFood`). One of the food's names after "/" is the ingredient, its plural, or the ingredient with more after a comma, space or bracket ("Paprika" and "Paprika, rot"). Compound words don't count ("Tomaten" is not "Tomatenmark"). At least 4 letters;
   - **choosing a product**, with a filter beyond 6 products;
   - **Kein Produkt nötig.**
 - **"Kein Produkt nötig"** (`PUT api/ingredients/loose`, table `loose_ingredients`) is for salt, water, spices: the ingredient keeps its general values and leaves the list. The marked ones are listed under it, and the dialog offers "Doch ein Produkt". Linking a product removes the mark. The marks are in the backup (`loose`).
@@ -55,5 +67,5 @@
 
 - Lauch, Banane or Vollkornbrot are found at once, with the same values every time, without Claude or Open Food Facts.
 - Open Food Facts is asked less often than before: the app asks only when the own products have few matches and the typing has paused. Repeated searches come from the server's cache.
-- The 150 foods are a fixed list. More can be added to `foods.json`; the migration has run once, so new foods need a new migration that calls `seed_foods` again (it skips the names that are there).
+- The 168 foods are a fixed list. More can be added to `foods.json`; the migration has run once, so new foods need a new migration that calls `seed_foods` again (it skips the names that are there).
 - Without the tracker, the Essensplaner has no general foods. "Zutaten ohne Produkt" and "Kein Produkt nötig" work alone.

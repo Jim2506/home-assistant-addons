@@ -24,20 +24,41 @@ def claude_action(me: Person):
     claude.spend_or_429(me["id"])
 
 SEARCH_SHOWN = 30
+PLURAL_ENDS = ("en", "n", "e", "s")  # "Tomaten" finds "Tomate", "Möhren" "Möhre/Karotte" (decision 0079)
+
+
+def word_forms(word):
+    """A search word and, for a German plural, the word without its ending (at least 4 letters stay)."""
+    return [word, *(word[:-len(end)] for end in PLURAL_ENDS if word.endswith(end) and len(word) - len(end) >= 4)]
+
+
+def word_in(word, text):
+    return any(form in text for form in word_forms(word))
+
+
+def name_rank(name, word):
+    """0: the name, or one of its other names after "/" ("Möhre/Karotte"), is the word; 1: the name starts with
+    it; 2: another name does; 3: the word is somewhere else."""
+    parts, forms = [p.strip() for p in name.casefold().split("/")], word_forms(word)
+    if any(p in forms for p in parts):
+        return 0
+    if any(parts[0].startswith(f) for f in forms):
+        return 1
+    return 2 if any(p.startswith(f) for p in parts[1:] for f in forms) else 3
 
 
 @router.get("/api/products")
 def list_products(me: Person, text: Annotated[str, Query(alias="q", max_length=200)] = ""):
     """All products by name, or with ?q= the ones whose name or brand contains every word, those this
-    person entered most often first, then those whose name starts with the first word ("Lauch" before
-    "Knoblauch"). favorite: in this person's favourites."""
+    person entered most often first, then by how the name fits the first word (name_rank: "Lauch/Porree",
+    "Frühlingszwiebel/Lauchzwiebel", "Knoblauch"); a plural finds the singular. favorite: in this person's favourites."""
     words = [w.casefold() for w in text.split()]
     rows = q("SELECT p.*, (SELECT count(*) FROM entries e WHERE e.product_id=p.id AND e.person_id=? AND e.deleted=0) used, "
              "EXISTS(SELECT 1 FROM favorites f WHERE f.product_id=p.id AND f.person_id=?) favorite "
              "FROM products p ORDER BY p.name COLLATE NOCASE, p.brand COLLATE NOCASE", me["id"], me["id"])
     if words:  # in Python: SQLite's lower() and LIKE only fold ASCII, not Ä/Ö/Ü
-        rows = [r for r in rows if all(w in f"{r['name']} {r['brand'] or ''}".casefold() for w in words)]
-        rows = sorted(rows, key=lambda r: (-r["used"], not r["name"].casefold().startswith(words[0])))[:SEARCH_SHOWN]
+        rows = [r for r in rows if all(word_in(w, f"{r['name']} {r['brand'] or ''}".casefold()) for w in words)]
+        rows = sorted(rows, key=lambda r: (-r["used"], name_rank(r["name"], words[0])))[:SEARCH_SHOWN]
     return [product_out(r) | {"favorite": bool(r["favorite"])} for r in rows]
 
 

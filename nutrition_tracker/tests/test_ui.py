@@ -768,6 +768,9 @@ def test_js_amounts_slots_and_search(js):
     check_table(js, "store.js", "searchCopy", [
         (products, "hafer", products[:2]), (products, "MILCH hafer", products[1:2]), (products, "kölln hafer", products[:1]),
         (products, "  ", products), (products, "reis", [])])
+    foods = [{"name": "Tomate"}, {"name": "Möhre/Karotte"}, {"name": "Ei"}]
+    check_table(js, "store.js", "searchCopy", [  # a plural finds the singular, other names after "/" count (0079)
+        (foods, "Tomaten", foods[:1]), (foods, "karotten", foods[1:2]), (foods, "eier", [])])
 
 
 def test_js_values_of_an_entry_as_the_server_computes_them(js):
@@ -874,13 +877,13 @@ def test_general_foods_are_found_and_entered_by_the_piece(page, foods, monkeypat
     monkeypatch.setattr(products, "search_off", lambda text, auto=False: [])
     page.get_by_role("button", name="Morgens eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("Lauch")
-    row = page.locator("#ar .row.product").first  # before Knoblauch and Schnittlauch
-    expect(row).to_contain_text("Lauch61 kcal / 100 g · allgemein")
+    row = page.locator("#ar .row.product").first  # before Lauchzwiebel, Knoblauch and Schnittlauch
+    expect(row).to_contain_text("Lauch/Porree36 kcal / 100 g · allgemein")
     expect(page.locator("#off")).to_contain_text("Open Food Facts kennt dazu nichts")
     row.locator(".pick").click()
     expect(page.locator("#fa")).to_have_value("1")
     expect(page.locator("#fu")).to_have_value("piece")
-    expect(page.locator("#fv")).to_contain_text("122 kcal")  # one stick of 200 g
+    expect(page.locator("#fv")).to_contain_text("72 kcal")  # one stick of 200 g
 
 
 def test_open_food_facts_waits_for_a_tap_when_enough_own_products_match(page, local, monkeypatch):
@@ -906,7 +909,7 @@ def test_the_general_foods_are_folded_on_the_products_page(page, local, foods):
     open_products(page)
     expect(page.locator("#pl")).to_contain_text("Skyr")
     expect(page.locator("#pl")).not_to_contain_text("Banane")
-    page.get_by_role("button", name="149 Lebensmittel ohne Strichcode").click()
+    page.get_by_role("button", name="168 Lebensmittel ohne Strichcode").click()
     expect(page.locator("#pl")).to_contain_text("Banane")
     page.locator("#pq").fill("Banane")
     expect(page.locator("#pl .row.product")).to_have_count(1)

@@ -94,7 +94,7 @@ function productRows() {
   return html`
     <div class="list">${own.map(productRow)}
     ${folded.length ? html`<button class="row product" data-act="toggleGeneric" aria-expanded="${showGeneric}">${icon('food')}
-      <span>${showGeneric ? 'Allgemeine Lebensmittel' : `${folded.length} allgemeine Lebensmittel`}<small class="note">Ohne Strichcode, aus dem Ernährungstagebuch · Werte: USDA</small></span>${showGeneric ? '' : icon('next')}</button>
+      <span>${showGeneric ? 'Allgemeine Lebensmittel' : `${folded.length} allgemeine Lebensmittel`}<small class="note">Ohne Strichcode, aus dem Ernährungstagebuch · Werte: Bundeslebensmittelschlüssel</small></span>${showGeneric ? '' : icon('next')}</button>
       ${showGeneric ? folded.map(productRow) : ''}` : ''}</div>`;
 }
 on('toggleGeneric', () => {
@@ -169,12 +169,14 @@ on('linksDone', () => {
 
 // --- From a recipe: the product of one ingredient ----------------------------------------------
 // after(): shows the recipe again (with the new values).
-// The general food for an ingredient name: the same name, or one starting with the other ("Möhren" / "Möhre",
-// "Paprika" / "Paprika, rot"), at least four letters.
+// The general food for an ingredient name: the same name, a plural ("Möhren" / "Möhre") or the name with more after a
+// comma, space or bracket ("Paprika" / "Paprika, rot"), at least four letters; not a compound ("Tomatenmark"). Each
+// of the food's names counts ("Karotten" / "Möhre/Karotte").
+const extends_ = (long, short) => short.length >= 4 && long.startsWith(short)
+  && (long.length - short.length <= 2 || /^[\s,(]/.test(long.slice(short.length)));
 export function sameFood(ingredient, food) {
   const a = nameKey(ingredient);
-  const b = nameKey(food);
-  return a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+  return food.split('/').map(nameKey).some((b) => a === b || extends_(a, b) || extends_(b, a));
 }
 
 let choices = []; // the products the link dialog offers

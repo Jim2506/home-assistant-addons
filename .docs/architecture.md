@@ -214,7 +214,7 @@ Second add-on, same shape: one container, FastAPI on port 8100 behind ingress, S
 |---|---|
 | `persons` | `id` (HA user id), `name`, `first_seen`, `last_seen` |
 | `profiles` | per person: `height_cm`, `start_weight`, `target_weight`, day goals `kcal`/`protein`/`carbs`/`fat`, `noon_from`, `evening_from` (`HH:MM`) |
-| `products` | shared; as in the Essensplaner (values per 100 g, `portions` JSON, `image`), `source` also `estimate` (generic food, model's values) and `generic` (the general foods of `app/foods.json`: USDA FoodData Central values, German names, piece weights; added by a migration through `catalog.seed_foods`, [0079](decisions/0079-general-foods-merged-search-and-unlinked-ingredients.md)) |
+| `products` | shared; as in the Essensplaner (values per 100 g, `portions` JSON, `image`), `source` also `estimate` (generic food, model's values) and `generic` (the general foods of `app/foods.json`: values of the Bundeslebensmittelschlüssel 4.0, other names after "/" ("Lauch/Porree"), piece weights; added by a migration through `catalog.seed_foods`, [0079](decisions/0079-general-foods-merged-search-and-unlinked-ingredients.md)) |
 | `entries` | per person; `id` made by the app (UUID), `day`, `time`, `slot` (`morning`/`noon`/`evening`), `product_id` (NULL for a quick entry or a deleted product), copied `name`/`brand`/`image`, `amount`, `unit` (`g`, `ml`, `portion`, `piece`, `package`), `portion`, `grams`, `basis` (JSON snapshot of the product's values and weights), totals `kcal`…`salt`, `deleted`, `updated` |
 | `favorites` | (`person_id`, `product_id`) |
 | `searched` | (`person_id`, `product_id`, `at`): the last ten products picked from a search |
@@ -240,7 +240,7 @@ Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for p
 | `GET api/claude/usage` | the add-on's Claude calls and monthly totals, as in the Essensplaner (0051) |
 | `GET/PUT api/profile` | person, `llm` (API key set), body data, goals, slot times; `sensors` `{available, on, entities}` |
 | `PUT api/sensors` `{on}` | switch this person's HA sensors on or off (0043); 400 outside HA or for the local person |
-| `GET api/products?q=` | all products, or matches of every word (most entered by this person first, then names starting with the first word); `favorite` per product |
+| `GET api/products?q=` | all products, or matches of every word (most entered by this person first, then by how the name fits the first word, `name_rank`; a plural also finds the singular, as the offline `store.searchCopy` does); `favorite` per product |
 | `GET api/products/lookup?ean=` | own product or Open Food Facts draft, 404 if unknown |
 | `GET api/products/off?text=&auto=` | Open Food Facts search by name (drafts); 429 beyond 10 searches a minute, or 6 with `auto=1` (the search the app starts after a pause in typing when few own products match, 0079) |
 | `POST api/products/off` `{ean}` | own product with that EAN, else saved from Open Food Facts |

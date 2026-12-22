@@ -55,7 +55,7 @@ function productRows() {
     ${generic.length ? html`
       <h4>Allgemeine Lebensmittel</h4>
       <div class="list"><button class="row product" data-act="toggleGeneric" aria-expanded="${showGeneric}">${icon('food')}
-        <span>${showGeneric ? 'Weniger anzeigen' : `${generic.length} Lebensmittel ohne Strichcode`}<small class="note">Obst, Gemüse, Brot, Fleisch und mehr · Werte: USDA FoodData Central</small></span>${showGeneric ? '' : icon('next')}</button>
+        <span>${showGeneric ? 'Weniger anzeigen' : `${generic.length} Lebensmittel ohne Strichcode`}<small class="note">Obst, Gemüse, Brot, Fleisch und mehr · Werte: Bundeslebensmittelschlüssel 4.0, Max Rubner-Institut (CC BY 4.0)</small></span>${showGeneric ? '' : icon('next')}</button>
       ${showGeneric ? generic.map(productRow) : ''}</div>` : ''}`;
 }
 on('toggleGeneric', () => {

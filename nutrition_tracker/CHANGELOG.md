@@ -2,9 +2,9 @@
 
 ## 0.12.0
 
-- About 150 general foods without barcode come with the add-on: fruit, vegetables, potatoes, bread, grains, meat, fish, dairy and nuts, with values from USDA FoodData Central and the weight of a piece. Search finds them like your own products ("allgemein"), and one with a piece weight starts at "1 Stück". Under Profil → Produkte they are folded under "Allgemeine Lebensmittel".
+- 168 general foods without barcode come with the add-on: fruit, vegetables, potatoes, bread, grains, meat, fish, dairy, nuts and kitchen staples like passierte Tomaten or Kokosmilch. Their values are from the Bundeslebensmittelschlüssel, the German food table of the Max Rubner-Institut, and each has the weight of a piece where it has one. Search finds them like your own products ("allgemein"), also by their other names ("Porree", "Karotte", "Hüttenkäse"), and one with a piece weight starts at "1 Stück". Under Profil → Produkte they are folded under "Allgemeine Lebensmittel".
 - One search: when your products have few matches, Open Food Facts is searched by itself after a short pause in typing, and its products appear below your own. With enough own matches, "Bei Open Food Facts suchen" searches on a tap as before.
-- Search lists names that start with what you typed first ("Lauch" before "Knoblauch").
+- Search lists the name you typed first, then names starting with it ("Lauch/Porree" before "Knoblauch"), and finds the singular when you type the plural ("Tomaten" finds "Tomate"), also without connection.
 - Open Food Facts' limits are kept: at most 6 searches a minute by themselves, 10 in all, and 15 product reads, as its documentation asks. Too many gives a short note instead of an error.
 
 ## 0.11.1

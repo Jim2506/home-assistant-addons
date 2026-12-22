@@ -15,8 +15,9 @@ from app.db import q, run, tx
 from app.models import ProductIn
 
 PRODUCT_COLUMNS = ("ean", "name", "brand", "quantity", "package_grams", "piece_grams", *products.NUTRIENTS)
-# General foods without a barcode (decision 0079): values per 100 g from USDA FoodData Central (SR Legacy, public
-# domain; carbohydrates without fibre, as on EU labels), German names, the weight of a piece or a portion.
+# General foods without a barcode (decision 0079): values per 100 g from the Bundeslebensmittelschlüssel 4.0 (Max
+# Rubner-Institut, CC BY 4.0; bls_code per food), names with their other names after "/", the weight of a piece
+# or a portion.
 FOODS = os.path.join(os.path.dirname(__file__), "foods.json")
 IMAGE_HOSTS = ("openfoodfacts.org", "openfoodfacts.net")  # pictures are only downloaded from there
 

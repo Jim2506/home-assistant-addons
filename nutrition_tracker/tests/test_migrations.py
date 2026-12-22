@@ -66,9 +66,9 @@ def test_the_general_foods_come_once_and_leave_own_products_alone(tmp_path, monk
     c.close()
     schema.init_db()
     rows = db.q("SELECT name, kcal, source, piece_grams FROM products")
-    assert len(rows) == 149 and rows[0] == {"name": "Apfel", "kcal": 50, "source": "manual", "piece_grams": None}
+    assert len(rows) == 168 and rows[0] == {"name": "Apfel", "kcal": 50, "source": "manual", "piece_grams": None}
     banana = next(r for r in rows if r["name"] == "Banane")
-    assert (banana["source"], banana["kcal"], banana["piece_grams"]) == ("generic", 89, 120)
+    assert (banana["source"], banana["kcal"], banana["piece_grams"]) == ("generic", 79, 120)
     db.q("DELETE FROM products WHERE name='Banane'")
     schema.init_db()
     assert not db.q("SELECT id FROM products WHERE name='Banane'")

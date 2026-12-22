@@ -2395,7 +2395,9 @@ def test_js_the_general_food_of_an_ingredient(js):
     """Decision 0079: the general food the link dialog offers for an ingredient name."""
     check_table(js, "views/products.js", "sameFood", [
         ("Lauch", "Lauch", True), ("Möhren", "Möhre", True), ("Paprika", "Paprika, rot", True), ("Zwiebeln", "Zwiebel", True),
-        ("Ei", "Eisbergsalat", False), ("Lauch", "Knoblauch", False), ("Straße", "Strasse", True)])
+        ("Ei", "Eisbergsalat", False), ("Lauch", "Knoblauch", False), ("Straße", "Strasse", True),
+        ("Porree", "Lauch/Porree", True), ("Karotten", "Möhre/Karotte", True), ("Lauch", "Frühlingszwiebel/Lauchzwiebel", False),
+        ("Tomaten", "Tomatenmark", False), ("Tomaten", "Tomaten (Dose)", True), ("Kartoffeln", "Kartoffeln, gekocht", True)])
 
 
 def test_ingredients_without_product_on_the_products_page(open_page, client):

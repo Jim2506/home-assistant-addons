@@ -148,7 +148,7 @@ A separate add-on with its own sidebar tab. It works without the Essensplaner; w
 
 - **Per person:** each Home Assistant user gets a private diary, goals, measurements and favourites; products are shared within the installation.
 - **Diary:** Morgens, Mittags, Abends with sums, eaten and left against the day goals for kcal, fat, carbs and protein. Each entry has a time; the meal follows from it.
-- **Adding food:** one search over your products, about 150 general foods without barcode (USDA values, piece weights) and, when few match, Open Food Facts after a pause in typing; scan a barcode, or let Claude estimate a generic food ("Kartoffeln, gekocht"). "Recently entered" per meal with one-tap repeat (including Essensplaner recipes), recent searches, favourites, and a quick entry with just kcal.
+- **Adding food:** one search over your products, 168 general foods without barcode (values from the German Bundeslebensmittelschlüssel, other names like "Porree", piece weights) and, when few match, Open Food Facts after a pause in typing; scan a barcode, or let Claude estimate a generic food ("Kartoffeln, gekocht"). "Recently entered" per meal with one-tap repeat (including Essensplaner recipes), recent searches, favourites, and a quick entry with just kcal.
 - **Overview:** the day as a gauge with macro bars and the kcal split; the week as a chart and a table against the goal. A week strip with a ring per day on top of overview and diary.
 - **Own recipes:** made of products, with values per portion and an optional photo; small things like "Olivenöl (1 EL)" can be added without a product, with just their kcal. Private until shared with chosen persons or everyone in the same Home Assistant (only the creator edits, others can copy). "Zutaten einzeln eintragen" enters a recipe's ingredients as separate entries with this time's amounts, e.g. a shake with more milk, and leaves the recipe as it is.
 - **Report:** weight, hip and waist with charts over up to a year; progress from start to target weight and BMI; quick entry with −/+.
@@ -199,3 +199,5 @@ The screenshots in [screenshots/](screenshots/) show sample data with placeholde
 ## License
 
 [MIT](LICENSE).
+
+The general foods of the Ernährungstagebuch ([nutrition_tracker/app/foods.json](nutrition_tracker/app/foods.json)) take their values from: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 – Deutsche Nährstoffdatenbank. Karlsruhe. DOI: [10.25826/Data20251217-134202-0](https://doi.org/10.25826/Data20251217-134202-0), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Selected foods, rounded, some with other names, piece weights and portions added.

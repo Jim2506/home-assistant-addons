@@ -450,11 +450,18 @@ def test_api_answers_carry_the_add_on_version(client, monkeypatch):
 
 
 def test_general_foods_are_products_that_start_with_the_word_first(client, foods):
-    """Decision 0079: the general foods are found like own products; the name that starts with the word comes first."""
-    assert foods == 149
+    """Decision 0079: the general foods are found like own products, by each of their names and in the plural;
+    the name that is the word comes first, then those starting with it."""
+    assert foods == 168
     found = client.get("/api/products", params={"q": "lauch"}).json()
-    assert [p["name"] for p in found] == ["Lauch", "Knoblauch", "Schnittlauch"]
+    assert [p["name"] for p in found] == ["Lauch/Porree", "Frühlingszwiebel/Lauchzwiebel", "Knoblauch", "Schnittlauch"]
+    first = lambda text: client.get("/api/products", params={"q": text}).json()[0]["name"]
+    assert first("porree") == "Lauch/Porree"
+    assert first("Karotten") == first("möhren") == "Möhre/Karotte"
+    assert first("tomaten") == "Tomate"
+    assert first("Hüttenkäse") == "Körniger Frischkäse/Hüttenkäse"
+    assert not client.get("/api/products", params={"q": "eis"}).json()[0]["name"].startswith("Ei,")  # 3 letters: no plural
     leek = found[0]
-    assert (leek["source"], leek["ean"], leek["piece_grams"], leek["kcal"]) == ("generic", None, 200, 61)
+    assert (leek["source"], leek["ean"], leek["piece_grams"], leek["kcal"]) == ("generic", None, 200, 36)
     body = {k: leek[k] for k in ("name", "kcal", "protein", "carbs", "fat", "piece_grams", "source")} | {"piece_grams": 150}
     assert client.put(f"/api/products/{leek['id']}", json=body).json()["piece_grams"] == 150  # editable like any product
