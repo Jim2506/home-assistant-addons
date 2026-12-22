@@ -162,6 +162,18 @@ export const on = (name, fn) => {
   actions[name] = fn;
 };
 
+// Runs fn with the button disabled: a second tap while the first one's request runs does nothing, so a
+// slow answer can't plan, copy or record something twice (review 2026-12-22 FE-4).
+export async function once(el, fn) {
+  if (el.disabled) return undefined;
+  el.disabled = true;
+  try {
+    return await fn();
+  } finally {
+    el.disabled = false;
+  }
+}
+
 function report(e) {
   console.error(e);
   toast(e.message, { ms: 8000 });

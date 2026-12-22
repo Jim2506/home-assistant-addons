@@ -4,7 +4,7 @@
 // undo go into a persistent queue: they are applied to the displayed list immediately and replayed
 // in order once Home Assistant is reachable. Check-offs are addressed by (name, unit) because
 // item ids change on every server-side list rebuild.
-import { api } from './api.js';
+import { api, refused, RETRIES } from './api.js';
 
 const PREFIX = 'meal_planner.';
 const store = {
@@ -26,6 +26,8 @@ export const queue = () => store.get('queue', []);
 export const isOnline = () => online;
 export const markOffline = () => { online = false; };
 export const hasCache = () => store.get('shop', null) !== null;
+let droppedFn = (op, e) => console.warn('Änderung verworfen', op, e);
+export const onDropped = (fn) => { droppedFn = fn; };
 
 // The server's name_key (decision 0063): case and ß/ss don't make another item.
 const nameKey = (name) => name.trim().toLowerCase().replaceAll('ß', 'ss');
@@ -58,7 +60,8 @@ const send = (op) =>
       : op.k === 'restore' ? api('shopping/restore', 'POST', { items: op.items })
         : api('shopping/checked', 'DELETE');
 
-// Replay the queue in order; stop at the first connection problem, drop ops the server rejects.
+// Replay the queue in order; stop at the first connection problem or server error (the op stays and is
+// tried again with the next flush, at most RETRIES times), drop ops the server refuses.
 export function flush() {
   flushing ||= (async () => {
     while (queue().length) {
@@ -72,7 +75,12 @@ export function flush() {
           online = false;
           return;
         }
-        console.warn('Änderung verworfen', op, e);
+        const tries = (op.tries || 0) + 1;
+        if (!refused(e) && tries < RETRIES) {
+          store.set('queue', [{ ...op, tries }, ...queue().slice(1)]);
+          return;
+        }
+        droppedFn(op, e);
       }
       store.set('queue', queue().slice(1));
     }

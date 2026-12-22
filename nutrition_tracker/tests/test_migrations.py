@@ -1,8 +1,10 @@
 """The Ernährungstagebuch's migrations (decision 0025); the runner itself is tested in test_db.py (shared),
 the integrity migrations 3 and 4 in test_integrity.py."""
+import json
 import sqlite3
+from pathlib import Path
 
-from app import db, schema
+from app import catalog, db, schema
 
 
 def test_migration_adds_recipe_id_to_entries(tmp_path, monkeypatch):
@@ -60,8 +62,9 @@ def test_the_general_foods_come_once_and_leave_own_products_alone(tmp_path, monk
     schema.init_db()
     c = sqlite3.connect(path)
     c.execute("DELETE FROM products")
+    c.execute("DELETE FROM foods_shipped")  # an installation from before the general foods
     c.execute("INSERT INTO products(name,kcal,source) VALUES('Apfel',50,'manual')")
-    c.execute(f"PRAGMA user_version={[n for n, _ in schema.MIGRATIONS].index('products: general foods')}")
+    c.execute(f"PRAGMA user_version={[n for n, _ in schema.MIGRATIONS].index('products.bls_code')}")
     c.commit()
     c.close()
     schema.init_db()
@@ -72,3 +75,25 @@ def test_the_general_foods_come_once_and_leave_own_products_alone(tmp_path, monk
     db.q("DELETE FROM products WHERE name='Banane'")
     schema.init_db()
     assert not db.q("SELECT id FROM products WHERE name='Banane'")
+
+
+def test_new_and_corrected_general_foods_reach_an_installation_but_not_what_it_changed(tmp_path, monkeypatch):
+    """Decision 0081 (review 2026-12-22 BE-1): at each start the general foods follow foods.json: a new food is
+    added, a corrected one updated, but one the household edited or deleted stays as it left it."""
+    monkeypatch.setattr(db, "DB", str(tmp_path / "t.db"))
+    schema.init_db()
+    db.q("UPDATE products SET kcal=60 WHERE name='Birne'")  # edited by the household
+    db.q("DELETE FROM products WHERE name='Kiwi'")
+    foods = json.loads(Path(catalog.FOODS).read_text(encoding="utf-8"))
+    for food in foods:
+        if food["name"] in ("Banane", "Birne", "Kiwi"):
+            food["kcal"] += 1
+    foods.append({**foods[0], "name": "Testfrucht", "key": "Z000001", "bls_code": "Z000001"})
+    shipped = tmp_path / "foods.json"
+    shipped.write_text(json.dumps(foods, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(catalog, "FOODS", str(shipped))
+    schema.init_db()
+    kcal = {r["name"]: r["kcal"] for r in db.q("SELECT name, kcal FROM products")}
+    assert (kcal["Banane"], kcal["Birne"], "Kiwi" in kcal, kcal["Testfrucht"]) == (80, 60, False, kcal["Apfel"])
+    with db.tx() as c:
+        assert catalog.sync_foods(c) == (0, 0)  # nothing new at the next start

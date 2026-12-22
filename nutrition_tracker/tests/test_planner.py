@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from app import link, main, state
+from app import db, link, main, state
 from conftest import ANNA, BEN
 
 TODAY = date.today().isoformat()
@@ -126,6 +126,21 @@ def test_an_essensplaner_recipe_is_entered_by_portions(client, planner):
                                                 "unit": "portion", "portion": "Portion"}).json()
     assert e["kcal"] == 650 and e["time"] == "19:30"
     assert client.get(f"/api/diary?day={TODAY}").json()["totals"]["kcal"] == 650
+
+
+def test_the_essensplaner_is_asked_without_holding_the_write_lock(client, planner, monkeypatch):
+    """Review 2026-12-22 BE-3: while the Essensplaner answers (it may ask the tracker back), others can write."""
+    asked = planner.call
+    def slow(method, path, request=None, **kw):
+        assert db._open.get() is None  # no transaction of this request is open
+        with db.connect() as other:  # another writer gets the lock at once
+            other.execute("PRAGMA busy_timeout=0")
+            other.execute("UPDATE products SET name=name")
+        return asked(method, path, request, **kw)
+    monkeypatch.setattr(planner, "call", slow)
+    e = client.put(f"/api/entries/{new_id()}", json={"day": TODAY, "time": "19:00", "planner_recipe_id": 7, "amount": 1,
+                                                    "unit": "portion", "portion": "Portion"}).json()
+    assert e["name"] == "Lasagne" and e["kcal"] == 650
 
 
 @pytest.mark.parametrize("unit, portion", [("g", None), ("ml", None), ("piece", None)])

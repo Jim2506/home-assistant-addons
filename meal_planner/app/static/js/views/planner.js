@@ -1,6 +1,6 @@
 // Planner tab: one week, meals per day, cart toggle per meal.
 import { api } from '../api.js';
-import { $, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
+import { $, closeDialog, on, once, openDialog, registerView, render, state, toast } from '../core.js';
 import { addDays, dayShort, html, iso, monday, recipeCount, thumb } from '../format.js';
 import { eatenChip, toggleEaten } from '../eaten.js';
 import { defaultServings, household, householdNow } from '../household.js';
@@ -364,8 +364,10 @@ on('weekToList', async () => {
   });
 });
 
-on('copyWeek', async () => {
-  const { added, ids } = await api('plan/copy', 'POST', { source: iso(addDays(state.week, -7)), target: iso(state.week) });
+on('copyWeek', async (el) => {
+  const copied = await once(el, () => api('plan/copy', 'POST', { source: iso(addDays(state.week, -7)), target: iso(state.week) }));
+  if (!copied) return;
+  const { added, ids } = copied;
   await render();
   toast(`${added} ${added === 1 ? 'Gericht' : 'Gerichte'} aus der Vorwoche übernommen`, {
     action: 'Rückgängig',

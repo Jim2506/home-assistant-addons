@@ -9,7 +9,7 @@
 // - Barcodes scanned offline that the phone doesn't know are parked with their amount and entered once
 //   Home Assistant can look them up.
 // Everything is kept per HA user (the key has the person id), as a phone may be shared.
-import { api } from './api.js';
+import { api, refused, RETRIES } from './api.js';
 import { addDays, iso, monday, slotAt, today } from './format.js';
 
 const ROOT = 'nutrition_tracker.';
@@ -243,6 +243,11 @@ export function flush() {
       } catch (e) {
         if (e.offline) {
           offline(e);
+          break;
+        }
+        const tries = (op.tries || 0) + 1;
+        if (!refused(e) && tries < RETRIES) { // a server error: keep the change, try again later (FE-1)
+          put('queue', [{ ...op, tries }, ...queue().slice(1)]);
           break;
         }
         rejectedFn(op, e);

@@ -1,5 +1,6 @@
 // Entry point: registers all views and actions (by importing them), then renders.
-import { installActions, render } from './core.js';
+import { installActions, render, state } from './core.js';
+import { iso, monday } from './format.js';
 import { icon } from './icons.js';
 import { resumeImports } from './imports.js';
 import { announceBatches } from './bulk.js';
@@ -21,4 +22,21 @@ startSync();
 resumeImports(); // imports started before a reload are still announced
 household().finally(render); // the default servings (decision 0074) before the first recipe is shown
 setTimeout(announceBatches, 1500); // what a batch brought while the app was closed (decision 0075)
-document.addEventListener('visibilitychange', () => { if (!document.hidden) announceBatches(); });
+// A page left open over the weekend (the Companion app keeps it): on Monday the planner moves on to the new
+// week if it showed the week that was current (review FE-3).
+let weekWas = iso(monday(new Date()));
+function newWeek() {
+  const now = iso(monday(new Date()));
+  if (now === weekWas) return;
+  if (iso(state.week) === weekWas) {
+    state.week = monday(new Date());
+    if (state.tab === 'plan' && !document.querySelector('#dlg[open]')) render();
+  }
+  weekWas = now;
+}
+setInterval(newWeek, 60000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  newWeek();
+  announceBatches();
+});

@@ -52,6 +52,7 @@ def fresh_database(path):
             schema.init_db()
             with db.tx() as c:  # the general foods only where a test asks for them (fixture foods)
                 c.execute("DELETE FROM products WHERE source='generic'")
+                c.execute("DELETE FROM foods_shipped")
                 c.execute("UPDATE sqlite_sequence SET seq=0 WHERE name='products'")
         finally:
             db.DB = before
@@ -97,7 +98,7 @@ def ben():
 def foods():
     """The general foods (decision 0079), as a new installation has them."""
     with db.tx() as c:
-        return catalog.seed_foods(c)
+        return catalog.sync_foods(c)[0]
 
 
 @pytest.fixture

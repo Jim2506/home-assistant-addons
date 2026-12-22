@@ -13,7 +13,7 @@ import re
 import socket
 import threading
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -540,6 +540,45 @@ def test_offline_entry_is_kept_and_sent_later(page, local):
     expect(page.locator(".status")).to_have_count(0)
     expect(page.locator(".row.entry .pending")).to_have_count(0)
     assert [e["grams"] for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == [60]
+
+
+def test_an_entry_answered_with_a_server_error_is_kept_and_sent_again(page, local):
+    """Review 2026-12-22 FE-1: a 500 (a locked database) is not a refusal: the entry waits and goes out later."""
+    seed_product(local)
+    page.reload()
+    failed = []
+    def once_500(route):
+        if route.request.method == "PUT" and not failed:
+            failed.append(1)
+            return route.fulfill(status=500, body="Internal Server Error")
+        return route.fallback()
+    page.route("**/api/entries/*", once_500)
+    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+    page.locator("#fa").fill("60")
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    expect(page.locator("#toast")).not_to_contain_text("Nicht gespeichert")
+    assert failed and local.get(f"/api/diary?day={TODAY}").json()["entries"] == []
+    page.evaluate("window.dispatchEvent(new Event('online'))")  # the next sync
+    expect(page.locator(".row.entry .pending")).to_have_count(0)
+    assert [e["grams"] for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == [60]
+
+
+def test_a_diary_left_open_overnight_moves_on_to_the_new_day(browser, base_url):
+    """Review 2026-12-22 FE-3: the Companion app keeps the page; after midnight it shows the new today, so
+    nothing is entered on yesterday by mistake."""
+    context = browser.new_context(viewport=PHONE, locale="de-DE")
+    page = context.new_page()
+    page.clock.install(time=datetime.combine(date.today(), datetime.min.time()) - timedelta(seconds=30))
+    page.goto(base_url)
+    expect(page.locator(".daynav")).to_contain_text("Heute")
+    page.clock.run_for(60_000)  # past midnight; the check runs every 15 s
+    page.get_by_role("button", name="Bericht").click()
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator(".daynav")).to_contain_text("Heute")  # not "Gestern"
+    context.close()
 
 
 def test_offline_delete_with_undo_and_unknown_day(page, local):

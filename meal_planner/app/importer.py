@@ -150,11 +150,23 @@ def shortcode(url):
 
 # --- Step 1: fetch the post caption (several methods, first good one wins) ---
 
+# What yt-dlp may see of the add-on's environment (review 2026-12-22 SEC-1): it updates itself at runtime, so a
+# bad release must not find the Supervisor token (the HA API) or the Anthropic key in its environment.
+TOOL_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "SSL_CERT_FILE", "SSL_CERT_DIR",
+            "REQUESTS_CA_BUNDLE", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+            "SYSTEMROOT")  # SYSTEMROOT: Python on Windows (local development) needs it
+
+
+def tool_env():
+    return {k: v for k, v in os.environ.items() if k in TOOL_ENV}
+
+
 def via_ytdlp(url, cookies=None):
     cmd = ["yt-dlp", "--dump-single-json", "--skip-download", "--no-warnings"]
     if cookies:
         cmd += ["--cookies", cookies]
-    r = subprocess.run(cmd + [url], capture_output=True, text=True, timeout=90)
+    # "--": the URL is never read as an option (is_instagram() already allows only instagram.com links).
+    r = subprocess.run([*cmd, "--", url], capture_output=True, text=True, timeout=90, env=tool_env())
     if r.returncode:
         lines = r.stderr.strip().splitlines()
         raise RuntimeError(lines[-1] if lines else "yt-dlp Fehler")

@@ -140,3 +140,15 @@ def test_an_error_in_a_nested_transaction_undoes_only_its_part(path):
         db.q("INSERT INTO things(name) VALUES('Kelle')")
         raise ValueError
     assert db.q("SELECT name FROM things") == [{"name": "Topf"}]  # the outer error undoes the joined q() too
+
+
+def test_a_nested_write_after_an_outer_read_is_undone_with_the_outer_block(path):
+    """Review 2026-12-22 BE-2: before the outer block wrote, sqlite3 had no transaction open, so the savepoint
+    began one and its RELEASE committed the inner write on its own."""
+    db.create(SCHEMA, STEPS, "things")
+    with pytest.raises(ValueError), db.tx() as c:
+        db.run(c, "SELECT name FROM things")
+        db.q("INSERT INTO things(name) VALUES('Topf')")
+        db.run(c, "INSERT INTO things(name) VALUES('Pfanne')")
+        raise ValueError
+    assert db.q("SELECT name FROM things") == []

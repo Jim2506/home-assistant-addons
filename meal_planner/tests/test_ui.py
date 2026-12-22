@@ -472,6 +472,27 @@ def test_offline_changes_are_queued_and_synced(open_page, client):
     expect(row(b, "Brot")).to_have_count(1, timeout=8000)  # picked up by polling
 
 
+def test_a_check_off_answered_with_a_server_error_is_kept_and_sent_again(open_page, client):
+    """Review 2026-12-22 FE-1: a 500 (a locked database) is not a refusal: the check-off waits for the next try."""
+    rid = seed_recipe(client)
+    pid = client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid}).json()["id"]
+    client.post("/api/shopping/recipes", json={"plan_id": pid})
+    page = open_page()
+    failed = []
+    def once_500(route):
+        if not failed:
+            failed.append(1)
+            return route.fulfill(status=500, body="Internal Server Error")
+        return route.fallback()
+    page.route("**/api/shopping/check", once_500)
+    page.click("nav >> text=Einkaufsliste")
+    row(page, "Kartoffeln").locator("input").check()
+    expect(row(page, "Kartoffeln")).to_have_class(re.compile(r"\bdone\b"))
+    page.wait_for_function("() => !JSON.parse(localStorage.getItem('meal_planner.queue') || '[]').length", timeout=10000)
+    assert failed and {i["name"]: i["checked"] for i in client.get("/api/shopping").json()["items"]}["Kartoffeln"] == 1
+    expect(page.locator("#toast")).not_to_contain_text("Nicht gespeichert")
+
+
 # --- Collections -------------------------------------------------------------------------
 
 def test_collections_grid_search_rename_delete(open_page, client):

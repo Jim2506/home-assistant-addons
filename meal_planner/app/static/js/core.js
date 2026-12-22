@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { $, on, pageShown } from './ui.js';
 
 // Views import all of it from here.
-export { $, ask, closeDialog, installActions, on, openDialog, toast } from './ui.js';
+export { $, ask, closeDialog, installActions, on, once, openDialog, toast } from './ui.js';
 
 // UI state. coll: null = collections overview, '*' = all recipes, else a collection name.
 export const state = {
