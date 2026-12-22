@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.1
+
+- An entry or measurement that Home Assistant answers with an error for a moment stays on the phone and is sent again later; before, it was dropped with "Nicht gespeichert".
+- A diary left open overnight moves on to the new day, so nothing is entered on yesterday by mistake.
+- Corrected values and new general foods now reach existing installations too, at the next start of the add-on. General foods you edited or deleted stay as you left them.
+- "Von einem anderen Tag kopieren" copies the day you picked last, and the tabs of the add dialog no longer show the results of the tab tapped before.
+- Without a connection, the Open Food Facts search no longer spins forever.
+- A request without a logged-in Home Assistant user is refused instead of landing in a shared diary.
+
 ## 0.13.0
 
 - Search also looks in the whole Bundeslebensmittelschlüssel, the German food table with over 7,000 foods and dishes (Gulasch, Erbsensuppe, Pizza Margherita, …). When few of your products match, they appear below them under "Bundeslebensmittelschlüssel". Picking one makes it a product, found among your own from then on.

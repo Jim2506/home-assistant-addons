@@ -7,7 +7,8 @@ from fastapi import APIRouter, HTTPException, Path, Query
 
 from app import products
 from app.db import q, run, tx
-from app.diary import ENTRY_COLUMNS, entry_out, entry_values, insert_entry, own_entry, stamp
+from app.diary import ENTRY_COLUMNS, entry_out, entry_values, insert_entry, needs_planner, own_entry, stamp
+from app.planner import planner_recipe
 from app.models import SLOTS, BulkIn, EntryIn
 from app.nutrition import totals
 from app.persons import Person
@@ -23,11 +24,16 @@ def put_entry(eid: Annotated[str, Path(pattern=r"^[A-Za-z0-9-]{8,64}$")], b: Ent
     """Create or change an entry; the id is made by the app. Sending the same entry again changes nothing.
     A deleted entry comes back (undo), unless the change was made from an older state (base): then it
     was changed or deleted on another device meanwhile, and the newer state wins (409)."""
+    # A recipe of the Essensplaner is asked for before the write lock is taken: everyone else's changes would
+    # wait for that call (review 2026-12-22 BE-3). The entry is read again inside the transaction.
+    with tx() as c:
+        before = own_entry(c, me, eid)
+    planner = planner_recipe(b.planner_recipe_id) if needs_planner(b, before) else None
     with tx(immediate=True) as c:
         if run(c, "SELECT 1 FROM entries WHERE id=? AND person_id<>?", eid, me["id"]):
             raise HTTPException(409, "Diese Eintrags-ID ist schon vergeben.")
         old = own_entry(c, me, eid)
-        v = entry_values(b, me, old)
+        v = entry_values(b, me, old, planner)
         if old and not old["deleted"] and all(v[k] == old[k] for k in ENTRY_COLUMNS):
             return entry_out(old)  # sent again (the answer got lost): nothing to do
         if old and b.base is not None and b.base != old["updated"]:

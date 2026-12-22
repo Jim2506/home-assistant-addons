@@ -34,7 +34,9 @@ REQUIRED = ("kcal", "protein", "carbs", "fat")
 SKIPPED = {"T104100", "T104162", "T104172", "T104182", "T104400", "T104702", "T860100", "W278400", "X295460",
            "X328453", "X3A7030", "X702233", "X740833", "X740862", "X912363", "X915113", "X915233"}
 
-# (German name with other names after "/", BLS code, grams per piece or None, [(portion, grams)])
+# (German name with other names after "/", key, grams per piece or None, [(portion, grams)]). The key is the BLS
+# code, with "#2" for a second food of the same code; it names the food for good (catalog.sync_foods keeps a
+# shipped food up to date by it, decision 0081): never change or reuse a key, add new foods with new ones.
 FOODS = [
  # Obst
  ("Apfel", "F110100", 180, []),
@@ -70,11 +72,11 @@ FOODS = [
  # Gemüse
  ("Lauch/Porree", "G470100", 200, []),
  ("Tomate", "G561100", 120, []),
- ("Cherrytomaten/Cocktailtomaten", "G561100", 15, []),  # BLS has one tomato
+ ("Cherrytomaten/Cocktailtomaten", "G561100#2", 15, []),  # BLS has one tomato
  ("Gurke/Salatgurke", "G520100", 400, []),
  ("Möhre/Karotte", "G620100", 80, []),
  ("Zwiebel", "G480100", 80, []),
- ("Rote Zwiebel", "G480100", 80, []),  # BLS has one onion
+ ("Rote Zwiebel", "G480100#2", 80, []),  # BLS has one onion
  ("Frühlingszwiebel/Lauchzwiebel", "G482100", 15, []),
  ("Schalotte", "G485100", 25, []),
  ("Knoblauch", "G490100", None, [("Zehe", 4)]),
@@ -86,7 +88,7 @@ FOODS = [
  ("Paprika, rot", "G543100", 160, []),
  ("Paprika, gelb", "G542100", 160, []),
  ("Paprika, grün", "G541100", 160, []),
- ("Spitzpaprika", "G543100", 100, []),  # values of red bell pepper; BLS has no own entry
+ ("Spitzpaprika", "G543100#2", 100, []),  # values of red bell pepper; BLS has no own entry
  ("Zucchini", "G582100", 250, []),
  ("Aubergine", "G510100", 300, []),
  ("Spinat", "G211100", None, [("Handvoll", 30)]),
@@ -239,7 +241,7 @@ def read_table(xlsx):
         if isinstance(r[olsac], (int, float)) and r[olsac] > 0 and isinstance(r[col["kcal"]], (int, float)):
             food["kcal"] = round(r[col["kcal"]] - 2 * r[olsac])  # erratum 3: oligosaccharides counted twice
         table[r[0]] = food
-    assert not SKIPPED & set(f[1] for f in FOODS)
+    assert not SKIPPED & {f[1].split("#")[0] for f in FOODS}
     return table
 
 
@@ -247,9 +249,11 @@ def main(xlsx):
     table = read_table(xlsx)
     names = [f[0].casefold() for f in FOODS]
     assert len(names) == len(set(names)), "a name twice"
+    assert len({f[1] for f in FOODS}) == len(FOODS), "a key twice"
     lines = []
-    for name, code, piece, portions in FOODS:
-        food = {"name": name, "bls_code": code, **{k: table[code][k] for k in KEYS}, "piece_grams": piece,
+    for name, key, piece, portions in FOODS:
+        code = key.split("#")[0]
+        food = {"name": name, "key": key, "bls_code": code, **{k: table[code][k] for k in KEYS}, "piece_grams": piece,
                 "portions": [{"name": n, "grams": g} for n, g in portions]}
         assert all(food[k] is not None for k in REQUIRED), name
         lines.append(json.dumps(food, ensure_ascii=False))

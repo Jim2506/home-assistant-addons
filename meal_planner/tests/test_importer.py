@@ -496,8 +496,19 @@ def test_ytdlp_reads_a_reel(monkeypatch):
     assert importer.via_ytdlp(REEL, "cookies.txt") == {
         "caption": CAPTION, "author": "kochkiste", "thumbnail": "https://scontent.cdninstagram.com/v/t51/reel.jpg"}
     (cmd, kw), = runs
-    assert cmd[0] == "yt-dlp" and cmd[-1] == REEL and cmd[cmd.index("--cookies") + 1] == "cookies.txt"
+    assert cmd[0] == "yt-dlp" and cmd[-2:] == ["--", REEL] and cmd[cmd.index("--cookies") + 1] == "cookies.txt"
     assert kw["timeout"] and kw["capture_output"]  # a hanging download gives up
+
+
+def test_ytdlp_runs_without_the_add_ons_secrets(monkeypatch):
+    """Review 2026-12-22 SEC-1: yt-dlp updates itself; a bad release must not get the HA token or the API key."""
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "t0ken")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setenv("PATH", "/usr/bin")
+    runs = fake_ytdlp(monkeypatch, stdout="{}")
+    importer.via_ytdlp(REEL)
+    env = runs[0][1]["env"]
+    assert env["PATH"] == "/usr/bin" and "SUPERVISOR_TOKEN" not in env and "ANTHROPIC_API_KEY" not in env
 
 
 def test_ytdlp_takes_a_carousel_from_its_first_entry(monkeypatch):

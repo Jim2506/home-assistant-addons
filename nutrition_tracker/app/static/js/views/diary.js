@@ -241,6 +241,7 @@ async function loadSource() {
   const day = $('#cd').value;
   if (!day) return;
   const have = await loadWeek(day);
+  if ($('#cd')?.value !== day) return; // another day was picked meanwhile; its answer shows (review FE-5)
   source = dayData(day);
   if (!have) {
     $('#cs').innerHTML = String(html`<p class="empty">Dieser Tag ist nicht auf dem Handy gespeichert.</p>`);

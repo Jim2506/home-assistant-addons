@@ -10,11 +10,10 @@ from pydantic import Field, ValidationError
 from app import bls, claude, config, llm, products
 from app.catalog import (
     PRODUCT_COLUMNS, duplicate_ean, get_product, insert_product, jpeg_of, name_rank, product_out, product_values,
-    store_product_image, word_in,
+    recipes_follow, store_product_image, word_in,
 )
 from app.db import q, run, tx
 from app.models import BarcodePhotoIn, BlsPickIn, EstimateIn, OffPickIn, ProductIn, ProductPhotosIn
-from app.nutrition import BASIS_KEYS
 from app.persons import Person
 
 router = APIRouter()
@@ -105,14 +104,17 @@ def search_bls(text: Annotated[str, Field(min_length=2, max_length=100)]):
 
 @router.post("/api/products/bls")
 def save_bls_product(b: BlsPickIn, me: Person):
-    """A food picked from the BLS search: the product of that name without EAN if there is one, else saved
-    (source "generic", like the general foods)."""
+    """A food picked from the BLS search: the product of that code, or of that name without EAN, if there is
+    one, else saved (source "generic", like the general foods, with its BLS code)."""
     if not (draft := bls.food(b.code)):
         raise HTTPException(404, "Lebensmittel nicht gefunden")
-    if same := q("SELECT id FROM products WHERE ean IS NULL AND name=?", draft["name"]):
+    if same := q("SELECT id FROM products WHERE bls_code=? OR (ean IS NULL AND name=?) ORDER BY bls_code IS NULL",
+                 b.code, draft["name"]):
         return get_product(same[0]["id"], me)
     draft.pop("bls_code")
-    return get_product(insert_product(ProductIn(**draft)), me)
+    pid = insert_product(ProductIn(**draft))
+    q("UPDATE products SET bls_code=? WHERE id=?", b.code, pid)
+    return get_product(pid, me)
 
 
 @router.post("/api/products/read", dependencies=[Depends(claude_action)])
@@ -171,18 +173,7 @@ def update_product(pid: int, b: ProductIn, me: Person):
         run(c, f"UPDATE products SET {','.join(k + '=?' for k in PRODUCT_COLUMNS)},portions=?,source=? WHERE id=?",
             *product_values(b), json.dumps([p.model_dump() for p in b.portions], ensure_ascii=False), b.source, pid)
         store_product_image(c, pid, data)
-        p = product_out(run(c, "SELECT * FROM products WHERE id=?", pid)[0])
-        # Recipes follow the product (unlike the diary): their items get its new name, picture and values,
-        # and the weight of a piece, package or portion as it is now; one whose portion is gone keeps its
-        # grams, as an amount in g (review NT-7).
-        basis = {k: p[k] for k in BASIS_KEYS}
-        for i in run(c, "SELECT recipe_id, pos, amount, unit, portion, grams FROM recipe_items WHERE product_id=?", pid):
-            per_unit = products.unit_grams(basis, i["unit"], i["portion"])
-            amount, unit, portion, grams = ((i["amount"], i["unit"], i["portion"], round(i["amount"] * per_unit, 1)) if per_unit
-                                            else (i["grams"], "g", None, i["grams"]))
-            run(c, "UPDATE recipe_items SET name=?, brand=?, image=?, basis=?, amount=?, unit=?, portion=?, grams=? "
-                   "WHERE recipe_id=? AND pos=?", p["name"], p["brand"], p["image"], json.dumps(basis, ensure_ascii=False),
-                amount, unit, portion, grams, i["recipe_id"], i["pos"])
+        recipes_follow(c, pid)
     return get_product(pid, me)
 
 

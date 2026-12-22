@@ -7,6 +7,9 @@ import * as list from '../shopping-store.js';
 import { combineAmounts } from '../units.js';
 import { checkDialog } from './check.js';
 
+// A queued change the server refused (or that kept failing) is gone: say so, as the tracker does.
+list.onDropped((op, e) => toast(`Nicht gespeichert${op.name ? ` („${op.name}“)` : ''}: ${e.message}`, { ms: 8000 }));
+
 const POLL_MS = 5000;
 let shownSig = '';
 

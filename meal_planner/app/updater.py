@@ -26,7 +26,9 @@ PIP = [sys.executable, "-m", "pip", "install", "--isolated", "--root-user-action
 
 
 def run(cmd, timeout):
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    # pip and yt-dlp without the add-on's secrets (review 2026-12-22 SEC-1).
+    from app.importer import tool_env
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=tool_env())
 
 
 def ytdlp_version(runner=run):

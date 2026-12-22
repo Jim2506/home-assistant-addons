@@ -1,6 +1,7 @@
 // Entry point: registers all views and actions (by importing them), then renders. The data on the phone
 // (store.js, decision 0041) is refreshed at start and synced whenever Home Assistant is reachable again.
 import { installActions, render, state, toast } from './core.js';
+import { today } from './format.js';
 import { icon } from './icons.js';
 import { isOnline, onRejected, onUpdate, prefetch, sync, waiting } from './store.js';
 import { followHaTheme } from './theme.js';
@@ -33,8 +34,23 @@ const redrawSoon = (ms) => {
 onUpdate(() => redrawSoon(50));
 onRejected((op, e) => toast(`Nicht gespeichert: ${e.message}`, { ms: 8000 }));
 prefetch().catch(() => {});
-setInterval(() => { if (!isOnline() || waiting()) sync().catch(() => {}); }, 15000);
+// A page left open overnight (the Companion app keeps it): the diary moves on to the new day if it showed
+// the day that was today, so nothing is entered on yesterday by mistake (review FE-3).
+let todayWas = today();
+function newDay() {
+  const now = today();
+  if (now === todayWas) return;
+  if (state.day === todayWas) state.day = now;
+  todayWas = now;
+  if (state.tab) redrawSoon(0);
+}
+setInterval(() => {
+  newDay();
+  if (!isOnline() || waiting()) sync().catch(() => {});
+}, 15000);
 window.addEventListener('online', () => sync().catch(() => {}));
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') sync().then(() => state.tab && redrawSoon(0)).catch(() => {});
+  if (document.visibilityState !== 'visible') return;
+  newDay();
+  sync().then(() => state.tab && redrawSoon(0)).catch(() => {});
 });

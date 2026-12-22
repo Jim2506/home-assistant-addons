@@ -33,8 +33,8 @@ def tx(immediate=False):
     undoes only the inner part (decision 0063)."""
     outer = _open.get()
     if outer is not None:
-        if immediate and not outer.in_transaction:
-            outer.execute("BEGIN IMMEDIATE")
+        if not outer.in_transaction:  # the outer block has only read: begin, or RELEASE would commit (review BE-2)
+            outer.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
         outer.execute("SAVEPOINT nested")
         try:
             yield outer

@@ -4,7 +4,7 @@
 // kept on the device and survive a reload (decision 0032). The server learns of each timer too and fires an
 // HA event when it ends, for a notification while the page is closed (decision 0062).
 import { api } from '../api.js';
-import { $, on, openDialog, toast } from '../core.js';
+import { $, on, once, openDialog, toast } from '../core.js';
 import { fmt, html } from '../format.js';
 import { recordEaten, trackerLinked } from '../eaten.js';
 import { icon } from '../icons.js';
@@ -329,7 +329,7 @@ document.addEventListener('touchend', (e) => {
   swipe = null;
   if (Math.abs(dx) >= SWIPE_PX && Math.abs(dy) < Math.abs(dx) / 2) goStep(dx < 0 ? 1 : -1);
 }, { passive: true });
-on('cookEaten', (el) => recordEaten({ recipe_id: +el.dataset.id }));
+on('cookEaten', (el) => once(el, () => recordEaten({ recipe_id: +el.dataset.id })));
 // Back to the recipe (the dialog stays open, so release the lock here).
 on('stopCooking', (el) => {
   const servings = cook?.servings;

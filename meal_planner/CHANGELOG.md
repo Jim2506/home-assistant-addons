@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.40.1
+
+- The shopping list keeps a check-off or a new item when Home Assistant answers with an error for a moment, and sends it again later; before, it was lost without a word. A change that is refused for good now says so ("Nicht gespeichert").
+- Saving a recipe no longer reports "Keine Verbindung" after 8 seconds while Claude sorts new ingredients into categories, and a second tap no longer saves it twice. "Zutaten aufräumen" waits as long, too.
+- A planner left open over the weekend moves on to the new week on Monday.
+- Planning a recipe, "Vorwoche übernehmen" and "Gegessen" in cooking mode can't happen twice from a double tap.
+- yt-dlp runs without the add-on's Home Assistant token and API key.
+
 ## 0.40.0
 
 - The products page (⋮ → Produkte und Nährwerte) starts with "Zutaten ohne Produkt": the ingredients of your recipes that have no product yet, those in the most recipes first. Tapping one offers Scannen, a product to choose, or "Kein Produkt nötig".

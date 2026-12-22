@@ -150,13 +150,20 @@ async function fetchOr(path, list, id) {
 }
 const remember = (id) => api('searched', 'POST', { product_id: Number(id) }).catch(() => {}); // only a convenience
 
+// Each showResults() call counts; an answer for an older one (another tab tapped, typed on) is dropped,
+// so a slow answer can't fill the list under the wrong tab (review 2026-12-22 FE-6).
+let shownSeq = 0;
+
 async function showResults() {
   const box = $('#ar');
   if (!box) return;
   recent = {};
   const words = query.trim();
+  const seq = ++shownSeq;
+  const stale = () => seq !== shownSeq;
   if (tab === 'fav') {
     const [favs, recipes] = await Promise.all([cached('favorites'), ctx.pick ? [] : cached('recipes')]);
+    if (stale()) return;
     const shown = [...recipes.filter((r) => r.favorite), ...favs].filter((p) => !words || matches(words, p.name, p.brand || ''));
     box.innerHTML = String(shown.length ? html`<div class="list">${shown.map((p) => itemRow(p))}</div>`
       : html`<p class="empty">${words ? 'Kein Favorit gefunden.' : 'Noch keine Favoriten. Beim Eintragen mit dem Stern merken.'}</p>`);
@@ -164,6 +171,7 @@ async function showResults() {
   }
   if (tab === 'recipes') {
     const [recipes, planner] = await Promise.all([recipesMatching(words), plannerMatching(words)]);
+    if (stale()) return;
     if (planner.length) {
       box.innerHTML = String(html`${recipes.length ? html`<div class="list">${recipes.map((r) => itemRow(r))}</div>` : ''}
         <h4>Aus dem Essensplaner</h4><div class="list">${planner.map((r) => itemRow(r))}</div>`);
@@ -175,6 +183,7 @@ async function showResults() {
   }
   if (!words) {
     const { entered, searched } = await cached('recent?slot=' + ctx.slot);
+    if (stale()) return;
     const again = ctx.pick ? [] : entered;
     box.innerHTML = String(html`
       ${again.length ? html`<h4>Kürzlich eingetragen · ${slotName(ctx.slot)}</h4><div class="list">${again.map((p) => itemRow(p, {
@@ -187,7 +196,7 @@ async function showResults() {
   const [own, recipes, planner] = await Promise.all([searchProducts(words), ctx.pick ? [] : recipesMatching(words),
     ctx.pick ? [] : plannerMatching(words)]);
   const bls = await searchBls(words, own);
-  if (query.trim() !== words) return; // typed on meanwhile
+  if (stale() || query.trim() !== words) return; // typed on or another tab meanwhile
   const found = [...recipes, ...planner, ...own];
   ownEans = new Set(own.map((p) => p.ean).filter(Boolean));
   const auto = isOnline() && offResults == null && own.length + bls.length < OFF_FEW && words.replace(/\s/g, '').length >= OFF_MIN_CHARS;
@@ -218,7 +227,11 @@ async function searchOff(words, auto = false) {
     offState = '';
   } catch (e) {
     if (query.trim() !== words) return;
-    if (e.offline) throw e;
+    if (e.offline) {
+      offState = ''; // no endless "Suche …" (review FE-10); offRows() shows nothing offline
+      if ($('#off')) $('#off').innerHTML = String(offRows());
+      throw e;
+    }
     offState = 'failed';
     offError = e.status === 429 ? 'Open Food Facts: gerade zu viele Suchen.' : e.message;
   }

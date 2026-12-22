@@ -84,6 +84,7 @@
   - [0078: Recipes keep their servings, meal prep the way the household eats, seasons](decisions/0078-recipe-servings-meal-prep-and-seasons.md)
   - [0079: General foods without barcode, one search with Open Food Facts, ingredients without product](decisions/0079-general-foods-merged-search-and-unlinked-ingredients.md)
   - [0080: The whole Bundeslebensmittelschlüssel as a search source in the tracker](decisions/0080-bls-search.md)
+  - [0081: Review fixes: offline queues retry, general foods kept up to date, no lock during partner calls](decisions/0081-review-bug-fixes.md)
 
 ## Origin
 

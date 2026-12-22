@@ -1,13 +1,13 @@
 // Recipe dialogs: detail view, planning, editor (decision 0009) and import.
 import { api } from '../api.js';
-import { $, ask, closeDialog, on, openDialog, render, state, toast } from '../core.js';
+import { $, ask, closeDialog, on, once, openDialog, render, state, toast } from '../core.js';
 import { addDays, fmt, html, iso, minutes, monday, num, parseAmount, placeholder, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { defaultServings, household, householdNow, shares } from '../household.js';
 import { importEvents, trackImport } from '../imports.js';
 import { shrinkPhoto, toBase64 } from '../photos.js';
 import { ingredientProductDialog } from './products.js';
-import { scanDialog } from '../product-form.js';
+import { MODEL_MS, scanDialog } from '../product-form.js';
 import { ingredientActions, ingredientRow, photoField, rowField } from '../recipe-form.js';
 import { checkDialog } from './check.js';
 import {
@@ -312,9 +312,10 @@ on('savePlan', async (el) => {
   const title = free ? $('#pt').value.trim() : null;
   if (free && !title) return ($('#pe').textContent = 'Bitte eintragen, was es gibt.');
   const mealPrep = !free && days.length > 1 && $('#pm').checked;
-  await api('plan', 'POST', free ? { days, title, meal: $('#pml').value || null } : {
+  const planned = await once(el, () => api('plan', 'POST', free ? { days, title, meal: $('#pml').value || null } : {
     days, recipe_id: +(el.dataset.id || $('#pr').value), servings: +$('#ps').value || null, meal_prep: mealPrep, meal: $('#pml').value || null,
-  });
+  }));
+  if (!planned) return; // a second tap while the first was sent
   if (el.dataset.after === 'planner') {
     closeDialog();
     return render();
@@ -557,7 +558,7 @@ on('tidyIngredients', async (el) => {
   el.disabled = true;
   $('#eth').textContent = 'Claude räumt die Zutaten auf …';
   try {
-    const r = await api('recipes/tidy', 'POST', { ingredients });
+    const r = await api('recipes/tidy', 'POST', { ingredients }, { timeout: MODEL_MS });
     draft.ingredients = r.ingredients.map((i) => ({ ...i, amount: i.amount == null ? '' : num(i.amount) }));
     draft.tidied = true;
     draft.tidyNote = r.changed ? `${r.changed === 1 ? '1 Zutat' : `${r.changed} Zutaten`} geändert. Bitte prüfen und speichern.`
@@ -673,7 +674,9 @@ on('saveRecipe', async (el) => {
   if (error) return ($('#em').textContent = error);
   el.disabled = true;
   try {
-    const saved = await api(draft.id ? 'recipes/' + draft.id : 'recipes', draft.id ? 'PUT' : 'POST', body);
+    // Saving asks Claude for the categories of new ingredient names (0076): the model's timeout, not the
+    // short one, or a second tap after "Keine Verbindung" saves the recipe twice (review FE-2).
+    const saved = await api(draft.id ? 'recipes/' + draft.id : 'recipes', draft.id ? 'PUT' : 'POST', body, { timeout: MODEL_MS });
     draft.id = saved.id; // saving again (photo upload failed) must not create a second recipe
     try {
       await savePhoto(saved.id);

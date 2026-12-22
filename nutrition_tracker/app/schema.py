@@ -52,6 +52,12 @@ SCHEMA = (
     # Claude actions per person and day (decision 0050), added in 0.6.7; only today's rows are kept.
     claude.USAGE_TABLE,
     claude_calls.TABLE,  # every answered Claude call (decision 0051)
+    # The general foods (decision 0079) as last shipped, per food key (foods.json): the product it became (NULL
+    # if the household had one of that name, or deleted it) and record = JSON of its name, piece weight, values
+    # and portions then. catalog.sync_foods() adds a food not shipped before and updates one whose product is
+    # still as shipped (decision 0081); a deleted or edited one stays as the household left it.
+    "CREATE TABLE IF NOT EXISTS foods_shipped(key TEXT PRIMARY KEY, product_id INTEGER REFERENCES products(id) ON DELETE SET NULL, "
+    "record TEXT NOT NULL)",
 )
 
 
@@ -71,8 +77,10 @@ MIGRATIONS = (
     ("products, recipes: AUTOINCREMENT", lambda c: (autoincrement(c, "products"), autoincrement(c, "recipes"))),
     # A picture of an own recipe (decision 0075): thumbs/r<id>.jpg?v=..., NULL without.
     ("recipes.image", lambda c: ensure_column(c, "recipes", "image", "image TEXT")),
-    # Fruit, vegetables and other foods without a barcode, as products everyone can find (decision 0079).
-    ("products: general foods", lambda c: catalog.seed_foods(c)),
+    # The BLS code of a general food or a food picked in the BLS search (decisions 0079, 0080); the foods
+    # themselves are added and kept up to date at every start by catalog.sync_foods (decision 0081). This step
+    # seeded them in 0.12.0, which was never released.
+    ("products.bls_code", lambda c: ensure_column(c, "products", "bls_code", "bls_code TEXT")),
 )
 
 
@@ -98,6 +106,7 @@ REFERENCES = (
     ("favorites", "product_id", "products"),
     ("searched", "person_id", "persons"),
     ("searched", "product_id", "products"),
+    ("foods_shipped", "product_id", "products"),
     ("recipes", "owner_id", "persons"),
     ("recipe_items", "recipe_id", "recipes"),
     ("recipe_items", "product_id", "products"),
@@ -118,6 +127,10 @@ def init_db():
     persons.seen.clear()
     log = logging.getLogger("nutrition_tracker.db")
     db.create(SCHEMA, MIGRATIONS, "entries", log)
+    with tx(immediate=True) as c:
+        added, updated = catalog.sync_foods(c)
+        if added or updated:
+            log.info("general foods: %d added, %d updated", added, updated)
     with tx() as c:
         for found in db.orphans(c, REFERENCES):
             log.warning("references without their row: %s", found)

@@ -50,9 +50,16 @@ def insert_entry(c, eid, v, updated):
         eid, *(v[k] for k in ENTRY_COLUMNS), updated)
 
 
-def entry_values(b: EntryIn, me, old):
+def needs_planner(b: EntryIn, old):
+    """Whether entry_values() will ask the Essensplaner for the recipe: a recipe of it entered anew."""
+    return b.planner_recipe_id is not None and not (old and old["basis"] and old["planner_recipe_id"] == b.planner_recipe_id
+                                                    and old["product_id"] is None and old["recipe_id"] is None)
+
+
+def entry_values(b: EntryIn, me, old, planner=None):
     """Column values of an entry. A product's values are copied when it is first entered; later changes
-    of the amount scale this copy, so editing the product doesn't rewrite the diary."""
+    of the amount scale this copy, so editing the product doesn't rewrite the diary. planner: the Essensplaner's
+    recipe, fetched before the transaction (review BE-3); asked for here only if it wasn't."""
     slot = b.slot or slot_at(b.time, profile_of(me["id"]))
     source = (b.product_id, b.recipe_id, b.planner_recipe_id)
     if sum(x is not None for x in source) > 1:
@@ -73,7 +80,7 @@ def entry_values(b: EntryIn, me, old):
     if same:
         basis, name, brand, image = json.loads(old["basis"]), old["name"], old["brand"], old["image"]
     elif b.planner_recipe_id is not None:
-        r = planner_recipe(b.planner_recipe_id)
+        r = planner or planner_recipe(b.planner_recipe_id)
         basis, name, brand, image = r["basis"], r["name"], None, r["image"]
     elif b.recipe_id is not None:
         r = get_recipe(b.recipe_id, me)

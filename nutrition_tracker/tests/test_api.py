@@ -3,7 +3,7 @@ import logging
 import uuid
 
 import pytest
-from fastapi import Request
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
 from app import bls, claude, config, db, llm, main, persons, products
@@ -37,15 +37,13 @@ def test_without_headers_everything_belongs_to_one_local_person():
     assert me == {"id": "local", "name": "Ich", "identified": False}
 
 
-def test_without_headers_inside_home_assistant_a_warning_is_logged(monkeypatch, caplog):
-    """Ingress always sends the user; if it ever doesn't, everyone would share one diary (decision 0063)."""
+def test_without_headers_inside_home_assistant_the_request_is_refused(monkeypatch, caplog):
+    """Ingress always sends the user; if it ever doesn't, everyone would share one diary (review 2026-12-22 BE-4)."""
     monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
-    monkeypatch.setattr(persons, "warned", set())
     request = Request({"type": "http", "method": "GET", "path": "/api/profile", "headers": []})
-    with caplog.at_level(logging.WARNING, logger="nutrition_tracker.persons"):
-        assert persons.person(request)["id"] == "local"
+    with caplog.at_level(logging.WARNING, logger="nutrition_tracker.persons"), pytest.raises(HTTPException) as e:
         persons.person(request)
-    assert caplog.text.count("without Home Assistant user headers") == 1
+    assert e.value.status_code == 403 and "without Home Assistant user headers" in caplog.text
 
 
 def test_last_seen_is_written_once_a_day(client):
@@ -482,6 +480,7 @@ def test_the_bls_search_finds_foods_and_dishes_and_a_pick_becomes_a_product(clie
     assert bls.food("S121000")["kcal"] == 316  # erratum 3: Blütenhonig 318 kcal without oligosaccharides twice
     pick = client.post("/api/products/bls", json={"code": goulash[0]["bls_code"]}).json()
     assert (pick["name"], pick["source"], pick["ean"], pick["kcal"]) == ("Gulasch (mit Rindfleisch)", "generic", None, goulash[0]["kcal"])
+    assert pick["bls_code"] == goulash[0]["bls_code"]
     assert client.post("/api/products/bls", json={"code": goulash[0]["bls_code"]}).json()["id"] == pick["id"]
     assert "Gulasch (mit Rindfleisch)" not in names("Gulasch")  # it is a product now: found among the own ones
     assert client.get("/api/products", params={"q": "gulasch"}).json()[0]["id"] == pick["id"]
