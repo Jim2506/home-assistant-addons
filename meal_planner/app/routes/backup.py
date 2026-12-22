@@ -8,7 +8,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
-from app import config, importer, link, state
+from app import config, guard, importer, link, state
 from app.db import q, run, tx
 from app.models import BACKUP_FORMAT, BackupIn
 from app.product_store import PRODUCT_COLUMNS, jpeg_of, local_products, product_values, store_product_image
@@ -159,7 +159,7 @@ def products_to_tracker(products):
     return ids
 
 
-@router.post("/api/backup")
+@router.post("/api/backup", max_body_size=guard.RESTORE_MAX)
 def import_backup(b: BackupIn):
     """Add what a backup file has and this installation doesn't. A recipe already saved (same title and link)
     is skipped, so importing the same file twice changes nothing. Products go where they live now: here, or in

@@ -85,6 +85,7 @@
   - [0079: General foods without barcode, one search with Open Food Facts, ingredients without product](decisions/0079-general-foods-merged-search-and-unlinked-ingredients.md)
   - [0080: The whole Bundeslebensmittelschlüssel as a search source in the tracker](decisions/0080-bls-search.md)
   - [0081: Review fixes: offline queues retry, general foods kept up to date, no lock during partner calls](decisions/0081-review-bug-fixes.md)
+  - [0082: Review hardening: JPEG-only picture proxies, private recipe pictures, size limits, CSP](decisions/0082-review-security-hardening.md)
 
 ## Origin
 

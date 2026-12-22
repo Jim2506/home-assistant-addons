@@ -44,6 +44,7 @@ meal_planner/
   app/state.py             singletons read as state.X at call time (partner, to-do sync, sensors, jobs); tests patch them there
   app/recipes.py, plan.py, shopping.py, nutrition.py, jobs.py, product_store.py, tracker_bridge.py   services the routes call
   app/routes/              one APIRouter per area; routes/link.py: api/link/* for the other add-on only
+  app/guard.py             request size limits, CSP and nosniff on every answer (shared; 0082)
   app/db.py, off.py        SQLite + migration runner; Open Food Facts + EAN check, drafts from outside input checked (shared files, see below; 0057)
   app/claude.py            Claude calls: one client, calls at once, per-person budget (shared; 0050), model and effort per purpose (0051, 0052)
   app/claude_calls.py      log of every Claude call with tokens and list-price cost, the KI-Nutzung page (shared; 0051)
@@ -80,7 +81,7 @@ nutrition_tracker/         same files as above (config.yaml, Dockerfile, build.y
 
 ## Shared files
 
-Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/claude.py`, `app/claude_calls.py`, `app/routes/usage.py`, `app/db.py`, `app/ha_states.py`, `app/link.py`, `app/off.py`, `css/base.css`, `js/api.js`, `js/format.js`, `js/icons.js`, `js/photos.js`, `js/product-form.js`, `js/recipe-form.js`, `js/theme.js`, `js/ui.js`, and `tests/test_claude.py`, `test_claude_calls.py`, `test_db.py`, `test_ha_states.py`, `test_link.py`, `test_off.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`; `app.css` holds each app's own rules on top of `base.css`; `product-form.js` takes the app's parts through `setProductHooks`). Something both apps do should look and work the same: build it from the shared parts ([0076](.docs/decisions/0076-shared-ui-and-recipe-editor.md)).
+Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/claude.py`, `app/claude_calls.py`, `app/routes/usage.py`, `app/db.py`, `app/guard.py`, `app/ha_states.py`, `app/link.py`, `app/off.py`, `css/base.css`, `js/api.js`, `js/format.js`, `js/icons.js`, `js/photos.js`, `js/product-form.js`, `js/recipe-form.js`, `js/theme.js`, `js/ui.js`, and `tests/test_claude.py`, `test_claude_calls.py`, `test_db.py`, `test_guard.py`, `test_ha_states.py`, `test_link.py`, `test_off.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`; `app.css` holds each app's own rules on top of `base.css`; `product-form.js` takes the app's parts through `setProductHooks`). Something both apps do should look and work the same: build it from the shared parts ([0076](.docs/decisions/0076-shared-ui-and-recipe-editor.md)).
 
 ## Home Assistant rules
 

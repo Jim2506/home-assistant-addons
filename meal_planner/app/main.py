@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 # config first: the add-on options must be in the environment before the importer is imported.
 from app import config  # noqa: I001
-from app import categories, ha_sensors, importer, share, state, timers, todo_sync, updater
+from app import categories, guard, ha_sensors, importer, share, state, timers, todo_sync, updater
 from app import batches, jobs, tidy, tracker_bridge  # noqa: F401  (state.import_jobs, facts_filler, tidier, batches, tracker_products)
 from app.db import q
 from app.models import FIELD_LABELS
@@ -91,7 +91,7 @@ async def sort_in_list_once():
         logging.getLogger("meal_planner.categories").exception("sorting in the shopping list failed")
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(lifespan=lifespan, max_body_size=guard.BODY_MAX)  # decision 0082
 
 
 @app.middleware("http")
@@ -149,5 +149,7 @@ for area in (cleanup, imports, recipes, products, tracker, link, collections, pl
     app.include_router(area.router)
 
 # The thumbnail folder is created at startup (lifespan), hence no check here.
+app.add_middleware(guard.SecurityHeaders)  # outermost: on every answer (decision 0082)
+
 app.mount("/thumbs", StaticFiles(directory=config.THUMBS, check_dir=False), name="thumbs")
 app.mount("/", StaticFiles(directory=config.STATIC, html=True), name="static")

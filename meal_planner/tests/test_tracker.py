@@ -41,6 +41,7 @@ class FakeTracker:
         return ip == "testclient"
 
     admits = link.Partner.admits  # the real rule, with calls_from above
+    picture = link.Partner.picture
 
     def call(self, method, path, request=None, json=None, params=None, **kw):
         if not self.up:
@@ -92,6 +93,8 @@ class FakeTracker:
             return Reply(200, {"ok": True})
         if path == "/thumbs/p100.jpg":
             return Reply(200, content=JPEG, kind="image/jpeg")
+        if path == "/thumbs/p101.jpg":  # a page where a picture should be
+            return Reply(200, content=b"<script>alert(1)</script>", kind="text/html")
         return Reply(404, {"detail": "Nicht gefunden"})
 
 
@@ -139,7 +142,10 @@ def test_own_products_move_once_with_their_links(client, make_recipe, monkeypatc
     assert base64.b64decode(sent[cheese["id"]]["photo"]) == JPEG and sent[butter["id"]]["photo"] is None
     assert sent[butter["id"]]["portions"] == [{"name": "Stück", "grams": 10}] and sent[cheese["id"]]["ean"] == "4006381333931"
     assert listed[1]["image"] == "tracker/thumbs/p100.jpg?v=1"  # its picture comes through this add-on
-    assert client.get("/tracker/thumbs/p100.jpg").content == JPEG
+    r = client.get("/tracker/thumbs/p100.jpg")
+    assert r.content == JPEG and r.headers["content-type"] == "image/jpeg"
+    assert client.get("/tracker/thumbs/p101.jpg").status_code == 404  # only a JPEG is passed on (decision 0082)
+    assert client.get("/tracker/thumbs/index.html").status_code == 422
     assert tracker_bridge.setting("products_moved") == date.today().isoformat()
     client.get("/api/products")
     assert len(fake.imported) == 2  # only once

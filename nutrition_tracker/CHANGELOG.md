@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.2
+
+- The picture of a recipe that is not shared is shown only to its owner, and to whoever has it in their diary.
+- Security hardening: the Essensplaner's recipe pictures are passed on only as pictures, every page carries a Content-Security-Policy, and requests have a size limit (a restore up to 256 MB, anything else 32 MB).
+
 ## 0.13.1
 
 - An entry or measurement that Home Assistant answers with an error for a moment stays on the phone and is sent again later; before, it was dropped with "Nicht gespeichert".

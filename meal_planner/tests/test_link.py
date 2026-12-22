@@ -38,6 +38,24 @@ ME = {"slug": "5c53de3b_meal_planner", "state": "started", "ip_address": "172.30
 OTHER = {"slug": "5c53de3b_nutrition_tracker", "state": "started", "ip_address": "172.30.33.7", "ingress_port": 8100}
 
 
+def test_a_picture_from_the_other_is_passed_on_only_as_a_jpeg(partner, monkeypatch):
+    """Whatever the other answers, only a JPEG reaches the browser (decision 0082)."""
+    monkeypatch.setenv("PARTNER_URL", "http://other:8100")
+    answers = {"/thumbs/p1.jpg": (200, b"\xff\xd8\xff\xe0 picture"), "/thumbs/p2.jpg": (200, b"<html><script>"),
+               "/thumbs/p3.jpg": (404, b"\xff\xd8\xff")}
+
+    class Answer:
+        def __init__(self, status, content):
+            self.ok, self.content = status < 400, content
+
+    monkeypatch.setattr(link.requests, "request", lambda method, url, **kw: Answer(*answers[url.removeprefix("http://other:8100")]))
+    assert partner.picture("p1.jpg") == b"\xff\xd8\xff\xe0 picture"
+    assert partner.picture("p2.jpg") is None and partner.picture("p3.jpg") is None
+    monkeypatch.delenv("PARTNER_URL")
+    monkeypatch.delenv("SUPERVISOR_TOKEN")
+    assert partner.picture("p1.jpg") is None  # not there
+
+
 def test_the_other_add_on_of_the_same_repository_is_found(partner, monkeypatch):
     asked = []
     monkeypatch.setattr(link.requests, "get", supervisor({"self": ME, "5c53de3b_nutrition_tracker": OTHER}, asked))

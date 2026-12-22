@@ -58,6 +58,7 @@ def page(browser, base_url):
     context = browser.new_context(viewport=PHONE, locale="de-DE")
     pg = context.new_page()
     pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.on("console", lambda m: "Content Security Policy" in m.text and errors.append(m.text))  # decision 0082
     pg.goto(base_url)
     yield pg
     context.close()

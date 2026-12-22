@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 # config first: it puts the add-on options in the environment before llm is imported (by the routes).
-from app import config, ha_sensors, sensor_feed, state
+from app import config, guard, ha_sensors, sensor_feed, state
 from app.models import FIELD_LABELS
 from app.routes import backup, body, diary, favorites, link, planner, products, profile, recipes, sensors, usage
 from app.schema import init_db
@@ -45,7 +45,7 @@ async def lifespan(_app):
         task.cancel()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(lifespan=lifespan, max_body_size=guard.BODY_MAX)  # decision 0082
 
 
 @app.middleware("http")
@@ -93,5 +93,7 @@ for router in (profile.router, products.router, favorites.router, diary.router, 
     app.include_router(router)
 
 # The picture folder is made at startup (lifespan), so it may not exist yet here.
+app.add_middleware(guard.SecurityHeaders)  # outermost: on every answer (decision 0082)
+
 app.mount("/thumbs", StaticFiles(directory=config.THUMBS, check_dir=False), name="thumbs")
 app.mount("/", StaticFiles(directory=config.STATIC, html=True), name="static")

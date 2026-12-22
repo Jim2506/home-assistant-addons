@@ -5,12 +5,13 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import FileResponse
 
 from app.db import q, run, tx
 from app.models import RecipeIn, SharingIn
 from app.persons import Person, other_persons
-from app.recipes import (copy_recipe_image, drop_recipe_image, get_recipe, image_path, item_rows, recipe_photo, save_items,
-                         store_recipe_image, visible_recipes)
+from app.recipes import (VISIBLE, copy_recipe_image, drop_recipe_image, get_recipe, image_path, item_rows, recipe_photo,
+                         save_items, store_recipe_image, visible_recipes)
 
 router = APIRouter()
 
@@ -31,6 +32,17 @@ def list_recipes(me: Person, text: Annotated[str, Query(alias="q", max_length=20
 @router.get("/api/recipes/{rid}")
 def recipe(rid: int, me: Person):
     return get_recipe(rid, me)
+
+
+@router.get("/thumbs/r{rid:int}.jpg")
+def recipe_picture(rid: int, me: Person):
+    """A recipe's picture, only for those who see the recipe or ate it (decision 0082): the ids are
+    sequential, so the open picture folder would show private recipes' pictures to everyone."""
+    seen = q(f"SELECT 1 FROM recipes r WHERE r.id=? AND {VISIBLE}", rid, me["id"], me["id"]) or \
+        q("SELECT 1 FROM entries WHERE person_id=? AND image LIKE ? LIMIT 1", me["id"], f"thumbs/r{rid}.jpg%")
+    if not seen or not os.path.isfile(image_path(rid)):
+        raise HTTPException(404, "Bild nicht gefunden")
+    return FileResponse(image_path(rid), media_type="image/jpeg")
 
 
 @router.post("/api/recipes")

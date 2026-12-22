@@ -25,6 +25,8 @@ MISSING_TTL = 30
 RECHECK_S = 5  # an unknown caller makes us ask the Supervisor again at most this often
 INGRESS_IP = "172.30.32.2"  # the Supervisor, which forwards ingress requests
 PARTNER_PATHS = ("/api/link/", "/thumbs/")  # what the other add-on calls
+PICTURE_NAME = r"^[pr]?\d{1,12}\.jpg$"  # the other's thumbs/<name>: 12.jpg, p7.jpg, r3.jpg (decision 0082)
+JPEG = b"\xff\xd8\xff"
 HEALTH_PATH = "/api/health"  # config.yaml watchdog (decision 0046)
 USER_HEADERS = ("x-remote-user-id", "x-remote-user-name", "x-remote-user-display-name")  # forwarded to the other
 
@@ -132,3 +134,13 @@ class Partner:
             with self.lock:
                 self.checked = 0.0  # ask the Supervisor again next time
             raise Unavailable(self.other) from e
+
+    def picture(self, name):
+        """The other add-on's picture thumbs/<name> as JPEG bytes, or None (not there, or not a JPEG).
+        The callers answer image/jpeg whatever the other said: a page from it must never reach the
+        browser as HTML under HA's origin."""
+        try:
+            r = self.call("GET", f"/thumbs/{name}")
+        except Unavailable:
+            return None
+        return r.content if r.ok and r.content.startswith(JPEG) else None
