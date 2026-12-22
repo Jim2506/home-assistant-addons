@@ -13,7 +13,7 @@ Architecture, data model and API: [.docs/architecture.md](.docs/architecture.md)
 
 - **English:** code, identifiers, comments, docstrings, commit messages, developer docs (this file, `.docs/`, root `README.md`), each add-on's `CHANGELOG.md` (UI labels in it stay German, as they appear in the app), dev-facing CLI output of `app/importer.py`.
 - **German:** everything a user sees: UI text in `app/static/index.html`, error messages returned by the API (`HTTPException` details, `RuntimeError`s raised in the importer, since they reach the UI), add-on `name`/`description`/`panel_title`, `translations/de.yaml` (`en.yaml` mirrors it in English), each add-on's `DOCS.md`, category and unit names.
-- Request validation errors are translated centrally (`german_validation_error` in `main.py`, `FIELD_LABELS` in `models.py`); add a label for every new request field.
+- Request validation errors are translated centrally (`validation.py`, registered in `main.py`; `FIELD_LABELS` in `models.py`); add a label for every new request field.
 - The LLM system prompts and tool schemas (`importer.py`, the tracker's `llm.py`) stay German on purpose (they steer German output). See [0002](.docs/decisions/0002-language.md).
 
 ## Layout
@@ -40,12 +40,16 @@ meal_planner/
   app/main.py              FastAPI app assembly: lifespan (folders, init_db, background tasks), middlewares, routers (0049)
   app/config.py            options (/data/options.json, env for the importer), data paths, db.DB
   app/schema.py            SCHEMA, MIGRATIONS, init_db
-  app/models.py            Pydantic request models, FIELD_LABELS
-  app/state.py             singletons read as state.X at call time (partner, to-do sync, sensors, jobs); tests patch them there
-  app/recipes.py, plan.py, shopping.py, nutrition.py, jobs.py, product_store.py, tracker_bridge.py   services the routes call
-  app/routes/              one APIRouter per area; routes/link.py: api/link/* for the other add-on only
+  app/models.py            Pydantic request models, FIELD_LABELS (ProductIn comes from the shared product_data.py)
+  app/state.py             all singletons, read as state.X at call time (partner, to-do sync, sensors, jobs); state.build() makes them,
+                           tests patch them there (0084)
+  app/recipes.py, plan.py, shopping.py, recipe_collections.py, backup.py, nutrition.py, jobs.py, product_store.py, tracker_bridge.py
+                           services the routes call: rules and SQL, given the connection (0084)
+  app/routes/              one APIRouter per area: validation, HTTP errors, the transaction; routes/link.py: api/link/* for the other add-on only
   app/guard.py             request size limits, CSP and nosniff on every answer (shared; 0082)
   app/db.py, off.py        SQLite + migration runner; Open Food Facts + EAN check, drafts from outside input checked (shared files, see below; 0057)
+  app/product_data.py      ProductIn, product pictures (Open Food Facts hosts only) and rows (shared; 0084)
+  app/validation.py        German request validation errors (shared; 0084)
   app/claude.py            Claude calls: one client, calls at once, per-person budget (shared; 0050), model and effort per purpose (0051, 0052)
   app/claude_calls.py      log of every Claude call with tokens and list-price cost, the KI-Nutzung page (shared; 0051)
   app/importer.py          Instagram/web page fetch + Claude extraction; also a standalone CLI
@@ -63,14 +67,14 @@ meal_planner/
   app/categories.py        automatic categories: the editor on saving, items added to the list by hand sorted in later (0076, 0077)
   app/ha_sensors.py        today's and tomorrow's meals as HA sensors
   app/timers.py            cooking timers kept on the server too; an HA event when one ends (0062)
-  app/ha_states.py         sensors as MQTT entities with the Mosquitto add-on, else REST states (shared; 0055)
+  app/ha_states.py         sensors as MQTT entities with the Mosquitto add-on, else REST states; Publisher, the sensor loop (shared; 0055, 0084)
   app/link.py              finds the other add-on through the Supervisor, calls it (same file in both add-ons; 0042)
   app/static/              frontend: index.html, css/base.css (shared) + css/app.css, js/ (ES modules, no build step), media/awake.mp4 (0076)
   tests/                   pytest suite (not shipped in the image)
 nutrition_tracker/         same files as above (config.yaml, Dockerfile, build.yaml, apparmor.txt, DOCS.md, CHANGELOG.md, translations/, tests/)
   app/main.py, config.py, schema.py, models.py, state.py, routes/   as in the Essensplaner (0049)
   app/persons.py           the person from the ingress headers (the Person dependency)
-  app/catalog.py, diary.py, recipes.py, nutrition.py, profiles.py, planner.py, sensor_feed.py   services the routes call
+  app/catalog.py, diary.py, recipes.py, nutrition.py, profiles.py, planner.py, sensor_feed.py, backup.py   services the routes call
   app/products.py          values of an amount (Open Food Facts is in off.py)
   app/foods.json           the general foods without barcode (BLS 4.0 values, CC BY 4.0; other names after "/"), added as products and kept up to date at every start (0079, 0081)
   app/bls.py, bls.json.gz  the whole Bundeslebensmittelschlüssel as a search source; a pick becomes a product (0080)
@@ -81,7 +85,7 @@ nutrition_tracker/         same files as above (config.yaml, Dockerfile, build.y
 
 ## Shared files
 
-Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/claude.py`, `app/claude_calls.py`, `app/routes/usage.py`, `app/db.py`, `app/guard.py`, `app/ha_states.py`, `app/link.py`, `app/off.py`, `css/base.css`, `js/api.js`, `js/format.js`, `js/icons.js`, `js/photos.js`, `js/product-form.js`, `js/recipe-form.js`, `js/theme.js`, `js/ui.js`, and `tests/test_claude.py`, `test_claude_calls.py`, `test_db.py`, `test_guard.py`, `test_ha_states.py`, `test_link.py`, `test_off.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`; `app.css` holds each app's own rules on top of `base.css`; `product-form.js` takes the app's parts through `setProductHooks`). Something both apps do should look and work the same: build it from the shared parts ([0076](.docs/decisions/0076-shared-ui-and-recipe-editor.md)).
+Each add-on is built from its own folder, so code both need is copied, byte-identical: `app/claude.py`, `app/claude_calls.py`, `app/routes/usage.py`, `app/db.py`, `app/guard.py`, `app/ha_states.py`, `app/link.py`, `app/off.py`, `app/product_data.py`, `app/validation.py`, `css/base.css`, `js/api.js`, `js/format.js`, `js/icons.js`, `js/photos.js`, `js/product-form.js`, `js/recipe-form.js`, `js/theme.js`, `js/ui.js`, and `tests/test_claude.py`, `test_claude_calls.py`, `test_db.py`, `test_guard.py`, `test_ha_states.py`, `test_link.py`, `test_off.py`, `test_product_data.py`, `test_shared.py`. `tests/test_shared.py` lists them and fails when the copies differ ([0049](.docs/decisions/0049-module-split-and-shared-files.md)). Change one, then copy it to the other add-on (and bump both versions). Code that differs per add-on stays out of them (e.g. `core.js` keeps the app's state and `render()`, and re-exports `ui.js`; `app.css` holds each app's own rules on top of `base.css`; `product-form.js` takes the app's parts through `setProductHooks`). Something both apps do should look and work the same: build it from the shared parts ([0076](.docs/decisions/0076-shared-ui-and-recipe-editor.md)).
 
 ## Home Assistant rules
 

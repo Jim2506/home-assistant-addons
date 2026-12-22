@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.1
+
+- Numbers with a thousands point are read as such: "1.500" g is 1500 g, not 1.5 g ("1,5" and "1.5" stay 1.5). This holds for amounts, quick entries, profile goals and weights, measurements in Bericht and product values.
+- Internal: the product pictures, saving products, the German error messages for wrong input and the loop that keeps the sensors in Home Assistant are now the same code in both add-ons; the diary's bulk changes, recipes following a changed product and the backup restore moved out of the routes into services.
+
 ## 0.13.2
 
 - The picture of a recipe that is not shared is shown only to its owner, and to whoever has it in their diary.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.41.1
+
+- Numbers with a thousands point are read as such: "1.500" g is 1500 g, not 1.5 g ("1,5" and "1.5" stay 1.5). This holds for amounts in recipes and on the shopping list, times and nutrition in the recipe editor, product values and the kcal of "Gegessen?".
+- Internal: the product pictures, saving products, the German error messages for wrong input and the loop that keeps the plan sensors in Home Assistant are now the same code in both add-ons; the rules behind the API moved out of the routes into the services; background services are built in one place.
+
 ## 0.40.2
 
 - Security hardening: the Ernährungstagebuch's product pictures are passed on only as pictures, every page carries a Content-Security-Policy, and requests have a size limit (a restore up to 256 MB, anything else 32 MB).

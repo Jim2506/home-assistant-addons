@@ -1,5 +1,5 @@
 name: Ernährungstagebuch
-version: "0.13.2"
+version: "0.14.1"
 slug: nutrition_tracker
 description: Ernährungstagebuch mit Kalorien, Makros und Produkt-Scanner, privat pro Person
 url: https://github.com/Jim2506/home-assistant-addons
