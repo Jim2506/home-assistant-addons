@@ -9,7 +9,7 @@ import time
 
 from app import config, products
 from app.catalog import get_product
-from app.product_data import photo_bytes
+from app.product_data import photo_bytes, write_picture
 from app.db import q, run
 from app.models import RecipeIn
 from app.nutrition import BASIS_KEYS, PORTION, portion_basis, recipe_out
@@ -85,8 +85,7 @@ def image_path(rid):
 
 
 def store_recipe_image(c, rid, data):
-    with open(image_path(rid), "wb") as f:
-        f.write(data)
+    write_picture(image_path(rid), data)  # removed again if the transaction rolls back (review BE-5)
     run(c, "UPDATE recipes SET image=? WHERE id=?", f"thumbs/r{rid}.jpg?v={time.time_ns() // 1_000_000}", rid)
 
 

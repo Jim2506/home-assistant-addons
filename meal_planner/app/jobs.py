@@ -7,6 +7,7 @@ import threading
 from app import claude, config, duplicates, importer, nutrition, state
 from app.db import q, run, tx
 from app.models import ImportIn
+from app.product_data import write_picture
 from app.recipes import facts_json, known_ingredient_names, parse_recipe, seasons_json
 from app.schema import DEFAULT_COLLECTION, ensure_collection
 
@@ -40,8 +41,8 @@ def import_and_store(url, caption=None, collection=DEFAULT_COLLECTION, images=No
         cookies, note = config.instagram_login(config.OPTS)
         r = importer.import_one(url, caption, cookies, cookie_note=note, known_names=known_ingredient_names(),
                                 **({"images": images} if images else {}))
-    except Exception as e:  # any fetch/LLM failure; importer messages are German
-        raise RecipeImportError(str(e)) from e
+    except Exception as e:  # any fetch/LLM failure; importer messages are German, others only in the log (SEC-10)
+        raise RecipeImportError(claude.error_text(e, "meal_planner.import")) from e
     with tx() as c:
         rid = run(
             c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,servings_guessed,facts,tidied,seasons) "
@@ -51,8 +52,7 @@ def import_and_store(url, caption=None, collection=DEFAULT_COLLECTION, images=No
             int(not r["servings"]), facts_json(importer.facts_of(r)), seasons_json(importer.seasons_of(r)),
         )
     if r.get("thumbnail") and (img := importer.fetch_image(r["thumbnail"])):  # Instagram image URLs expire: keep a copy
-        with open(f"{config.THUMBS}/{rid}.jpg", "wb") as out:
-            out.write(img)
+        write_picture(f"{config.THUMBS}/{rid}.jpg", img)
         q("UPDATE recipes SET thumbnail=? WHERE id=?", f"thumbs/{rid}.jpg", rid)
     try:  # values per ingredient for the calculated nutrition; the bulk fill catches up if this fails
         nutrition.fill_estimates([{"id": rid, "ingredients": r["ingredients"]}])
@@ -88,7 +88,7 @@ class ImportJobs:
         except Exception as e:
             if not isinstance(e, RecipeImportError):
                 logging.getLogger("meal_planner.import").exception("import failed")
-                e = RecipeImportError(f"Unerwarteter Fehler: {e}")
+                e = RecipeImportError(claude.UNEXPECTED)
             q("UPDATE import_jobs SET status='failed', error=? WHERE id=?", str(e), jid)
             raise e from None
         q("UPDATE import_jobs SET status='done', recipe_id=?, title=?, warnings=? WHERE id=?",
@@ -232,7 +232,7 @@ class FactsFiller:
                 logging.getLogger("meal_planner.facts").warning("times/nutrition for recipe %s failed: %s", rid, e)
                 with self.lock:
                     self.state["failed"] += 1
-                    self.state["error"] = str(e)
+                    self.state["error"] = claude.error_text(e, "meal_planner.facts")
                 if in_a_row >= self.STOP_AFTER:
                     break
         with self.lock:

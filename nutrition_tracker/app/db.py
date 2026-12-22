@@ -15,6 +15,7 @@ DB = None  # path of the database file
 KEEP_BACKUPS = 2  # migration backups kept: the newest ones (decision 0063)
 
 _open = ContextVar("db_connection", default=None)  # the connection of the tx() this code runs in
+_undo = ContextVar("db_undo", default=None)  # what to undo outside SQLite if that tx() (or savepoint) rolls back
 
 
 def connect():
@@ -31,29 +32,53 @@ def tx(immediate=False):
     decision 0045). Inside another tx() (also through q() or a service function) the outer connection is
     used, in a savepoint: no second connection that would wait for the first one's lock, and an error
     undoes only the inner part (decision 0063)."""
-    outer = _open.get()
+    outer, undo = _open.get(), []
     if outer is not None:
         if not outer.in_transaction:  # the outer block has only read: begin, or RELEASE would commit (review BE-2)
             outer.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
         outer.execute("SAVEPOINT nested")
+        undo_token = _undo.set(undo)
         try:
             yield outer
         except BaseException:
             outer.execute("ROLLBACK TO nested")
             outer.execute("RELEASE nested")
+            run_undo(undo)
             raise
+        finally:
+            _undo.reset(undo_token)
         outer.execute("RELEASE nested")
+        on_rollback(lambda: run_undo(undo))  # now the outer transaction's: undone if it rolls back
         return
     c = connect()
-    token = _open.set(c)
+    token, undo_token = _open.set(c), _undo.set(undo)
     try:
         with c:
             if immediate:
                 c.execute("BEGIN IMMEDIATE")
             yield c
+    except BaseException:
+        run_undo(undo)
+        raise
     finally:
+        _undo.reset(undo_token)
         _open.reset(token)
         c.close()
+
+
+def on_rollback(fn):
+    """fn() runs if the tx() this code runs in rolls back, e.g. removing a picture written for rows that then
+    don't exist (review BE-5). Outside a tx() it never runs."""
+    if (undo := _undo.get()) is not None:
+        undo.append(fn)
+
+
+def run_undo(undo):
+    for fn in reversed(undo):
+        try:
+            fn()
+        except Exception:  # the rollback's own error is the one to report
+            logging.getLogger("db").exception("undo after a rollback failed")
 
 
 def run(c, sql, *a):

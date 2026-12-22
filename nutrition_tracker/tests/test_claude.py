@@ -67,6 +67,41 @@ def test_only_today_is_kept():
     assert db.q("SELECT day, actions FROM claude_usage") == [{"day": date.today().isoformat(), "actions": 1}]
 
 
+def test_the_daily_count_is_written_without_the_minute_lock(monkeypatch):
+    """Review BE-6: the lock guards only the per-minute window; the SQLite write (up to the busy timeout)
+    must not hold up everyone else's calls."""
+    real_tx, held = db.tx, []
+
+    def tx(*a, **k):
+        held.append(claude._recent_lock.locked())
+        return real_tx(*a, **k)
+    monkeypatch.setattr(db, "tx", tx)
+    claude.spend("anna")
+    assert held == [False] and claude.used_today("anna") == 1
+
+
+def test_a_refused_day_gives_its_minute_slot_back(monkeypatch):
+    monkeypatch.setattr(claude, "PER_MINUTE", 1)
+    monkeypatch.setattr(claude, "DAILY_LIMIT", 1)
+    db.q("INSERT INTO claude_usage(person, day, actions) VALUES('anna', ?, 1)", date.today().isoformat())
+    with pytest.raises(claude.LimitReached, match="aufgebraucht"):
+        claude.spend("anna")
+    assert list(claude._recent["anna"]) == []
+    monkeypatch.setattr(claude, "DAILY_LIMIT", 0)
+    claude.spend("anna")  # the refused call didn't use up the minute
+
+
+def test_errors_reach_the_user_short_and_german(caplog, monkeypatch):
+    """Review SEC-10: own German messages as they are; anything else as a short note, the details in the log."""
+    monkeypatch.setattr(claude, "german_error", lambda e: "Claude ist nicht erreichbar." if isinstance(e, ConnectionError) else None)
+    assert claude.error_text(ConnectionError("api.anthropic.com: [Errno 111]")) == "Claude ist nicht erreichbar."
+    assert claude.error_text(RuntimeError("Modell hat kein Rezept geliefert")) == "Modell hat kein Rezept geliefert"
+    assert claude.error_text(claude.LimitReached("Bitte eine Minute warten.")) == "Bitte eine Minute warten."
+    assert claude.error_text(KeyError("ingredients")) == claude.UNEXPECTED
+    assert claude.error_text(NotImplementedError("x")) == claude.UNEXPECTED
+    assert "ingredients" in caplog.text
+
+
 def test_a_route_answers_429(monkeypatch):
     monkeypatch.setattr(claude, "DAILY_LIMIT", 1)
     claude.spend_or_429("anna")

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.42.1
+
+- Failed imports show a short German message ("Seite nicht abrufbar: Der Server ist nicht erreichbar.", "Der Instagram-Beitrag konnte nicht abgerufen werden …") instead of the technical text of yt-dlp, the web request or Claude; the details are in the add-on's log. The same for "Zeiten und Nährwerte", "Zutaten aufräumen", product photos and Open Food Facts.
+- A recipe page or picture that loads very slowly is given up after a minute ("Die Seite lädt zu langsam.") instead of keeping an import busy.
+- Recipe pages and pictures are fetched from exactly the address that was checked to be on the internet, not looked up a second time.
+- A leftover day can no longer be moved before its cook day, nor the cook day after its leftover days.
+- A restore that fails partway leaves no pictures behind; pictures are written whole or not at all.
+- One person's Claude action no longer holds up everyone else's while it is counted.
+- Faster lookups of a recipe's list entries and of a cook day's leftover days (a new index; the update migrates the database).
+
 ## 0.42.0
 
 - One look with the Ernährungstagebuch: both apps now build their pages from the same parts, so the week in the planner, the menus, the products page, "KI-Nutzung" and the offline notices look and work the same.

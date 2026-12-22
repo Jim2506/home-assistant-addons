@@ -3,6 +3,9 @@ with all products; restoring adds to the person who restores it."""
 import base64
 import uuid
 
+import pytest
+
+from app import backup as backup_service
 from app import db
 
 DAY = "2026-12-21"
@@ -77,6 +80,32 @@ def test_backup_round_trip(client, ben, make_product, tmp_path):
     oats = db.q("SELECT id, image FROM products WHERE name='Haferflocken'")[0]
     assert (tmp_path / f"p{oats['id']}.jpg").read_bytes() == JPEG
     assert db.q("SELECT image FROM entries WHERE name='Haferflocken'")[0]["image"] == oats["image"]
+
+
+def test_a_restore_that_fails_partway_leaves_nothing_behind(client, ben, make_product, tmp_path, monkeypatch):
+    """Review BE-5: product and recipe pictures written before a later step fails are removed with the rollback."""
+    fill(client, ben, make_product)
+    [recipe] = [r for r in client.get("/api/recipes").json() if r["mine"]]
+    items = [{k: i[k] for k in ("product_id", "amount", "unit", "portion")} for i in recipe["items"]]
+    assert client.put(f"/api/recipes/{recipe['id']}", json={"name": "Porridge", "servings": 2, "items": items,
+                                                            "photo": base64.b64encode(JPEG).decode()}).status_code == 200
+    backup = client.get("/api/backup").json()
+    assert backup["recipes"][0]["photo"]
+    wipe()
+    for f in tmp_path.glob("*.jpg"):
+        f.unlink()
+
+    def fail(*a, **k):
+        raise RuntimeError("disk full")
+    insert_entry = backup_service.insert_entry
+    monkeypatch.setattr(backup_service, "insert_entry", fail)  # after the products and recipes
+    with pytest.raises(RuntimeError):
+        client.post("/api/backup", json=backup)
+    assert db.q("SELECT id FROM products") == [] and db.q("SELECT id FROM recipes") == []
+    assert [f.name for f in tmp_path.iterdir() if f.suffix in (".jpg", ".tmp")] == []
+    monkeypatch.setattr(backup_service, "insert_entry", insert_entry)
+    assert client.post("/api/backup", json=backup).json()["recipes"] == 1
+    assert sorted(f.name[0] for f in tmp_path.glob("*.jpg")) == ["p", "r"]
 
 
 def test_restoring_twice_adds_nothing_and_overwrites_nothing(client, ben, make_product):

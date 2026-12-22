@@ -796,6 +796,21 @@ def test_failed_background_import_keeps_the_message(client, monkeypatch):
     assert (failed["status"], failed["error"], failed["recipe_id"]) == ("failed", "Seite nicht abrufbar: 404", None)
 
 
+def test_a_technical_import_error_is_shown_short_and_logged(client, monkeypatch, caplog):
+    """Review SEC-10: text that isn't the app's own German message (a library's, English, naming internals)
+    stays in the log; the job and the synchronous import show a short German note."""
+    def fail(*a, **k):
+        raise KeyError("ingredients at /app/importer.py")
+    monkeypatch.setattr(importer, "import_one", fail)
+    job = client.post("/api/imports", json={"url": "https://example.com/kaputt"}).json()
+    state.import_jobs.join()
+    [failed] = [j for j in client.get("/api/imports").json() if j["id"] == job["id"]]
+    assert failed["error"] == claude.UNEXPECTED
+    r = client.post("/api/recipes/import", json={"caption": "Suppe"})
+    assert (r.status_code, r.json()["detail"]) == (422, claude.UNEXPECTED)
+    assert "/app/importer.py" in caplog.text
+
+
 def test_import_needs_link_or_text(client):
     assert client.post("/api/imports", json={}).status_code == 400
 
@@ -892,6 +907,25 @@ def test_move_plan_entry(client, make_recipe):
     [e] = plan_entries(client)
     assert (e["day"], e["servings"]) == (tomorrow, 5)
     assert client.put("/api/plan/999", json={"day": tomorrow}).status_code == 404
+
+
+def test_leftovers_stay_on_or_after_their_cook_day(client, make_recipe):
+    """Review BE-7: neither a leftover day moved before its cook day nor the cook day moved after its leftovers."""
+    rid = make_recipe()
+    day = [(TODAY + timedelta(days=d)).isoformat() for d in range(4)]
+    cook, left = client.post("/api/plan", json={"days": day[1:3], "recipe_id": rid, "meal_prep": True}).json()["ids"]
+    r = client.put(f"/api/plan/{left}", json={"day": day[0]})
+    assert (r.status_code, r.json()["detail"]) == (409, "Reste können nicht vor ihrem Kochtag liegen.")
+    r = client.put(f"/api/plan/{cook}", json={"day": day[3]})
+    assert r.status_code == 409 and "nach seinen Resten" in r.json()["detail"]
+    assert [e["day"] for e in plan_entries(client)] == day[1:3]  # nothing moved
+    assert client.put(f"/api/plan/{left}", json={"day": day[1]}).status_code == 200  # the same day: lunch, then dinner
+    assert client.put(f"/api/plan/{cook}", json={"day": day[0]}).status_code == 200  # earlier is fine
+    assert client.put(f"/api/plan/{left}", json={"day": day[3]}).status_code == 200  # later too
+    r = client.post("/api/plan", json={"days": [day[0]], "recipe_id": rid, "leftover_of": left})
+    assert r.status_code == 400  # a leftover day isn't a cook day
+    r = client.post("/api/plan", json={"days": [(TODAY - timedelta(days=1)).isoformat()], "recipe_id": rid, "leftover_of": cook})
+    assert (r.status_code, r.json()["detail"]) == (409, "Reste können nicht vor ihrem Kochtag liegen.")
 
 
 def test_copy_week_keeps_meal_prep(client, make_recipe):

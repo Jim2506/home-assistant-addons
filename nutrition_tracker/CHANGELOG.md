@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1
+
+- Errors of Claude (package and barcode photos, estimated values) and of Open Food Facts show a short German message instead of technical text; the details are in the add-on's log.
+- A restore that fails partway leaves no pictures behind; pictures are written whole or not at all.
+- One person's Claude action no longer holds up everyone else's while it is counted.
+
 ## 0.15.0
 
 - One look with the Essensplaner: both apps now build their pages from the same parts, so the day, the menus, the products page, "KI-Nutzung und Kosten" and the offline notices look and work the same.

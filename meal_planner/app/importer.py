@@ -19,6 +19,7 @@ import argparse
 import html
 import ipaddress
 import json
+import logging
 import os
 import re
 import socket
@@ -30,6 +31,10 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import requests
+import urllib3
+from requests.adapters import HTTPAdapter
+
+log = logging.getLogger("meal_planner.import")
 
 
 # Shopping categories in store-walk order; the shopping list is sorted by this.
@@ -205,17 +210,19 @@ def via_html(url, cookies=None):
 
 def fetch_caption(url, cookies=None, cookie_note=None):
     """cookies: Netscape cookie file or None. cookie_note: German note why a configured login is not used."""
-    errors = []
+    errors, short = [], 0
     for name, fn in (("yt-dlp", via_ytdlp), ("instaloader", via_instaloader), ("html", via_html)):
         try:
             res = fn(url, cookies)
             if len(res["caption"].strip()) >= 40:
                 res["method"] = name
                 return res
-            errors.append(f"{name}: Text leer/zu kurz")
+            errors.append(f"{name}: text empty or too short")
+            short += 1
         except Exception as e:  # deliberately broad: any method may fail
             errors.append(f"{name}: {e}")
-    raise RuntimeError(caption_error(errors, cookies, cookie_note))
+    log.warning("Instagram caption of %s not fetched: %s", url, " | ".join(errors))
+    raise RuntimeError(caption_error(errors, cookies, cookie_note, only_short=short == len(errors)))
 
 
 # --- Instagram login (session cookie) -----------------------------------------
@@ -225,18 +232,22 @@ LOGIN_EXPIRED = ("Instagram-Login abgelaufen: Session-ID bzw. Cookies in der Add
 LOGIN_HINT = ("In der Add-on-Konfiguration eine Instagram-Session-ID eintragen (siehe Dokumentation) "
               "oder den Beschreibungstext einfügen.")
 LOGIN_WORDS = ("login", "log in", "logged-in", "cookies")  # how yt-dlp/instaloader report a login wall
+NO_CAPTION = "Der Beitrag hat keinen Beschreibungstext mit Rezept. Bitte den Text einfügen oder ein Foto des Rezepts nehmen."
+NOT_FETCHED = ("Der Instagram-Beitrag konnte nicht abgerufen werden. Bitte später noch einmal versuchen "
+               "oder den Beschreibungstext einfügen.")
 
 
-def caption_error(errors, cookies, cookie_note):
-    """German error for a failed Instagram fetch, naming login problems where they are the likely cause."""
-    detail = " | ".join(errors)
+def caption_error(errors, cookies, cookie_note, only_short=False):
+    """German error for a failed Instagram fetch, naming login problems where they are the likely cause. The
+    tools' own messages (English, technical) stay in the log (review SEC-10)."""
+    detail = " | ".join(errors).lower()
     if cookies and session_valid(cookies) is False:
         return LOGIN_EXPIRED
     if cookie_note:
-        return f"{cookie_note}. Abruf ohne Login fehlgeschlagen: {detail}"
-    if not cookies and any(w in detail.lower() for w in LOGIN_WORDS):
-        return f"Instagram verlangt einen Login. {LOGIN_HINT} ({detail})"
-    return detail
+        return f"{cookie_note}. Abruf ohne Login fehlgeschlagen."
+    if not cookies and any(w in detail for w in LOGIN_WORDS):
+        return f"Instagram verlangt einen Login. {LOGIN_HINT}"
+    return NO_CAPTION if only_short else NOT_FETCHED
 
 
 def write_session_cookies(sessionid, path):
@@ -286,34 +297,85 @@ def normalize_url(url):
 PAGE_MAX_BYTES = 5_000_000
 IMAGE_MAX_BYTES = 5_000_000
 MAX_REDIRECTS = 5
+DOWNLOAD_S = 60  # the longest a page or picture may take in all (review SEC-6); timeout= is per read
 IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"GIF87a", b"GIF89a")  # plus RIFF....WEBP
 
 
 def resolve(host):
-    """All IP addresses of a host name (replaced in tests)."""
-    return {info[4][0] for info in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)}
+    """The IP addresses of a host name, in the order the system prefers them (replaced in tests)."""
+    return list(dict.fromkeys(info[4][0] for info in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)))
 
 
 def check_public(url):
     """Links from a recipe page (or its images) must not lead into Home Assistant's own network: the
-    add-on, HA itself and other add-ons are reachable from here (decision 0044)."""
+    add-on, HA itself and other add-ons are reachable from here (decision 0044). → the checked addresses."""
     p = urlparse(url)
     if p.scheme not in ("http", "https") or not p.hostname:
         raise RuntimeError("Nur http(s)-Links werden unterstützt")
     try:
-        addresses = resolve(p.hostname)
+        addresses = list(resolve(p.hostname))
     except (OSError, UnicodeError) as e:
         raise requests.ConnectionError(f"{p.hostname} nicht gefunden") from e
     if not addresses or not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addresses):
         raise RuntimeError("Der Link zeigt auf eine Adresse im eigenen Netz, die wird nicht abgerufen.")
+    return addresses
+
+
+class PinnedAdapter(HTTPAdapter):
+    """Connects only to the addresses check_public() approved, without a second DNS lookup that could answer
+    differently (DNS rebinding, review SEC-11). The Host header, SNI and the certificate check keep the host
+    name: only the socket's target is swapped, for the moment urllib3 opens it. Through a proxy (HTTPS_PROXY)
+    the proxy connects, as before."""
+
+    def __init__(self, addresses):
+        self.addresses = addresses
+        super().__init__(max_retries=0)
+
+    def init_poolmanager(self, *args, **kwargs):
+        super().init_poolmanager(*args, **kwargs)
+        manager = self.poolmanager
+        manager.pool_classes_by_scheme = {scheme: pinned_pool(cls, self.addresses)
+                                          for scheme, cls in manager.pool_classes_by_scheme.items()}
+
+
+def pinned_pool(pool_cls, addresses):
+    """pool_cls whose connections open their socket to the first of addresses that answers."""
+    class Connection(pool_cls.ConnectionCls):
+        def _new_conn(self):
+            name, error = self._dns_host, None
+            try:
+                for address in addresses:
+                    self._dns_host = address  # urllib3 connects to _dns_host; host (SNI, Host header) follows it
+                    try:
+                        return super()._new_conn()
+                    except (OSError, urllib3.exceptions.HTTPError) as e:  # refused, timed out: try the next address
+                        error = e
+                raise error
+            finally:
+                self._dns_host = name
+    return type(f"Pinned{pool_cls.__name__}", (pool_cls,), {"ConnectionCls": Connection})
+
+
+def pinned_get(url, addresses, **kwargs):
+    """requests.get that connects to one of addresses (see PinnedAdapter)."""
+    session = requests.Session()
+    adapter = PinnedAdapter(addresses)
+    session.mount("http://", adapter)
+    session.mount("https://", adapter)
+    return session.get(url, **kwargs)
+
+
+clock = time.monotonic  # replaced in tests
 
 
 def safe_get(url, *, max_bytes=PAGE_MAX_BYTES, **kwargs):
-    """requests.get for links from outside: only public addresses, each redirect checked, at most
-    max_bytes read. Raises RuntimeError (German) for refused links, requests' errors otherwise."""
+    """requests.get for links from outside: only public addresses (connected to as checked), each redirect
+    checked, at most max_bytes read in at most DOWNLOAD_S. Raises RuntimeError (German) for refused links and
+    slow or huge answers, requests' errors otherwise."""
+    started = clock()
     for _ in range(MAX_REDIRECTS + 1):
-        check_public(url)
-        r = requests.get(url, allow_redirects=False, stream=True, **kwargs)
+        addresses = check_public(url)
+        r = pinned_get(url, addresses, allow_redirects=False, stream=True, **kwargs)
         if not r.is_redirect:
             break
         r.close()
@@ -326,6 +388,9 @@ def safe_get(url, *, max_bytes=PAGE_MAX_BYTES, **kwargs):
         if len(data) > max_bytes:
             r.close()
             raise RuntimeError("Die Seite ist zu groß.")
+        if clock() - started > DOWNLOAD_S:
+            r.close()
+            raise RuntimeError("Die Seite lädt zu langsam.")
     r._content, r._content_consumed = bytes(data), True
     return r
 
@@ -350,10 +415,22 @@ def fetch_page(url):
         r = safe_get(url, headers={"User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9"}, timeout=30)
         r.raise_for_status()
     except requests.RequestException as e:
-        raise RuntimeError(f"Seite nicht abrufbar: {e}") from e
+        log.warning("page %s not fetched: %s", url, e)
+        raise RuntimeError(page_error(e)) from e
     if "charset" not in r.headers.get("Content-Type", "").lower():
         r.encoding = r.apparent_encoding  # requests would assume ISO-8859-1 for text/html
     return r.text, r.url or url
+
+
+def page_error(e):
+    """A short German message for requests' error (its own text names internals; review SEC-10)."""
+    if isinstance(e, requests.HTTPError) and e.response is not None:
+        return f"Seite nicht abrufbar: Der Server antwortet mit Fehler {e.response.status_code}."
+    if isinstance(e, requests.Timeout):
+        return "Seite nicht abrufbar: Der Server antwortet nicht rechtzeitig."
+    if isinstance(e, requests.ConnectionError):
+        return "Seite nicht abrufbar: Der Server ist nicht erreichbar."
+    return "Seite nicht abrufbar."
 
 
 def via_schema(html_text, url):

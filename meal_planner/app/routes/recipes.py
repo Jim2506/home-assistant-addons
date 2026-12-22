@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import categories, config
 from app.db import q, run, tx
+from app.product_data import write_picture
 from app.models import NotesIn, RatingIn, RecipeIn
 from app.recipes import facts_json, get_recipe, parse_recipe, recipe_values, seasons_json
 from app.routes.imports import person_of
@@ -115,10 +116,7 @@ async def set_photo(rid: int, request: Request):
 def store_photo(rid, data):
     if not data.startswith(b"\xff\xd8\xff"):
         raise HTTPException(415, "Das Foto muss ein JPEG-Bild sein.")
-    tmp = f"{config.THUMBS}/{rid}.jpg.tmp"
-    with open(tmp, "wb") as f:
-        f.write(data)
-    os.replace(tmp, f"{config.THUMBS}/{rid}.jpg")
+    write_picture(f"{config.THUMBS}/{rid}.jpg", data)
     url = f"thumbs/{rid}.jpg?v={time.time_ns() // 1_000_000}"
     q("UPDATE recipes SET thumbnail=? WHERE id=?", url, rid)
     return {"thumbnail": url}

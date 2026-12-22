@@ -120,7 +120,7 @@ def read_product_photos(b: ProductPhotosIn):
     try:
         d = llm.read_product(b.images)
     except Exception as e:
-        raise HTTPException(502, f"Die Fotos konnten nicht gelesen werden: {e}") from e
+        raise HTTPException(502, f"Die Fotos konnten nicht gelesen werden: {claude.error_text(e)}") from e
     if not (draft := products.photo_draft(d)):
         raise HTTPException(422, "Auf den Fotos ist kein Produkt zu erkennen.")
     return {"draft": draft}
@@ -132,7 +132,7 @@ def read_barcode_photo(b: BarcodePhotoIn):
     try:
         code = llm.read_barcode(b.image)
     except Exception as e:
-        raise HTTPException(502, f"Das Foto konnte nicht gelesen werden: {e}") from e
+        raise HTTPException(502, f"Das Foto konnte nicht gelesen werden: {claude.error_text(e)}") from e
     if not code or not products.valid_ean(code):
         raise HTTPException(422, "Kein Strichcode zu erkennen. Bitte die Nummer eintippen.")
     return {"ean": code}
@@ -144,7 +144,7 @@ def estimate_food(b: EstimateIn):
     try:
         draft = llm.food_draft(llm.estimate_food(b.name))
     except Exception as e:
-        raise HTTPException(502, f"Die Werte konnten nicht geschätzt werden: {e}") from e
+        raise HTTPException(502, f"Die Werte konnten nicht geschätzt werden: {claude.error_text(e)}") from e
     if not draft or draft["kcal"] is None:
         raise HTTPException(422, f"Für „{b.name}“ lassen sich keine Werte schätzen.")
     return {"draft": draft}

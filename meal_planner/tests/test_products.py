@@ -401,6 +401,31 @@ def test_backup_round_trip_with_products(client, tmp_path):
     assert (Path(config.THUMBS) / f"p{p['id']}.jpg").read_bytes() == JPEG
 
 
+def test_a_restore_that_fails_partway_leaves_nothing_behind(client, monkeypatch):
+    """Review BE-5: the recipe and product pictures written during a restore are removed with its rollback."""
+    from app import backup as backup_service
+    rid = client.post("/api/recipes", json=recipe_body(("Frischkäse", 100, "g"))).json()["id"]
+    client.put(f"/api/recipes/{rid}/photo", content=JPEG, headers={"Content-Type": "image/jpeg"})
+    client.post("/api/products", json=product_body(ean=EAN, photo=JPEG_B64))
+    backup = client.get("/api/backup").json()
+    db.q("DELETE FROM recipes")
+    db.q("DELETE FROM products")
+    for f in Path(config.THUMBS).glob("*.jpg"):
+        f.unlink()
+
+    def fail(*a, **k):
+        raise RuntimeError("disk full")
+    restore_planning = backup_service.restore_planning
+    monkeypatch.setattr(backup_service, "restore_planning", fail)  # the last step of the restore
+    with pytest.raises(RuntimeError):
+        client.post("/api/backup", json=backup)
+    assert db.q("SELECT id FROM recipes") == [] and db.q("SELECT id FROM products") == []
+    assert [f.name for f in Path(config.THUMBS).iterdir() if f.suffix in (".jpg", ".tmp")] == []
+    monkeypatch.setattr(backup_service, "restore_planning", restore_planning)
+    assert client.post("/api/backup", json=backup).json()["added"] == 1
+    assert sorted(f.suffix for f in Path(config.THUMBS).glob("*.jpg")) == [".jpg", ".jpg"]
+
+
 def test_facts_status_counts_recipes_without_ingredient_values(client, monkeypatch):
     client.post("/api/recipes", json=recipe_body(("Linsen", 200, "g"), facts=SOURCE_FACTS))
     assert client.get("/api/facts").json()["missing"] == 1

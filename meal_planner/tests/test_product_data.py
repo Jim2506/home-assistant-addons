@@ -87,3 +87,20 @@ def test_validation_errors_name_the_fields_in_german():
     errors = [{"loc": ("body", "items", 1, "amount")}, {"loc": ("body", "items", 1, "amount")}, {"loc": ("query", "x")},
               {"loc": ("body",)}]
     assert german_detail(errors, labels) == "Ungültige Eingabe: Zutaten 2. Menge, x, Anfrage"
+
+
+def test_a_picture_is_written_whole_and_removed_with_its_transaction(tmp_path):
+    """Review BE-5: temp file and os.replace, so a reader never sees half a picture; a new picture written in a
+    transaction that rolls back is removed, one that was there before stays."""
+    new, old = tmp_path / "p1.jpg", tmp_path / "p2.jpg"
+    old.write_bytes(b"old")
+    with pytest.raises(RuntimeError), tx():
+        product_data.write_picture(str(new), JPEG)
+        product_data.write_picture(str(old), JPEG)
+        assert new.read_bytes() == JPEG
+        raise RuntimeError
+    assert not new.exists() and old.read_bytes() == JPEG
+    with tx():
+        product_data.write_picture(str(new), JPEG)
+    assert new.read_bytes() == JPEG
+    assert sorted(f.name for f in tmp_path.iterdir() if f.suffix == ".tmp") == []

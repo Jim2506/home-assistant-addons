@@ -50,7 +50,7 @@ def fill_recipe_facts(rid: int):
     try:
         return {"id": rid, "facts": determine_facts(r)}
     except Exception as e:
-        raise HTTPException(502, f"Zeiten und Nährwerte konnten nicht ermittelt werden: {e}") from e
+        raise HTTPException(502, f"Zeiten und Nährwerte konnten nicht ermittelt werden: {claude.error_text(e)}") from e
 
 
 @router.get("/api/facts")

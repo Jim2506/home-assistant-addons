@@ -142,7 +142,7 @@ class Batches:
                 log.info("%s: batch %s with %d requests for %d recipes", kind, batch, len(requests), len(ids))
         except Exception as e:
             log.warning("%s: sending the batch failed: %s", kind, e)
-            self._finish(kind, {"done": 0, "failed": len(ids), "error": str(e)})
+            self._finish(kind, {"done": 0, "failed": len(ids), "error": claude.error_text(e, "meal_planner.batches")})
         finally:
             self.preparing.discard(kind)
 
@@ -163,7 +163,7 @@ class Batches:
                 result = apply(p["ids"], p["context"], results)
             except Exception as e:
                 log.exception("%s: storing batch %s failed", kind, p["id"])
-                result = {"done": 0, "failed": len(p["ids"]), "error": str(e)}
+                result = {"done": 0, "failed": len(p["ids"]), "error": claude.error_text(e, "meal_planner.batches")}
             with tx() as c:
                 run(c, "DELETE FROM settings WHERE key=?", f"batch:{kind}")
             self._finish(kind, result)

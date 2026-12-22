@@ -3,6 +3,7 @@
 The same file in both add-ons: tests/test_shared.py fails when the copies differ (decision 0049).
 """
 import copy
+import logging
 import threading
 import time
 from collections import OrderedDict, deque
@@ -23,6 +24,8 @@ OFF_KEYS = {"kcal": "energy-kcal_100g", "protein": "proteins_100g", "carbs": "ca
 # Open Food Facts asks clients to name themselves and say where to reach them.
 USER_AGENT = "HomeAssistantMealAddons/1.0 (Essensplaner, Ernaehrungstagebuch; https://github.com/Jim2506/home-assistant-addons)"
 KJ_PER_KCAL = 4.184
+OFF_UNREACHABLE = "Open Food Facts nicht erreichbar. Bitte später noch einmal versuchen."  # details in the log (SEC-10)
+log = logging.getLogger("off")
 SEARCH_RESULTS = 20
 
 # Open Food Facts allows 15 product reads and 10 searches a minute per client (its API docs; review NT-9). Answers
@@ -163,7 +166,8 @@ def ask_lookup(ean, get):
         r.raise_for_status()
         data = r.json()
     except (requests.RequestException, ValueError) as e:
-        raise RuntimeError(f"Open Food Facts nicht erreichbar: {e}") from e
+        log.warning("Open Food Facts: %s", e)
+        raise RuntimeError(OFF_UNREACHABLE) from e
     if not isinstance(data, dict) or data.get("status") != 1 or not isinstance(data.get("product"), dict):
         return None
     return off_draft(ean, data["product"])
@@ -185,7 +189,8 @@ def ask_search(text, get):
         r.raise_for_status()
         data = r.json()
     except (requests.RequestException, ValueError) as e:
-        raise RuntimeError(f"Open Food Facts nicht erreichbar: {e}") from e
+        log.warning("Open Food Facts: %s", e)
+        raise RuntimeError(OFF_UNREACHABLE) from e
     found = data.get("products") if isinstance(data, dict) else None
     drafts, seen = [], set()
     for p in found if isinstance(found, list) else []:

@@ -136,10 +136,11 @@ def test_an_unknown_product_is_kept_too_but_not_an_error():
 
     def down(*a, **k):
         calls.append(k)
-        raise off.requests.ConnectionError("down")
+        raise off.requests.ConnectionError("HTTPSConnectionPool(host='world.openfoodfacts.org'): down")
     for _ in range(2):
-        with pytest.raises(RuntimeError, match="nicht erreichbar"):
+        with pytest.raises(RuntimeError) as e:
             off.lookup_off("4006040000013", get=down)
+        assert str(e.value) == off.OFF_UNREACHABLE  # requests' text only in the log (review SEC-10)
     assert len(calls) == 3  # asked again: it may be back
 
 

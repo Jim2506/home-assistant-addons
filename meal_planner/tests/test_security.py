@@ -1,14 +1,18 @@
 """Boundaries (decision 0044): only ingress inside HA, links from outside only to public addresses,
 and the model's answer cleaned before it is stored."""
 import io
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+import urllib3
 from fastapi.testclient import TestClient
 
 from app import importer, main, nutrition
 from conftest import REAL_ESTIMATE_INGREDIENTS
 
 JPEG = b"\xff\xd8\xff\xe0fake"
+REAL_SEND = importer.requests.adapters.HTTPAdapter.send  # conftest blocks it in every test
 
 
 # --- Only through ingress -------------------------------------------------------------------------
@@ -59,14 +63,15 @@ def web(monkeypatch):
     """A fake internet: {url: page(...)}; host names resolve as given in web.dns (default: a public address)."""
     pages, dns, asked = {}, {}, []
 
-    def get(url, **k):
+    def get(url, addresses, **k):
         assert k["allow_redirects"] is False and k["stream"] is True
+        assert addresses == list(dns.get(importer.urlparse(url).hostname, {"93.184.215.14"}))  # the checked ones
         asked.append(url)
         r = pages[url]()
         r.url = url
         return r
 
-    monkeypatch.setattr(importer.requests, "get", get)
+    monkeypatch.setattr(importer, "pinned_get", get)
     monkeypatch.setattr(importer, "resolve", lambda host: dns.get(host, {"93.184.215.14"}))
     return pages, dns, asked
 
@@ -107,6 +112,98 @@ def test_endless_redirects_and_huge_pages_are_refused(web):
     pages["https://big.example/"] = page(content=b"x" * (importer.PAGE_MAX_BYTES + 1))
     with pytest.raises(RuntimeError, match="zu groß"):
         importer.fetch_page("https://big.example/")
+
+
+def test_a_slow_page_is_given_up_after_a_minute(web, monkeypatch):
+    """Review SEC-6: timeout= counts per read, so a server sending a byte now and then kept a thread for hours."""
+    pages, dns, asked = web
+    pages["https://slow.example/"] = page(content=b"x" * 65536 * 4)
+    now = iter(range(0, 1000, 25))  # every look at the clock: 25 s later
+    monkeypatch.setattr(importer, "clock", lambda: next(now))
+    with pytest.raises(RuntimeError, match="lädt zu langsam"):
+        importer.fetch_page("https://slow.example/")
+    monkeypatch.setattr(importer, "clock", lambda: 0)
+    assert importer.fetch_page("https://slow.example/")[0] == "x" * 65536 * 4
+
+
+@pytest.mark.parametrize("error, message", [
+    (importer.requests.ConnectionError("HTTPSConnectionPool(host='x', port=443): Max retries exceeded"),
+     "Seite nicht abrufbar: Der Server ist nicht erreichbar."),
+    (importer.requests.ConnectTimeout("HTTPSConnectionPool(host='x', port=443): timed out"),
+     "Seite nicht abrufbar: Der Server antwortet nicht rechtzeitig."),
+    (importer.requests.TooManyRedirects("Exceeded 30 redirects."), "Seite nicht abrufbar."),
+])
+def test_page_errors_are_short_and_german(monkeypatch, error, message):
+    """Review SEC-10: requests' own text names internals; it goes to the log."""
+    def fail(url, **k):
+        raise error
+    monkeypatch.setattr(importer, "safe_get", fail)
+    with pytest.raises(RuntimeError) as e:
+        importer.fetch_page("https://blog.example/")
+    assert str(e.value) == message
+
+
+def test_a_server_error_names_its_status(web):
+    pages, dns, asked = web
+    pages["https://blog.example/weg"] = page(404)
+    with pytest.raises(RuntimeError, match="^Seite nicht abrufbar: Der Server antwortet mit Fehler 404.$"):
+        importer.fetch_page("https://blog.example/weg")
+
+
+@pytest.fixture
+def local_server():
+    """An HTTP server on 127.0.0.1 that answers with the Host header it got."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = self.headers["Host"].encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server.server_address[1]
+    server.shutdown()
+    server.server_close()
+
+
+def test_the_checked_address_is_the_one_connected_to(monkeypatch, local_server):
+    """Review SEC-11 (DNS rebinding): no second lookup between check and connection. rezepte.example has no
+    address in DNS at all; the request still reaches the pinned one, with the host name in the Host header."""
+    monkeypatch.setattr(importer.requests.adapters.HTTPAdapter, "send", REAL_SEND)
+    port = local_server
+    r = importer.pinned_get(f"http://rezepte.example:{port}/", ["127.0.0.1"], timeout=5)
+    assert (r.status_code, r.text) == (200, f"rezepte.example:{port}")
+    # HTTPS: SNI and the certificate check take the connection's host, which stays the name after connecting.
+    connection = importer.pinned_pool(urllib3.HTTPSConnectionPool, ["127.0.0.1"]).ConnectionCls("rezepte.example", port)
+    connection._new_conn().close()
+    assert connection.host == "rezepte.example"
+
+
+def test_the_next_checked_address_is_tried_when_one_does_not_answer():
+    """Like a normal connection (IPv6 first, then IPv4): every checked address in turn, never another one."""
+    tried = []
+
+    class Connection:
+        def __init__(self, host):
+            self._dns_host = host
+
+        def _new_conn(self):
+            tried.append(self._dns_host)
+            if self._dns_host != "93.184.215.14":
+                raise urllib3.exceptions.NewConnectionError(self, "refused")
+            return "socket"
+
+    Pool = type("Pool", (), {"ConnectionCls": Connection})
+    connection = importer.pinned_pool(Pool, ["2606:2800::1", "93.184.215.14"]).ConnectionCls("rezepte.example")
+    assert connection._new_conn() == "socket" and connection._dns_host == "rezepte.example"
+    assert tried == ["2606:2800::1", "93.184.215.14"]
+    connection = importer.pinned_pool(Pool, ["2606:2800::1"]).ConnectionCls("rezepte.example")
+    with pytest.raises(urllib3.exceptions.NewConnectionError):
+        connection._new_conn()
 
 
 def test_thumbnails_must_be_pictures(web):
