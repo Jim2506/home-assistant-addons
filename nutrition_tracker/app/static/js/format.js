@@ -1,7 +1,8 @@
 // Escaping, the html template tag, and German formatting helpers.
 import { icon } from './icons.js';
 
-export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// ' too, so an attribute in single quotes is safe as well (review FE-19).
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // Markup that is already safe. html`` returns it, and html`` does not escape it again.
 class Safe {

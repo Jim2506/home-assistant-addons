@@ -250,8 +250,8 @@ on('readShots', async (el) => {
     const { draft } = await api('products/read', 'POST', { images }, { timeout: MODEL_MS });
     productForm({ ...draft, ean: shotsEan }, { photo: shots.front, onSaved: then, onCancel: cancel });
   } catch (e) {
-    if (e.offline) throw e;
     el.disabled = false;
+    if (e.offline) throw e;
     scanMessage(e.message);
   }
 });
@@ -356,8 +356,8 @@ on('saveProduct', async (el) => {
   try {
     saved = await api(editing.id ? 'products/' + editing.id : 'products', editing.id ? 'PUT' : 'POST', body, { timeout: LOOKUP_MS });
   } catch (e) {
+    el.disabled = false; // offline too: once back, Speichern works again (review FE-10)
     if (e.offline) throw e;
-    el.disabled = false;
     return ($('#pm').textContent = e.message);
   }
   hooks.saved(saved);

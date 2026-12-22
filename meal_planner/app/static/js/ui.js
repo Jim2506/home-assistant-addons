@@ -108,7 +108,9 @@ export function openDialog(markup, { cls = '' } = {}) {
 export const closeDialog = () => $('#dlg').close();
 
 // In-app confirmation instead of confirm() (which looks foreign and is blocked in some webviews).
-// Resolves true for the confirm button, false for cancel, Escape or the backdrop.
+// Resolves true for the confirm button, false for cancel, Escape or the backdrop. A question asked while
+// another is open replaces it, and the first one counts as cancelled (review FE-15).
+let asked = null; // the open question: { resolve, layer }
 export function ask(message, { ok = 'OK', danger = false } = {}) {
   const d = $('#ask');
   d.innerHTML = String(html`
@@ -118,21 +120,29 @@ export function ask(message, { ok = 'OK', danger = false } = {}) {
       <button class="btn ${danger ? 'destructive' : ''}" value="ok">${ok}</button>
     </div>`);
   return new Promise((resolve) => {
+    const before = asked;
+    asked = { resolve, layer: before?.layer ?? null };
+    before?.resolve(false);
     d.onclick = (e) => {
       const b = e.target.closest('button');
       if (b && !b.closest('#toast')) d.close(b.value);
       else if (e.target === d) d.close(''); // backdrop
     };
-    let layer = null;
     d.onclose = () => {
-      if (layer) dropLayer(layer);
-      layer = null;
-      resolve(d.returnValue === 'ok');
+      const q = asked;
+      asked = null;
+      if (q?.layer) dropLayer(q.layer);
+      q?.resolve(d.returnValue === 'ok');
     };
     d.returnValue = '';
     d.setAttribute('aria-labelledby', 'ask-text');
-    d.showModal();
-    layer = pushLayer(() => { layer = null; d.close(''); });
+    if (!d.open) {
+      d.showModal();
+      asked.layer = pushLayer(() => {
+        if (asked) asked.layer = null;
+        d.close('');
+      });
+    }
     d.querySelector('[value=ok]').focus();
   });
 }

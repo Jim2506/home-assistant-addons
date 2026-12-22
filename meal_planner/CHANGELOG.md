@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.42.2
+
+- The shopping list: a tick that waits for its moment stays ticked when another tick goes out at the same time, and the list no longer redraws under it.
+- The cooking mode: closed right after it opened, the screen may dim again as usual (the screen lock or the video was kept).
+- "Gegessen" in the cooking mode and the products page show again after a failed check, without loading the page again. A "Gegessen?" that failed can be tapped again.
+- "Zeiten und Nährwerte ermitteln" and "Speichern" of a product can be tapped again after "Keine Verbindung".
+- An expired Home Assistant session says so, with "Neu laden", instead of looking like a dead spot.
+
 ## 0.42.1
 
 - Failed imports show a short German message ("Seite nicht abrufbar: Der Server ist nicht erreichbar.", "Der Instagram-Beitrag konnte nicht abgerufen werden …") instead of the technical text of yt-dlp, the web request or Claude; the details are in the add-on's log. The same for "Zeiten und Nährwerte", "Zutaten aufräumen", product photos and Open Food Facts.

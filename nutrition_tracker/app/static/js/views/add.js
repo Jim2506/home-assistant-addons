@@ -5,7 +5,7 @@
 // Offline (decision 0041) search, favourites, recipes and recent items come from the copy on the phone,
 // entries are queued, and an unknown barcode is parked with its amount.
 import { api } from '../api.js';
-import { $, choose, closeDialog, on, openDialog, render, segmented, sheetHeader, state, toast } from '../core.js';
+import { $, choose, closeDialog, on, once, openDialog, render, segmented, sheetHeader, state, toast } from '../core.js';
 import { SLOTS, dayLabel, html, int, newId, num, nowTime, round, slotAt, slotName, today } from '../format.js';
 import { icon } from '../icons.js';
 import { basisOf, cached, change, copyOf, entry as entryNow, entryOf, isOnline, park, profile, searchCopy } from '../store.js';
@@ -46,7 +46,7 @@ export const amountText = (e) => {
 export const recipeNote = (r) => `${int(r.per_portion.kcal)} kcal / Portion${r.planner ? ' · aus dem Essensplaner' : r.mine ? '' : ` · von ${r.owner.name}`}`;
 
 // A favourite is a heart (decision 0083); a star is the Essensplaner's rating.
-export const favoriteButton = (act, on) => html`<button class="icon-btn fav ${on ? 'on' : ''}" data-act="${act}" aria-pressed="${on}"
+export const favoriteButton = (act, on) => html`<button class="icon-btn fav ${on ? 'on' : ''}" data-act="${act}" aria-pressed="${on ? 'true' : 'false'}"
   title="Favorit" aria-label="Favorit">${icon(on ? 'heart' : 'heartOutline')}</button>`;
 
 // --- Add dialog ---------------------------------------------------------------------------------
@@ -256,20 +256,19 @@ on('searchOff', () => {
 // A product was chosen: the amount form, or in pick mode back to the recipe editor.
 const chosen = (product) => (ctx.pick ? ctx.pick(product) : amountForm({ product }));
 
-on('pickOff', async (el) => {
-  el.disabled = true;
+// The row stays usable when the lookup fails (offline, an error): once() enables it again (review FE-10).
+on('pickOff', (el) => once(el, async () => {
   const product = await api('products/off', 'POST', { ean: el.dataset.ean }, { timeout: LOOKUP_MS });
   remember(product.id);
   return chosen(product);
-});
+}));
 
 // A food of the Bundeslebensmittelschlüssel becomes a product (decision 0080), then as any product.
-on('pickBls', async (el) => {
-  el.disabled = true;
+on('pickBls', (el) => once(el, async () => {
   const product = await api('products/bls', 'POST', { code: el.dataset.code });
   remember(product.id);
   return chosen(product);
-});
+}));
 
 on('estimateFood', async (el) => {
   el.disabled = true;
@@ -507,12 +506,14 @@ function showValues() {
 }
 on('amountChanged', showValues);
 
-on('toggleFavorite', async (el) => {
-  form.favorite = !form.favorite;
-  await api(form.recipeId != null ? `recipes/${form.recipeId}/favorite` : 'favorites/' + form.productId, form.favorite ? 'PUT' : 'DELETE');
+// The heart changes once the server has it, so a failure leaves it as it was (review FE-10).
+on('toggleFavorite', (el) => once(el, async () => {
+  const favorite = !form.favorite;
+  await api(form.recipeId != null ? `recipes/${form.recipeId}/favorite` : 'favorites/' + form.productId, favorite ? 'PUT' : 'DELETE');
+  form.favorite = favorite;
   el.outerHTML = String(favoriteButton('toggleFavorite', form.favorite));
   toast(form.favorite ? 'Zu den Favoriten hinzugefügt' : 'Aus den Favoriten entfernt');
-});
+}));
 
 on('saveEntry', async () => {
   const { amount, unit, portion, grams } = readAmount();

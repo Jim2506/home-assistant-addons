@@ -20,18 +20,25 @@ document.querySelectorAll('nav [data-icon]').forEach((el) => { el.innerHTML = St
 installActions();
 render();
 
-// Fresh data or a sent change: show it, unless a dialog is open (it may show values being edited).
-// While someone types in a field of the page (the recipe or product filter), wait: a redraw would take
-// the text and the keyboard away (decision 0048).
+// Fresh data or a sent change: show it, unless a dialog is open (it may show values being edited); then
+// once it closes, however it closes (review FE-8). While someone types in a field of the page (the recipe
+// or product filter), wait: a redraw would take the text and the keyboard away (decision 0048).
 const typing = () => document.activeElement?.matches?.('#app input, #app textarea');
 let pending = null;
+let skipped = false;
 const redrawSoon = (ms) => {
   pending ||= setTimeout(() => {
     pending = null;
     if (typing()) redrawSoon(1000);
-    else if (!document.querySelector('#dlg[open]')) render();
+    else if (document.querySelector('#dlg[open]')) skipped = true;
+    else render();
   }, ms);
 };
+document.querySelector('#dlg').addEventListener('close', () => {
+  if (!skipped) return;
+  skipped = false;
+  redrawSoon(50);
+});
 onUpdate(() => redrawSoon(50));
 onRejected((op, e) => toast(`Nicht gespeichert: ${e.message}`, { ms: 8000 }));
 prefetch().catch(() => {});

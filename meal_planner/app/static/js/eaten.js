@@ -2,14 +2,17 @@
 // mode, a recipe) is recorded there as one portion, for the HA user who taps it. Without known kcal the
 // app asks for them. Undo takes the entry out of the diary again.
 import { api } from './api.js';
-import { $, closeDialog, on, openDialog, render, toast } from './core.js';
+import { $, closeDialog, on, once, openDialog, render, toast } from './core.js';
 import { decimal, html } from './format.js';
 import { icon } from './icons.js';
 
-let linked = null; // promise of { linked }, asked once per page load
+let linked = null; // promise of { linked }, asked once per page load; again after a failed request (review FE-10)
 
 export const trackerLinked = async () => {
-  linked ||= api('tracker').catch(() => ({ linked: false }));
+  linked ||= api('tracker').catch(() => {
+    linked = null;
+    return { linked: false };
+  });
   return (await linked).linked;
 };
 
@@ -65,9 +68,9 @@ export const eatenChip = (p, eaten) => {
 
 export function toggleEaten(el, eaten) {
   const id = +el.dataset.plan;
-  el.disabled = true;
-  if (!eaten[id]) return recordEaten({ plan_id: id });
-  return api('tracker/entries/' + eaten[id], 'DELETE').then(async () => {
+  return once(el, async () => { // usable again when it fails
+    if (!eaten[id]) return recordEaten({ plan_id: id });
+    await api('tracker/entries/' + eaten[id], 'DELETE');
     await render();
     toast('Aus dem Ernährungstagebuch genommen', { action: 'Rückgängig', run: () => recordEaten({ plan_id: id }) });
   });

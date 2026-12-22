@@ -2460,3 +2460,72 @@ def test_ingredients_without_product_on_the_products_page(open_page, client):
     pg.click("#dlg >> text=Doch ein Produkt")
     expect(pg.locator("#dlg h3")).to_have_text("Lauchsuppe")
     assert [i["name"] for i in client.get("/api/ingredients/unlinked").json()["missing"]] == ["Salz", "Lauch"]
+
+
+# --- Review 2026-12-22, frontend findings (decision 0086) -------------------------------------------
+
+def test_cooking_mode_closed_while_the_screen_lock_is_asked_for_lets_it_go(browser, base_url, client):
+    """FE-13: the close listener is there before the await, and a lock granted after the end is given back."""
+    seed_recipe(client, "Linsensuppe")
+    context = browser.new_context(viewport=PHONE)
+    context.add_init_script("""Object.defineProperty(Navigator.prototype, 'wakeLock', { get: () => ({
+      request: () => new Promise((r) => setTimeout(() => r({
+        release() { window.lockReleased = true; return Promise.resolve(); }, addEventListener() {} }), 800)) }) })""")
+    pg = context.new_page()
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.goto(base_url)
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    expect(pg.locator("#dlg")).to_have_class("cooking")
+    pg.keyboard.press("Escape")  # closed before the lock arrives
+    expect(pg.locator("#dlg")).not_to_be_visible()
+    pg.wait_for_function("() => window.lockReleased === true")
+    context.close()
+    assert errors == []
+
+
+def test_a_tick_waiting_for_its_moment_survives_another_tick_being_sent(open_page, client):
+    """FE-14: drawing the list again (the first tick goes out) keeps the second row ticked, without flicker."""
+    client.post("/api/shopping", json={"name": "Brot"})
+    client.post("/api/shopping", json={"name": "Milch"})
+    context = open_page.new_context()
+    context.clock.install()
+    pg = open_page(context)
+    pg.click("nav >> text=Einkaufsliste")
+    expect(row(pg, "Milch")).to_be_visible()
+    row(pg, "Brot").locator("input").check()
+    pg.clock.run_for(400)
+    row(pg, "Milch").locator("input").check()
+    pg.clock.run_for(300)  # Brot goes out and the list is drawn again
+    expect(row(pg, "Brot")).to_have_class(re.compile(r"\bdone\b"))
+    expect(row(pg, "Milch").locator("input")).to_be_checked()
+    expect(row(pg, "Milch")).to_have_class(re.compile(r"\bchecking\b"))
+    pg.clock.run_for(400)
+    expect(row(pg, "Milch")).to_have_class(re.compile(r"\bdone\b"))
+    for _ in range(50):
+        if all(i["checked"] for i in client.get("/api/shopping").json()["items"]):
+            break
+        pg.wait_for_timeout(100)
+    assert {i["name"]: i["checked"] for i in client.get("/api/shopping").json()["items"]} == {"Brot": 1, "Milch": 1}
+
+
+def test_a_failed_tracker_check_is_asked_again(open_page, client, monkeypatch):
+    """FE-10: one failed request doesn't hide "Gegessen" until the page is loaded again."""
+    from test_tracker import FakeTracker
+    monkeypatch.setattr(state, "tracker", FakeTracker())
+    client.post("/api/recipes", json={"title": "Pfannkuchen", "servings": 2, "steps": ["Backen"], "ingredients": []})
+    pg = open_page()
+    failed = []
+    pg.route("**/api/tracker", lambda route: failed.append(1) or route.fulfill(status=500, json={"detail": "Kaputt"}))
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    expect(pg.locator("#dlg")).to_have_class("cooking")
+    expect(pg.locator("#dlg [data-act=cookEaten]")).to_have_count(0)
+    assert failed
+    pg.unroute("**/api/tracker")
+    pg.click("dialog >> text=Fertig")
+    pg.click("dialog >> text=Kochmodus")
+    expect(pg.locator("#dlg [data-act=cookEaten]")).to_have_count(1)

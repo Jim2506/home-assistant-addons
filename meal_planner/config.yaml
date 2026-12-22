@@ -1,5 +1,5 @@
 name: Essensplaner
-version: "0.42.1"
+version: "0.42.2"
 slug: meal_planner
 description: Rezepte aus Instagram importieren, Wochenplaner und Einkaufsliste
 url: https://github.com/Jim2506/home-assistant-addons
@@ -18,7 +18,7 @@ panel_title: Essensplaner
 panel_admin: false  # every HA user sees the panel, not only administrators
 map:
   - addon_config:ro  # instagram_cookies.txt (review HA-7)
-  - share:ro  # instagram_cookies may point to a file in /share (DOCS.md; kept in 0085)
+  - share:ro  # older setups keep the cookie file in /share
 options:
   anthropic_api_key: ""
   model: ""  # empty: claude.DEFAULT_MODEL, which moves with updates (decision 0060)
