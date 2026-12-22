@@ -1,0 +1,368 @@
+/* Shared by both add-ons (decision 0076), byte-identical: tests/test_shared.py compares the copies.
+   What looks and works the same in both apps lives here; css/app.css adds each app's own screens. */
+/* Visual system (decision 0019): Home Assistant's theme variables, copied from the HA page by
+   js/theme.js. The values below are HA's default theme, used outside HA (local dev, tests). */
+:root {
+  --primary-color: #03a9f4;
+  --text-primary-color: #fff;
+  --primary-background-color: #fafafa;
+  --secondary-background-color: #e5e5e5;
+  --card-background-color: #fff;
+  --primary-text-color: #212121;
+  --secondary-text-color: #727272;
+  --disabled-text-color: #bdbdbd;
+  --divider-color: rgba(0, 0, 0, .12);
+  --error-color: #db4437;
+  --warning-color: #ffa600;
+  --star-color: #ffb300;
+  --success-color: #43a047;
+  --info-color: #039be5;
+  color-scheme: light;
+  /* App tokens derived from the theme */
+  --tint: color-mix(in srgb, var(--primary-color) 14%, transparent);
+  /* Warning as text: the warning color alone is too light on a light card (review UX-16) */
+  --warning-text-color: color-mix(in srgb, var(--warning-color) 50%, var(--primary-text-color));
+  --radius: var(--ha-card-border-radius, 12px);
+  --font: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, Noto, -apple-system, system-ui, sans-serif));
+  --nav-h: 64px;
+  --tap: 44px;
+  /* Toast like HA's snackbar: the text color on the background color, so it inverts with the theme */
+  --toast-background-color: var(--primary-text-color);
+  --toast-text-color: var(--primary-background-color);
+  /* Dims the page behind a sheet and under buttons on a picture; the only colors outside the theme */
+  --scrim-color: rgba(0, 0, 0, .45);
+  --scrim-strong-color: rgba(0, 0, 0, .6);
+  --shadow-color: rgba(0, 0, 0, .3);
+  /* Safe areas: env() is 0 inside HA's ingress iframe, so theme.js sets the part of HA's insets the frame overlaps */
+  --safe-top: env(safe-area-inset-top);
+  --safe-bottom: env(safe-area-inset-bottom);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --primary-background-color: #111;
+    --secondary-background-color: #282828;
+    --card-background-color: #1c1c1c;
+    --primary-text-color: #e1e1e1;
+    --secondary-text-color: #9b9b9b;
+    --disabled-text-color: #6f6f6f;
+    --divider-color: rgba(225, 225, 225, .12);
+    color-scheme: dark;
+  }
+}
+:root[data-theme=dark] { color-scheme: dark; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-tap-highlight-color: transparent; }
+body {
+  margin: 0; font: 16px/1.4 var(--font); background: var(--primary-background-color); color: var(--primary-text-color);
+  padding-bottom: calc(var(--nav-h) + 16px + var(--safe-bottom));
+}
+[hidden] { display: none !important; }
+
+/* Type: page title, section header, secondary text */
+h2 { font-size: 22px; font-weight: 500; margin: 0; padding: 20px 16px 12px; }
+h3 { font-size: 20px; font-weight: 500; margin: 0 0 4px; }
+h4 { font-size: 14px; font-weight: 500; letter-spacing: .02em; color: var(--secondary-text-color); margin: 20px 16px 6px; }
+.mut, small { color: var(--secondary-text-color); }
+small { font-size: 13px; }
+.err { color: var(--error-color); }
+a { color: var(--primary-color); }
+
+/* Icons */
+.i { width: 24px; height: 24px; fill: currentColor; flex: none; display: block; }
+.btn .i { width: 20px; height: 20px; }
+
+/* Buttons: primary (filled), .secondary (tonal), .icon-btn (round, 44px tap target) */
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 8px 20px;
+  border-radius: 20px; background: var(--primary-color); color: var(--text-primary-color); font-weight: 500; letter-spacing: .01em;
+}
+.btn.secondary { background: var(--tint); color: var(--primary-color); }
+.btn.danger { background: none; color: var(--error-color); }
+.btn.round { width: var(--tap); height: var(--tap); padding: 0; border-radius: 50%; flex: none; }
+.btn.block { display: flex; width: calc(100% - 32px); margin: 8px 16px; }
+.icon-btn {
+  display: inline-grid; place-items: center; width: var(--tap); height: var(--tap); border-radius: 50%; flex: none;
+  color: var(--secondary-text-color);
+}
+.icon-btn:hover, .icon-btn:focus-visible { background: var(--tint); }
+.icon-btn.on { color: var(--primary-color); background: var(--tint); }
+/* A card or row opened by keyboard (review FE-5) */
+[role=button]:focus-visible, .tile.new:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.actions .btn { flex: 1 1 auto; }
+
+/* Form fields */
+input, select, textarea {
+  font: inherit; width: 100%; padding: 10px 12px; margin: 6px 0; border: 1px solid var(--divider-color); border-radius: 8px;
+  background: var(--card-background-color); color: var(--primary-text-color);
+}
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary-color); outline-offset: -1px; border-color: transparent; }
+::placeholder { color: var(--secondary-text-color); opacity: 1; }
+.search { position: relative; margin: 0 16px 8px; }
+.search .i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--secondary-text-color); pointer-events: none; }
+.search input { padding-left: 44px; border-radius: 24px; }
+
+/* Round check, also used for selections: big tap target for one-handed use in the store */
+input[type=checkbox] {
+  appearance: none; -webkit-appearance: none; width: 26px; height: 26px; margin: 0; padding: 0; flex: none; cursor: pointer;
+  border: 2px solid var(--secondary-text-color); border-radius: 50%; background: none; display: grid; place-items: center;
+  transition: background-color .15s, border-color .15s;
+}
+input[type=checkbox]:focus { outline: none; }
+input[type=checkbox]:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+input[type=checkbox]::after {
+  content: ""; width: 16px; height: 16px; background: var(--text-primary-color); transform: scale(0); transition: transform .15s;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+input[type=checkbox]:checked { background: var(--primary-color); border-color: var(--primary-color); }
+input[type=checkbox]:checked::after { transform: scale(1); }
+
+/* Bottom navigation: icon + label, active item with a pill */
+nav {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: flex; height: calc(var(--nav-h) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom); background: var(--card-background-color); border-top: 1px solid var(--divider-color);
+}
+nav button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 500; color: var(--secondary-text-color); }
+nav .pill { display: grid; place-items: center; width: 56px; height: 30px; border-radius: 15px; transition: background-color .15s; }
+nav .on { color: var(--primary-color); }
+nav .on .pill { background: var(--tint); }
+
+/* Page header: title with optional icon buttons */
+.hd { display: flex; align-items: center; gap: 4px; padding: 8px 8px 0; }
+.hd h2 { flex: 1; padding: 12px 8px; }
+.hd .icon-btn + h2 { padding-left: 0; }
+
+/* Section header in a page: title, a value at the end, "+" to add to the section (planner day, diary meal) */
+.section-hd { display: flex; align-items: center; gap: 8px; margin: 8px 4px 0 16px; min-height: var(--tap); }
+.section-hd h4 { flex: 1; min-width: 0; margin: 0; color: var(--primary-text-color); font-size: 15px; letter-spacing: 0; }
+.section-hd > small { text-align: right; }
+.section-hd > .icon-btn { color: var(--primary-color); }
+
+/* Day or week navigation (ui.js periodNav): ‹ the period with a date picker › */
+.periodnav { display: flex; align-items: center; justify-content: space-between; margin: 0 8px 4px; }
+.period { display: flex; flex-direction: column; align-items: center; }
+.period-pick { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--tap); padding: 0 8px; cursor: pointer; }
+.period-pick b { font-weight: 500; }
+.period-pick small { font-size: 12px; }
+.period-pick input { position: absolute; inset: 0; opacity: 0; margin: 0; padding: 0; cursor: pointer; }
+
+/* Lists and rows */
+.row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+.row > span { flex: 1; min-width: 0; }
+.row > .q { color: var(--secondary-text-color); flex: none; white-space: nowrap; }
+.list { margin: 0 16px; background: var(--card-background-color); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--divider-color); }
+.list > .row + .row { border-top: 1px solid var(--divider-color); }
+.list > .row { min-height: 52px; }
+label.row { cursor: pointer; }
+.done > span:not(.q) { text-decoration: line-through; }
+.done { color: var(--secondary-text-color); }
+.done input[type=checkbox]:checked { background: var(--secondary-text-color); border-color: var(--secondary-text-color); }
+.pending { display: inline-block; vertical-align: -3px; }
+.pending .i { width: 16px; height: 16px; }
+.empty { margin: 24px 16px; text-align: center; color: var(--secondary-text-color); }
+/* A card with content inside (summary of a day, a chart, a value) */
+.panel { margin: 8px 16px; padding: 12px 16px; background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: var(--radius); }
+/* A menu of pages and actions (ui.js menuRow): ⋮ "Mehr", Profil */
+.list.menu button.row { width: 100%; text-align: left; }
+.list.menu .row > .i { color: var(--primary-color); }
+.list.menu .row > .i:last-child { color: var(--secondary-text-color); }
+.list.menu .row span small { display: block; }
+/* Recipe cards: a picture, the title with a line under it */
+.card {
+  display: flex; align-items: center; gap: 12px; margin: 8px 16px; padding-right: 4px; overflow: hidden; cursor: pointer;
+  background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: var(--radius);
+}
+.card > img, .card > .ph { width: 72px; height: 72px; object-fit: cover; flex: none; align-self: stretch; }
+dialog .card { margin: 8px 0; }
+
+/* Action bar above the nav (ingredients page, shopping list input); hidden while empty */
+.bar:not(:empty) {
+  position: sticky; bottom: calc(var(--nav-h) + var(--safe-bottom)); z-index: 4; display: flex; align-items: center; gap: 8px;
+  margin-top: 12px; padding: 10px 16px; background: var(--primary-background-color); border-top: 1px solid var(--divider-color);
+}
+.bar input { margin: 0; border-radius: 24px; }
+/* Placeholder without a picture: first letter on a color derived from the title (format.js) */
+.ph {
+  display: grid; place-items: center; font-size: 28px; font-weight: 500; color: var(--text-primary-color);
+  background: linear-gradient(135deg, hsl(var(--ph-hue, 200) 55% 58%), hsl(calc(var(--ph-hue, 200) + 30) 50% 45%));
+}
+.card b { flex: 1; min-width: 0; padding: 10px 0; font-weight: 500; }
+.card small { display: block; font-weight: 400; margin-top: 2px; }
+.rating { display: inline-flex; vertical-align: -2px; color: var(--star-color); }
+.rating .i { width: 14px; height: 14px; }
+.link { color: var(--primary-color); font-size: 13px; font-weight: 500; padding: 2px 8px; }
+
+/* Chips: small info labels and toggles */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px 4px 8px; border-radius: 8px;
+  border: 1px solid var(--divider-color); color: var(--secondary-text-color); font-size: 13px; font-weight: 500; text-decoration: none;
+}
+.chip .i { width: 18px; height: 18px; }
+a.chip, button.chip { color: var(--primary-color); }
+button.chip { margin-top: 6px; }
+.chip.on { background: var(--tint); border-color: transparent; color: var(--primary-color); }
+/* A row of chips under a header: filters, a choice of one (ui.js segmented), page actions */
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 16px 8px; }
+.chip-row .chip { margin: 0; }
+dialog .chip-row { margin: 12px 0 4px; }
+.panel + .chip-row { margin-top: 12px; }
+/* A chip with a checkbox inside: picked or not */
+label.chip.toggle { cursor: pointer; gap: 6px; padding: 0 12px 0 8px; font-size: 14px; color: var(--primary-text-color); margin: 0; }
+label.chip.toggle:has(input:checked) { background: var(--tint); border-color: transparent; color: var(--primary-color); }
+label.chip.toggle input { margin: 0; }
+/* − value + */
+.stepper { display: inline-flex; align-items: center; flex: none !important; }
+.stepper b { min-width: 24px; text-align: center; font-weight: 500; }
+.stepper .icon-btn { width: 36px; height: 36px; color: var(--primary-color); }
+.stepper .icon-btn:disabled { color: var(--disabled-text-color); }
+.stepper .icon-btn .i { width: 20px; height: 20px; }
+.chip.warn { color: var(--warning-text-color); border-color: color-mix(in srgb, var(--warning-color) 50%, transparent); padding-left: 12px; }
+
+/* Offline (decision 0041): a notice, the status line on top of a page (ui.js statusLine) */
+.off { display: flex; align-items: center; gap: 10px; margin: 8px 16px; padding: 10px 12px; border-radius: var(--radius); background: color-mix(in srgb, var(--warning-color) 18%, transparent); }
+.off.status { margin: 8px 16px 0; font-size: 14px; }
+.off.status.sending { background: var(--tint); }
+.off.status .i { width: 20px; height: 20px; }
+.offline-actions { margin: 8px 16px; }
+.row .note { display: block; color: var(--secondary-text-color); font-size: 13px; }
+
+/* Dialogs: recipe detail, editor, forms */
+dialog {
+  --pad: 24px;
+  --pad-end: var(--pad); /* below the content: on a phone's bottom sheet it includes the system bar */
+  border: 0; border-radius: 28px; padding: var(--pad); width: min(92vw, 480px); max-height: 88vh; overflow: auto; overscroll-behavior: contain;
+  background: var(--card-background-color); color: var(--primary-text-color); box-shadow: 0 8px 32px var(--shadow-color);
+}
+/* Phones: the main dialog is a bottom sheet over the full width */
+@media (max-width: 600px) {
+  #dlg {
+    --pad: 20px;
+    width: 100%; max-width: 100%; margin: auto 0 0; max-height: 94vh; border-radius: 28px 28px 0 0;
+    --pad-end: calc(var(--pad) + var(--safe-bottom));
+    padding-bottom: var(--pad-end);
+  }
+}
+#ask { width: min(88vw, 360px); }
+dialog::backdrop { background: var(--scrim-color); }
+dialog h4 { margin: 20px 0 6px; }
+dialog ul, dialog ol { padding-left: 22px; margin: 0; }
+dialog p { margin: 8px 0; }
+/* Fields with their label above, in a sheet or a form page */
+:is(dialog, .form-page) label { display: block; margin-top: 8px; font-size: 13px; color: var(--secondary-text-color); }
+:is(dialog, .form-page) label :is(input, select, textarea) { font-size: 16px; color: var(--primary-text-color); } /* below 16px iOS zooms in on focus */
+:is(dialog, .form-page) label .hint { display: block; margin-top: -2px; color: var(--warning-text-color); font-size: 12px; }
+/* The top of a sheet (ui.js sheetHeader): picture or back, title, buttons, ✕ */
+.dlg-hd { display: flex; align-items: center; gap: 12px; }
+.dlg-hd h3 { flex: 1; min-width: 0; margin: 0; }
+.dlg-hd > img, .dlg-hd > .ph { width: 48px; height: 48px; border-radius: 8px; object-fit: contain; flex: none; font-size: 20px; }
+.dlg-hd > img { background: var(--secondary-background-color); }
+/* Actions that stay visible at the bottom of a long dialog */
+.actions.sticky {
+  /* flush with the sheet's lower edge, also over the system bar: offset and margin by the whole end padding */
+  position: sticky; bottom: calc(-1 * var(--pad-end)); z-index: 1; margin: 20px calc(-1 * var(--pad)) calc(-1 * var(--pad-end));
+  padding: 12px var(--pad) var(--pad-end); background: var(--card-background-color); border-top: 1px solid var(--divider-color);
+}
+.btn.destructive { background: var(--error-color); color: var(--text-primary-color); }
+.small-print { font-size: 13px; }
+/* Editor photo: preview and choose/remove */
+.photo { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; }
+dialog label.btn { display: inline-flex; margin: 0; font-size: inherit; color: var(--primary-color); }
+dialog label.btn:not(.secondary) { color: var(--text-primary-color); } /* filled: text on the primary color */
+.two { display: flex; gap: 8px; }
+.two label { flex: 1; }
+
+/* Info line, e.g. imports running, pantry staples to check */
+.notice { display: flex; align-items: center; gap: 10px; margin: 8px 16px; padding: 10px 12px; border-radius: var(--radius); background: var(--tint); }
+.notice .i { color: var(--primary-color); }
+a.btn { text-decoration: none; }
+:is(dialog, .form-page) label.row.toggle { display: flex; align-items: flex-start; padding: 12px 0 0; margin: 4px 0 0; font-size: 16px; color: var(--primary-text-color); }
+label.row.toggle small { display: block; }
+
+/* Snackbar above the navigation */
+#toast {
+  position: fixed; inset: auto 12px calc(var(--nav-h) + var(--safe-bottom) + 12px); border: 0; width: auto;
+  max-width: 560px; margin: 0 auto; overflow: visible;
+}
+#toast:popover-open {
+  display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 16px; min-height: 48px;
+  border-radius: 8px; background: var(--toast-background-color); color: var(--toast-text-color); box-shadow: 0 4px 16px var(--shadow-color);
+}
+#toast span { flex: 1; padding: 8px 0; }
+#toast button { color: color-mix(in srgb, var(--primary-color) 60%, var(--toast-text-color)); font-weight: 500; padding: 10px 12px; border-radius: 4px; }
+
+/* Products (decision 0034) */
+.pad-actions { display: flex; gap: 8px; padding: 4px 16px 12px; }
+dialog .pad-actions { padding: 12px 0 4px; }
+dialog .list, dialog .search { margin: 8px 0; }
+button.row.product { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.row.product small:not(.note) { color: var(--secondary-text-color); }
+/* The picture of a product in a row: 44 px like an ingredient's */
+.row.product > img, .row.product > .ph { width: 44px; height: 44px; border-radius: 8px; object-fit: contain; flex: none; font-size: 18px; }
+.row img { background: var(--secondary-background-color); }
+.input-row.portion { margin: 0; }
+.input-row.portion input:first-child { flex: 2; }
+#pimg > img, #pimg > .ph { display: grid; width: 96px; height: 96px; border-radius: 12px; object-fit: contain; background: var(--secondary-background-color); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+.input-row { display: flex; gap: 8px; align-items: center; }
+.input-row input { flex: 1; min-width: 0; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.scan { position: relative; margin: 8px 0; border-radius: var(--radius); overflow: hidden; background: var(--secondary-background-color); aspect-ratio: 4 / 3; }
+.scan video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-line { position: absolute; left: 10%; right: 10%; top: 50%; height: 2px; background: var(--error-color); opacity: .8; }
+.shots { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+dialog label.btn.shot.done { border-color: var(--success-color, var(--primary-color)); }
+
+/* Loading and error state of a page (decision 0048) */
+.loading { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 48px 16px; color: var(--secondary-text-color); }
+.spinner { width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--divider-color); border-top-color: var(--primary-color); animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; }
+}
+.error-state { margin: 32px 16px; text-align: center; }
+.error-state p { color: var(--secondary-text-color); overflow-wrap: anywhere; }
+
+/* Touch targets of at least 44 px (decision 0048): small controls keep their look, an invisible
+   area around them takes the tap. Not on chips that hold buttons of their own;
+   .link and the small buttons in chips and rows too (review UX-16). */
+:is(button.chip, label.chip.toggle, .stepper .icon-btn, h4 .icon-btn, .timer-row .icon-btn, .suggestion .btn, .link,
+  .chip.removable .icon-btn, .row > button.q) { position: relative; }
+:is(button.chip, label.chip.toggle, .stepper .icon-btn, h4 .icon-btn, .timer-row .icon-btn, .suggestion .btn, .link,
+  .chip.removable .icon-btn, .row > button.q)::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--tap)); height: max(100%, var(--tap));
+  transform: translate(-50%, -50%);
+}
+dialog :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; } /* a dialog starts on its heading (review FE-6) */
+
+/* The recipe editors of both add-ons (js/recipe-form.js, decision 0076): photo, ingredient rows, the
+   buttons under them. A row: picture, name (or a field), amount and unit, a line under it, remove. */
+.photo { flex-wrap: wrap; }
+.photo-preview { width: 96px; height: 96px; border-radius: 12px; object-fit: cover; flex: none; }
+.row.ingredient { align-items: flex-start; }
+.row.ingredient > img, .row.ingredient > .ph { width: 44px; height: 44px; border-radius: 8px; object-fit: contain; flex: none; font-size: 18px; margin-top: 4px; }
+.row.ingredient .in { margin: 0; }
+.row.ingredient .input-row input { flex: 1; margin: 6px 0 0; }
+.row.ingredient .input-row select { flex: 2; width: auto; min-width: 0; margin: 6px 0 0; }
+.row.ingredient .input-row > .mut { flex: none; margin-top: 6px; }
+dialog .list > .row.ingredient { padding: 10px 12px; }
+.ing-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* Floating button for the main "create" of a page (ui.js fab). Scrolling down moves it out of the way, so it
+   covers no row's values; scrolling up brings it back. The page gets room for it at the end. */
+.fab {
+  position: fixed; right: 16px; bottom: calc(var(--nav-h) + var(--safe-bottom) + 16px); z-index: 4;
+  display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 16px; cursor: pointer;
+  background: var(--primary-color); color: var(--text-primary-color); box-shadow: 0 3px 8px var(--shadow-color);
+  transition: transform .2s, opacity .2s;
+}
+.fab .i { width: 26px; height: 26px; }
+.fab.away { transform: translateY(calc(100% + 32px)); opacity: 0; pointer-events: none; }
+.fab.away:focus-visible { transform: none; opacity: 1; pointer-events: auto; }
+#app:has(.fab) { padding-bottom: 72px; }

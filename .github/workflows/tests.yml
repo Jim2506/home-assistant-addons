@@ -23,6 +23,8 @@ jobs:
           python-version: "3.14"
       - run: pip install -r tools/requirements-lint.txt
       - run: ruff check --output-format=github .
+      # The shared files' copies in both add-ons match shared/ (decision 0087).
+      - run: python tools/sync_shared.py --check
 
   tests:
     name: ${{ matrix.addon }} pytest (offline)
