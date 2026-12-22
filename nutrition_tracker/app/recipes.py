@@ -8,7 +8,8 @@ import shutil
 import time
 
 from app import config, products
-from app.catalog import get_product, photo_bytes
+from app.catalog import get_product
+from app.product_data import photo_bytes
 from app.db import q, run
 from app.models import RecipeIn
 from app.nutrition import BASIS_KEYS, PORTION, portion_basis, recipe_out

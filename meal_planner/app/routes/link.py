@@ -17,7 +17,7 @@ from app.recipes import get_recipe, parse_recipe
 
 def only_partner(request: Request):
     """403 unless the caller is the Ernährungstagebuch (link.Partner.admits)."""
-    if not state.TRACKER.admits(request.url.path, request.client.host if request.client else ""):
+    if not state.tracker.admits(request.url.path, request.client.host if request.client else ""):
         raise HTTPException(403, "Nur das Ernährungstagebuch darf das.")
 
 

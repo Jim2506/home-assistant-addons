@@ -11,11 +11,15 @@ and "device" ({"identifiers", "name"}).
 Through MQTT discovery the sensors get a unique ID (HA can rename them, put them in an area, hide them),
 a device, and stay across HA's restarts: config, state and attributes are retained on the broker. The
 entity id stays the one the REST API used (default_entity_id), so automations and blueprints keep working.
+
+Publisher is the loop both add-ons' sensors run in (decision 0084).
 """
+import asyncio
 import contextlib
 import json
 import logging
 import time
+from datetime import date
 
 import requests
 
@@ -189,3 +193,55 @@ class States:
 
     def batch(self):
         return self.current().batch()
+
+
+PUBLISH_S = 600  # sensors are published again at least this often
+CHECK_S = 60  # how often HA is asked whether the sensors are still there (gone after its restart)
+
+
+class Publisher:
+    """Publishes sensors while the add-on runs (decisions 0031, 0043, 0046): after every change (changed()),
+    when the day changes, every interval_s, and when HA lost the states (REST states are gone after HA's
+    restart; due() asks every check_s). A failed publish is tried again at the next check.
+
+    Subclasses implement publish() and extend due(published) with their own reasons."""
+
+    what = "sensors"  # for the log
+
+    def __init__(self, interval_s=PUBLISH_S, check_s=CHECK_S, today=date.today, logger=log):
+        self.interval_s, self.check_s, self.today, self.log = interval_s, check_s, today, logger
+        self.wake = asyncio.Event()
+        self.loop = None
+
+    def changed(self):
+        """Called after a change in the app (also from worker threads): publish soon."""
+        if self.loop:
+            self.loop.call_soon_threadsafe(self.wake.set)  # asyncio.Event isn't thread-safe
+        else:
+            self.wake.set()
+
+    def due(self, published):
+        """published: (monotonic time, day) of the last publish, or None. True if there was none, the day
+        changed or the last one is interval_s ago."""
+        return published is None or time.monotonic() - published[0] >= self.interval_s or published[1] != self.today()
+
+    def publish(self):
+        raise NotImplementedError
+
+    async def run(self):
+        self.loop = asyncio.get_running_loop()
+        published, woken = None, False
+        while True:
+            self.wake.clear()  # before publishing: a change meanwhile wakes the next round
+            try:
+                if woken or await asyncio.to_thread(self.due, published):
+                    await asyncio.to_thread(self.publish)
+                    published = (time.monotonic(), self.today())
+            except Exception as e:  # HA restarting: try again at the next check
+                self.log.warning("publishing %s failed: %s", self.what, e)
+                published = None
+            try:
+                await asyncio.wait_for(self.wake.wait(), self.check_s)
+                woken = True
+            except TimeoutError:
+                woken = False

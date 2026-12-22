@@ -11,7 +11,7 @@ import logging
 import threading
 from datetime import datetime
 
-from app import claude, importer, nutrition, state, tidy
+from app import claude, importer, nutrition, tidy
 from app.db import q, run, tx
 from app.jobs import FactsFiller, source_page
 from app.recipes import facts_json, known_ingredient_names, parse_recipe, seasons_json
@@ -173,6 +173,3 @@ class Batches:
         """Wait until a batch is sent (tests)."""
         if self.thread:
             self.thread.join(30)
-
-
-state.batches = Batches()

@@ -1547,3 +1547,17 @@ def test_api_answers_carry_the_add_on_version(client, monkeypatch):
 def test_the_old_check_by_id_is_gone(client):
     """Removed in 0.27.11 (decision 0063): the app checks by name and unit (api/shopping/check)."""
     assert client.patch("/api/shopping/1", json={"checked": True}).status_code == 405
+
+
+def test_background_services_are_built_in_one_place(monkeypatch):
+    """Decision 0084: state.build() makes them when the app is made, once; nothing is set on import."""
+    from app import batches, jobs, tidy, tracker_bridge
+    assert isinstance(state.import_jobs, jobs.ImportJobs) and isinstance(state.facts_filler, jobs.FactsFiller)
+    assert isinstance(state.tidier, tidy.Tidier) and isinstance(state.batches, batches.Batches)
+    assert isinstance(state.tracker_products, tracker_bridge.TrackerProducts)
+    jobs_before = state.import_jobs
+    state.build()
+    assert state.import_jobs is jobs_before
+    monkeypatch.setattr(state, "import_jobs", None)
+    state.build()
+    assert isinstance(state.import_jobs, jobs.ImportJobs) and state.import_jobs is not jobs_before

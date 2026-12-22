@@ -1,11 +1,9 @@
 // KI-Nutzung (decision 0051): every Claude call with its tokens and its cost at list price, and totals per
-// month. Opened from the collections overview. The tracker has the same page under Profil.
+// month. The same page in both add-ons (decision 0083), byte-identical (tests/test_shared.py): each app
+// registers it as a subpage of its tab (the Essensplaner's ⋮ "Mehr" on Sammlungen, the tracker's Profil).
 import { api } from '../api.js';
-import { registerView } from '../core.js';
 import { html } from '../format.js';
 import { icon } from '../icons.js';
-
-const BACK = 'rec';
 const PURPOSES = {
   recipe: 'Rezept-Import', facts: 'Zeiten und Nährwerte', ingredients: 'Zutatenwerte',
   product: 'Packungsfoto', barcode: 'Strichcode-Foto', food: 'Lebensmittel geschätzt',
@@ -20,10 +18,10 @@ const model = (m) => m.replace(/^claude-/, '');
 const monthName = (m) => new Date(`${m}-01T12:00`).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
 const when = (at) => new Date(at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-registerView('usage', async () => {
+export async function usagePage() {
   const u = await api('claude/usage');
   return html`
-    <div class="hd"><button class="icon-btn" data-act="tab" data-tab="${BACK}" title="Zurück" aria-label="Zurück">${icon('back')}</button><h2>KI-Nutzung</h2></div>
+    <div class="hd"><button class="icon-btn" data-act="back" title="Zurück" aria-label="Zurück">${icon('back')}</button><h2>KI-Nutzung</h2></div>
     <p class="row mut small-print">Jeder Aufruf von Claude mit seinen Tokens. Die Kosten sind zum Listenpreis von Anthropic geschätzt;
       was wirklich abgerechnet wird, steht in der Anthropic Console.
       Modelle: ${model(u.models.main)}, für einfache Aufgaben ${model(u.models.simple)}.</p>
@@ -42,4 +40,4 @@ registerView('usage', async () => {
         <div class="row"><span>${PURPOSES[c.purpose] || c.purpose}<small class="note">${when(c.at)} · ${model(c.model)}
           · ${count(c.input_tokens)} + ${count(c.output_tokens)} Tokens${c.ok ? '' : ' · ohne Ergebnis'}</small></span>
           <span class="q">${cents(c.cost)}</span></div>`)}</div>` : ''}`;
-}, BACK);
+}

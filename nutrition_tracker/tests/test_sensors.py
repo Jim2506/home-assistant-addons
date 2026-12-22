@@ -39,7 +39,7 @@ class FakeHa:
 @pytest.fixture
 def ha(monkeypatch):
     fake = FakeHa({"jona": "u-anna"})  # Anna's HA person entity is person.jona
-    monkeypatch.setattr(state, "SENSORS", PersonSensors(fake, sensor_feed.sensor_persons, sensor_feed.sensor_day))
+    monkeypatch.setattr(state, "sensors", PersonSensors(fake, sensor_feed.sensor_persons, sensor_feed.sensor_day))
     return fake
 
 
@@ -95,7 +95,7 @@ def test_each_person_is_a_device():
 def test_sensors_are_off_until_switched_on(client, ha):
     assert client.get("/api/profile").json()["sensors"] == {"available": True, "on": False, "entities": []}
     ha.states_.clear()
-    state.SENSORS.publish()
+    state.sensors.publish()
     assert ha.states_ == {}  # nobody switched them on
 
 
@@ -107,21 +107,21 @@ def test_switching_on_publishes_the_day_of_that_person(client, ben, ha, make_pro
     ben.put(f"/api/entries/{uuid.uuid4()}", json={"day": TODAY, "time": "08:00", "name": "Kuchen", "kcal": 500})
     r = client.put("/api/sensors", json={"on": True}).json()
     assert r["on"] and r["entities"][0] == "sensor.ernaehrung_jona_kcal_heute"  # from Anna's HA person entity
-    state.SENSORS.publish()
+    state.sensors.publish()
     assert ha.states_["sensor.ernaehrung_jona_kcal_heute"]["state"] == 370
     assert ha.states_["sensor.ernaehrung_jona_kcal_uebrig"]["state"] == 1630
     assert ha.states_["sensor.ernaehrung_jona_gewicht"]["attributes"]["bmi"] == 25
     assert not any("ben" in e for e in ha.states_)  # Ben didn't switch them on
     assert ben.put("/api/sensors", json={"on": True}).json()["entities"][0] == "sensor.ernaehrung_ben_kcal_heute"  # by name
-    state.SENSORS.publish()
+    state.sensors.publish()
     assert ha.states_["sensor.ernaehrung_ben_kcal_heute"]["state"] == 500
 
 
 def test_switching_off_deletes_the_sensors(client, ha):
     client.put("/api/sensors", json={"on": True})
-    state.SENSORS.publish()
+    state.sensors.publish()
     assert client.put("/api/sensors", json={"on": False}).json() == {"available": True, "on": False, "entities": []}
-    state.SENSORS.publish()
+    state.sensors.publish()
     assert sorted(ha.deleted) == sorted(ha_sensors.entity_ids("jona"))
     assert not any(e.startswith("sensor.") for e in ha.states_)
 
@@ -170,7 +170,7 @@ def test_a_change_publishes_soon_and_failures_are_retried(caplog):
 
 
 def test_the_middleware_wakes_the_sensors_after_a_change(client, ha, make_product):
-    ha_wake = state.SENSORS.wake
+    ha_wake = state.sensors.wake
     assert not ha_wake.is_set()
     client.put(f"/api/entries/{uuid.uuid4()}", json={"day": TODAY, "time": "08:00", "name": "Apfel", "kcal": 52})
     assert ha_wake.is_set()
@@ -179,7 +179,7 @@ def test_the_middleware_wakes_the_sensors_after_a_change(client, ha, make_produc
 
 def test_writes_that_change_no_sum_leave_the_sensors_alone(client, ha, make_product):
     """Products, favorites and searches don't change a day's sums: no publishing for them (decision 0063)."""
-    ha_wake = state.SENSORS.wake
+    ha_wake = state.sensors.wake
     p = make_product()
     client.put(f"/api/favorites/{p['id']}")
     client.post("/api/searched", json={"product_id": p["id"]})

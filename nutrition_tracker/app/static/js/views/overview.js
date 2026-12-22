@@ -2,7 +2,7 @@
 // of the kcal into Fett, Kohlenhydrate and Eiweiß; "Deine Woche" with a bar per day against the goal, a
 // table per day and the week's sums. The week goal is 7 x the day goal.
 import { registerView, state } from '../core.js';
-import { dayLabel, html, int, today } from '../format.js';
+import { html, int, today } from '../format.js';
 import { dayData, loadWeek, profile, weekData } from '../store.js';
 import { dayNav, weekStrip } from '../week.js';
 
@@ -17,7 +17,7 @@ registerView('overview', async () => {
   const { totals, goals } = day;
   return html`
     <div class="hd"><h2>Übersicht</h2></div>
-    ${dayNav(state.day, dayLabel(state.day))}
+    ${dayNav(state.day)}
     ${weekStrip(week, state.day)}
     <h4>Dein Tag</h4>
     <div class="panel">

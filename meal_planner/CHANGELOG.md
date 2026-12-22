@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.42.0
+
+- One look with the Ernährungstagebuch: both apps now build their pages from the same parts, so the week in the planner, the menus, the products page, "KI-Nutzung" and the offline notices look and work the same.
+- The planner's week: "Diese Woche", "Nächste Woche" or "Vorige Woche" on top, the dates under it, and a date picker to jump to any week; "Zu dieser Woche" leads back.
+- The app says "du" everywhere.
+- The recipe: ✕ and the pencil stay at the top while you scroll. "Löschen" is in the editor's action bar, next to Speichern.
+- "Liste leeren" is a red button at the end of the shopping list (with undo, as before); the offline line on the list is the same as in the Ernährungstagebuch.
+- The floating "+" (Rezept hinzufügen) moves out of the way while you scroll down.
+- The entries of ⋮ Mehr carry a line on what is behind them, as in the Ernährungstagebuch's Profil.
+- Errors in the household size, "Woche füllen" and a plan entry without text show in the form, not in a passing message.
+- The shopping list treats "Weißwein" and "Weisswein" as one item, as the server does.
+- Accessibility: a meal card's title is a button, small links and buttons get a larger tap area, warning text is easier to read.
+
+## 0.41.1
+
+- Numbers with a thousands point are read as such: "1.500" g is 1500 g, not 1.5 g ("1,5" and "1.5" stay 1.5). This holds for amounts in recipes and on the shopping list, times and nutrition in the recipe editor, product values and the kcal of "Gegessen?".
+- Internal: the product pictures, saving products, the German error messages for wrong input and the loop that keeps the plan sensors in Home Assistant are now the same code in both add-ons; the rules behind the API moved out of the routes into the services; background services are built in one place.
+
 ## 0.40.2
 
 - Security hardening: the Ernährungstagebuch's product pictures are passed on only as pictures, every page carries a Content-Security-Policy, and requests have a size limit (a restore up to 256 MB, anything else 32 MB).

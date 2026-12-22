@@ -79,7 +79,7 @@ def isolated(tmp_path, monkeypatch):
 
     monkeypatch.setattr(products.requests, "get", no_network)
     monkeypatch.setattr(link.requests, "request", no_network)
-    monkeypatch.setattr(state, "PLANNER", link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL"))
+    monkeypatch.setattr(state, "planner", link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL"))
     monkeypatch.setattr(llm, "call_tool", no_network)
 
 

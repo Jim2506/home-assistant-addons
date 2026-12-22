@@ -1,19 +1,25 @@
 // Day navigation and the week strip (Monday to Sunday, a ring per day for the share of the kcal goal),
 // shared by Übersicht and Tagebuch. Both views show state.day.
-import { on, render, state } from './core.js';
-import { addDays, html, int, iso, today } from './format.js';
-import { icon } from './icons.js';
+import { on, periodNav, render, state } from './core.js';
+import { addDays, dayLabel, html, int, iso, today } from './format.js';
 
 export const shiftDay = (isoDay, n) => iso(addDays(new Date(isoDay + 'T12:00'), n));
 const longDate = (isoDay) => new Date(isoDay + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 
-export const dayNav = (day, label) => html`
-  <div class="daynav">
-    <button class="icon-btn" data-act="shiftDay" data-n="-1" aria-label="Tag davor">${icon('prev')}</button>
-    <label class="daypicker"><b>${label}</b><small>${longDate(day)}</small>
-      <input type="date" value="${day}" data-change="pickDay" aria-label="Tag wählen"></label>
-    <button class="icon-btn" data-act="shiftDay" data-n="1" aria-label="Tag danach">${icon('next')}</button>
-  </div>`;
+// The day in words (decision 0083): "Heute", "Gestern", "Morgen" with the date under it; another day its
+// weekday, the date under it (with the year when it isn't this one).
+export function dayWords(isoDay) {
+  const word = dayLabel(isoDay);
+  if (['Heute', 'Gestern', 'Morgen'].includes(word)) return { label: word, sub: longDate(isoDay) };
+  const date = new Date(isoDay + 'T12:00');
+  const year = isoDay.slice(0, 4) === today().slice(0, 4) ? {} : { year: 'numeric' };
+  return { label: date.toLocaleDateString('de-DE', { weekday: 'long' }), sub: date.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', ...year }) };
+}
+
+// The navigator of Übersicht and Tagebuch, the same as the planner's week (ui.js periodNav).
+export const dayNav = (day) => periodNav({ ...dayWords(day), value: day, pick: 'pickDay',
+  prev: { act: 'shiftDay', n: -1, label: 'Tag davor' }, next: { act: 'shiftDay', n: 1, label: 'Tag danach' },
+  home: day === today() ? null : { act: 'toToday', label: 'Zu heute' } });
 
 // Ring: the share of the day goal; full and red when over. Without a goal, full in a quiet color on days
 // with entries.
@@ -47,3 +53,4 @@ const showDay = (day) => {
 on('shiftDay', (el) => showDay(shiftDay(state.day, Number(el.dataset.n))));
 on('pickDay', (el) => el.value && showDay(el.value));
 on('weekDay', (el) => showDay(el.dataset.day));
+on('toToday', () => showDay(today()));

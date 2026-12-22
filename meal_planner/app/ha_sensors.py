@@ -13,16 +13,13 @@ decision 0055): renamable, kept across HA's restarts. Without it they are set th
 loop asks HA whether they are still there and publishes them again if not (decision 0046). Published
 also after every change in the planner, when the day changes and every PUBLISH_S.
 """
-import asyncio
 import contextlib
 import logging
-import time
 from datetime import date, timedelta
 
 from app import ha_states
 
-PUBLISH_S = 600
-CHECK_S = 60  # how often HA is asked whether the sensors are still there (gone after its restart)
+PUBLISH_S, CHECK_S = ha_states.PUBLISH_S, ha_states.CHECK_S
 STATE_MAX = 255  # HA limit for a state
 DAYS = (("heute", 0), ("morgen", 1))
 DEVICE = {"identifiers": ["essensplaner"], "name": "Essensplaner", "model": "Home Assistant add-on"}
@@ -40,32 +37,24 @@ def sensor_state(meals):
                    "thaw": merged("thaw")}
 
 
-class PlanSensors:
+class PlanSensors(ha_states.Publisher):
     """read_day(date) -> meals of that day. states: ha_states.States (MQTT or REST); post(entity_id, body) and
     exists(entity_id) replace its methods (tests)."""
 
+    what = "plan sensors"
+
     def __init__(self, token, read_day, post=None, today=date.today, interval_s=PUBLISH_S, exists=None, check_s=CHECK_S,
                  states=None):
-        self.read_day, self.today, self.interval_s, self.check_s = read_day, today, interval_s, check_s
+        super().__init__(interval_s, check_s, today, log)
+        self.read_day = read_day
         self.states = states or ha_states.States(token, "essensplaner")
         self.post = post or self.states.post
         self.exists = exists or self.states.exists
         self.batch = contextlib.nullcontext if post else self.states.batch
-        self.wake = asyncio.Event()
-        self.loop = None
-
-    def changed(self):
-        """Called after a change in the app (also from worker threads): publish soon."""
-        if self.loop:
-            self.loop.call_soon_threadsafe(self.wake.set)  # asyncio.Event isn't thread-safe
-        else:
-            self.wake.set()
 
     def due(self, published):
-        """published: (monotonic time, day) of the last publish, or None. True if HA lost the states
-        (restarted), the day changed, or the last publish is PUBLISH_S ago."""
-        return (published is None or time.monotonic() - published[0] >= self.interval_s
-                or published[1] != self.today() or not self.exists("sensor.essensplaner_heute"))
+        """Also True if HA lost the states (restarted)."""
+        return super().due(published) or not self.exists("sensor.essensplaner_heute")
 
     def publish(self):
         with self.batch():
@@ -75,21 +64,3 @@ class PlanSensors:
                 self.post(f"sensor.essensplaner_{key}", {"state": state, "attributes": {
                     **attributes, "date": day.isoformat(), "friendly_name": f"Essensplaner {key}",
                     "icon": "mdi:silverware-fork-knife"}, "name": key.capitalize(), "device": DEVICE})
-
-    async def run(self):
-        self.loop = asyncio.get_running_loop()
-        published, woken = None, False
-        while True:
-            self.wake.clear()  # before publishing: a change meanwhile wakes the next round
-            try:
-                if woken or await asyncio.to_thread(self.due, published):
-                    await asyncio.to_thread(self.publish)
-                    published = (time.monotonic(), self.today())
-            except Exception as e:  # HA restarting: try again at the next check
-                log.warning("publishing plan sensors failed: %s", e)
-                published = None
-            try:
-                await asyncio.wait_for(self.wake.wait(), self.check_s)
-                woken = True
-            except TimeoutError:
-                woken = False

@@ -15,6 +15,7 @@ SHARED = (
     "app/ha_states.py",
     "app/link.py",
     "app/off.py",
+    "app/product_data.py",
     "app/routes/usage.py",
     "app/static/css/base.css",
     "app/static/js/api.js",
@@ -25,6 +26,8 @@ SHARED = (
     "app/static/js/recipe-form.js",
     "app/static/js/theme.js",
     "app/static/js/ui.js",
+    "app/validation.py",
+    "app/static/js/views/usage.js",
     "tests/test_claude.py",
     "tests/test_claude_calls.py",
     "tests/test_db.py",
@@ -32,6 +35,7 @@ SHARED = (
     "tests/test_ha_states.py",
     "tests/test_link.py",
     "tests/test_off.py",
+    "tests/test_product_data.py",
     "tests/test_shared.py",
 )
 

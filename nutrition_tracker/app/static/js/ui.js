@@ -1,6 +1,8 @@
-// Dialogs, the in-app question, the snackbar and the action dispatcher (decisions 0012, 0020).
+// Dialogs, the in-app question, the snackbar, the action dispatcher (decisions 0012, 0020), the page
+// renderer and the parts both apps build their screens from (decision 0083).
 // The same file in both add-ons: tests/test_shared.py fails when the copies differ (decision 0049).
 import { html } from './format.js';
+import { icon } from './icons.js';
 
 export const $ = (s) => document.querySelector(s);
 
@@ -51,9 +53,12 @@ window.addEventListener('popstate', (event) => {
 });
 
 // Subpages (a collection, Zutaten, Produkte, KI-Nutzung …): root is true on a page of the
-// navigation, back() returns there. Called by render() for every page shown.
+// navigation, back() returns there. Called by render() for every page shown. The back arrow of a
+// subpage (data-act="back") does the same as the back gesture.
 let pageLayer = null;
+let pageBack = null;
 export function pageShown(root, back) {
+  pageBack = root ? null : back;
   if (!root && !pageLayer) {
     pageLayer = pushLayer(() => {
       pageLayer = null;
@@ -208,3 +213,138 @@ export function installActions() {
 }
 
 on('closeDialog', closeDialog);
+on('back', () => pageBack?.());
+
+// --- Pages (decision 0083) ----------------------------------------------------------------
+// Views register per tab; render() shows the current one. Renders can overlap (a tab tapped while the
+// previous one still loads): only the latest one is shown. The app passes its state and what differs:
+// pageOf(): the page shown (a new one starts at the top), isRoot(): a page of the navigation (else a
+// subpage, which the back gesture leaves), onBack(): after going back, onTab(): after a tab change, wrap(markup): what
+// goes around every page (the tracker's status line), offline(): the page when Home Assistant can't be
+// reached.
+export const setApp = (markup) => { $('#app').innerHTML = String(markup); };
+const LOADING_MS = 300; // a new page that takes longer shows "Lädt …" instead of the old one (decision 0048)
+const LOADING = () => html`<div class="loading" role="status"><span class="spinner"></span>Lädt …</div>`;
+const ERROR_STATE = (e) => html`<div class="error-state" role="alert"><h2>Das hat nicht geklappt</h2><p>${e.message}</p>
+  <button class="btn" data-act="reload">${icon('refresh')}Neu laden</button></div>`;
+// A page that needs Home Assistant, offline: what still works, with a way out (extra: buttons before "Neu laden").
+export const offlineNotice = (text, extra = '') => html`<h2>Keine Verbindung</h2><div class="off">${icon('offline')}<span>${text}</span></div>
+  <div class="actions offline-actions">${extra}<button class="btn secondary" data-act="reload">${icon('refresh')}Neu laden</button></div>`;
+
+export function createRenderer({ state, pageOf = () => state.tab, isRoot = () => true, onBack = () => {}, onTab = () => {}, wrap = (m) => m, offline }) {
+  const views = {};
+  // navTab: the nav button to highlight, for pages opened from a tab (Produkte → Sammlungen or Profil).
+  const registerView = (tab, fn, navTab = tab) => { views[tab] = { fn, navTab }; };
+  // The back gesture on a subpage returns to the tab it belongs to (its navTab), else to the tab of the
+  // navigation last shown (review UX-4).
+  const inNav = (tab) => !!document.querySelector(`nav [data-tab="${tab}"]`);
+  let rootTab = state.tab;
+  let renderSeq = 0;
+  let shownPage = null;
+
+  async function render() {
+    const seq = ++renderSeq;
+    const view = views[state.tab];
+    const page = pageOf();
+    const newPage = page !== shownPage;
+    const root = inNav(state.tab) && isRoot();
+    if (root) rootTab = state.tab;
+    pageShown(root, () => {
+      const home = views[state.tab].navTab;
+      state.tab = inNav(home) ? home : rootTab;
+      onBack();
+      render();
+    });
+    document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === view.navTab));
+    const loading = newPage && setTimeout(() => { if (seq === renderSeq) setApp(LOADING()); }, LOADING_MS);
+    let markup;
+    try {
+      markup = await view.fn();
+    } catch (e) {
+      console.error(e);
+      markup = e.offline ? offline() : ERROR_STATE(e); // a way out instead of an empty or stale page
+    } finally {
+      clearTimeout(loading);
+    }
+    if (seq !== renderSeq) return;
+    setApp(wrap(markup));
+    if (newPage) {
+      shownPage = page;
+      window.scrollTo(0, 0); // a new tab or subpage starts at the top
+    }
+  }
+
+  on('tab', (el) => {
+    state.tab = el.dataset.tab;
+    onTab();
+    return render();
+  });
+  on('reload', () => render());
+  return { registerView, render };
+}
+
+// --- Parts both apps build their screens from (decision 0083) --------------------------------------
+
+// Offline or changes still to send (decision 0041): a line on top of the pages that work offline (the
+// tracker's, the Essensplaner's shopping list). offlineText: what happens meanwhile.
+export function statusLine({ online, waiting, offlineText }) {
+  const changes = waiting === 1 ? '1 Änderung' : `${waiting} Änderungen`;
+  if (!online) {
+    return html`<div class="off status" role="status">${icon('offline')}<span>Offline. ${offlineText}${waiting ? html` <b>(${changes} warten)</b>` : ''}</span></div>`;
+  }
+  return waiting ? html`<div class="off status sending" role="status">${icon('pending')}<span>${changes} ${waiting === 1 ? 'wird' : 'werden'} übertragen …</span></div>` : '';
+}
+
+// Day or week navigation: ‹ the period ›. The relative word bold ("Heute", "Diese Woche"), the date under it,
+// both open a date picker; home: { act, label } of a link back to today, when another period is shown.
+// prev, next: { act, n, label }; value: the date of the picker; pick: its data-change.
+export const periodNav = ({ label, sub, value, pick, prev, next, home = null }) => html`
+  <div class="periodnav">
+    <button class="icon-btn" data-act="${prev.act}" data-n="${prev.n}" title="${prev.label}" aria-label="${prev.label}">${icon('prev')}</button>
+    <div class="period">
+      <label class="period-pick"><b>${label}</b><small>${sub}</small>
+        <input type="date" value="${value}" data-change="${pick}" aria-label="Datum wählen"></label>
+      ${home ? html`<button class="link" data-act="${home.act}">${home.label}</button>` : ''}
+    </div>
+    <button class="icon-btn" data-act="${next.act}" data-n="${next.n}" title="${next.label}" aria-label="${next.label}">${icon('next')}</button>
+  </div>`;
+
+// One of a few, as chips in a row with the chosen one pressed (tabs of a sheet, a period, a kind).
+// items: [{ value, label, icon, disabled }]; act gets the value in data-value.
+export const segmented = (items, { act, selected, label }) => html`
+  <div class="chip-row" role="group" aria-label="${label}">${items.map((x) => {
+    const on = String(x.value) === String(selected);
+    return html`<button class="chip ${on ? 'on' : ''}" aria-pressed="${on}" data-act="${act}" data-value="${x.value}"
+      ${x.disabled ? html`disabled` : ''}>${x.icon ? icon(x.icon) : ''}${x.label}</button>`;
+  })}</div>`;
+// Presses el in its row without drawing anything again (a sheet keeps what was typed).
+export function choose(el) {
+  el.parentElement.querySelectorAll('.chip').forEach((b) => {
+    b.classList.toggle('on', b === el);
+    b.setAttribute('aria-pressed', String(b === el));
+  });
+}
+
+// A row of a menu (⋮ "Mehr", Profil): icon, label with a line under it, a chevron. attrs: its data-act and data.
+export const menuRow = ({ attrs, ic, label, note = '' }) => html`
+  <button class="row" ${attrs}>${icon(ic)}<span>${label}${note ? html`<small>${note}</small>` : ''}</span>${icon('next')}</button>`;
+
+// The top of a sheet: lead (a picture, a back button), the title, the app's buttons, and ✕ to close.
+export const sheetHeader = ({ title, lead = '', actions = '', close = true }) => html`
+  <div class="dlg-hd">${lead}<h3>${title}</h3>${actions}${close
+    ? html`<button class="icon-btn" data-act="closeDialog" title="Schließen" aria-label="Schließen">${icon('close')}</button>` : ''}</div>`;
+
+// Floating button for the main "create" of a page (Rezept hinzufügen, Mahlzeit eintragen). It leaves while
+// the page scrolls down, so it covers no row's values, and comes back on the way up; small jitters are
+// ignored. The state is kept across re-renders, which replace the button.
+let lastY = 0;
+let fabAway = false;
+addEventListener('scroll', () => {
+  const y = scrollY;
+  if (Math.abs(y - lastY) < 8) return;
+  fabAway = y > lastY && y > 0;
+  document.querySelector('.fab')?.classList.toggle('away', fabAway);
+  lastY = y;
+}, { passive: true });
+export const fab = ({ act, label }) => html`<button class="fab${fabAway && scrollY > 0 ? ' away' : ''}" data-act="${act}"
+  title="${label}" aria-label="${label}">${icon('plus')}</button>`;

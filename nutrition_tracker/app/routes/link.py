@@ -27,7 +27,7 @@ from app.routes import products as product_routes
 
 def only_planner(request: Request):
     """Refuses callers other than the Essensplaner (as only_ingress does for these paths)."""
-    if not state.PLANNER.admits(request.url.path, request.client.host if request.client else ""):
+    if not state.planner.admits(request.url.path, request.client.host if request.client else ""):
         raise HTTPException(403, "Nur der Essensplaner darf das.")
 
 

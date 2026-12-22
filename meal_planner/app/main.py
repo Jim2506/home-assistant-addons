@@ -7,15 +7,11 @@ import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-# config first: the add-on options must be in the environment before the importer is imported.
-from app import config  # noqa: I001
-from app import categories, guard, ha_sensors, importer, share, state, timers, todo_sync, updater
-from app import batches, jobs, tidy, tracker_bridge  # noqa: F401  (state.import_jobs, facts_filler, tidier, batches, tracker_products)
+from app import batches, categories, config, guard, ha_sensors, importer, share, state, timers, todo_sync, tracker_bridge, updater
 from app.db import q
 from app.models import FIELD_LABELS
 from app.plan import plan_of_day
@@ -23,8 +19,10 @@ from app.routes import backup, cleanup, collections, imports, link, plan, produc
 from app.routes import timers as timer_routes
 from app.schema import init_db
 from app.shopping import TodoStore
+from app.validation import german_validation_errors
 
 config.setup_logging()
+state.build()  # the background services (imports, batches, tidying, the tracker's products)
 
 # Frontend ES modules must be served as JavaScript; some platforms (Windows registry) map .js to text/plain.
 mimetypes.add_type("text/javascript", ".js")
@@ -99,7 +97,7 @@ async def only_ingress(request: Request, call_next):
     """Inside HA only through ingress; api/link/... is for the Ernährungstagebuch's calls over the
     internal network, not for the browser (decisions 0042, 0044)."""
     path, caller = request.url.path, request.client.host if request.client else ""
-    if not await run_in_threadpool(state.TRACKER.admits, path, caller):
+    if not await run_in_threadpool(state.tracker.admits, path, caller):
         detail = "Nur das Ernährungstagebuch darf das." if path.startswith("/api/link/") else "Nur über Home Assistant erreichbar."
         return JSONResponse(status_code=403, content={"detail": detail})
     return await call_next(request)
@@ -122,14 +120,7 @@ async def revalidate_static(request: Request, call_next):
     return response
 
 
-@app.exception_handler(RequestValidationError)
-async def german_validation_error(request: Request, exc: RequestValidationError):
-    def where(loc):
-        parts = [p for p in loc if p not in ("body", "query", "path")]
-        return " ".join(f"{p + 1}." if isinstance(p, int) else FIELD_LABELS.get(p, str(p)) for p in parts) or "Anfrage"
-
-    fields = dict.fromkeys(where(e["loc"]) for e in exc.errors())
-    return JSONResponse(status_code=422, content={"detail": "Ungültige Eingabe: " + ", ".join(fields)})
+german_validation_errors(app, FIELD_LABELS)
 
 
 @app.get("/api/health")

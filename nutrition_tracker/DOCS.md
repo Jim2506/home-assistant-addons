@@ -2,7 +2,7 @@
 
 Kalorien und Nährwerte festhalten: Lebensmittel per Strichcode, Suche oder Schnelleintrag ins Tagebuch eintragen, mit Tageszielen für kcal, Fett, Kohlenhydrate und Eiweiß. Jede Person in Home Assistant hat ihr eigenes, privates Tagebuch; die Produkte teilen sich alle.
 
-Reiter: **Übersicht**, **Tagebuch**, **Rezepte**, **Bericht**, **Profil** (dort auch die **Produkte**).
+Reiter: **Übersicht**, **Tagebuch**, **Rezepte**, **Bericht**, **Profil** (dort auch **Produkte und Nährwerte**).
 
 Das Add-on funktioniert allein. Ist auch der Essensplaner installiert, arbeiten beide zusammen (siehe [Mit dem Essensplaner](#mit-dem-essensplaner)).
 
@@ -28,11 +28,11 @@ Gut zu wissen: Wer Home Assistant verwaltet, kann die Datenbank des Add-ons (und
 
 **Profil** → Ziele pro Tag für kcal, Fett, Kohlenhydrate und Eiweiß eintragen, **Speichern**. Das Wochenziel ist 7 × das Tagesziel. Größe, Start- und Zielgewicht braucht der **Bericht** (BMI und Fortschritt).
 
-Unter **Mahlzeiten** stehen die Uhrzeiten, ab denen ein Eintrag zu Mittags bzw. Abends gehört (Standard 11 und 15 Uhr; Morgens beginnt um 0 Uhr).
+Unter **Mahlzeiten** stehen die Uhrzeiten, ab denen ein Eintrag zu Mittag bzw. Abend gehört (Standard 11 und 15 Uhr; Frühstück beginnt um 0 Uhr). Die Mahlzeiten heißen wie im Essensplaner: Frühstück, Mittag, Abend.
 
 ## Übersicht und Woche
 
-Oben in **Übersicht** und **Tagebuch** steht die Woche von Montag bis Sonntag. Der Ring um jeden Tag zeigt, wie viel vom kcal-Ziel gegessen ist; rot heißt: über dem Ziel. Tag antippen, um ihn anzusehen; die Pfeile gehen einen Tag weiter, der Tag in der Mitte öffnet den Kalender.
+Oben in **Übersicht** und **Tagebuch** steht die Woche von Montag bis Sonntag. Der Ring um jeden Tag zeigt, wie viel vom kcal-Ziel gegessen ist; rot heißt: über dem Ziel. Tag antippen, um ihn anzusehen; die Pfeile gehen einen Tag weiter, der Tag in der Mitte öffnet den Kalender, und **Zu heute** darunter springt zurück. Der Planer des Essensplaners blättert seine Wochen genauso.
 
 - **Dein Tag:** gegessen gegen das Ziel, darunter Fett, Kohlenhydrate und Eiweiß gegen ihre Ziele, und woher die kcal kommen (Gramm, kcal und Anteil, mit „davon Zucker“).
 - **Deine Woche:** ein Balken pro Tag (die gestrichelte Linie ist das Tagesziel), eine Tabelle mit gegessen / Ziel, Differenz und Prozent pro Tag, darunter die Summe der Woche, das Wochenziel (7 × Tagesziel), was übrig ist, wie viel erreicht ist und der Durchschnitt pro Tag (über die Tage mit Einträgen).
@@ -41,12 +41,12 @@ Im **Tagebuch** zeigt die Karte oben für kcal, Fett, Kohlenhydrate und Eiweiß,
 
 ## Eintragen
 
-Im **Tagebuch** auf **+** neben Morgens, Mittags oder Abends tippen (oder auf das große **+**: dann nach der Uhrzeit).
+Im **Tagebuch** auf **+** neben Frühstück, Mittag oder Abend tippen (oder auf das große **+** unten rechts: dann nach der Uhrzeit; es weicht beim Scrollen nach unten aus).
 
 - **Suche:** Tippen sucht in den Produkten; was du oft isst, steht oben, danach Namen, die mit dem Wort anfangen. Dazu gehören 168 **allgemeine Lebensmittel** ohne Strichcode (Obst, Gemüse, Brot, Fleisch, Milchprodukte, passierte Tomaten, …), markiert mit „allgemein“. Sie finden sich auch unter anderen Namen („Porree“, „Karotte“, „Hüttenkäse“) und in der Mehrzahl („Tomaten“). Hat eins ein Stückgewicht, steht die Menge gleich auf „1 Stück“. Finden sich nur wenige Produkte, sucht die App nach einer kurzen Tipp-Pause von selbst bei **Open Food Facts** (der offenen Produktdatenbank) und zeigt die Treffer darunter; sonst sucht **Bei Open Food Facts suchen** dort auf Antippen. Open Food Facts erlaubt nur wenige Suchen pro Minute; sind sie verbraucht, steht das dort, und es geht kurz darauf weiter. Finden sich wenige eigene Produkte, stehen darunter Treffer aus dem **Bundeslebensmittelschlüssel**, der deutschen Nährwerttabelle mit über 7.000 Lebensmitteln und Gerichten (z. B. „Gulasch“, „Erbsensuppe“); Zubereitungen wie „gekocht“ oder „tiefgefroren“ nur, wenn du sie mit eintippst. Antippen macht daraus ein Produkt, das ab dann bei deinen steht. Für Lebensmittel, die nirgends stehen, **„…“ allgemein schätzen**, z. B. „Kartoffeln, gekocht“. Geschätzte Werte sind als „geschätzt“ markiert; prüfe sie vor dem Speichern.
 - **Strichcode:** Das Strichcode-Symbol neben der Suche öffnet die Kamera (Chrome auf Android liest den Code live). Sonst den Strichcode fotografieren oder die Nummer eintippen. Live scannen geht nur, wenn Home Assistant über **https** geöffnet ist: Die Companion-App nimmt zu Hause oft die http-Adresse, dann zeigt der Scanner keine Kamera, sondern sagt das. Abhilfe: in den Einstellungen der Companion-App beim Server keine eigene Adresse fürs Heimnetz (interne URL) eintragen, dann nimmt sie auch zu Hause die https-Adresse; oder den Strichcode fotografieren. Kennt Open Food Facts das Produkt nicht, fotografierst du Vorderseite und Nährwerttabelle; Name und Werte werden ausgelesen.
 - **Kürzlich eingetragen:** Bei leerer Suche stehen die Produkte und Rezepte (auch die aus dem Essensplaner), die du zuletzt in dieser Mahlzeit gegessen hast, mit der letzten Menge. **+** trägt sie mit derselben Menge sofort noch einmal ein.
-- **Zuletzt gesucht** und **Favoriten** (Stern im Eintragen-Dialog) helfen, Produkte schnell wiederzufinden.
+- **Zuletzt gesucht** und **Favoriten** (Herz im Eintragen-Dialog) helfen, Produkte schnell wiederzufinden.
 - **Rezepte:** eigene und mit dir geteilte Rezepte; auch die Suche findet sie. Eingetragen wird in Portionen oder in Gramm.
 - **Schnelleintrag:** Nur ein Name und die kcal, z. B. für ein Stück Kuchen unterwegs. Fett, Kohlenhydrate und Eiweiß sind optional.
 
@@ -57,12 +57,12 @@ Ein Eintrag behält die Werte, mit denen er eingetragen wurde: Änderst du spät
 ## Ändern, verschieben, kopieren
 
 - **Eintrag antippen:** Menge, Uhrzeit oder Mahlzeit ändern oder **Löschen** (mit **Rückgängig**).
-- **Stift oben:** Einträge auswählen (oder eine ganze Mahlzeit über den Kreis davor), dann **verschieben** (an einen anderen Tag oder in eine andere Mahlzeit), **kopieren** oder **löschen**. Jedes lässt sich rückgängig machen.
+- **Auswählen** (Häkchen-Symbol oben): Einträge auswählen (oder eine ganze Mahlzeit über den Kreis davor), dann **verschieben** (an einen anderen Tag oder in eine andere Mahlzeit), **kopieren** oder **löschen**. Jedes lässt sich rückgängig machen.
 - **Kopieren-Symbol oben:** einen ganzen Tag oder eine Mahlzeit von einem anderen Tag übernehmen, z. B. das Frühstück von gestern.
 
 ## Rezepte
 
-Reiter **Rezepte** → **Neues Rezept**: Name, Zahl der Portionen und die Zutaten (**Zutat suchen** sucht in den Produkten und bei Open Food Facts, **Scannen** fügt ein Produkt per Strichcode hinzu), jeweils mit Menge und Einheit. Der Editor sieht aus wie der des Essensplaners. kcal pro Portion rechnen sich mit. Beispiele: „Milch mit Proteinpulver“ (1 Portion) oder ein Auflauf (5 Portionen).
+Reiter **Rezepte** → **+** (**Rezept hinzufügen**, unten rechts): Name, Zahl der Portionen und die Zutaten (**Zutat suchen** sucht in den Produkten und bei Open Food Facts, **Scannen** fügt ein Produkt per Strichcode hinzu), jeweils mit Menge und Einheit. Der Editor sieht aus wie der des Essensplaners. kcal pro Portion rechnen sich mit. Beispiele: „Milch mit Proteinpulver“ (1 Portion) oder ein Auflauf (5 Portionen).
 
 **Ohne Produkt:** Für Kleinigkeiten wie eine Prise Salz oder einen Esslöffel Öl braucht es kein Produkt: **Ohne Produkt** antippen, Name und kcal eintragen und wie oft es dazukommt (z. B. „Olivenöl (1 EL)“, 90 kcal, 2 ×). Es zählt zu den kcal, aber nicht zum Gewicht.
 
@@ -70,7 +70,7 @@ Reiter **Rezepte** → **Neues Rezept**: Name, Zahl der Portionen und die Zutate
 
 **Gewicht fertig:** Ändert sich das Gewicht beim Kochen (Nudeln nehmen Wasser auf, Soße kocht ein), das fertige Gericht wiegen und hier eintragen. Dann stimmt das Eintragen in Gramm; ohne Angabe gilt die Summe der Zutaten.
 
-Rezept antippen: Werte pro Portion, Zutaten, **Eintragen** (in den Tag, der im Tagebuch gewählt ist), Stern für die Favoriten, **Bearbeiten**, **Teilen**, **Löschen**.
+Rezept antippen: Werte pro Portion, Zutaten, **Eintragen** (in den Tag, der im Tagebuch gewählt ist), oben das Herz für die Favoriten und der Stift zum **Bearbeiten**, darunter **Teilen**. **Löschen** steht im Editor, wie beim Essensplaner.
 
 **Zutaten einzeln eintragen:** Isst du diesmal etwas anders als im Rezept, z. B. den Shake mit 400 ml statt 300 ml Milch und 40 g statt 30 g Pulver: im Rezept **Zutaten einzeln eintragen** antippen. Es zeigt die Zutaten für eine Portion; Mengen und Einheiten lassen sich ändern, ✕ lässt eine Zutat weg, die Summe rechnet mit. **Eintragen** macht aus jeder Zutat einen eigenen Eintrag; das Rezept bleibt, wie es ist. **Rückgängig** nimmt alle wieder heraus.
 
@@ -125,11 +125,11 @@ Die Sensoren ändern sich gleich nach jedem Eintrag, um Mitternacht und sonst al
 
 ## Produkte
 
-Unter **Profil** → **Produkte**: alle Produkte mit ihren Werten pro 100 g; die allgemeinen Lebensmittel stehen zusammengeklappt unter **Allgemeine Lebensmittel** (der Filter findet sie auch). Ihre Werte stammen aus dem Bundeslebensmittelschlüssel (BLS) 4.0 des Max Rubner-Instituts, der deutschen Nährstoffdatenbank (Lizenz CC BY 4.0); sie lassen sich wie jedes Produkt ändern. **Produkt scannen** oder **Von Hand** legt eins an; antippen zum Ändern (auch Portionsgrößen wie „Scheibe = 40 g“) oder Löschen. Gelöschte Produkte bleiben in bereits eingetragenen Tagebucheinträgen und in Rezepten erhalten. Wird ein Produkt korrigiert, ändern sich die Rezepte damit.
+Unter **Profil** → **Produkte und Nährwerte** (dieselbe Seite wie im Essensplaner): alle Produkte mit ihren Werten pro 100 g; die allgemeinen Lebensmittel stehen zusammengeklappt unter **Allgemeine Lebensmittel** (der Filter findet sie auch). Ihre Werte stammen aus dem Bundeslebensmittelschlüssel (BLS) 4.0 des Max Rubner-Instituts, der deutschen Nährstoffdatenbank (Lizenz CC BY 4.0); sie lassen sich wie jedes Produkt ändern. **Produkt scannen** oder **Von Hand** legt eins an; antippen zum Ändern (auch Portionsgrößen wie „Scheibe = 40 g“) oder Löschen. Gelöschte Produkte bleiben in bereits eingetragenen Tagebucheinträgen und in Rezepten erhalten. Wird ein Produkt korrigiert, ändern sich die Rezepte damit.
 
 ## KI-Nutzung und Kosten
 
-Packungsfotos, Strichcode-Fotos und Schätzungen sind Anfragen an Claude und kosten Geld über den API-Key des Add-ons. Unter **Profil → KI-Nutzung** steht jeder Aufruf mit Zweck, Modell, Tokens und den Kosten, dazu die Summe pro Monat, für alle Personen zusammen (ohne Namen). Die Kosten sind zum Listenpreis von Anthropic geschätzt; was wirklich abgerechnet wird, steht in der Anthropic Console.
+Packungsfotos, Strichcode-Fotos und Schätzungen sind Anfragen an Claude und kosten Geld über den API-Key des Add-ons. Unter **Profil → KI-Nutzung und Kosten** steht jeder Aufruf mit Zweck, Modell, Tokens und den Kosten, dazu die Summe pro Monat, für alle Personen zusammen (ohne Namen). Die Kosten sind zum Listenpreis von Anthropic geschätzt; was wirklich abgerechnet wird, steht in der Anthropic Console.
 
 ## Daten
 

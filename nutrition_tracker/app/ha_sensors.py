@@ -12,11 +12,9 @@ so every CHECK_S the loop asks HA whether they are still there and publishes the
 0046). Published also after every change, when the day changes and every PUBLISH_S. Switching off
 deletes them.
 """
-import asyncio
 import logging
 import re
 import threading
-import time
 from datetime import date, datetime
 
 import requests
@@ -24,8 +22,7 @@ import requests
 from app import ha_states
 
 API = "http://supervisor/core/api"
-PUBLISH_S = 600
-CHECK_S = 60  # how often HA is asked whether the sensors are still there (gone after its restart)
+PUBLISH_S, CHECK_S = ha_states.PUBLISH_S, ha_states.CHECK_S
 PREFIX = "sensor.ernaehrung_"
 # suffix, name, unit, icon
 SENSORS = (
@@ -116,14 +113,13 @@ class HaApi:
         return self.out.batch()
 
 
-class PersonSensors:
+class PersonSensors(ha_states.Publisher):
     """persons() -> [{id, name, key}] who switched the sensors on; day_of(person id) -> the data of
     sensor_states. api: HaApi (tests replace it)."""
 
     def __init__(self, api, persons, day_of, interval_s=PUBLISH_S, check_s=CHECK_S, today=date.today):
-        self.api, self.persons, self.day_of, self.interval_s, self.check_s, self.today = api, persons, day_of, interval_s, check_s, today
-        self.wake = asyncio.Event()
-        self.loop = None
+        super().__init__(interval_s, check_s, today, log)
+        self.api, self.persons, self.day_of = api, persons, day_of
         self.lock = threading.Lock()
         self.gone = set()  # keys of persons who switched off: their states are deleted
 
@@ -138,22 +134,14 @@ class PersonSensors:
             people = {}
         return unique_key(slug(people.get(person["id"]) or person["name"]) or "person", taken)
 
-    def changed(self):
-        """Called after a change (also from worker threads): publish soon."""
-        if self.loop:
-            self.loop.call_soon_threadsafe(self.wake.set)  # asyncio.Event isn't thread-safe
-        else:
-            self.wake.set()
-
     def forget(self, key):
         with self.lock:
             self.gone.add(key)
         self.changed()
 
     def due(self, published):
-        """published: (monotonic time, day) of the last publish, or None. True if HA lost the states
-        (restarted), the day changed, the last publish is PUBLISH_S ago or states are to be deleted."""
-        if published is None or time.monotonic() - published[0] >= self.interval_s or published[1] != self.today():
+        """Also True if states are to be deleted or HA lost them (restarted)."""
+        if super().due(published):
             return True
         with self.lock:
             if self.gone:
@@ -176,21 +164,3 @@ class PersonSensors:
             for p in self.persons():
                 for entity, body in sensor_states(p["key"], p["name"], self.day_of(p["id"])).items():
                     self.api.post(entity, body)
-
-    async def run(self):
-        self.loop = asyncio.get_running_loop()
-        published, woken = None, False
-        while True:
-            self.wake.clear()  # before publishing: a change meanwhile wakes the next round
-            try:
-                if woken or await asyncio.to_thread(self.due, published):
-                    await asyncio.to_thread(self.publish)
-                    published = (time.monotonic(), self.today())
-            except Exception as e:  # HA restarting: try again at the next check
-                log.warning("publishing sensors failed: %s", e)
-                published = None
-            try:
-                await asyncio.wait_for(self.wake.wait(), self.check_s)
-                woken = True
-            except TimeoutError:
-                woken = False

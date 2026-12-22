@@ -46,8 +46,5 @@ export const ingredientActions = (buttons) => html`<div class="ing-actions">${bu
 
 // The field of a row: '' when it isn't there.
 export const rowField = (row, cls) => row.querySelector('.' + cls)?.value.trim() ?? '';
-// A typed number ("1,5" too): null when empty, NaN when it isn't one.
-export const decimal = (v) => {
-  const t = String(v ?? '').trim().replace(',', '.');
-  return t === '' ? null : Number(t);
-};
+// A typed number ("1,5" too): null when empty, NaN when it isn't one (format.js).
+export { decimal } from './format.js';

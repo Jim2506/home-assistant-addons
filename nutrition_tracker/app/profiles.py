@@ -19,12 +19,12 @@ def sensors_of(pid):
     """available: inside HA; key: switched on, with these entity ids."""
     row = q("SELECT key FROM ha_sensors WHERE person_id=?", pid)
     key = row[0]["key"] if row else None
-    return {"available": state.SENSORS is not None, "on": bool(key), "entities": ha_sensors.entity_ids(key) if key else []}
+    return {"available": state.sensors is not None, "on": bool(key), "entities": ha_sensors.entity_ids(key) if key else []}
 
 
 def profile_answer(me):
     """The profile as the app gets it: the person, what is available (model, Essensplaner, sensors) and the profile."""
-    return {"person": me, "llm": llm.available(), "planner": state.PLANNER.available(), "sensors": sensors_of(me["id"]),
+    return {"person": me, "llm": llm.available(), "planner": state.planner.available(), "sensors": sensors_of(me["id"]),
             **profile_of(me["id"])}
 
 

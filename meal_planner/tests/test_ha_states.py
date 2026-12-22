@@ -1,6 +1,10 @@
 """Sensors as MQTT entities or plain states (app/ha_states.py, decision 0055). The same file in both
 add-ons (tests/test_shared.py)."""
+import asyncio
 import json
+import threading
+import time
+from datetime import date, timedelta
 
 import pytest
 
@@ -149,3 +153,46 @@ def test_plain_states_send_only_state_and_attributes(monkeypatch):
     monkeypatch.setattr(ha_states.requests, "post", lambda url, json=None, headers=None, timeout=None: posted.append((url, json)) or Reply())
     ha_states.RestStates("tok").post("sensor.test_a", KCAL)
     assert posted == [("http://supervisor/core/api/states/sensor.test_a", {"state": 1234, "attributes": KCAL["attributes"]})]
+
+
+# --- Publisher: the sensor loop of both add-ons (decision 0084) -----------------------------------
+
+class Counting(ha_states.Publisher):
+    def __init__(self, fail=0, **kw):
+        super().__init__(**kw)
+        self.rounds, self.fail = 0, fail
+
+    def publish(self):
+        self.rounds += 1
+        if self.rounds <= self.fail:
+            raise RuntimeError("HA down")
+
+
+def test_publisher_is_due_first_after_the_interval_and_on_a_new_day():
+    days = [date(2026, 12, 22)]
+    p = Counting(interval_s=600, today=lambda: days[0])
+    assert p.due(None)
+    assert not p.due((time.monotonic(), days[0]))
+    assert p.due((time.monotonic() - 600, days[0]))
+    days[0] += timedelta(days=1)
+    assert p.due((time.monotonic(), days[0] - timedelta(days=1)))
+
+
+def test_publisher_wakes_on_a_change_from_any_thread_and_retries_failures(caplog):
+    async def scenario():
+        p = Counting(fail=1, interval_s=3600, check_s=0.1)
+        task = asyncio.create_task(p.run())
+        await asyncio.sleep(0.05)
+        assert p.rounds == 1  # failed: tried again at the next check, not after the interval
+        await asyncio.sleep(0.1)
+        assert p.rounds == 2
+        await asyncio.sleep(0.12)
+        assert p.rounds == 2  # published: nothing due until a change
+        thread = threading.Thread(target=p.changed)
+        thread.start()
+        thread.join()
+        await asyncio.sleep(0.05)
+        task.cancel()
+        return p.rounds
+    assert asyncio.run(scenario()) == 3
+    assert "publishing sensors failed: HA down" in caplog.text

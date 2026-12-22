@@ -27,7 +27,7 @@ First round 2026-12-19, revised 2026-12-20 after looking at the FDDB app the hou
 | **Product** | Something bought or eaten: EAN (optional), name, brand, picture, package size, values per 100 g (EU nutrition table: kcal, Fett, gesättigte Fettsäuren, Kohlenhydrate, Zucker, Ballaststoffe, Eiweiß, Salz), portion sizes ("1 Scheibe = 25 g", "Stück = 34 g"). Shared within the installation. Source: Open Food Facts, photos, typed, or a generic food estimated by Claude (marked). |
 | **Own recipe** ("Meine Rezepte") | Products with amounts, number of portions or total weight. E.g. "Milch mit Proteinpulver" (one portion) or a casserole (5 portions). Belongs to the person who created it and is private by default; see "Sharing own recipes". |
 | **Diary entry** | Per person: day, time, slot, and what was eaten: a product amount (grams, ml or a portion size), portions of an own recipe or an Essensplaner recipe, or a quick entry (name + kcal, optional macros). The values are copied into the entry when it is created, so later changes to a product don't rewrite history. |
-| **Meal slot** | Morgens, Mittags, Abends (FDDB's default boundaries 00–11, 11–15, 15–24), configurable per person. An entry falls into a slot by its time; the time defaults to now. |
+| **Meal slot** | Frühstück, Mittag, Abend, the words of the Essensplaner's meals since decision 0083 (FDDB's default boundaries 00–11, 11–15, 15–24), configurable per person. An entry falls into a slot by its time; the time defaults to now. |
 | **Measurement** | Per person and day: Gewicht, Hüfte, Taille. |
 
 ## Screens

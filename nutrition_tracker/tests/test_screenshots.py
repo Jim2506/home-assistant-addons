@@ -131,7 +131,7 @@ def save(page, name):
 def test_tracker_diary(phone, local):  # noqa: F811
     seed(local)
     page = phone()
-    expect(page.locator(".slot", has_text="Mittags").locator(".row.entry")).to_have_count(2)
+    expect(page.locator(".slot", has_text="Mittag").locator(".row.entry")).to_have_count(2)
     expect(page.locator(".summary")).to_contain_text("von 2.100")
     save(page, "tracker-diary")
 
@@ -139,15 +139,15 @@ def test_tracker_diary(phone, local):  # noqa: F811
 def test_tracker_add(phone, local):  # noqa: F811
     seed(local)
     page = phone()
-    page.get_by_role("button", name="Morgens eintragen").click()
-    expect(page.locator("#ar")).to_contain_text("Kürzlich eingetragen · Morgens")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    expect(page.locator("#ar")).to_contain_text("Kürzlich eingetragen · Frühstück")
     save(page, "tracker-add")
 
 
 def test_tracker_amount(phone, local):  # noqa: F811
     seed(local)
     page = phone()
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("skyr")
     page.locator("#ar").get_by_role("button", name="Skyr natur").click()
     expect(page.locator("#fu")).to_have_value("portion:Becher")
@@ -170,7 +170,7 @@ def test_tracker_recipe(phone, local):  # noqa: F811
     page.get_by_role("button", name="Rezepte").click()
     page.locator("#rl").get_by_role("button", name=re.compile("Milch mit Proteinpulver")).click()
     expect(page.locator("#dlg .values")).to_contain_text("326 kcal")
-    page.wait_for_function("[...document.images].every((i) => i.complete && i.naturalWidth > 0)")
+    page.wait_for_function("() => [...document.images].every((i) => i.complete && i.naturalWidth > 0)")
     save(page, "tracker-recipe")
 
 

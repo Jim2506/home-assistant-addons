@@ -40,12 +40,18 @@ export const fmt = (a, u) => {
   return (Math.round(a * 10) / 10).toString().replace('.', ',') + (u ? ' ' + u : '');
 };
 export const num = (a) => (a == null ? '' : String(a).replace('.', ','));
-// "1,5" / "1.5" / "1/2" -> number; '' -> null; anything else -> NaN
+// A typed number, German or not: "1,5" and "1.5" -> 1.5; "1.500" and "12.345,6" -> 1500 and 12345.6 (a "." before
+// exactly three digits, after a first group without leading 0, separates thousands); '' -> null; anything else -> NaN.
+export const decimal = (v) => {
+  let t = String(v ?? '').trim();
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(t)) t = t.replace(/\./g, '');
+  t = t.replace(',', '.');
+  return t === '' ? null : Number(t);
+};
+// An amount: decimal(), and also "1/2" -> 0.5.
 export const parseAmount = (v) => {
-  v = v.trim().replace(',', '.');
-  if (!v) return null;
-  const f = v.match(/^(\d+)\s*\/\s*(\d+)$/);
-  return f ? f[1] / f[2] : Number(v);
+  const f = String(v ?? '').trim().match(/^(\d+)\s*\/\s*(\d+)$/);
+  return f ? f[1] / f[2] : decimal(v);
 };
 
 // Minutes: 75 -> "1 Std. 15 Min." (decision 0033)
@@ -63,6 +69,8 @@ export const placeholder = (title, cls = 'ph') => {
   const letter = [...(title || '').trim()][0]?.toUpperCase();
   return html`<div class="${cls}" style="--ph-hue: ${hue(title || '')}" aria-hidden="true">${letter || icon('food')}</div>`;
 };
+// How names are compared, as the server's name_key (decision 0063): case, spaces around and ß/ss don't count.
+export const nameKey = (name) => String(name ?? '').trim().toLowerCase().replaceAll('ß', 'ss');
 export const thumb = (t, title) => (t ? html`<img src="${t}" loading="lazy" alt="">` : placeholder(title));
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -78,7 +86,8 @@ export const newId = () => {
 };
 export const nowTime = () => new Date().toTimeString().slice(0, 5); // "08:05", local time
 export const today = () => iso(new Date());
-export const SLOTS = [['morning', 'Morgens'], ['noon', 'Mittags'], ['evening', 'Abends']];
+// The meals of a day, the same words in both apps (decision 0083): the tracker's slots, the planner's meals.
+export const SLOTS = [['morning', 'Frühstück'], ['noon', 'Mittag'], ['evening', 'Abend']];
 export const slotName = (s) => Object.fromEntries(SLOTS)[s];
 // The slot a time falls into, with the person's slot times (from /api/diary or /api/profile).
 export const slotAt = (time, { noon_from: noon, evening_from: evening }) => (time >= evening ? 'evening' : time >= noon ? 'noon' : 'morning');

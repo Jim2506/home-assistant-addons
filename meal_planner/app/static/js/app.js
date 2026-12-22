@@ -1,5 +1,5 @@
 // Entry point: registers all views and actions (by importing them), then renders.
-import { installActions, render, state } from './core.js';
+import { installActions, registerView, render, state } from './core.js';
 import { iso, monday } from './format.js';
 import { icon } from './icons.js';
 import { resumeImports } from './imports.js';
@@ -12,9 +12,10 @@ import './views/recipe.js';
 import './views/ingredients.js';
 import './views/products.js';
 import './views/cook.js';
-import './views/usage.js';
+import { usagePage } from './views/usage.js';
 import { startSync } from './views/shopping.js';
 
+registerView('usage', usagePage, 'rec'); // KI-Nutzung, the same page in both add-ons (decision 0083)
 followHaTheme(); // inside HA: use its colors and light/dark mode (decision 0019)
 document.querySelectorAll('nav [data-icon]').forEach((el) => { el.innerHTML = String(icon(el.dataset.icon)); });
 installActions();

@@ -5,6 +5,7 @@
 // in order once Home Assistant is reachable. Check-offs are addressed by (name, unit) because
 // item ids change on every server-side list rebuild.
 import { api, refused, RETRIES } from './api.js';
+import { nameKey } from './format.js';
 
 const PREFIX = 'meal_planner.';
 const store = {
@@ -30,7 +31,6 @@ let droppedFn = (op, e) => console.warn('Änderung verworfen', op, e);
 export const onDropped = (fn) => { droppedFn = fn; };
 
 // The server's name_key (decision 0063): case and ß/ss don't make another item.
-const nameKey = (name) => name.trim().toLowerCase().replaceAll('ß', 'ss');
 const sameItem = (item, op) => nameKey(item.name) === nameKey(op.name) && (item.unit || null) === (op.unit || null);
 
 // Cached server state with the pending queue applied. sig changes whenever the visible state does.

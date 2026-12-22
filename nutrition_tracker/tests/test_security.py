@@ -1,15 +1,12 @@
-"""Boundaries (decision 0044): only ingress inside HA, the Essensplaner only for links and pictures,
-and product pictures only from Open Food Facts."""
-import io
-
+"""Boundaries (decision 0044): only ingress inside HA, the Essensplaner only for links and pictures (product
+pictures only from Open Food Facts: tests/test_product_data.py)."""
 import pytest
 from fastapi.testclient import TestClient
 
-from app import catalog, config, link, main, state
+from app import link, main, state
 from conftest import ANNA
 
 ESSENSPLANER = "172.30.33.4"
-JPEG = b"\xff\xd8\xff\xe0fake"
 
 
 class Essensplaner:
@@ -26,7 +23,7 @@ class Essensplaner:
 @pytest.fixture
 def in_ha(monkeypatch):
     monkeypatch.setenv("SUPERVISOR_TOKEN", "t0ken")
-    monkeypatch.setattr(state, "PLANNER", Essensplaner())
+    monkeypatch.setattr(state, "planner", Essensplaner())
 
 
 def test_inside_home_assistant_only_ingress_is_answered(client, in_ha):
@@ -57,29 +54,3 @@ def test_without_home_assistant_everything_is_answered(monkeypatch):
     assert TestClient(main.app, client=("192.168.1.20", 50000)).get("/api/profile").status_code == 200
 
 
-def picture(status=200, content=JPEG, location=None):
-    r = catalog.requests.Response()
-    r.status_code, r.raw = status, io.BytesIO(content)
-    if location:
-        r.headers["Location"] = location
-    return r
-
-
-def test_product_pictures_only_from_open_food_facts(monkeypatch):
-    replies = {"https://images.openfoodfacts.org/a.jpg": picture(),
-               "https://images.openfoodfacts.org/moved.jpg": picture(302, b"", "http://172.30.32.1/"),
-               "https://images.openfoodfacts.org/big.jpg": picture(content=JPEG + b"x" * config.PHOTO_MAX_BYTES),
-               "https://images.openfoodfacts.org/text": picture(content=b"<html>")}
-    asked = []
-
-    def get(url, **k):
-        assert k["allow_redirects"] is False
-        asked.append(url)
-        return replies[url]
-    monkeypatch.setattr(catalog.requests, "get", get)
-    assert catalog.off_image("https://images.openfoodfacts.org/a.jpg") == JPEG
-    for url in list(replies)[1:]:
-        assert catalog.off_image(url) is None
-    for url in ("https://evilopenfoodfacts.org/a.jpg", "http://images.openfoodfacts.org/a.jpg", "https://172.30.32.1/a.jpg", None):
-        assert catalog.off_image(url) is None
-    assert len(asked) == 4

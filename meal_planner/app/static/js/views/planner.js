@@ -1,6 +1,6 @@
 // Planner tab: one week, meals per day, cart toggle per meal.
 import { api } from '../api.js';
-import { $, closeDialog, on, once, openDialog, registerView, render, state, toast } from '../core.js';
+import { $, closeDialog, on, once, openDialog, periodNav, registerView, render, state, toast } from '../core.js';
 import { addDays, dayShort, html, iso, monday, recipeCount, thumb } from '../format.js';
 import { eatenChip, toggleEaten } from '../eaten.js';
 import { defaultServings, household, householdNow } from '../household.js';
@@ -33,12 +33,20 @@ const cartChip = (p) => html`
     data-act="toggleCart" data-plan="${p.id}" data-list="${p.list_id ?? ''}">
     ${icon(p.list_id ? 'cartCheck' : 'cartPlus')}${p.list_id ? 'Auf der Liste' : 'Einkaufsliste'}</button>`;
 
+// The week in words (decision 0083): "Diese Woche", "Nächste Woche", "In 3 Wochen"; start and now are Mondays.
+export function weekWord(start, now) {
+  const n = Math.round((new Date(start + 'T12:00') - new Date(now + 'T12:00')) / (7 * 864e5));
+  return n === 0 ? 'Diese Woche' : n === 1 ? 'Nächste Woche' : n === -1 ? 'Vorige Woche' : n > 0 ? `In ${n} Wochen` : `Vor ${-n} Wochen`;
+}
+
+// A card holds buttons (cart, ⋮), so it is no button itself: its title is, and a tap anywhere on the card does
+// the same (review UX-16).
 // An entry without recipe (decision 0035): only its text, as a reminder; tapping it opens the menu.
 const freeMeal = (p) => html`
   <div class="card meal free" data-act="mealMenu" data-id="${p.id}">
     <span class="ph">${icon('note')}</span>
     <div class="body">
-      <b>${p.title}</b>
+      <button class="title" data-act="mealMenu" data-id="${p.id}">${p.title}</button>
       <small>${p.meal ? `${p.meal} · ` : ''}Ohne Rezept</small>
       ${ateChip(p)}
     </div>
@@ -72,11 +80,10 @@ const missingChip = (p) => (missing[p.id] ? html`<button class="chip warn" data-
 
 // Leftover entries (meal prep, decision 0028) aren't shopped for: their cook day is.
 const meal = (p) => (p.recipe_id == null ? freeMeal(p) : html`
-  <div class="card meal" data-act="showRecipe" data-enter="showRecipe" data-id="${p.recipe_id}" data-servings="${p.servings}"
-    role="button" tabindex="0" aria-label="Rezept ${p.title} öffnen">
+  <div class="card meal" data-act="showRecipe" data-id="${p.recipe_id}" data-servings="${p.servings}">
     ${thumb(p.thumbnail, p.title)}
     <div class="body">
-      <b>${p.title}</b>
+      <button class="title" data-act="showRecipe" data-id="${p.recipe_id}" data-servings="${p.servings}" aria-label="Rezept ${p.title} öffnen">${p.title}</button>
       <small>${p.meal ? `${p.meal} · ` : ''}${portions(p.servings)}${entries.some((e) => e.leftover_of === p.id) ? ' · Meal Prep' : ''}</small>
       <div class="meal-chips">${p.leftover_of ? html`<span class="chip leftover">${icon('leftovers')}Reste vom ${dayShort(p.leftover_day)}</span>` : cartChip(p)}${missingChip(p)}${ateChip(p)}</div>
       ${p.thaw.length ? html`<span class="chip thaw" title="Liegt im Tiefkühler">${icon('snowflake')}${p.thaw.join(', ')}</span>` : ''}
@@ -95,7 +102,7 @@ export function dayKcalText(meals) {
 }
 const dayKcal = (meals) => {
   const text = dayKcalText(meals);
-  return text ? html`<small class="day-kcal" title="Geplant pro Person: eine Portion jeder Mahlzeit">${text}</small>` : '';
+  return text ? html`<small title="Geplant pro Person: eine Portion jeder Mahlzeit">${text}</small>` : '';
 };
 
 registerView('plan', async () => {
@@ -109,22 +116,18 @@ registerView('plan', async () => {
   const before = both.length - entries.length;
   const days = Array.from({ length: 7 }, (_, i) => addDays(state.week, i));
   const today = iso(new Date());
-  const thisWeek = iso(monday(new Date())) === start;
+  const thisWeek = iso(monday(new Date()));
   // A day ahead with a free slot for "Woche füllen": nothing without a slot, and not all three slots planned.
   const emptyAhead = days.some((d) => {
     const meals = entries.filter((p) => p.day === iso(d));
     return iso(d) >= today && !meals.some((p) => !p.meal) && !MEALS.every((m) => meals.some((p) => p.meal === m));
   });
   return html`
-    <h2>Planer</h2>
-    <div class="wk">
-      <button class="icon-btn" data-act="shiftWeek" data-days="-7" title="Vorige Woche" aria-label="Vorige Woche">${icon('prev')}</button>
-      <div class="wk-label"><b>${range(days[0], days[6])}</b>${thisWeek
-        ? html`<small>Diese Woche</small>`
-        : html`<button class="link" data-act="thisWeek">Zu dieser Woche</button>`}</div>
-      <button class="icon-btn" data-act="shiftWeek" data-days="7" title="Nächste Woche" aria-label="Nächste Woche">${icon('next')}</button>
-    </div>
-    <div class="sortbar">
+    <div class="hd"><h2>Planer</h2></div>
+    ${periodNav({ label: weekWord(start, thisWeek), sub: range(days[0], days[6]), value: start, pick: 'pickWeek',
+      prev: { act: 'shiftWeek', n: -7, label: 'Vorige Woche' }, next: { act: 'shiftWeek', n: 7, label: 'Nächste Woche' },
+      home: start === thisWeek ? null : { act: 'thisWeek', label: 'Zu dieser Woche' } })}
+    <div class="chip-row">
       <button class="chip" data-act="suggestMeals">${icon('idea')}Was kochen wir?</button>
       ${!entries.length && before ? html`<button class="chip" data-act="copyWeek">${icon('copy')}Vorwoche übernehmen</button>` : ''}
       ${emptyAhead ? html`<button class="chip" data-act="fillWeek">${icon('fillWeek')}Woche füllen</button>` : ''}
@@ -134,7 +137,7 @@ registerView('plan', async () => {
       const meals = entries.filter((p) => p.day === day);
       return html`
       <section class="day ${day === today ? 'today' : ''} ${meals.length ? '' : 'empty-day'}">
-        <div class="day-hd">
+        <div class="section-hd">
           <h4>${dayName(d)} <span>${dayDate(d)}</span>${day === today ? html` <em>Heute</em>` : ''}</h4>
           ${dayKcal(meals)}
           <button class="icon-btn" data-act="planDialog" data-day="${day}" title="Essen planen" aria-label="Essen planen am ${long(d)}">${icon('plus')}</button>
@@ -149,7 +152,12 @@ registerView('plan', async () => {
 on('toggleEaten', (el) => toggleEaten(el, eaten.eaten));
 
 on('shiftWeek', (el) => {
-  state.week = addDays(state.week, +el.dataset.days);
+  state.week = addDays(state.week, +el.dataset.n);
+  return render();
+});
+on('pickWeek', (el) => {
+  if (!el.value) return undefined;
+  state.week = monday(fromIso(el.value));
   return render();
 });
 on('thisWeek', () => {
@@ -225,6 +233,7 @@ async function mealMenu(id) {
     <label>Mahlzeit${mealSelect('mm', p.meal || '')}</label>
     ${recipe ? freezerPicker(p, recipe) : ''}
     ${recipe ? html`<button class="btn secondary block" data-act="swapMeal" data-id="${p.id}">${icon('shuffle')}Anderes Rezept</button>` : ''}
+    <p id="mme" class="err" role="status"></p>
     <div class="actions">
       <button class="btn danger" data-act="deletePlan" data-id="${p.id}">${icon('delete')}Entfernen</button>
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
@@ -264,12 +273,13 @@ on('fillWeek', async () => {
         <label class="chip toggle"><input type="checkbox" value="${n}" ${chosen.has(n.toLowerCase()) ? html`checked` : ''}>${n}</label>`)}</div></div>` : ''}
     <label>Mahlzeit${mealSelect('fwm', options.meal || '')}</label>
     <label>Portionen<input id="fwp" inputmode="numeric" enterkeyhint="done" placeholder="wie im Rezept"></label>
+    <p id="fwe" class="err" role="status"></p>
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="runFillWeek">Füllen</button></div>`);
 });
 on('runFillWeek', async () => {
   const servings = $('#fwp').value.trim();
-  if (servings && !(+servings >= 1 && +servings <= 100 && Number.isInteger(+servings))) return toast('Portionen: eine Zahl von 1 bis 100.');
+  if (servings && !(+servings >= 1 && +servings <= 100 && Number.isInteger(+servings))) return ($('#fwe').textContent = 'Portionen: eine Zahl von 1 bis 100.');
   const meal = $('#fwm').value || null;
   const { added, ids, empty } = await api('plan/fill', 'POST', {
     start: iso(state.week), meal, servings: servings ? +servings : null,
@@ -291,7 +301,7 @@ on('saveMeal', async (el) => {
   const p = byId(el.dataset.id);
   const day = $('#md').value;
   const free = p.recipe_id == null;
-  if (free && !$('#mt').value.trim()) return toast('Bitte eintragen, was es gibt.');
+  if (free && !$('#mt').value.trim()) return ($('#mme').textContent = 'Bitte eintragen, was es gibt.');
   const thaw = $('#mz') ? [...document.querySelectorAll('#mz input:checked')].map((b) => b.value) : undefined;
   await api('plan/' + p.id, 'PUT', free ? { day, title: $('#mt').value.trim(), meal: $('#mm').value }
     : { day, servings: +$('#mp').value || null, meal: $('#mm').value, thaw });

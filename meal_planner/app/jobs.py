@@ -135,9 +135,6 @@ class ImportJobs:
             t.join(10)
 
 
-state.import_jobs = ImportJobs()
-
-
 # --- Times and nutrition for saved recipes (decision 0033) ------------------------------------
 
 def source_page(r):
@@ -245,6 +242,3 @@ class FactsFiller:
         """Wait for the run (tests)."""
         if self.thread:
             self.thread.join(30)
-
-
-state.facts_filler = FactsFiller()

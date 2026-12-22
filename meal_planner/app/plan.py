@@ -1,11 +1,17 @@
-"""The weekly plan: entries in a range, the freezer ingredients, the meals of a day for HA."""
+"""The weekly plan: entries in a range, planning, moving, copying and deleting them (meal prep and leftover
+days, decision 0078), the freezer ingredients, the meals of a day for HA."""
 import json
 from datetime import date, timedelta
 
+from fastapi import HTTPException
+
 from app.db import q, run
-from app.models import MEALS
-from app.shopping import excluded_json, pantry_names, rebuild_list
+from app.household import household, shares
+from app.models import MEALS, unique_names
 from app.names import name_key
+from app.nutrition import known_values, with_nutrition
+from app.recipes import parse_recipe
+from app.shopping import excluded_json, pantry_names, rebuild_list
 
 # Within a day: Frühstück, Mittag, Abend, then entries without a slot.
 MEAL_ORDER = "CASE p.meal " + " ".join(f"WHEN '{m}' THEN {n}" for n, m in enumerate(MEALS)) + f" ELSE {len(MEALS)} END"
@@ -14,6 +20,7 @@ RECENT_DAYS = 14
 NEVER_COOKED_DAYS = 60  # a never cooked recipe ranks like one cooked two months ago
 
 THAW_CATEGORIES = {"frozen": "Tiefkühl", "meat_fish": "Fleisch & Fisch"}
+GERMAN_DAYS = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
 
 
 def plan_rows(start, days):
@@ -42,9 +49,90 @@ def plan_entries(start, days):
     return rows
 
 
+def with_kcal(entries):
+    """kcal of one portion of each entry's recipe, for the day total (decision 0066); None if unknown."""
+    ids = sorted({e["recipe_id"] for e in entries if e["recipe_id"]})
+    kcal = {}
+    if ids:
+        known = known_values()
+        for r in q(f"SELECT * FROM recipes WHERE id IN ({','.join('?' * len(ids))})", *ids):
+            values = with_nutrition(parse_recipe(r), known)["nutrition"] or {}
+            kcal[r["id"]] = values.get("kcal")
+    for e in entries:
+        e["kcal"] = kcal.get(e["recipe_id"])
+    return entries
+
+
 def insert_plan(c, day, recipe_id, servings, leftover_of=None, meal=None, title=None):
     return run(c, "INSERT INTO plan(day,recipe_id,servings,leftover_of,meal,title) VALUES(?,?,?,?,?,?)",
                day.isoformat() if isinstance(day, date) else day, recipe_id, servings, leftover_of, meal, title)
+
+
+def plan_recipe(c, days, recipe_id, servings, meal=None, meal_prep=False, leftover_of=None):
+    """Plans a recipe on the days (sorted), servings each. With meal_prep, servings are cooked once on the first
+    day; the household eats from them, and the other days are leftover entries with what is left (not shopped
+    for; decision 0078). A day with nothing left is refused. leftover_of: one day eating that cook day's
+    leftovers. → the new ids."""
+    if leftover_of is not None:
+        if len(days) > 1 or not run(c, "SELECT id FROM plan WHERE id=? AND leftover_of IS NULL", leftover_of):
+            raise HTTPException(400, "Kochtag für die Reste nicht gefunden")
+        return [insert_plan(c, days[0], recipe_id, servings, leftover_of, meal)]
+    if not meal_prep or len(days) == 1:
+        return [insert_plan(c, d, recipe_id, servings, meal=meal) for d in days]
+    split = shares(servings, len(days), household(c))
+    if (empty := next((d for d, n in zip(days, split, strict=True) if not n), None)) is not None:
+        raise HTTPException(400, f"Für {GERMAN_DAYS[empty.weekday()]} bleibt nichts übrig: mehr Portionen kochen "
+                                 "oder weniger Tage wählen.")
+    cook = insert_plan(c, days[0], recipe_id, servings, meal=meal)
+    return [cook] + [insert_plan(c, d, recipe_id, n, cook, meal) for d, n in zip(days[1:], split[1:], strict=True)]
+
+
+def copy_days(c, source, days, shift):
+    """Copies the plan of [source, source+days) by shift; meal prep links are kept within the range → the new ids."""
+    rows = run(c, "SELECT id,day,recipe_id,servings,leftover_of,meal,title FROM plan WHERE day>=? AND day<? ORDER BY day,id",
+               source.isoformat(), (source + timedelta(days=days)).isoformat())
+    new_ids = {}
+    for r in rows:  # cook days come before their leftovers
+        new_ids[r["id"]] = insert_plan(c, date.fromisoformat(r["day"]) + shift, r["recipe_id"], r["servings"],
+                                       new_ids.get(r["leftover_of"]), r["meal"], r["title"])
+    return list(new_ids.values())
+
+
+def change_entry(c, pid, b):
+    """Moves an entry to another day, changes its servings, slot or freezer ingredients, or the text of an entry
+    without recipe (b: models.PlanMoveIn). The list keeps its own servings."""
+    if not (row := run(c, "SELECT recipe_id,thaw FROM plan WHERE id=?", pid)):
+        raise HTTPException(404, "Planeintrag nicht gefunden")
+    if b.thaw is not None and row[0]["recipe_id"] is not None:
+        set_thaw(c, pid, unique_names(b.thaw), json.loads(row[0]["thaw"] or "[]"))
+    if b.title and row[0]["recipe_id"] is None:
+        run(c, "UPDATE plan SET title=? WHERE id=?", b.title, pid)
+    if b.day:
+        run(c, "UPDATE plan SET day=? WHERE id=?", b.day.isoformat(), pid)
+    if b.servings and row[0]["recipe_id"] is not None:
+        run(c, "UPDATE plan SET servings=? WHERE id=?", b.servings, pid)
+    if b.meal is not None:
+        run(c, "UPDATE plan SET meal=? WHERE id=?", b.meal or None, pid)
+
+
+def cook_more(c, pid, servings):
+    """"N Portionen fehlen" (decision 0078): cook more on the entry's cook day. A leftover day gets them too;
+    a cook day on the shopping list buys for them."""
+    if not (row := run(c, "SELECT recipe_id,leftover_of FROM plan WHERE id=?", pid)) or row[0]["recipe_id"] is None:
+        raise HTTPException(404, "Planeintrag nicht gefunden")
+    cook = row[0]["leftover_of"] or pid
+    run(c, "UPDATE plan SET servings=min(100,servings+?) WHERE id IN (?,?)", servings, cook, pid)
+    if run(c, "SELECT id FROM shopping_recipes WHERE plan_id=?", cook):
+        run(c, "UPDATE shopping_recipes SET servings=min(100,servings+?) WHERE plan_id=?", servings, cook)
+        rebuild_list(c)
+
+
+def delete_entry(c, pid):
+    """Deletes an entry; leftover entries of a deleted cook day become ordinary meals."""
+    run(c, "DELETE FROM shopping_recipes WHERE plan_id=?", pid)
+    run(c, "DELETE FROM plan WHERE id=?", pid)
+    run(c, "UPDATE plan SET leftover_of=NULL WHERE leftover_of=?", pid)
+    rebuild_list(c)
 
 
 def set_thaw(c, pid, names, old):

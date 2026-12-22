@@ -1,5 +1,4 @@
 /* The Essensplaner's own screens; css/base.css holds what both add-ons share (decision 0076). */
-.offline-actions { margin: 8px 16px; }
 /* "Was ist da?" in the suggestions (decision 0064): the search button at the end of the field */
 .search.have input { padding-right: 52px; }
 .search.have .icon-btn { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); }
@@ -7,40 +6,24 @@
 /* Just checked: crossed out in place for a moment before it moves to Erledigt (shopping.js CHECK_DELAY_MS). */
 .row.checking > span { text-decoration: line-through; color: var(--secondary-text-color); }
 
-/* Recipe cards (planner, collection lists) */
-.card {
-  display: flex; align-items: center; gap: 12px; margin: 8px 16px; padding-right: 4px; overflow: hidden; cursor: pointer;
-  background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: var(--radius);
-}
-.card > img, .card > .ph { width: 72px; height: 72px; object-fit: cover; flex: none; align-self: stretch; }
-
 /* Collections grid */
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 4px 16px 8px; }
 .tile { background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: var(--radius); overflow: hidden; cursor: pointer; }
 .tile b { display: block; padding: 10px 12px 0; font-weight: 500; }
 .tile small { display: block; padding: 2px 12px 12px; }
 .tile.new { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 140px; border-style: dashed; background: none; color: var(--primary-color); font: inherit; font-weight: 500; width: 100%; }
-[role=button]:focus-visible, .tile.new:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; } /* cards opened by keyboard (review FE-5) */
 .collage { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 96px; }
 .collage img, .collage .ph { width: 100%; height: 96px; object-fit: cover; }
 .collage .ph { font-size: 40px; }
 
 /* Planner */
-.wk { display: flex; align-items: center; justify-content: space-between; margin: 0 8px 4px; }
-.wk-label { display: flex; flex-direction: column; align-items: center; min-height: 44px; justify-content: center; }
-.wk-label b { font-weight: 500; }
-.wk-label small { font-size: 12px; }
-.day { margin-top: 6px; }
-.day-hd { display: flex; align-items: center; justify-content: space-between; margin: 0 8px 0 16px; min-height: 44px; }
-.day-hd h4 { margin: 0; color: var(--primary-text-color); font-size: 15px; letter-spacing: 0; }
-.day-hd h4 span { color: var(--secondary-text-color); font-weight: 400; margin-left: 4px; }
-.day-hd em { font-style: normal; font-size: 12px; font-weight: 500; padding: 2px 8px; margin-left: 6px; border-radius: 10px; background: var(--primary-color); color: var(--text-primary-color); vertical-align: 1px; }
-.day.empty-day .day-hd h4 { color: var(--secondary-text-color); font-weight: 400; }
-.day-hd .day-kcal { margin-left: auto; padding-right: 4px; color: var(--secondary-text-color); font-size: 13px; white-space: nowrap; }
-.day.empty-day .day-hd h4 span { margin-left: 0; }
+.day .section-hd h4 span { color: var(--secondary-text-color); font-weight: 400; margin-left: 4px; }
+.day .section-hd em { font-style: normal; font-size: 12px; font-weight: 500; padding: 2px 8px; margin-left: 6px; border-radius: 10px; background: var(--primary-color); color: var(--text-primary-color); vertical-align: 1px; }
+.day.empty-day .section-hd h4 { color: var(--secondary-text-color); font-weight: 400; }
+.day.empty-day .section-hd h4 span { margin-left: 0; }
 .card.meal { margin-top: 0; }
 .card.meal .body { flex: 1; min-width: 0; padding: 10px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-.card.meal .body b { padding: 0; flex: none; }
+.card.meal .body .title { padding: 0; text-align: left; font-weight: 500; }
 .meal-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .card.meal > img, .card.meal > .ph { width: 88px; height: auto; min-height: 96px; }
 /* Entry without recipe (decision 0035): a slim card with a note icon instead of a picture */
@@ -48,18 +31,13 @@
 .card.meal.free { cursor: pointer; }
 .chip.stepper { padding: 0 2px 0 8px; gap: 0; color: var(--primary-text-color); }
 .chip.stepper > .i { margin-right: 2px; }
-.chip.stepper .icon-btn { width: 32px; height: 32px; color: var(--primary-color); }
-.chip.stepper .icon-btn:disabled { color: var(--disabled-text-color); }
-.chip.warn { color: var(--warning-color); border-color: color-mix(in srgb, var(--warning-color) 50%, transparent); padding-left: 12px; }
+.chip.stepper .icon-btn { width: 32px; height: 32px; }
 button.chip.warn { margin-top: 0; }
-dialog label .hint { display: block; margin-top: -2px; color: var(--warning-color); font-size: 12px; }
-.sortbar { display: flex; gap: 8px; margin: 0 16px 4px; flex-wrap: wrap; }
-.sortbar button.chip { margin-top: 0; }
 .chip.select { position: relative; color: var(--primary-text-color); }
 .chip.select select { appearance: none; -webkit-appearance: none; border: 0; background: none; margin: 0; padding: 0 4px 0 0; width: auto; font: inherit; color: inherit; }
 .chip.select select:focus { outline: none; }
 .chip.select:focus-within { outline: 2px solid var(--primary-color); }
-details { margin: 4px 16px 8px; background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: var(--radius); }
+details.list { margin: 4px 16px 8px; } /* an expandable list: "Für N Rezepte", the ingredients in cooking mode */
 summary { padding: 12px 16px; font-weight: 500; color: var(--primary-color); cursor: pointer; }
 details .row { border-top: 1px solid var(--divider-color); padding-right: 4px; }
 .suggestion { padding-right: 4px; }
@@ -68,10 +46,6 @@ details .row { border-top: 1px solid var(--divider-color); padding-right: 4px; }
 .list-recipe > .pick { flex: 1; min-width: 0; text-align: left; padding: 4px 0; }
 .list-recipe > .pick small { display: block; }
 .list-recipe .link-text { color: var(--primary-color); font-weight: 500; }
-.stepper { display: inline-flex; align-items: center; flex: none !important; }
-.stepper b { min-width: 24px; text-align: center; font-weight: 500; }
-.stepper .icon-btn { width: 36px; height: 36px; }
-.stepper .icon-btn .i { width: 20px; height: 20px; }
 h4 .icon-btn { width: 32px; height: 32px; vertical-align: middle; margin-left: 4px; }
 h4 .icon-btn .i { width: 20px; height: 20px; }
 .ingredients { list-style: none; padding: 0; border-top: 1px solid var(--divider-color); }
@@ -85,21 +59,24 @@ h4 .icon-btn .i { width: 20px; height: 20px; }
   display: grid; place-items: center; background: var(--tint); color: var(--primary-color); font-size: 14px; font-weight: 500;
 }
 dialog li { margin: 6px 0; }
-h3[autofocus]:focus { outline: none; } /* takes the dialog's initial focus instead of the first star */
 .stars { display: flex; margin: 4px -8px 0; }
 .stars button { color: var(--disabled-text-color); }
 .stars .icon-btn.on { color: var(--star-color); background: none; }
 .stars .i { width: 28px; height: 28px; }
-/* Recipe detail: picture over the full width with buttons on top */
-.hero { position: relative; margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 16px; }
+/* Recipe detail: picture over the full width; ✕ and edit on top of it, kept at the top while the sheet scrolls */
+.sheet-top {
+  position: sticky; top: calc(-1 * var(--pad)); z-index: 2; display: flex; justify-content: space-between; height: 0;
+  margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0; padding: 0 12px;
+}
+.sheet-top .icon-btn { margin-top: 12px; }
+.hero { position: relative; margin: 0 calc(-1 * var(--pad)) 16px; }
 .hero > img, .hero > .ph { width: 100%; height: 220px; object-fit: cover; }
 .hero > img { display: block; }
 .hero > .ph { font-size: 72px; }
-.icon-btn.over { position: absolute; top: 12px; left: 12px; color: var(--text-primary-color); background: var(--scrim-color); }
-.icon-btn.over.right { left: auto; right: 12px; }
+.icon-btn.over { color: var(--text-primary-color); background: var(--scrim-color); }
 .icon-btn.over:hover, .icon-btn.over:focus-visible { background: var(--scrim-strong-color); }
 /* Editor: the details of an ingredient row (variant, preparation, category), suggested tags dashed */
-.ing-more { margin-top: 6px; }
+.list.ing-more { margin: 6px 16px 8px; }
 .ing-more > summary { font-size: 13px; color: var(--secondary-text-color); cursor: pointer; padding: 4px 0; }
 .ing-more input, .ing-more select { margin: 6px 0 0; }
 label.chip.toggle.suggested:not(:has(input:checked)) { border-style: dashed; color: var(--secondary-text-color); }
@@ -108,7 +85,6 @@ label.chip.toggle.suggested:not(:has(input:checked)) { border-style: dashed; col
 .chip.removable .icon-btn { width: 32px; height: 32px; }
 .chip.removable .icon-btn .i { width: 18px; height: 18px; }
 .chip.leftover { margin-top: 6px; }
-dialog .card { margin: 8px 0; }
 h4 .chip { margin: 0 0 0 8px; vertical-align: middle; min-height: 28px; }
 .card > .icon-btn[aria-hidden] { color: var(--primary-color); }
 
@@ -177,13 +153,12 @@ dialog .daypick label {
 body.has-timers { padding-top: calc(var(--safe-top) + 53px); overflow-anchor: none; }
 #timerbar[hidden] { display: none; }
 .cook-step { flex: 1; font-size: 24px; line-height: 1.45; margin: 16px 0; }
-.cook-ing { margin: 0 0 8px; }
+.list.cook-ing { margin: 0 0 8px; }
 .cook-ing .ingredients { margin: 0 16px 8px; border-top: 0; }
 .cook-awake { font-size: 13px; }
 /* the video that keeps the screen on (cook.js): playing, but out of sight */
 video.awake { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; bottom: 0; left: 0; }
 #dlg.cooking .actions.sticky { margin-top: auto; }
-.row.product > img, .row.product > .ph { width: 48px; height: 48px; border-radius: 8px; object-fit: contain; flex: none; font-size: 20px; background: var(--secondary-background-color); }
 .ingredients li.linkable { cursor: pointer; }
 .ingredients .product-name, .row .product-name { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--primary-color); }
 .ingredients .product-name .i, .row .product-name .i { width: 14px; height: 14px; }
@@ -191,9 +166,6 @@ video.awake { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-even
 
 /* Ingredients in the freezer for one plan entry (decision 0036) */
 .chip.thaw { color: var(--info-color, var(--primary-color)); white-space: normal; }
-label.chip.toggle { cursor: pointer; gap: 6px; padding: 0 12px 0 8px; font-size: 14px; color: var(--primary-text-color); margin: 0; }
-label.chip.toggle:has(input:checked) { background: var(--tint); border-color: transparent; color: var(--primary-color); }
-label.chip.toggle input { margin: 0; }
 /* Possible duplicates (decision 0068): two recipes per row, each opens on tap */
 .dupe-pair { flex-wrap: wrap; }
 .dupes { display: flex; flex-direction: column; gap: 6px; flex: 1 1 100%; }
@@ -203,18 +175,13 @@ label.chip.toggle input { margin: 0; }
 .also-in { margin: 4px 0 8px; }
 .also-in > span { font-size: 14px; color: var(--secondary-text-color); }
 .also-in .chips { margin-top: 4px; }
-/* Start page (decision 0072): ⋮ menu with a dot for new hints, "Rezept hinzufügen" floating above the navigation */
+/* Start page (decision 0072): ⋮ menu with a dot for new hints */
 .hd.top { padding: 8px 8px 0 0; }
 .hd.top h2 { padding: 12px 16px 4px; }
 .icon-btn.more { position: relative; }
 .icon-btn.more .dot { position: absolute; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--primary-color); border: 2px solid var(--primary-background-color); }
-.list.menu button.row { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-.list.menu .row > .i { color: var(--primary-color); }
-.list.menu .row > .i:last-child { color: var(--secondary-text-color); }
-.list.menu .row span small { display: block; }
 .row.hint > .i { color: var(--primary-color); flex: none; }
 .row.hint .chip { margin-top: 0; flex: none; }
-#app:has(> .fab) { padding-bottom: 72px; } /* the last tile or card scrolls clear of the button */
 /* Shopping list: the quantity opens the item's sheet (decision 0077) */
 .row > button.q { background: none; border: 0; font: inherit; cursor: pointer; padding: 8px 0 8px 12px; margin: -8px 0; min-height: 40px; display: inline-flex; align-items: center; }
 .row > button.q .i { width: 18px; height: 18px; }

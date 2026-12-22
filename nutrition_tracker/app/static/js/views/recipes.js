@@ -3,10 +3,10 @@
 // with chosen persons or everyone in this Home Assistant; shared ones show "von <Name>". Only the creator
 // changes, shares or deletes a recipe; others can copy it as their own. Diary entries copy the values.
 import { api } from '../api.js';
-import { $, ask, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
+import { $, ask, closeDialog, fab, on, openDialog, registerView, render, sheetHeader, state, toast } from '../core.js';
 import { html, int, num, today } from '../format.js';
 import { icon } from '../icons.js';
-import { addDialog, amountText, enterItems, enterRecipe, recipeNote, unitOptions } from './add.js';
+import { addDialog, amountText, enterItems, enterRecipe, favoriteButton, recipeNote, unitOptions } from './add.js';
 import { productLabel, productThumb, scanDialog } from './products.js';
 import { decimal, ingredientActions, ingredientRow, photoField, rowField } from '../recipe-form.js';
 import { shrinkPhoto, toBase64 } from '../photos.js';
@@ -23,9 +23,9 @@ registerView('recipes', async () => {
   return html`
     <div class="hd"><h2>Rezepte</h2></div>
     <p class="row mut">Eigene Rezepte aus Produkten, mit Nährwerten pro Portion. Nur für dich, bis du sie teilst.</p>
-    <div class="pad-actions"><button class="btn" data-act="newRecipe">${icon('plus')}Neues Rezept</button></div>
-    ${recipes.length + planner.length > 6 ? html`<div class="search">${icon('search')}<input enterkeyhint="search" id="rq" type="search" aria-label="Rezepte filtern" placeholder="Rezepte filtern …" value="${filter}" data-input="filterRecipes"></div>` : ''}
-    <div id="rl">${recipeRows()}</div>`;
+    ${recipes.length + planner.length ? html`<div class="search">${icon('search')}<input enterkeyhint="search" id="rq" type="search" aria-label="Rezepte durchsuchen" placeholder="Rezepte durchsuchen …" value="${filter}" data-input="filterRecipes"></div>` : ''}
+    <div id="rl">${recipeRows()}</div>
+    ${fab({ act: 'newRecipe', label: 'Rezept hinzufügen' })}`;
 });
 
 const shareNote = (r) => {
@@ -66,9 +66,11 @@ let shown = null; // the recipe in the dialog
 export function recipeDialog(r) {
   shown = r;
   const v = r.per_portion;
+  // On top as in the Essensplaner's recipe (decision 0083): ✕, the heart, and edit for the creator; deleting is
+  // in the editor.
   openDialog(html`
-    <div class="dlg-hd">${productThumb(r)}<h3>${r.name}</h3>
-      <button class="icon-btn ${r.favorite ? 'on' : ''}" data-act="recipeFavorite" aria-pressed="${r.favorite}" title="Favorit" aria-label="Favorit">${icon(r.favorite ? 'star' : 'starOutline')}</button></div>
+    ${sheetHeader({ title: r.name, lead: productThumb(r), actions: html`${favoriteButton('recipeFavorite', r.favorite)}${r.mine
+      ? html`<button class="icon-btn" data-act="editRecipe" title="Bearbeiten" aria-label="Bearbeiten">${icon('edit')}</button>` : ''}` })}
     <small class="mut">${shareNote(r)}</small>
     <div class="values"><b>${int(v.kcal)} kcal</b><small>pro Portion (${num(r.portion_grams)} g) · Fett ${num(v.fat)} · KH ${num(v.carbs)} · Eiweiß ${num(v.protein)} g</small></div>
     <p class="mut small-print">${num(r.servings)} ${r.servings === 1 ? 'Portion' : 'Portionen'}, zusammen ${num(r.grams)} g${r.total_grams ? ' (fertig gewogen)' : ''} und ${int(r.totals.kcal)} kcal.</p>
@@ -78,11 +80,8 @@ export function recipeDialog(r) {
       <span class="q">${int(i.kcal)} kcal</span></div>`)}</div>
     <div class="row-actions">
       <button class="btn secondary" data-act="enterShownItems">${icon('food')}Zutaten einzeln eintragen</button>
-      ${r.mine ? html`
-        <button class="btn secondary" data-act="editRecipe">${icon('edit')}Bearbeiten</button>
-        <button class="btn secondary" data-act="shareRecipe">${icon('people')}Teilen</button>`
+      ${r.mine ? html`<button class="btn secondary" data-act="shareRecipe">${icon('people')}Teilen</button>`
       : html`<button class="btn secondary" data-act="copyRecipe">${icon('copy')}Als eigenes Rezept kopieren</button>`}
-      ${r.mine ? html`<button class="btn danger" data-act="deleteRecipe">${icon('delete')}Löschen</button>` : ''}
     </div>
     <div class="actions sticky">
       <button class="btn secondary" data-act="closeDialog">Schließen</button>
@@ -102,9 +101,7 @@ on('enterPlanner', (el) => enterRecipe(planner.find((r) => String(r.id) === el.d
 on('recipeFavorite', async (el) => {
   shown.favorite = !shown.favorite;
   await api(`recipes/${shown.id}/favorite`, shown.favorite ? 'PUT' : 'DELETE');
-  el.classList.toggle('on', shown.favorite);
-  el.setAttribute('aria-pressed', shown.favorite);
-  el.innerHTML = String(icon(shown.favorite ? 'star' : 'starOutline'));
+  el.outerHTML = String(favoriteButton('recipeFavorite', shown.favorite));
   toast(shown.favorite ? 'Zu den Favoriten hinzugefügt' : 'Aus den Favoriten entfernt');
 });
 
@@ -191,6 +188,7 @@ function recipeEditor() {
     <div class="values" id="rv"></div>
     <p class="err" id="rm" role="status"></p>
     <div class="actions sticky">
+      ${d.id ? html`<button class="btn danger" data-act="deleteRecipe">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="${d.id ? 'cancelRecipeEdit' : 'closeDialog'}">Abbrechen</button>
       <button class="btn" data-act="saveRecipe">Speichern</button>
     </div>`);

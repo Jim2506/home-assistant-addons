@@ -337,7 +337,7 @@ def test_remove_planned_meal_and_undo(open_page, client):
 def test_week_navigation_back_to_this_week(open_page):
     pg = open_page()
     pg.click("nav >> text=Planer")
-    expect(pg.locator(".wk-label small")).to_have_text("Diese Woche")
+    expect(pg.locator(".period-pick b")).to_have_text("Diese Woche")
     pg.click("[aria-label='Nächste Woche']")
     expect(pg.locator(".day.today")).to_have_count(0)
     pg.click("text=Zu dieser Woche")
@@ -708,13 +708,13 @@ def test_delete_recipe_from_editor(open_page, client):
     expect(pg.locator(".card .ph")).to_have_text("L")  # no picture: first letter
     pg.locator(".card").click()
     pg.click("dialog [aria-label=Bearbeiten]")
-    pg.click("dialog >> text=Rezept löschen")
+    pg.click("#dlg .actions >> text=Löschen")
     expect(pg.locator("#ask p")).to_contain_text("„Linsensuppe“ löschen?")
     pg.click("#ask button >> text=Abbrechen")
     pg.click("dialog >> text=Abbrechen")  # editor back to the recipe
     expect(pg.locator("dialog h3")).to_have_text("Linsensuppe")
     pg.click("dialog [aria-label=Bearbeiten]")
-    pg.click("dialog >> text=Rezept löschen")
+    pg.click("#dlg .actions >> text=Löschen")
     pg.click("#ask button >> text=Löschen")
     expect(pg.locator("#toast")).to_have_text("Rezept gelöscht")
     expect(pg.locator("#dlg")).not_to_be_visible()
@@ -784,21 +784,21 @@ def test_sort_and_filter_a_collection(open_page, client):
     titles = pg.locator(".card b")
     expect(titles).to_have_text([re.compile("^Bowl"), re.compile("^Auflauf"), re.compile("^Curry")])  # newest first
 
-    pg.select_option(".sortbar select", "az")
+    pg.select_option("[aria-label=Sortierung]", "az")
     expect(titles).to_have_text([re.compile("^Auflauf"), re.compile("^Bowl"), re.compile("^Curry")])
-    pg.select_option(".sortbar select", "rating")
+    pg.select_option("[aria-label=Sortierung]", "rating")
     expect(titles).to_have_text([re.compile("^Bowl"), re.compile("^Curry"), re.compile("^Auflauf")])
-    pg.select_option(".sortbar select", "long")
+    pg.select_option("[aria-label=Sortierung]", "long")
     expect(titles).to_have_text([re.compile("^Auflauf"), re.compile("^Curry"), re.compile("^Bowl")])
     expect(pg.locator(".card small")).to_have_text(["vor 3 Wochen gekocht", re.compile("vor 2 Tagen gekocht"), re.compile("noch nie gekocht")])
-    pg.select_option(".sortbar select", "cooked")
+    pg.select_option("[aria-label=Sortierung]", "cooked")
     expect(titles).to_have_text([re.compile("^Curry"), re.compile("^Auflauf"), re.compile("^Bowl")])
 
     pg.click("text=Ab 4 Sternen")
     expect(titles).to_have_text([re.compile("^Bowl")])
     pg.reload()  # remembered on this device
     pg.locator(".tile", has_text="Mittag").click()
-    expect(pg.locator(".sortbar select")).to_have_value("cooked")
+    expect(pg.locator("[aria-label=Sortierung]")).to_have_value("cooked")
     expect(titles).to_have_count(1)
 
 
@@ -1055,7 +1055,7 @@ def test_fill_the_week_and_swap_a_day(open_page, client):
     pg.click("#dlg .actions >> text=Füllen")
     expect(pg.locator(".card.meal")).to_have_count(3)
     pasta = pg.locator(".card.meal", has_text=re.compile("Spaghetti|Penne"))
-    first = pasta.locator("b").inner_text()
+    first = pasta.locator(".title").inner_text()
     pasta.locator("[data-act='mealMenu']").click()
     pg.click("dialog >> text=Anderes Rezept")
     expect(pg.locator("dialog h3")).to_have_text("Penne all'arrabbiata" if first.startswith("Spaghetti") else "Spaghetti Carbonara")
@@ -1089,7 +1089,7 @@ def test_planned_kcal_per_day_and_the_product_on_the_list(open_page, client):
     client.post("/api/shopping/recipes", json={"plan_id": pid_plan})
     pg = open_page()
     pg.click("nav >> text=Planer")
-    expect(pg.locator(".day.today .day-kcal")).to_have_text(re.compile(r"mind\. \d"))
+    expect(pg.locator(".day.today .section-hd small")).to_have_text(re.compile(r"mind\. \d"))
     pg.click("nav >> text=Einkaufsliste")
     expect(row(pg, "Sahne").locator(".product-name")).to_have_text("Weihenstephan Schlagsahne 30 %")
     expect(row(pg, "Kartoffeln").locator(".product-name")).to_have_count(0)
@@ -1139,9 +1139,9 @@ def test_tags_and_preparation_hints(open_page, client):
     expect(pg.locator("#ri li").first).to_have_text("500 g Kartoffeln festkochend, gewürfelt")
     pg.click("dialog [aria-label=Schließen]")
 
-    pg.click(".sortbar >> text=schnell")
+    pg.click("[aria-label='Sortieren und filtern'] >> text=schnell")
     expect(pg.locator(".card b")).to_have_text([re.compile("^Salat")])
-    pg.click(".sortbar >> text=schnell")
+    pg.click("[aria-label='Sortieren und filtern'] >> text=schnell")
     expect(pg.locator(".card")).to_have_count(2)
     pg.click("[aria-label=Zurück]")
     pg.fill("#q", "vegetar")
@@ -1521,7 +1521,7 @@ def test_scan_a_product_and_link_it(open_page, client, monkeypatch):
         "kcal": 137, "protein": 10.5, "carbs": 4.1, "fat": 8.4, "saturated_fat": 5.6, "sugar": 4, "fiber": None, "salt": 0.85})
     pg = open_page()
     more(pg, "Produkte und Nährwerte")
-    expect(pg.locator(".empty")).to_contain_text("Noch keine Produkte")
+    expect(pg.locator(".empty")).to_contain_text("Noch keine eigenen Produkte")
     pg.click("text=Produkt scannen")
     pg.fill("#se", "4006040000005")
     pg.click("dialog >> text=Suchen")
@@ -1639,7 +1639,7 @@ def test_plan_entry_without_recipe_when_there_are_no_recipes(open_page):
     pg = open_page()
     pg.click("nav >> text=Planer")
     pg.locator("[data-act=planDialog]").first.click()
-    expect(pg.locator("dialog [data-free='']")).to_be_disabled()
+    expect(pg.locator("dialog [data-act=planMode][data-value=recipe]")).to_be_disabled()
     pg.fill("#pt", "Restaurant")
     pg.click("dialog button >> text=Einplanen")
     expect(pg.locator(".card.free")).to_contain_text("Restaurant")
@@ -1673,7 +1673,7 @@ def test_mark_ingredients_in_the_freezer(open_page, client):
 def test_gegessen_in_the_planner_and_the_cooking_mode(open_page, client, monkeypatch):
     from test_tracker import FakeTracker
     fake = FakeTracker()
-    monkeypatch.setattr(state, "TRACKER", fake)
+    monkeypatch.setattr(state, "tracker", fake)
     rid = seed_recipe(client, "Lasagne")
     db.q("UPDATE recipes SET facts=? WHERE id=?", '{"nutrition": {"kcal": 650, "protein": 32, "carbs": 55, "fat": 30}}', rid)
     today = date.today().isoformat()
@@ -1704,7 +1704,7 @@ def test_gegessen_in_the_planner_and_the_cooking_mode(open_page, client, monkeyp
     assert [(e["name"], e["kcal"]) for e in fake.eaten.values()] == [("Essen bei Oma", 900)]
 
     # The cooking mode records a portion for today at its last step.
-    pg.locator(".card.meal", has_text="Lasagne").locator("b").click()
+    pg.locator(".card.meal", has_text="Lasagne").locator(".title").click()
     pg.click("dialog >> text=Kochmodus")
     pg.click("dialog button >> text=Gegessen")
     expect(pg.locator("#toast")).to_contain_text("Lasagne: 1 Portion im Ernährungstagebuch")
@@ -1718,7 +1718,7 @@ def test_without_the_ernaehrungstagebuch_there_is_no_gegessen(open_page, client)
     pg.click("nav >> text=Planer")
     expect(pg.locator(".card.meal")).to_have_count(1)
     expect(pg.locator(".chip.eaten")).to_have_count(0)
-    pg.locator(".card.meal b").click()
+    pg.locator(".card.meal .title").click()
     pg.click("dialog >> text=Kochmodus")
     expect(pg.locator("dialog button", has_text="Fertig")).to_be_visible()
     expect(pg.locator("dialog button", has_text="Gegessen")).to_have_count(0)
@@ -1888,7 +1888,7 @@ def test_the_back_gesture_closes_sheets_and_subpages(open_page, client):
     pg.click(".tile >> text=Abends")
     pg.locator(".card", has_text="Suppe").click()
     pg.click("dialog [aria-label=Bearbeiten]")
-    pg.click("dialog >> text=Rezept löschen")
+    pg.click("#dlg .actions >> text=Löschen")
     expect(pg.locator("#ask")).to_be_visible()
     pg.go_back()
     expect(pg.locator("#ask")).to_be_hidden()
@@ -1911,8 +1911,7 @@ def test_cards_open_by_keyboard(open_page, client):
     layers_open(pg, 1)
     pg.click("nav >> text=Planer")
     card = pg.locator(".card.meal", has_text="Suppe")
-    expect(card).to_have_attribute("role", "button")
-    card.focus()
+    card.locator(".title").focus()  # a real button now, the card itself is no stop (decision 0083)
     pg.keyboard.press("Enter")
     expect(pg.locator("#dlg[open] h3")).to_have_text("Suppe")
     expect(pg.locator("#md")).to_have_count(0)  # the recipe, not the menu
@@ -1975,7 +1974,12 @@ def check_table(js, module, fn, cases):
 
 def test_js_amounts_and_formatting(js):
     check_table(js, "format.js", "parseAmount", [
-        ("1,5", 1.5), ("1.5", 1.5), ("1/2", 0.5), ("1 / 4", 0.25), (" 3 ", 3), ("", None), ("2 Stück", "NaN")])
+        ("1,5", 1.5), ("1.5", 1.5), ("1/2", 0.5), ("1 / 4", 0.25), (" 3 ", 3), ("", None), ("2 Stück", "NaN"), ("1.500", 1500)])
+    check_table(js, "format.js", "decimal", [  # every number field of both apps (decision 0084)
+        ("1,5", 1.5), ("1.5", 1.5), (" 3 ", 3), ("0,25", 0.25), (",5", 0.5), ("", None), ("  ", None), (None, None), (12, 12),
+        ("1.500", 1500), ("12.345", 12345), ("1.234.567", 1234567), ("12.345,6", 12345.6), ("-1.500", -1500),
+        ("1.50", 1.5), ("1.5000", 1.5), ("0.500", 0.5), ("1,500", 1.5),  # not a thousands separator: a decimal point
+        ("1/2", "NaN"), ("viel", "NaN"), ("1.2.3", "NaN"), ("1,5,0", "NaN")])
     check_table(js, "format.js", "fmt", [
         (1500, "g", "1,5 kg"), (999, "g", "999 g"), (2500, "ml", "2,5 l"), (None, "g", "n.B."), (0.25, "TL", "0,3 TL"), (3, None, "3")])
     check_table(js, "format.js", "minutes", [(75, "1 Std. 15 Min."), (60, "1 Std."), (45, "45 Min."), (0, "0 Min.")])
@@ -1991,6 +1995,15 @@ def test_js_planned_kcal_of_a_day_and_the_product_in_the_shared_list(js):
         ([{**item, "product": {"name": "Frischkäse light", "brand": "Exquisa"}}],
          "Einkaufsliste\n\nKühlregal\n• Frischkäse – 200 g · Exquisa Frischkäse light"),
         ([{**item, "product": None}], "Einkaufsliste\n\nKühlregal\n• Frischkäse – 200 g")])
+
+
+def test_js_the_week_in_words_and_names_compared(js):
+    """Decision 0083: the planner's week as in the tracker's day; nameKey as the server's name_key (0063)."""
+    check_table(js, "views/planner.js", "weekWord", [
+        ("2026-12-21", "2026-12-21", "Diese Woche"), ("2026-12-28", "2026-12-21", "Nächste Woche"),
+        ("2026-12-14", "2026-12-21", "Vorige Woche"), ("2027-01-11", "2026-12-21", "In 3 Wochen"),
+        ("2026-11-30", "2026-12-21", "Vor 3 Wochen"), ("2026-03-30", "2026-03-23", "Nächste Woche")])  # over the DST change
+    check_table(js, "format.js", "nameKey", [("  Weißwein ", "weisswein"), ("WEISSWEIN", "weisswein"), (None, "")])
 
 
 def test_js_timers_of_other_devices_are_merged(js):

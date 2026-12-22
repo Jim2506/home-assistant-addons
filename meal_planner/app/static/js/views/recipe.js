@@ -1,7 +1,7 @@
 // Recipe dialogs: detail view, planning, editor (decision 0009) and import.
 import { api } from '../api.js';
-import { $, ask, closeDialog, on, once, openDialog, render, state, toast } from '../core.js';
-import { addDays, fmt, html, iso, minutes, monday, num, parseAmount, placeholder, totalMinutes } from '../format.js';
+import { $, ask, choose, closeDialog, on, once, openDialog, render, segmented, state, toast } from '../core.js';
+import { SLOTS, addDays, decimal, fmt, html, iso, minutes, monday, nameKey, num, parseAmount, placeholder, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { defaultServings, household, householdNow, shares } from '../household.js';
 import { importEvents, trackImport } from '../imports.js';
@@ -27,7 +27,7 @@ const hints = (i) => [i.note, i.prep].filter(Boolean).join(', ');
 const ingredientList = (r, servings) => {
   const factor = servings && r.servings ? servings / r.servings : 1;
   return r.ingredients.map((i, n) => html`
-    <li class="linkable" data-act="ingredientProduct" data-enter="ingredientProduct" data-index="${n}" tabindex="0"
+    <li class="linkable" data-act="ingredientProduct" data-enter="ingredientProduct" data-index="${n}" role="button" tabindex="0"
       title="Produkt wählen"><span class="amt">${i.amount == null ? '' : fmt(i.amount * factor, i.unit)}</span>
       <span>${i.name}${hints(i) ? html` <small>${hints(i)}</small>` : ''}${i.product ? html`
         <span class="product-name">${icon('product')}${i.product.brand ? `${i.product.brand} ` : ''}${i.product.name}</span>` : ''}</span></li>`);
@@ -47,12 +47,13 @@ export async function showRecipe(id, servings, view = servings) {
   shown = { r, servings: view || defaultServings(r), planned: servings }; // the recipe's servings (decision 0078)
   const source = /^https?:\/\//.test(r.source_url || '')
     ? html`<a class="chip" href="${r.source_url}" target="_blank" rel="noopener">${icon('external')}Original</a>` : '';
+  // ✕ and edit on top, as in the tracker's recipe (decision 0083); they stay in reach while the sheet scrolls.
   openDialog(html`
-    <div class="hero">
-      ${r.thumbnail ? html`<img src="${r.thumbnail}" alt="">` : placeholder(r.title, 'ph big')}
+    <div class="sheet-top">
       <button class="icon-btn over" data-act="closeDialog" title="Schließen" aria-label="Schließen">${icon('close')}</button>
-      <button class="icon-btn over right" data-act="editRecipe" data-id="${r.id}" title="Bearbeiten" aria-label="Bearbeiten">${icon('edit')}</button>
+      <button class="icon-btn over" data-act="editRecipe" data-id="${r.id}" title="Bearbeiten" aria-label="Bearbeiten">${icon('edit')}</button>
     </div>
+    <div class="hero">${r.thumbnail ? html`<img src="${r.thumbnail}" alt="">` : placeholder(r.title, 'ph big')}</div>
     <h3 tabindex="-1" autofocus>${r.title}</h3>
     <div class="chips">
       <span class="chip stepper" role="group" aria-label="Portionen">
@@ -199,7 +200,8 @@ on('listRecipe', () => {
 // --- Planning: one or several days, optionally as meal prep (decisions 0028, 0078) -------------
 export const SEASONS = ['Frühling', 'Sommer', 'Herbst', 'Winter']; // the server's importer.SEASONS
 const PLAN_DAYS = 14;
-export const MEALS = ['Frühstück', 'Mittag', 'Abend']; // optional slot of a plan entry (decision 0030)
+// Optional slot of a plan entry (decision 0030), the words of the tracker's meals (shared SLOTS, decision 0083).
+export const MEALS = SLOTS.map(([, label]) => label);
 export const mealSelect = (id, selected = '') => html`
   <select id="${id}"><option value="">Egal</option>${MEALS.map((m) => html`<option ${m === selected ? html`selected` : ''}>${m}</option>`)}</select>`;
 const longDay = (d) => d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -215,11 +217,8 @@ export function planForm({ recipeId, servings, recipes, start = new Date(), day 
   const today = iso(new Date());
   openDialog(html`
     <h3>Einplanen</h3>
-    ${recipes ? html`<div class="chips" role="group" aria-label="Art des Eintrags">
-      <button class="chip ${free ? '' : 'on'}" data-act="planMode" data-free="" aria-pressed="${free ? 'false' : 'true'}"
-        ${recipes.length ? '' : html`disabled`}>${icon('food')}Rezept</button>
-      <button class="chip ${free ? 'on' : ''}" data-act="planMode" data-free="1" aria-pressed="${free ? 'true' : 'false'}">${icon('note')}Ohne Rezept</button>
-    </div>
+    ${recipes ? html`${segmented([{ value: 'recipe', label: 'Rezept', icon: 'food', disabled: !recipes.length }, { value: 'free', label: 'Ohne Rezept', icon: 'note' }],
+      { act: 'planMode', selected: free ? 'free' : 'recipe', label: 'Art des Eintrags' })}
     <label class="for-recipe" ${free ? html`hidden` : ''}>Rezept<select id="pr" data-change="planRecipeChanged">${recipes.map((r) => html`
       <option value="${r.id}" data-servings="${defaultServings(r)}" ${r.id === recipeId ? html`selected` : ''}>${r.title}</option>`)}</select></label>
     <label class="for-free" ${free ? '' : html`hidden`}>Was gibt es?<input id="pt" maxlength="100" placeholder="z. B. Essen bei Oma, Pizza bestellen"></label>` : ''}
@@ -235,7 +234,7 @@ export function planForm({ recipeId, servings, recipes, start = new Date(), day 
     </fieldset>
     <label class="row toggle" id="pm-row" hidden><input type="checkbox" id="pm" data-change="planHint">
       <span>Meal Prep<small>Einmal am ersten Tag kochen, an den anderen Tagen gibt es, was übrig bleibt. Eingekauft wird nur für den Kochtag.</small></span></label>
-    <p id="pe" class="err"></p>
+    <p id="pe" class="err" role="status"></p>
     <div class="actions">
       ${back || html`<button class="btn secondary" data-act="closeDialog">Abbrechen</button>`}
       <button class="btn" data-act="savePlan" data-id="${recipes ? '' : recipeId}" data-after="${after}">${icon('plan')}Einplanen</button>
@@ -287,11 +286,8 @@ on('planEnough', (el) => {
   planHint();
 });
 on('planMode', (el) => {
-  const free = !!el.dataset.free;
-  document.querySelectorAll('[data-act=planMode]').forEach((b) => {
-    b.classList.toggle('on', b === el);
-    b.setAttribute('aria-pressed', String(b === el));
-  });
+  const free = el.dataset.value === 'free';
+  choose(el);
   document.querySelectorAll('.for-recipe').forEach((x) => { x.hidden = free; });
   $('.for-free').hidden = !free;
   $('#pm-row').hidden = free || document.querySelectorAll('#pd input:checked').length < 2;
@@ -351,7 +347,6 @@ on('deleteRecipe', async (el) => {
 let meta = null; // { units, categories } from the server
 const loadMeta = async () => (meta ||= await api('meta'));
 let known = new Map(); // ingredient name key -> its main category in the recipes
-const nameKey = (name) => name.trim().toLowerCase().replaceAll('ß', 'ss'); // the server's name_key (0063)
 let draft = null;
 
 // Tags the editor suggests (decisions 0076, 0077); they count only once ticked:
@@ -387,7 +382,7 @@ function ingredientRows() {
   return html`<div class="list">${draft.ingredients.map((i, n) => ingredientRow({
     n, image: i.product?.image, title: i.name, name: i.name, amount: i.amount, units, unit: i.unit || '', acts: ACTS,
     note: noteOf(i),
-    more: html`<details class="ing-more" ${i.open ? html`open` : ''}><summary>Sorte, Zubereitung, Kategorie</summary>
+    more: html`<details class="list ing-more" ${i.open ? html`open` : ''}><summary>Sorte, Zubereitung, Kategorie</summary>
       <input class="io" placeholder="Sorte, z. B. light" aria-label="Sorte oder Variante (für den Einkauf)" value="${i.note}">
       <input class="ip" placeholder="Zubereitung, z. B. gewürfelt" aria-label="Zubereitung" value="${i.prep}">
       <select class="ic" aria-label="Kategorie" data-change="ingredientEdited" data-i="${n}">${option('', 'Kategorie automatisch', i.category || '')}${meta.categories.map((c) => option(c, c, i.category || ''))}</select>
@@ -450,9 +445,9 @@ function showEditor() {
     <div class="two">${numberField('eft', 'Arbeitszeit (Min.)')}${numberField('efc', 'Koch-/Backzeit (Min.)')}</div>
     <div class="two">${numberField('efk', 'kcal')}${numberField('efp', 'Eiweiß (g)')}</div>
     <div class="two">${numberField('efh', 'Kohlenhydrate (g)')}${numberField('eff', 'Fett (g)')}</div>
-    <p id="em" class="err"></p>
-    ${d.id ? html`<button class="btn danger" data-act="deleteRecipe" data-id="${d.id}" data-title="${d.title}">${icon('delete')}Rezept löschen</button>` : ''}
+    <p id="em" class="err" role="status"></p>
     <div class="actions sticky">
+      ${d.id ? html`<button class="btn danger" data-act="deleteRecipe" data-id="${d.id}" data-title="${d.title}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="${d.id ? 'showRecipe' : 'closeDialog'}" data-id="${d.id || ''}">Abbrechen</button>
       <button class="btn" data-act="saveRecipe">Speichern</button>
     </div>`);
@@ -605,9 +600,8 @@ async function savePhoto(id) {
 let editFacts = null;
 function readFacts() {
   const value = (fid) => {
-    const v = String(draft.factsRaw[fid] ?? '').trim().replace(',', '.');
-    if (!v) return null;
-    const x = Number(v);
+    const x = decimal(draft.factsRaw[fid]);
+    if (x === null) return null;
     return Number.isFinite(x) && x >= 0 ? Math.round(x) : NaN;
   };
   const times = { prep_minutes: value('eft'), cook_minutes: value('efc') };
@@ -718,7 +712,7 @@ async function importDialog(url = '') {
       <span id="iin" class="mut">z. B. eine Kochbuchseite</span>
     </div>
     <label>Sammlung${collectionPicker('k', collections.map((c) => c.name), currentCollection())}</label>
-    <p id="m"></p>
+    <p id="m" class="err" role="status"></p>
     <div class="actions">
       <button class="btn secondary" data-act="editRecipe">${icon('edit')}Manuell eingeben</button>
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>

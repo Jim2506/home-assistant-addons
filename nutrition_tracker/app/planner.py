@@ -38,7 +38,7 @@ def planner_out(r):
 
 def planner_call(method, path, **kwargs):
     try:
-        r = state.PLANNER.call(method, path, **kwargs)
+        r = state.planner.call(method, path, **kwargs)
     except link.Unavailable:
         raise HTTPException(502, "Der Essensplaner ist gerade nicht erreichbar.") from None
     if not r.ok:
@@ -63,7 +63,7 @@ def planner_plan(start, days):
     """The Essensplaner's plan entries with a recipe in [start, start + days) as [{id, day, recipe_id, title}]
     (decision 0075); None if it can't be asked. Checked like any outside input."""
     try:
-        r = state.PLANNER.call("GET", "/api/link/plan", params={"start": start.isoformat(), "days": days}, timeout=30)
+        r = state.planner.call("GET", "/api/link/plan", params={"start": start.isoformat(), "days": days}, timeout=30)
         data = r.json() if r.ok else None
     except (link.Unavailable, ValueError):
         return None

@@ -13,7 +13,7 @@ router = APIRouter()
 @router.get("/api/planner/recipes")
 def planner_recipes(text: Annotated[str, Query(alias="q", max_length=200)] = ""):
     """The Essensplaner's recipes with known kcal, by title; [] without the Essensplaner."""
-    if not state.PLANNER.available():
+    if not state.planner.available():
         return []
     words = [w.casefold() for w in text.split()]
     answer = planner_json("GET", "/api/link/recipes")
@@ -29,6 +29,6 @@ def planner_recipe_one(rid: int):
 @router.get("/planner/thumbs/{name}")
 def planner_thumb(name: Annotated[str, Path(pattern=link.PICTURE_NAME)]):
     """Pictures of the Essensplaner's recipes; always as a JPEG (decision 0082)."""
-    if (data := state.PLANNER.picture(name)) is None:
+    if (data := state.planner.picture(name)) is None:
         raise HTTPException(404, "Bild nicht gefunden")
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})

@@ -1,23 +1,20 @@
 // Products (decision 0034): the household's own products with their values per 100 g, linked to
 // recipe ingredients, so recipes count with the Frischkäse light that is really bought. Scanner and
-// product form are shared with the Ernährungstagebuch (js/product-form.js, decision 0076); this page
-// adds the links. Opened from the ⋮ menu; the recipe view opens the link dialog of an ingredient.
+// product form, and the page itself (decision 0083), are shared with the Ernährungstagebuch
+// (js/product-form.js, decision 0076); this app adds the links. Opened from the ⋮ menu; the recipe view opens
+// the link dialog of an ingredient.
 // "Zutaten ohne Produkt" (decision 0079) lists what isn't linked yet, the most used first; each opens the same
 // link dialog, which also offers the general food of that name (from the Ernährungstagebuch) and "Kein Produkt nötig".
 import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
-import { html } from '../format.js';
+import { html, nameKey } from '../format.js';
 import { trackerLinked } from '../eaten.js';
 import { icon } from '../icons.js';
-import { kcalText, productLabel, productThumb, scanDialog, setProductHooks } from '../product-form.js';
+import { kcalText, productLabel, productListPage, productThumb, scanDialog, setProductHooks } from '../product-form.js';
 
-let products = [];
-let filter = '';
 let unlinked = { missing: [], loose: [] };
 let allUnlinked = false; // "Alle zeigen" in "Zutaten ohne Produkt"
-let showGeneric = false; // the general foods are folded away unless asked for or filtered
 const UNLINKED_SHOWN = 8;
-const nameKey = (name) => name.trim().toLowerCase().replaceAll('ß', 'ss'); // the server's name_key (0063)
 // Set while the sheets are open for one ingredient of a recipe: the product found or saved is linked
 // to it, then after() shows the recipe again. null when opened from the products page.
 let target = null;
@@ -34,21 +31,18 @@ setProductHooks({
 // --- Products page ------------------------------------------------------------------------------
 registerView('prod', async () => {
   target = null;
-  const [list, tracker, open] = await Promise.all([api('products'), trackerLinked(), api('ingredients/unlinked')]);
-  products = list;
+  const [products, tracker, open] = await Promise.all([api('products'), trackerLinked(), api('ingredients/unlinked')]);
   unlinked = open;
-  return html`
-    <div class="hd"><button class="icon-btn" data-act="tab" data-tab="rec" title="Zurück" aria-label="Zurück">${icon('back')}</button><h2>Produkte</h2></div>
-    <p class="row mut">Eure Produkte mit den Nährwerten von der Packung. Mit einer Zutat verknüpft, rechnen die Rezepte mit diesen Werten statt mit allgemeinen Schätzungen.</p>
-    ${tracker ? html`<p class="notice">${icon('nutrition')}<span>Die Produkte liegen im Ernährungstagebuch: Änderungen hier gelten auch dort, und dort gescannte Produkte stehen hier zur Auswahl.</span></p>` : ''}
-    <div class="pad-actions">
-      <button class="btn" data-act="scanProduct">${icon('barcode')}Produkt scannen</button>
-      <button class="btn secondary" data-act="newProduct">${icon('plus')}Von Hand</button>
-    </div>
-    <div id="ul">${unlinkedRows()}</div>
-    ${products.length ? html`<h4>Eure Produkte</h4>` : ''}
-    ${products.length > 6 ? html`<div class="search">${icon('search')}<input enterkeyhint="search" id="pq" type="search" aria-label="Produkte filtern" placeholder="Produkte filtern …" value="${filter}" data-input="filterProducts"></div>` : ''}
-    <div id="pl">${productRows()}</div>`;
+  // The general foods come from the Ernährungstagebuch (decision 0079); one linked to an ingredient counts as own.
+  return productListPage({
+    products,
+    intro: 'Deine Produkte mit den Nährwerten von der Packung. Mit einer Zutat verknüpft, rechnen die Rezepte mit diesen Werten statt mit allgemeinen Schätzungen.',
+    top: tracker ? html`<p class="notice">${icon('nutrition')}<span>Die Produkte liegen im Ernährungstagebuch: Änderungen hier gelten auch dort, und dort gescannte Produkte stehen hier zur Auswahl.</span></p>` : '',
+    before: html`<div id="ul">${unlinkedRows()}</div>`,
+    note: (p) => `${kcalText(p)} · ${p.ingredients.length ? `für ${p.ingredients.join(', ')}` : 'mit keiner Zutat verknüpft'}`,
+    general: (p) => p.source === 'generic' && !p.ingredients.length,
+    empty: 'Noch keine eigenen Produkte. Scanne den Strichcode eines Produkts, das du oft kaufst, z. B. Frischkäse oder Hackfleisch.',
+  });
 }, 'rec');
 
 // "Zutaten ohne Produkt": the recipes count with general estimates for them until a product is linked.
@@ -73,39 +67,6 @@ on('unlinkedIngredient', (el) => ingredientProductDialog(el.dataset.name, null, 
   closeDialog();
   await render();
 }));
-
-const productRow = (p) => html`
-  <button class="row product" data-act="editProduct" data-id="${p.id}">
-    ${productThumb(p)}
-    <span>${productLabel(p)}
-      <small class="note">${kcalText(p)} · ${p.ingredients.length ? `für ${p.ingredients.join(', ')}` : 'mit keiner Zutat verknüpft'}</small></span>
-  </button>`;
-
-function productRows() {
-  if (!products.length) return html`<p class="empty">Noch keine Produkte. Scanne den Strichcode eines Produkts, das ihr oft kauft, z. B. Frischkäse oder Hackfleisch.</p>`;
-  const q = filter.trim().toLowerCase();
-  if (q) {
-    const shown = products.filter((p) => `${p.name} ${p.brand || ''}`.toLowerCase().includes(q));
-    return shown.length ? html`<div class="list">${shown.map(productRow)}</div>` : html`<p class="empty">Kein Produkt gefunden.</p>`;
-  }
-  // The Ernährungstagebuch's general foods (decision 0079): folded away, except those linked to an ingredient.
-  const folded = products.filter((p) => p.source === 'generic' && !p.ingredients.length);
-  const own = products.filter((p) => !folded.includes(p));
-  return html`
-    <div class="list">${own.map(productRow)}
-    ${folded.length ? html`<button class="row product" data-act="toggleGeneric" aria-expanded="${showGeneric}">${icon('food')}
-      <span>${showGeneric ? 'Allgemeine Lebensmittel' : `${folded.length} allgemeine Lebensmittel`}<small class="note">Ohne Strichcode, aus dem Ernährungstagebuch · Werte: Bundeslebensmittelschlüssel</small></span>${showGeneric ? '' : icon('next')}</button>
-      ${showGeneric ? folded.map(productRow) : ''}` : ''}</div>`;
-}
-on('toggleGeneric', () => {
-  showGeneric = !showGeneric;
-  $('#pl').innerHTML = String(productRows());
-});
-
-on('filterProducts', (el) => {
-  filter = el.value;
-  $('#pl').innerHTML = String(productRows());
-});
 
 // --- Linking ------------------------------------------------------------------------------------
 async function linkTo(product) {

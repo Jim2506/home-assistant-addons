@@ -14,7 +14,7 @@ for var in ("NUTRITION_TRACKER_URL", "SUPERVISOR_TOKEN"):  # no Ernährungstageb
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import batches, claude, config, db, importer, link, main, off, schema, state, timers, tracker_bridge  # noqa: E402
+from app import claude, config, db, importer, link, main, off, schema, state, timers  # noqa: E402
 
 REAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
 
@@ -75,11 +75,11 @@ def isolated(tmp_path, monkeypatch, request):
 
     monkeypatch.setattr(importer.requests, "get", no_network)
     monkeypatch.setattr(link.requests, "request", no_network)
-    monkeypatch.setattr(state, "TRACKER", link.Partner("meal_planner", "nutrition_tracker", 8100, "NUTRITION_TRACKER_URL"))
-    monkeypatch.setattr(state, "tracker_products", tracker_bridge.TrackerProducts())
+    monkeypatch.setattr(state, "tracker", link.Partner("meal_planner", "nutrition_tracker", 8100, "NUTRITION_TRACKER_URL"))
+    for name, service in state.services().items():  # no import, batch or cached product of another test
+        monkeypatch.setattr(state, name, service)
     monkeypatch.setattr(state, "move_failed", {"at": None})
     monkeypatch.setattr(state, "cook_timers", timers.CookTimers())  # no timer of another test on the pages
-    monkeypatch.setattr(state, "batches", batches.Batches())  # no batch result of another test
     monkeypatch.setattr(importer, "extract_recipe", no_network)
     monkeypatch.setattr(importer, "estimate_facts", no_network)
     monkeypatch.setattr(importer, "fetch_caption", no_network)

@@ -20,6 +20,8 @@
   color-scheme: light;
   /* App tokens derived from the theme */
   --tint: color-mix(in srgb, var(--primary-color) 14%, transparent);
+  /* Warning as text: the warning color alone is too light on a light card (review UX-16) */
+  --warning-text-color: color-mix(in srgb, var(--warning-color) 50%, var(--primary-text-color));
   --radius: var(--ha-card-border-radius, 12px);
   --font: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, Noto, -apple-system, system-ui, sans-serif));
   --nav-h: 64px;
@@ -90,6 +92,8 @@ button:disabled { opacity: .5; cursor: default; }
 }
 .icon-btn:hover, .icon-btn:focus-visible { background: var(--tint); }
 .icon-btn.on { color: var(--primary-color); background: var(--tint); }
+/* A card or row opened by keyboard (review FE-5) */
+[role=button]:focus-visible, .tile.new:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .actions .btn { flex: 1 1 auto; }
 
@@ -135,6 +139,20 @@ nav .on .pill { background: var(--tint); }
 .hd h2 { flex: 1; padding: 12px 8px; }
 .hd .icon-btn + h2 { padding-left: 0; }
 
+/* Section header in a page: title, a value at the end, "+" to add to the section (planner day, diary meal) */
+.section-hd { display: flex; align-items: center; gap: 8px; margin: 8px 4px 0 16px; min-height: var(--tap); }
+.section-hd h4 { flex: 1; min-width: 0; margin: 0; color: var(--primary-text-color); font-size: 15px; letter-spacing: 0; }
+.section-hd > small { text-align: right; }
+.section-hd > .icon-btn { color: var(--primary-color); }
+
+/* Day or week navigation (ui.js periodNav): ‹ the period with a date picker › */
+.periodnav { display: flex; align-items: center; justify-content: space-between; margin: 0 8px 4px; }
+.period { display: flex; flex-direction: column; align-items: center; }
+.period-pick { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--tap); padding: 0 8px; cursor: pointer; }
+.period-pick b { font-weight: 500; }
+.period-pick small { font-size: 12px; }
+.period-pick input { position: absolute; inset: 0; opacity: 0; margin: 0; padding: 0; cursor: pointer; }
+
 /* Lists and rows */
 .row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
 .row > span { flex: 1; min-width: 0; }
@@ -149,6 +167,20 @@ label.row { cursor: pointer; }
 .pending { display: inline-block; vertical-align: -3px; }
 .pending .i { width: 16px; height: 16px; }
 .empty { margin: 24px 16px; text-align: center; color: var(--secondary-text-color); }
+/* A card with content inside (summary of a day, a chart, a value) */
+.panel { margin: 8px 16px; padding: 12px 16px; background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: var(--radius); }
+/* A menu of pages and actions (ui.js menuRow): ⋮ "Mehr", Profil */
+.list.menu button.row { width: 100%; text-align: left; }
+.list.menu .row > .i { color: var(--primary-color); }
+.list.menu .row > .i:last-child { color: var(--secondary-text-color); }
+.list.menu .row span small { display: block; }
+/* Recipe cards: a picture, the title with a line under it */
+.card {
+  display: flex; align-items: center; gap: 12px; margin: 8px 16px; padding-right: 4px; overflow: hidden; cursor: pointer;
+  background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: var(--radius);
+}
+.card > img, .card > .ph { width: 72px; height: 72px; object-fit: cover; flex: none; align-self: stretch; }
+dialog .card { margin: 8px 0; }
 
 /* Action bar above the nav (ingredients page, shopping list input); hidden while empty */
 .bar:not(:empty) {
@@ -177,9 +209,29 @@ label.row { cursor: pointer; }
 a.chip, button.chip { color: var(--primary-color); }
 button.chip { margin-top: 6px; }
 .chip.on { background: var(--tint); border-color: transparent; color: var(--primary-color); }
+/* A row of chips under a header: filters, a choice of one (ui.js segmented), page actions */
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 16px 8px; }
+.chip-row .chip { margin: 0; }
+dialog .chip-row { margin: 12px 0 4px; }
+.panel + .chip-row { margin-top: 12px; }
+/* A chip with a checkbox inside: picked or not */
+label.chip.toggle { cursor: pointer; gap: 6px; padding: 0 12px 0 8px; font-size: 14px; color: var(--primary-text-color); margin: 0; }
+label.chip.toggle:has(input:checked) { background: var(--tint); border-color: transparent; color: var(--primary-color); }
+label.chip.toggle input { margin: 0; }
+/* − value + */
+.stepper { display: inline-flex; align-items: center; flex: none !important; }
+.stepper b { min-width: 24px; text-align: center; font-weight: 500; }
+.stepper .icon-btn { width: 36px; height: 36px; color: var(--primary-color); }
+.stepper .icon-btn:disabled { color: var(--disabled-text-color); }
+.stepper .icon-btn .i { width: 20px; height: 20px; }
+.chip.warn { color: var(--warning-text-color); border-color: color-mix(in srgb, var(--warning-color) 50%, transparent); padding-left: 12px; }
 
-/* Shopping list */
+/* Offline (decision 0041): a notice, the status line on top of a page (ui.js statusLine) */
 .off { display: flex; align-items: center; gap: 10px; margin: 8px 16px; padding: 10px 12px; border-radius: var(--radius); background: color-mix(in srgb, var(--warning-color) 18%, transparent); }
+.off.status { margin: 8px 16px 0; font-size: 14px; }
+.off.status.sending { background: var(--tint); }
+.off.status .i { width: 20px; height: 20px; }
+.offline-actions { margin: 8px 16px; }
 .row .note { display: block; color: var(--secondary-text-color); font-size: 13px; }
 
 /* Dialogs: recipe detail, editor, forms */
@@ -203,8 +255,15 @@ dialog::backdrop { background: var(--scrim-color); }
 dialog h4 { margin: 20px 0 6px; }
 dialog ul, dialog ol { padding-left: 22px; margin: 0; }
 dialog p { margin: 8px 0; }
-dialog label { display: block; margin-top: 8px; font-size: 13px; color: var(--secondary-text-color); }
-dialog label :is(input, select, textarea) { font-size: 16px; color: var(--primary-text-color); } /* below 16px iOS zooms in on focus */
+/* Fields with their label above, in a sheet or a form page */
+:is(dialog, .form-page) label { display: block; margin-top: 8px; font-size: 13px; color: var(--secondary-text-color); }
+:is(dialog, .form-page) label :is(input, select, textarea) { font-size: 16px; color: var(--primary-text-color); } /* below 16px iOS zooms in on focus */
+:is(dialog, .form-page) label .hint { display: block; margin-top: -2px; color: var(--warning-text-color); font-size: 12px; }
+/* The top of a sheet (ui.js sheetHeader): picture or back, title, buttons, ✕ */
+.dlg-hd { display: flex; align-items: center; gap: 12px; }
+.dlg-hd h3 { flex: 1; min-width: 0; margin: 0; }
+.dlg-hd > img, .dlg-hd > .ph { width: 48px; height: 48px; border-radius: 8px; object-fit: contain; flex: none; font-size: 20px; }
+.dlg-hd > img { background: var(--secondary-background-color); }
 /* Actions that stay visible at the bottom of a long dialog */
 .actions.sticky {
   /* flush with the sheet's lower edge, also over the system bar: offset and margin by the whole end padding */
@@ -224,7 +283,7 @@ dialog label.btn:not(.secondary) { color: var(--text-primary-color); } /* filled
 .notice { display: flex; align-items: center; gap: 10px; margin: 8px 16px; padding: 10px 12px; border-radius: var(--radius); background: var(--tint); }
 .notice .i { color: var(--primary-color); }
 a.btn { text-decoration: none; }
-dialog label.row.toggle { display: flex; align-items: flex-start; padding: 12px 0 0; margin: 4px 0 0; font-size: 16px; color: var(--primary-text-color); }
+:is(dialog, .form-page) label.row.toggle { display: flex; align-items: flex-start; padding: 12px 0 0; margin: 4px 0 0; font-size: 16px; color: var(--primary-text-color); }
 label.row.toggle small { display: block; }
 
 /* Snackbar above the navigation */
@@ -245,6 +304,11 @@ dialog .pad-actions { padding: 12px 0 4px; }
 dialog .list, dialog .search { margin: 8px 0; }
 button.row.product { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 .row.product small:not(.note) { color: var(--secondary-text-color); }
+/* The picture of a product in a row: 44 px like an ingredient's */
+.row.product > img, .row.product > .ph { width: 44px; height: 44px; border-radius: 8px; object-fit: contain; flex: none; font-size: 18px; }
+.row img { background: var(--secondary-background-color); }
+.input-row.portion { margin: 0; }
+.input-row.portion input:first-child { flex: 2; }
 #pimg > img, #pimg > .ph { display: grid; width: 96px; height: 96px; border-radius: 12px; object-fit: contain; background: var(--secondary-background-color); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
 .input-row { display: flex; gap: 8px; align-items: center; }
@@ -266,9 +330,12 @@ dialog label.btn.shot.done { border-color: var(--success-color, var(--primary-co
 .error-state p { color: var(--secondary-text-color); overflow-wrap: anywhere; }
 
 /* Touch targets of at least 44 px (decision 0048): small controls keep their look, an invisible
-   area around them takes the tap. Not on chips that hold buttons of their own. */
-:is(button.chip, label.chip.toggle, .stepper .icon-btn, h4 .icon-btn, .timer-row .icon-btn, .suggestion .btn) { position: relative; }
-:is(button.chip, label.chip.toggle, .stepper .icon-btn, h4 .icon-btn, .timer-row .icon-btn, .suggestion .btn)::after {
+   area around them takes the tap. Not on chips that hold buttons of their own;
+   .link and the small buttons in chips and rows too (review UX-16). */
+:is(button.chip, label.chip.toggle, .stepper .icon-btn, h4 .icon-btn, .timer-row .icon-btn, .suggestion .btn, .link,
+  .chip.removable .icon-btn, .row > button.q) { position: relative; }
+:is(button.chip, label.chip.toggle, .stepper .icon-btn, h4 .icon-btn, .timer-row .icon-btn, .suggestion .btn, .link,
+  .chip.removable .icon-btn, .row > button.q)::after {
   content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--tap)); height: max(100%, var(--tap));
   transform: translate(-50%, -50%);
 }
@@ -287,10 +354,15 @@ dialog :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; } /* a dialog start
 dialog .list > .row.ingredient { padding: 10px 12px; }
 .ing-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
-/* Floating button for the main action of a page ("+") */
+/* Floating button for the main "create" of a page (ui.js fab). Scrolling down moves it out of the way, so it
+   covers no row's values; scrolling up brings it back. The page gets room for it at the end. */
 .fab {
   position: fixed; right: 16px; bottom: calc(var(--nav-h) + var(--safe-bottom) + 16px); z-index: 4;
   display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 16px; cursor: pointer;
   background: var(--primary-color); color: var(--text-primary-color); box-shadow: 0 3px 8px var(--shadow-color);
+  transition: transform .2s, opacity .2s;
 }
 .fab .i { width: 26px; height: 26px; }
+.fab.away { transform: translateY(calc(100% + 32px)); opacity: 0; pointer-events: none; }
+.fab.away:focus-visible { transform: none; opacity: 1; pointer-events: auto; }
+#app:has(.fab) { padding-bottom: 72px; }
