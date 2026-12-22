@@ -6,7 +6,7 @@ import pytest
 
 from app import db
 from app.household import shares
-from app.routes.plan import GERMAN_DAYS
+from app.plan import GERMAN_DAYS
 
 DAY = (date.today() + timedelta(days=1)).isoformat()
 

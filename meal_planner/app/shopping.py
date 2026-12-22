@@ -4,6 +4,8 @@ The list is driven by shopping_recipes; see .docs/decisions/0007-per-recipe-shop
 """
 import json
 
+from fastapi import HTTPException
+
 from app import importer
 from app.db import q, run, tx
 from app.names import name_key
@@ -155,6 +157,156 @@ def remember_manual(c, name):
     """Count an item added by hand, for the "Häufig" suggestions."""
     run(c, "INSERT INTO manual_history(key,name,count) VALUES(?,?,1) "
            "ON CONFLICT(key) DO UPDATE SET count=count+1, name=excluded.name", name_key(name), name)
+
+
+# --- The list as the routes show and change it -------------------------------------------------
+
+def list_view(c):
+    """Recipes on the list plus visible items (categories in store-walk order, not alphabetical).
+    pantry: pantry staples the list recipes need but that were left off, as a reminder to check them.
+    frequent: items often added by hand that aren't on the list (decision 0030)."""
+    from app.nutrition import linked_products, product_label
+    recipes_on_list = run(
+        c,
+        "SELECT s.id,s.plan_id,s.recipe_id,s.servings,s.excluded,r.title,r.thumbnail,p.day FROM shopping_recipes s "
+        "JOIN recipes r ON r.id=s.recipe_id LEFT JOIN plan p ON p.id=s.plan_id "
+        "ORDER BY p.day IS NULL, p.day, s.id",
+    )
+    items = run(c, "SELECT id,name,amount,unit,category,category_pending,note,to_taste,checked,manual FROM shopping "
+                   "WHERE cleared=0")
+    staples = pantry_names(c)
+    history = run(c, "SELECT key,name FROM manual_history WHERE count>=? ORDER BY count DESC, name", FREQUENT_MIN)
+    on_list = {name_key(i["name"]) for i in items}
+    frequent = [h["name"] for h in history if h["key"] not in on_list][:FREQUENT_LIMIT]
+    items.sort(key=lambda i: (i["checked"], CAT_ORDER.get(i["category"], len(CAT_ORDER)), name_key(i["name"])))
+    reminder = {}
+    for r in recipes_on_list:
+        r["excluded"] = json.loads(r["excluded"] or "[]")
+        reminder.update((k, staples[k]) for k in r["excluded"] if k in staples)
+    linked = linked_products()  # the product to buy, shown under the item (decision 0066)
+    for i in items:
+        i["product"] = product_label(linked.get(name_key(i["name"])))
+    return {"recipes": recipes_on_list, "items": items,
+            "pantry": sorted(reminder.values(), key=str.casefold), "frequent": frequent}
+
+
+def list_plan_entry(c, plan_id, servings=None, excluded=None):
+    """Puts a plan entry's recipe on the list (once; a second time answers the first) → the list recipe's id."""
+    p = run(c, "SELECT id,recipe_id,servings,leftover_of,thaw FROM plan WHERE id=?", plan_id)
+    if not p:
+        raise HTTPException(404, "Planeintrag nicht gefunden")
+    if p[0]["leftover_of"]:
+        raise HTTPException(400, "Reste werden nicht eingekauft: das Rezept steht am Kochtag auf der Liste")
+    if p[0]["recipe_id"] is None:
+        raise HTTPException(400, "Ein Eintrag ohne Rezept hat nichts zum Einkaufen")
+    if existing := run(c, "SELECT id FROM shopping_recipes WHERE plan_id=?", plan_id):
+        return existing[0]["id"]
+    lid = run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(?,?,?,?)",
+              p[0]["id"], p[0]["recipe_id"], servings or p[0]["servings"],
+              excluded_json(c, p[0]["recipe_id"], excluded, p[0]["thaw"]))
+    rebuild_list(c)
+    return lid
+
+
+def list_recipe(c, recipe_id, servings=None, excluded=None):
+    """Puts a recipe on the list without plan entry (servings: default the household's or the recipe's) → its id."""
+    from app.household import default_servings
+    r = run(c, "SELECT servings FROM recipes WHERE id=?", recipe_id)
+    if not r:
+        raise HTTPException(404, "Rezept nicht gefunden")
+    lid = run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(NULL,?,?,?)",
+              recipe_id, servings or default_servings(r[0]["servings"]), excluded_json(c, recipe_id, excluded))
+    rebuild_list(c)
+    return lid
+
+
+def list_range(c, start, end):
+    """Puts all plan entries in [start, end) on the list that aren't on it yet, without their pantry staples.
+    Leftover entries are skipped: their cook day buys for them. → the new list recipes' ids."""
+    entries = run(c, "SELECT p.id,p.recipe_id,p.servings,p.thaw FROM plan p WHERE p.day>=? AND p.day<? "
+                     "AND p.recipe_id IS NOT NULL AND p.leftover_of IS NULL "
+                     "AND NOT EXISTS (SELECT 1 FROM shopping_recipes s WHERE s.plan_id=p.id)",
+                  start.isoformat(), end.isoformat())
+    ids = [run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(?,?,?,?)",
+               p["id"], p["recipe_id"], p["servings"], excluded_json(c, p["recipe_id"], None, p["thaw"]))
+           for p in entries]
+    rebuild_list(c)
+    return ids
+
+
+def change_list_recipe(c, lid, servings=None, excluded=None):
+    """Servings to buy and/or left-off ingredients for one recipe on the list; the plan entry keeps its own servings."""
+    row = run(c, "SELECT id,recipe_id FROM shopping_recipes WHERE id=?", lid)
+    if not row:
+        raise HTTPException(404, "Rezept ist nicht auf der Einkaufsliste")
+    if servings:
+        run(c, "UPDATE shopping_recipes SET servings=? WHERE id=?", servings, lid)
+    if excluded is not None:
+        run(c, "UPDATE shopping_recipes SET excluded=? WHERE id=?", excluded_json(c, row[0]["recipe_id"], excluded), lid)
+    rebuild_list(c)
+
+
+def set_pantry(c, name, have):
+    if have:
+        run(c, "INSERT OR REPLACE INTO pantry(key,name) VALUES(?,?)", name_key(name), name)
+    else:
+        run(c, "DELETE FROM pantry WHERE key=?", name_key(name))
+
+
+def remove_list_recipe(c, lid):
+    """Takes a recipe off the list → the removed recipe and the state of the derived items, for undo (restore)."""
+    gone = run(c, f"SELECT {LIST_RECIPE_COLUMNS} FROM shopping_recipes WHERE id=?", lid)
+    items = run(c, f"SELECT {ITEM_COLUMNS} FROM shopping WHERE manual=0 AND (checked=1 OR cleared=1)")
+    run(c, "DELETE FROM shopping_recipes WHERE id=?", lid)
+    rebuild_list(c)
+    return {"recipes": removed_recipes(gone), "items": items}
+
+
+def edit_item(c, name, category=None, quantity=None):
+    """Changes an item of the list, all its units (decision 0077). A category goes for the name everywhere (the
+    list, the recipes, what is learned). quantity (amount, unit) makes the item one added by hand with that
+    quantity; what the recipes ask for is hidden like a cleared item and comes back only if they ask for more later."""
+    from app import categories
+    key = name_key(name)
+    rows = [r for r in run(c, "SELECT id,name,amount,unit,category,note,checked,manual FROM shopping WHERE cleared=0")
+            if name_key(r["name"]) == key]
+    if not rows:
+        raise HTTPException(404, "Artikel ist nicht auf der Einkaufsliste")
+    lead = next((r for r in rows if not r["manual"]), rows[0])
+    if category:
+        categories.set_category(c, lead["name"], category)
+    if quantity is not None:
+        notes = ", ".join(dict.fromkeys(n for r in rows for n in (r["note"] or "").split(", ") if n)) or None
+        for r in rows:
+            if r["manual"]:
+                run(c, "DELETE FROM shopping WHERE id=?", r["id"])
+            else:
+                run(c, "UPDATE shopping SET cleared=1 WHERE id=?", r["id"])
+        run(c, "INSERT INTO shopping(name,amount,unit,category,note,checked,manual) VALUES(?,?,?,?,?,?,1)",
+            lead["name"], *quantity, category or lead["category"], notes, int(all(r["checked"] for r in rows)))
+
+
+def clear_checked(c):
+    """Manual checked items are deleted; derived ones are hidden (see rebuild_list)."""
+    run(c, "DELETE FROM shopping WHERE checked=1 AND manual=1")
+    run(c, "UPDATE shopping SET cleared=1 WHERE checked=1 AND manual=0")
+
+
+def clear_all(c):
+    """Empties the whole list: recipes and all items → what was removed, for undo (restore)."""
+    recipes = run(c, f"SELECT {LIST_RECIPE_COLUMNS} FROM shopping_recipes ORDER BY id")
+    items = run(c, f"SELECT {ITEM_COLUMNS} FROM shopping")
+    run(c, "DELETE FROM shopping_recipes")
+    run(c, "DELETE FROM shopping")
+    return {"recipes": removed_recipes(recipes), "items": items}
+
+
+def check_by_key(c, name, unit, checked):
+    """Case-insensitive name match, exact unit match → how many items changed (none is fine)."""
+    key = name_key(name)
+    ids = [r["id"] for r in run(c, "SELECT id,name FROM shopping WHERE unit IS ?", unit or None) if name_key(r["name"]) == key]
+    c.executemany("UPDATE shopping SET checked=? WHERE id=?", [(int(checked), i) for i in ids])
+    return len(ids)
 
 
 def merge_left_off(c, keys, target_key, target):

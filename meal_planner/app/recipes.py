@@ -85,3 +85,47 @@ def ingredient_list():
             categories.setdefault(key, Counter())[i.get("category") or "Sonstiges"] += 1
     return [{"name": names[k].most_common(1)[0][0], "recipes": len(recipes[k]),
              "category": categories[k].most_common(1)[0][0]} for k in names]
+
+
+def merge_ingredients(c, names, target):
+    """Renames all given ingredients (case ignored) to target in every recipe, e.g. "Knoblauchzehen" → "Knoblauch"
+    (decision 0016) → how many recipes changed.
+
+    The merged ingredients take the category most used for them and the target. A name that is the target
+    plus a variant ("Schmelzkäse light" → "Schmelzkäse") keeps the variant as note. Product links and the
+    shopping list's left-off names follow.
+    """
+    from app.shopping import merge_left_off, rebuild_list
+    keys = {name_key(n) for n in names}
+    target_key = name_key(target)
+    rows = recipe_ingredients(c)
+    affected = [i for _, ings in rows for i in ings if name_key(i.get("name")) in keys | {target_key}]
+    if not any((name_key(i["name"]) in keys) for i in affected):
+        raise HTTPException(404, "Zutat nicht gefunden")
+    category = Counter(i.get("category") or "Sonstiges" for i in affected).most_common(1)[0][0]
+    changed = 0
+    for rid, ings in rows:
+        hit = False
+        for i in ings:
+            name = (i.get("name") or "").strip()
+            if name_key(name) not in keys | {target_key}:
+                continue
+            if name_key(name).startswith(target_key + " ") and name_key(name) != target_key:
+                variant = " ".join(name.split()[len(target.split()):])  # casefold may change length
+                i["note"] = f"{variant}, {i['note']}" if i.get("note") else variant
+            i["name"], i["category"] = target, category
+            hit = True
+        if hit:
+            run(c, "UPDATE recipes SET ingredients=? WHERE id=?", json.dumps(ings, ensure_ascii=False), rid)
+            changed += 1
+    # A product linked to one of the merged names now belongs to the target (if it has none); the same
+    # for the links to the Ernährungstagebuch's products (decision 0042).
+    for table in ("ingredient_products", "tracker_products"):
+        if not run(c, f"SELECT 1 FROM {table} WHERE key=?", target_key):
+            linked = run(c, f"SELECT product_id FROM {table} WHERE key IN ({','.join('?' * len(keys))}) "
+                            "ORDER BY rowid LIMIT 1", *keys)
+            if linked:
+                run(c, f"INSERT INTO {table}(key,name,product_id) VALUES(?,?,?)", target_key, target, linked[0]["product_id"])
+    merge_left_off(c, keys - {target_key}, target_key, target)
+    rebuild_list(c)
+    return changed
