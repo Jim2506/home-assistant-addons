@@ -14,7 +14,7 @@ from datetime import datetime
 from app import claude, importer, nutrition, state, tidy
 from app.db import q, run, tx
 from app.jobs import FactsFiller, source_page
-from app.recipes import facts_json, known_ingredient_names, parse_recipe
+from app.recipes import facts_json, known_ingredient_names, parse_recipe, seasons_json
 
 log = logging.getLogger("meal_planner.batch")
 CHECK_S = 60  # how often the add-on asks whether a batch has ended
@@ -32,7 +32,7 @@ def facts_requests(ids):
     recipes = [r for r in map(recipe, ids) if r]
     requests, asked = [], []
     for r in recipes:
-        if r["facts"] is None:
+        if r["facts"] is None or r["seasons"] is None:
             requests.append(importer.batch_request(r["id"], importer.facts_request(r, source_page(r))))
             asked.append(r["id"])
     chunks = nutrition.estimate_batches(nutrition.missing_estimates(recipes))
@@ -45,10 +45,14 @@ def facts_apply(ids, context, results):
     for rid in context["facts"]:
         answer = results.get(claude.batch_id(importer.FACTS_TOOL, rid), RuntimeError("keine Antwort"))
         facts = None if isinstance(answer, Exception) else importer.facts_of(answer)
-        if isinstance(answer, Exception) or not facts:
+        seasons = None if isinstance(answer, Exception) else importer.seasons_of(answer)
+        if seasons is not None:
+            q("UPDATE recipes SET seasons=? WHERE id=? AND seasons IS NULL", seasons_json(seasons), rid)
+        if isinstance(answer, Exception) or (facts is None and seasons is None):
             errors.append(str(answer) if isinstance(answer, Exception) else "Das Modell hat keine Werte geliefert.")
             continue
-        q("UPDATE recipes SET facts=? WHERE id=? AND facts IS NULL", facts_json(facts), rid)  # an edit meanwhile wins
+        if facts:
+            q("UPDATE recipes SET facts=? WHERE id=? AND facts IS NULL", facts_json(facts), rid)  # an edit meanwhile wins
     for n, chunk in enumerate(context["values"]):
         answer = results.get(claude.batch_id(importer.ESTIMATE_TOOL, n), RuntimeError("keine Antwort"))
         if isinstance(answer, Exception):

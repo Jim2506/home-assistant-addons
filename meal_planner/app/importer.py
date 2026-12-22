@@ -43,6 +43,7 @@ CATEGORIES = [
     "Tiefkühl", "Sonstiges",
 ]
 UNITS = ["g", "kg", "ml", "l", "EL", "TL", "Stk.", "Prise", "Bund", "Dose", "Packung"]
+SEASONS = ["Frühling", "Sommer", "Herbst", "Winter"]  # meteorological: Mar-May, Jun-Aug, Sep-Nov, Dec-Feb (decision 0078)
 
 # Tool schema and system prompt are intentionally German: it steers the model
 # towards German output. See .docs/decisions/0002-language.md.
@@ -65,6 +66,11 @@ FACTS_PROPERTIES = {
         },
     },
     "nutrition_from_text": {"type": "boolean", "description": "true, wenn die Nährwerte im Text stehen; false, wenn geschätzt."},
+    "seasons": {"type": "array", "items": {"type": "string", "enum": SEASONS},
+                "description": "Jahreszeiten, in die das Gericht in Deutschland passt: nach saisonalen Zutaten (Kürbis: Herbst; "
+                               "Spargel, Bärlauch: Frühling; Erdbeeren, Zucchini, Grillen: Sommer) und nach Art des Gerichts "
+                               "(Eintopf, Gulasch, Plätzchen: Winter; Gazpacho, kalte Salate: Sommer). Alle vier, wenn es das "
+                               "ganze Jahr passt."},
 }
 FACTS_RULE = ("- Zeiten und Nährwerte: Stehen sie im Text, übernimm sie (times_from_text bzw. nutrition_from_text true; "
               "Nährwerte für das ganze Rezept durch die Portionen teilen). Sonst schätze sie realistisch aus Zutaten, Mengen, "
@@ -496,10 +502,10 @@ def tidy_answer(ingredients, answer):
 
 FACTS_TOOL = {
     "name": "save_facts",
-    "description": "Speichert Zeiten und Nährwerte des Rezepts. Immer genau einmal aufrufen.",
+    "description": "Speichert Zeiten, Nährwerte und Jahreszeiten des Rezepts. Immer genau einmal aufrufen.",
     "input_schema": {"type": "object", "properties": FACTS_PROPERTIES, "required": list(FACTS_PROPERTIES)},
 }
-FACTS_SYSTEM = f"""Du ermittelst für ein Kochrezept die Arbeitszeit, die Koch-/Backzeit und die Nährwerte pro Portion.
+FACTS_SYSTEM = f"""Du ermittelst für ein Kochrezept die Arbeitszeit, die Koch-/Backzeit, die Nährwerte pro Portion und die Jahreszeiten, in die es passt.
 Antworte ausschließlich mit genau einem Aufruf des Werkzeugs save_facts, ohne weiteren Text.
 Regeln:
 {FACTS_RULE}
@@ -528,6 +534,13 @@ def estimate_facts(recipe, page=None):
 
 def facts_request(recipe, page=None):
     return FACTS_SYSTEM, FACTS_TOOL, [{"type": "text", "text": facts_prompt(recipe, page)}], "Modell hat keine Werte geliefert"
+
+
+def seasons_of(d):
+    """The model's seasons (recipe or save_facts input) -> list in calendar order ([]: the whole year), or None
+    when it gave none (asked again later)."""
+    got = d.get("seasons") if isinstance(d, dict) else None
+    return [s for s in SEASONS if s in got] if isinstance(got, list) else None
 
 
 def facts_of(d):

@@ -132,6 +132,9 @@ MIGRATIONS = (
     ("shopping.category_pending, manual_history.category", lambda c: (
         ensure_column(c, "shopping", "category_pending", "category_pending TEXT"),
         ensure_column(c, "manual_history", "category", "category TEXT"))),
+    # The seasons a recipe fits as a JSON list ("Herbst", "Winter"; all four: the whole year), NULL = not determined
+    # yet; suggestions leave out what is out of season (decision 0078).
+    ("recipes.seasons", lambda c: ensure_column(c, "recipes", "seasons", "seasons TEXT")),
 )
 
 

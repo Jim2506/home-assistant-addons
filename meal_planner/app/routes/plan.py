@@ -7,14 +7,15 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app import ideas
 from app.db import q, run, tx
-from app.household import default_servings, household, set_household
-from app.models import HouseholdIn, PlanCopyIn, PlanFillIn, PlanIn, PlanMoveIn, PlanSwapIn, unique_names
+from app.household import default_servings, household, set_household, shares
+from app.models import HouseholdIn, PlanCopyIn, PlanFillIn, PlanIn, PlanMoreIn, PlanMoveIn, PlanSwapIn, unique_names
 from app.nutrition import known_values, with_nutrition
 from app.plan import insert_plan, plan_entries, set_thaw
 from app.recipes import parse_recipe
 from app.shopping import rebuild_list
 
 router = APIRouter()
+GERMAN_DAYS = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
 
 
 @router.get("/api/plan")
@@ -39,8 +40,9 @@ def with_kcal(entries):
 
 @router.post("/api/plan")
 def add_plan(b: PlanIn):
-    """Plan a recipe on one or several days. With meal_prep, the first day is the cook day with
-    the servings of all days; the others are leftover entries (not shopped for)."""
+    """Plan a recipe on one or several days, servings each (default: the recipe's). With meal_prep, servings are
+    cooked once on the first day; the household eats from them, and the other days are leftover entries with
+    what is left (not shopped for; decision 0078). A day with nothing left is refused."""
     days = sorted(set(b.days or ([b.day] if b.day else [])))
     if not days:
         raise HTTPException(400, "Mindestens einen Tag auswählen")
@@ -54,14 +56,18 @@ def add_plan(b: PlanIn):
         rec = run(c, "SELECT servings FROM recipes WHERE id=?", b.recipe_id)
         if not rec:
             raise HTTPException(404, "Rezept nicht gefunden")
-        per_day = b.servings or default_servings(c, rec[0]["servings"])
+        per_day = b.servings or default_servings(rec[0]["servings"])
         if b.leftover_of is not None:
             if len(days) > 1 or not run(c, "SELECT id FROM plan WHERE id=? AND leftover_of IS NULL", b.leftover_of):
                 raise HTTPException(400, "Kochtag für die Reste nicht gefunden")
             return {"id": (pid := insert_plan(c, days[0], b.recipe_id, per_day, b.leftover_of, b.meal)), "ids": [pid]}
         if b.meal_prep and len(days) > 1:
-            cook = insert_plan(c, days[0], b.recipe_id, per_day * len(days), meal=b.meal)
-            ids = [cook] + [insert_plan(c, d, b.recipe_id, per_day, cook, b.meal) for d in days[1:]]
+            split = shares(per_day, len(days), household(c))
+            if (empty := next((d for d, n in zip(days, split, strict=True) if not n), None)) is not None:
+                raise HTTPException(400, f"Für {GERMAN_DAYS[empty.weekday()]} bleibt nichts übrig: mehr Portionen kochen "
+                                         "oder weniger Tage wählen.")
+            cook = insert_plan(c, days[0], b.recipe_id, per_day, meal=b.meal)
+            ids = [cook] + [insert_plan(c, d, b.recipe_id, n, cook, b.meal) for d, n in zip(days[1:], split[1:], strict=True)]
         else:
             ids = [insert_plan(c, d, b.recipe_id, per_day, meal=b.meal) for d in days]
     return {"id": ids[0], "ids": ids}
@@ -111,8 +117,8 @@ def fill_choices():
 @router.post("/api/plan/fill")
 def fill_plan(b: PlanFillIn):
     """"Woche füllen" (decisions 0064, 0073): a suggestion on every free day from today on, the main
-    ingredient varying, from the chosen collections, in the chosen slot, with the given servings (else the
-    household's, decision 0074); collections and slot are kept for next time
+    ingredient varying, in season, from the chosen collections, in the chosen slot, with the given servings
+    (else the recipe's, decision 0078); collections and slot are kept for next time
     → {added, ids, empty} (ids for undo; empty: days no suggestion fitted)."""
     collections = list(dict.fromkeys(b.collections))
     with tx(immediate=True) as c:
@@ -168,6 +174,21 @@ def update_plan(pid: int, b: PlanMoveIn):
             run(c, "UPDATE plan SET servings=? WHERE id=?", b.servings, pid)
         if b.meal is not None:
             run(c, "UPDATE plan SET meal=? WHERE id=?", b.meal or None, pid)
+    return {"ok": True}
+
+
+@router.post("/api/plan/{pid}/more")
+def cook_more(pid: int, b: PlanMoreIn):
+    """"N Portionen fehlen" (decision 0078): cook more on the entry's cook day. A leftover day gets them too;
+    a cook day on the shopping list buys for them."""
+    with tx() as c:
+        if not (row := run(c, "SELECT recipe_id,leftover_of FROM plan WHERE id=?", pid)) or row[0]["recipe_id"] is None:
+            raise HTTPException(404, "Planeintrag nicht gefunden")
+        cook = row[0]["leftover_of"] or pid
+        run(c, "UPDATE plan SET servings=min(100,servings+?) WHERE id IN (?,?)", b.servings, cook, pid)
+        if run(c, "SELECT id FROM shopping_recipes WHERE plan_id=?", cook):
+            run(c, "UPDATE shopping_recipes SET servings=min(100,servings+?) WHERE plan_id=?", b.servings, cook)
+            rebuild_list(c)
     return {"ok": True}
 
 

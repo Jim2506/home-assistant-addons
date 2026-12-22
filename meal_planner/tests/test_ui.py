@@ -234,7 +234,7 @@ def test_plan_recipe_from_collection(open_page, client):
     expect(pg.locator("#pm-row")).to_be_hidden()  # meal prep needs two days
     pg.fill("#ps", "2")
     pg.click("dialog button >> text=Einplanen")
-    expect(pg.locator("dialog p")).to_contain_text("Eingeplant für")
+    expect(pg.locator("dialog p:not([id])")).to_contain_text("Eingeplant für")
     assert [(p["day"], p["servings"]) for p in client.get(f"/api/plan?start={tomorrow.isoformat()}").json()] \
         == [(tomorrow.isoformat(), 2)]
 
@@ -896,11 +896,12 @@ def test_meal_prep_from_the_recipe(open_page, client):
     pg.locator("#pd input").first.uncheck()
     for d in days:
         pg.check(f"#pd input[value='{d.isoformat()}']")
-    pg.fill("#ps", "2")
+    pg.fill("#ps", "6")
     pg.check("#pm")
+    expect(pg.locator("#ph")).to_contain_text("Aufgeteilt: Mo 2 · Di 2 · Mi 2")  # no household: shared out evenly
     pg.click("dialog button >> text=Einplanen")
-    expect(pg.locator("dialog p")).to_contain_text("Eingeplant an 3 Tagen ab")
-    expect(pg.locator("dialog p")).to_contain_text("(Meal Prep)")
+    expect(pg.locator("dialog p:not([id])")).to_contain_text("Eingeplant an 3 Tagen ab")
+    expect(pg.locator("dialog p:not([id])")).to_contain_text("(Meal Prep)")
     pg.click("dialog >> text=Zum Planer")
 
     meals = pg.locator(".card.meal")
@@ -977,8 +978,8 @@ def test_what_can_i_cook_with_what_is_at_home(open_page, client):
 
 
 def test_fill_the_week_from_one_collection_for_lunch(open_page, client):
-    """Decisions 0073, 0074: the household size comes from the ⋮ menu; the sheet's choices go into the plan
-    and come back next time."""
+    """Decisions 0073, 0074, 0078: the household size comes from the ⋮ menu; the sheet's choices go into the plan
+    and come back next time; the recipes' servings are planned, and the planner says what is missing."""
     client.post("/api/collections", json={"name": "Mittag"})
     seed_recipe(client, "Tomatensuppe", collection="Mittag", ingredients=ings(("Tomaten", 800, "g", "Obst & Gemüse")))
     seed_recipe(client, "Linseneintopf", collection="Mittag", ingredients=ings(("Linsen", 300, "g", "Nudeln, Reis & Getreide")))
@@ -992,25 +993,25 @@ def test_fill_the_week_from_one_collection_for_lunch(open_page, client):
     expect(pg.locator("#dlg")).to_be_hidden()
     pg.click(".tile >> text=Mittag")
     pg.click(".card >> text=Tomatensuppe")
-    expect(pg.locator("#rs")).to_have_text("3 Portionen")  # the recipe makes 2
+    expect(pg.locator("#rs")).to_have_text("2 Portionen")  # the recipe's, whatever the household
     pg.click("#dlg [aria-label=Schließen]")
     expect(pg.locator("#dlg")).to_be_hidden()
     pg.click("nav >> text=Planer")
     pg.click("[aria-label='Nächste Woche']")
     pg.click("text=Woche füllen")
-    expect(pg.locator("#fwp")).to_have_value("3")
+    expect(pg.locator("#fwp")).to_have_value("")
     pg.click("#fwc >> text=Mittag")
     pg.select_option("#fwm", "Mittag")
     pg.click("#dlg .actions >> text=Füllen")
     expect(pg.locator("#toast")).to_contain_text("2 Gerichte eingeplant")
     cards = pg.locator(".card.meal")
     expect(cards).to_have_count(2)
-    expect(cards.first).to_contain_text("Mittag · 3 Portionen")
+    expect(cards.first).to_contain_text("Mittag · 2 Portionen")
+    expect(cards.first.locator(".chip.warn")).to_have_text("1 Portion fehlt")
     expect(pg.locator(".card.meal", has_text="Käsekuchen")).to_have_count(0)
     pg.click("text=Woche füllen")
     expect(pg.locator("#fwc input[value=Mittag]")).to_be_checked()
     expect(pg.locator("#fwm")).to_have_value("Mittag")
-    expect(pg.locator("#fwp")).to_have_value("3")
 
 
 def test_fill_the_week_and_swap_a_day(open_page, client):
@@ -1454,7 +1455,7 @@ def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch
     from app import importer
     for title in ("Suppe", "Salat"):
         seed_recipe(client, title)
-    monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {"prep_minutes": 10, "cook_minutes": 0})
+    monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {"prep_minutes": 10, "cook_minutes": 0, "seasons": []})
     monkeypatch.setattr(importer, "estimate_ingredients", lambda items: {
         i["name"].casefold(): {"name": i["name"], "kcal": 80, "protein": 2, "carbs": 15, "fat": 1, "unit_grams": {}} for i in items})
     pg = open_page()
@@ -1462,10 +1463,10 @@ def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch
     expect(dot).to_be_visible()  # a hint waits in the ⋮ menu (decision 0072)
     pg.click("[aria-label=Mehr]")
     expect(dot).to_be_hidden()
-    expect(pg.locator("#dlg .hint")).to_contain_text("2 Rezepte ohne vollständige Zeiten und Nährwerte")
+    expect(pg.locator("#dlg .hint")).to_contain_text("2 Rezepte ohne vollständige Zeiten, Nährwerte oder Saison")
     pg.click("#dlg .hint >> text=Ermitteln")
     pg.click("#dlg .actions >> text=Jetzt")
-    expect(pg.locator("#toast")).to_contain_text("Zeiten und Nährwerte für 2 Rezepte ermittelt.", timeout=10000)
+    expect(pg.locator("#toast")).to_contain_text("Zeiten, Nährwerte und Saison für 2 Rezepte ermittelt.", timeout=10000)
     expect(pg.locator("#factsfill")).to_be_empty()
     assert all(r["facts"]["prep_minutes"] == 10 for r in client.get("/api/recipes").json())
 
@@ -1473,7 +1474,7 @@ def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch
     pg.reload()
     expect(dot).to_be_visible()  # a new recipe without values is a new hint
     pg.click("[aria-label=Mehr]")
-    expect(pg.locator("#dlg .hint")).to_contain_text("1 Rezept ohne vollständige Zeiten und Nährwerte")
+    expect(pg.locator("#dlg .hint")).to_contain_text("1 Rezept ohne vollständige Zeiten, Nährwerte oder Saison")
     pg.click("#dlg >> text=Schließen")
     expect(pg.locator("#dlg")).to_be_hidden()
     pg.wait_for_timeout(300)  # the dialog's history entry goes first
@@ -2095,7 +2096,7 @@ def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatc
     monkeypatch.setattr(claude, "submit_batch", lambda requests: "msgbatch_1")
     monkeypatch.setattr(claude, "batch_status", lambda bid: "ended")
     monkeypatch.setattr(claude, "batch_results", lambda bid, missing: {
-        f"save_facts-{rid}": {"prep_minutes": 10, "cook_minutes": 5},
+        f"save_facts-{rid}": {"prep_minutes": 10, "cook_minutes": 5, "seasons": []},
         "save_values-0": {"ingredients": [{"name": n, "kcal": 80, "grams_per_unit": []} for n in ("Kartoffeln", "Sahne")]}})
     pg = open_page()
     expect(pg.locator("#more-dot")).to_be_visible()  # the hint has arrived
@@ -2103,10 +2104,10 @@ def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatc
     pg.click("#dlg .hint >> text=Ermitteln")
     expect(pg.locator("#dlg")).to_contain_text("Im Batch kostet es die Hälfte.")
     pg.click("#dlg .actions >> text=Im Batch")
-    expect(pg.locator("#factsfill")).to_contain_text("Zeiten und Nährwerte für 1 Rezept im Batch angefragt")
+    expect(pg.locator("#factsfill")).to_contain_text("Zeiten, Nährwerte und Saison für 1 Rezept im Batch angefragt")
     state.batches.check()  # the add-on looks every minute
     pg.reload()  # a page that didn't see it end still announces it, once (decision 0075)
-    expect(pg.locator("#toast")).to_contain_text("Zeiten und Nährwerte für 1 Rezept ermittelt.")
+    expect(pg.locator("#toast")).to_contain_text("Zeiten, Nährwerte und Saison für 1 Rezept ermittelt.")
     expect(pg.locator("#factsfill")).to_be_empty()
     assert client.get(f"/api/recipes/{rid}").json()["facts"]["prep_minutes"] == 10
     pg.reload()
@@ -2258,6 +2259,97 @@ def test_js_suggested_tags(js):
         (draft(meat, steps="Offen köcheln lassen."), []),
         (draft(), []),
     ])
+
+
+def test_js_portions_for_the_household(js):
+    """Decision 0078: what the plan form says about the portions, and where the planner says some are missing."""
+    check_table(js, "household.js", "shares", [(4, 2, 3, [3, 1]), (3, 2, 3, [3, 0]), (7, 3, None, [3, 2, 2])])
+    check_table(js, "views/recipe.js", "planHintText", [
+        (4, ["Mo"], False, 3, {"text": "3 essen mit · 1 Portion bleibt übrig"}),
+        (3, ["Mo"], False, 3, {"text": "Reicht für 3."}),
+        (2, ["Mo"], False, 3, {"text": "Reicht für 2 von 3.", "short": True}),
+        (4, ["Mo"], False, None, {"text": ""}),
+        (4, ["Mo", "Di"], True, 3, {"text": "Pro Tag: Mo 3 · Di 1 · es fehlen 2 Portionen", "enough": 6, "empty": None}),
+        (8, ["Mo", "Di"], True, 3, {"text": "Pro Tag: Mo 3 · Di 3 · 2 Portionen bleiben übrig", "enough": None, "empty": None}),
+        (3, ["Mo", "Di"], True, 3, {"text": "Pro Tag: Mo 3 · Di 0 · es fehlen 3 Portionen", "enough": 6, "empty": "Di"}),
+        (6, ["Mo", "Di", "Mi"], True, None, {"text": "Aufgeteilt: Mo 2 · Di 2 · Mi 2", "empty": None}),
+    ])
+    day, later = "2030-01-07", "2030-01-08"
+    meals = [{"id": 1, "day": day, "meal": "Abend", "recipe_id": 5, "servings": 4, "eats": 3},
+             {"id": 2, "day": later, "meal": "Abend", "recipe_id": 5, "servings": 1, "eats": 1},
+             {"id": 3, "day": later, "meal": "Mittag", "recipe_id": 6, "servings": 2, "eats": 2},
+             {"id": 4, "day": later, "meal": "Mittag", "recipe_id": None, "servings": None},
+             {"id": 5, "day": later, "meal": None, "recipe_id": 7, "servings": 1, "eats": 1},
+             {"id": 6, "day": later, "meal": None, "recipe_id": 8, "servings": 2, "eats": 2},
+             {"id": 7, "day": "2020-01-01", "meal": None, "recipe_id": 8, "servings": 1, "eats": 1}]
+    check_table(js, "views/planner.js", "missingPortions", [
+        (meals, 3, "2026-01-01", {"2": 2}),  # Mittag has a free entry; no slot: 1 + 2; the past doesn't count
+        (meals, 4, "2026-01-01", {"1": 1, "2": 3, "6": 1}),
+        (meals, None, "2026-01-01", {}),
+    ])
+
+
+def test_missing_portions_in_the_plan_form_and_the_planner(open_page, client):
+    """Decision 0078: 4 portions of chili, 3 eat; meal prep over two days leaves 1 for the second, which the
+    planner marks; "mehr kochen" cooks 2 more on the cook day, and the list goes with it."""
+    seed_recipe(client, "Chili", servings=4)
+    client.put("/api/household", json={"persons": 3})
+    monday = date.today() - timedelta(days=date.today().weekday())
+    days = [monday + timedelta(days=7 + d) for d in (0, 1)]
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    expect(pg.locator("#rs")).to_have_text("4 Portionen")
+    pg.click("dialog >> text=Einplanen")
+    expect(pg.locator("#ph")).to_have_text("3 essen mit · 1 Portion bleibt übrig")
+    pg.locator("#pd input").first.uncheck()
+    for d in days:
+        pg.check(f"#pd input[value='{d.isoformat()}']")
+    pg.check("#pm")
+    expect(pg.locator("#ph")).to_contain_text("Pro Tag: Mo 3 · Di 1 · es fehlen 2 Portionen")
+    pg.click("#ph >> text=Für alle Tage: 6 kochen")
+    expect(pg.locator("#ps")).to_have_value("6")
+    expect(pg.locator("#ph")).to_have_text("Pro Tag: Mo 3 · Di 3")
+    pg.fill("#ps", "4")
+    pg.locator("#ps").dispatch_event("input")
+    pg.click("dialog button >> text=Einplanen")
+    pg.click("dialog >> text=Zum Planer")
+
+    cards = pg.locator(".card.meal")
+    expect(cards).to_have_count(2)
+    expect(cards.nth(0).locator(".chip.warn")).to_have_count(0)
+    cards.nth(0).locator(".cart").click()
+    pg.click("dialog button >> text=Auf die Liste")
+    expect(cards.nth(1).locator(".chip.warn")).to_have_text("2 Portionen fehlen")
+    cards.nth(1).locator(".chip.warn").click()
+    expect(pg.locator("#dlg h3")).to_have_text("2 Portionen fehlen")
+    expect(pg.locator("#dlg")).to_contain_text("die Einkaufsliste geht mit")
+    pg.click("#dlg >> text=2 mehr kochen am Mo")
+    expect(pg.locator(".chip.warn")).to_have_count(0)
+    expect(cards.nth(0)).to_contain_text("6 Portionen · Meal Prep")
+    expect(cards.nth(1)).to_contain_text("3 Portionen")
+    assert client.get("/api/shopping").json()["recipes"][0]["servings"] == 6
+
+
+def test_the_season_in_the_editor_and_the_recipe(open_page, client):
+    """Decision 0078: chips under the tags; the recipe shows its seasons unless it fits all year."""
+    rid = seed_recipe(client, "Kürbissuppe")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("[aria-label=Bearbeiten]")
+    expect(pg.locator("#dlg")).to_contain_text("Noch nicht ermittelt.")
+    pg.click("#esea >> text=Herbst")
+    pg.click("#esea >> text=Winter")
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#dlg .chips").first).to_contain_text("Herbst, Winter")
+    assert client.get(f"/api/recipes/{rid}").json()["seasons"] == ["Herbst", "Winter"]
+    pg.click("[aria-label=Bearbeiten]")
+    pg.click("#et")
+    pg.fill("#et", "Kürbissuppe mit Ingwer")
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#dlg h3")).to_have_text("Kürbissuppe mit Ingwer")
+    assert client.get(f"/api/recipes/{rid}").json()["seasons"] == ["Herbst", "Winter"]
 
 
 def test_shopping_items_are_sorted_in_later_and_can_be_changed(open_page, client, monkeypatch):

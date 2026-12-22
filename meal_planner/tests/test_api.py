@@ -816,7 +816,7 @@ def test_import_returns_warnings_and_keeps_the_redirect_target(client, monkeypat
 # --- Preparation hints and tags ----------------------------------------------------
 
 def manual(**extra):
-    return {"title": "Salat", "servings": 2, "steps": ["Mischen"],
+    return {"title": "Salat", "servings": 2, "steps": ["Mischen"], "seasons": [],
             "ingredients": [{"name": "Gurke", "amount": 1, "unit": "Stk.", "note": "Bio", "prep": "gewürfelt", "category": "Obst & Gemüse"}],
             **extra}
 
@@ -859,10 +859,10 @@ def test_plan_several_days(client, make_recipe):
 def test_meal_prep_cooks_once_and_shops_once(client, make_recipe):
     rid = make_recipe(servings=2, ings=[ONION])
     days = [(TODAY + timedelta(days=d)).isoformat() for d in range(3)]
-    ids = client.post("/api/plan", json={"days": days, "recipe_id": rid, "servings": 2, "meal_prep": True}).json()["ids"]
+    ids = client.post("/api/plan", json={"days": days, "recipe_id": rid, "servings": 6, "meal_prep": True}).json()["ids"]
     cook, *rest = plan_entries(client)
-    assert (cook["id"], cook["servings"], cook["leftover_of"]) == (ids[0], 6, None)
-    assert [(e["leftover_of"], e["leftover_day"], e["servings"]) for e in rest] == [(ids[0], days[0], 2)] * 2
+    assert (cook["id"], cook["servings"], cook["leftover_of"], cook["eats"]) == (ids[0], 6, None, 2)  # no household: even
+    assert [(e["leftover_of"], e["leftover_day"], e["servings"], e["eats"]) for e in rest] == [(ids[0], days[0], 2, 2)] * 2
 
     assert client.post("/api/shopping/recipes/range", json={"start": days[0], "end": (TODAY + timedelta(days=7)).isoformat()}).json()["added"] == 1
     assert items(client) == {"Zwiebel": (3, "Stk.", 0)}  # 6 servings of a 2-servings recipe with 1 onion
@@ -1363,16 +1363,18 @@ NO_BATCH = {"batch": None, "batch_result": None}  # no run through the Batch API
 
 
 def test_fill_all_missing_facts_in_the_background(client, monkeypatch):
-    monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {"prep_minutes": len(r["title"])})
+    monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {"prep_minutes": len(r["title"]), "seasons": ["Winter"]})
     monkeypatch.setattr(importer, "estimate_ingredients", fake_estimates)
     ids = [client.post("/api/recipes", json=manual(title=t)).json()["id"] for t in ("A", "Bb")]
+    client.put(f"/api/recipes/{ids[1]}", json=manual(title="Bb", seasons=None))  # to be determined again
     fertig = client.post("/api/recipes", json=manual(title="Fertig", facts=FACTS)).json()["id"]
     nutrition.fill_estimates([client.get(f"/api/recipes/{fertig}").json()])
     assert client.get("/api/facts").json() == {"missing": 2, "running": False, "done": 0, "failed": 0, "total": 0, "error": None, **NO_BATCH}
     assert client.post("/api/facts").json()["total"] == 2
     state.facts_filler.join()
     assert client.get("/api/facts").json() == {"missing": 0, "running": False, "done": 2, "failed": 0, "total": 2, "error": None, **NO_BATCH}
-    assert [client.get(f"/api/recipes/{i}").json()["facts"]["prep_minutes"] for i in ids] == [1, 2]
+    got = [client.get(f"/api/recipes/{i}").json() for i in ids]
+    assert [(r["facts"]["prep_minutes"], r["seasons"]) for r in got] == [(1, []), (2, ["Winter"])]  # chosen ones stay
 
 
 def test_fill_all_stops_after_failures_in_a_row(client, monkeypatch):

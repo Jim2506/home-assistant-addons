@@ -103,3 +103,8 @@ def test_items_added_by_hand_wait_for_no_category(old_db):
     schema.init_db()
     assert db.q("SELECT category_pending FROM shopping") == [{"category_pending": None}]  # sorted in as before
     assert db.q("SELECT category FROM manual_history") == [{"category": None}]
+
+
+def test_older_recipes_have_no_seasons_yet(old_db):
+    schema.init_db()
+    assert db.q("SELECT seasons FROM recipes") == [{"seasons": None}]  # determined by the next bulk run (0078)

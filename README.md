@@ -64,11 +64,11 @@ The UI is German. Code and developer docs are English. The user guides are [meal
 ### Weekly planner
 
 - **Planning:** plan a recipe on one or several days, with servings and a meal slot (Frühstück, Mittag, Abend). Days without a recipe get a plain text entry ("Essen bei Oma") as a reminder.
-- **Meal prep:** cook once, eat the leftovers on the following days, and shop only for the cooking day.
+- **Meal prep:** cook once, eat the leftovers on the following days, and shop only for the cooking day. With the household size set, the portions are shared out the way you eat: 4 portions for 3 people leave 1 for the next day, and the planner shows "2 Portionen fehlen" with a one-tap fix.
 - **Liegt im Tiefkühler:** mark ingredients of a planned meal that are frozen at home; they are left off the list, and the evening before you're reminded to thaw them.
 - **Changing the plan:** move a meal to another day or change its servings; a removed meal can be brought back with undo. "Vorwoche übernehmen" copies last week's meals into an empty week.
 - **"Was kochen wir?"** suggests well-rated recipes you haven't cooked for a while. It can page through more suggestions and filter them by tag, or find recipes for what is in the fridge ("Was ist da?").
-- **"Woche füllen"** plans a suggestion on every free day without repeating the main ingredient. You choose the collections it takes from (e.g. only "Mittag"), the meal slot and the servings (the household size by default); collections and meal slot are kept for next time. "Anderes Rezept" swaps a single day.
+- **"Woche füllen"** plans a suggestion on every free day without repeating the main ingredient. You choose the collections it takes from (e.g. only "Mittag"), the meal slot and the servings (the recipe's by default); collections and meal slot are kept for next time. "Anderes Rezept" swaps a single day. Suggestions keep to the season: no pumpkin soup in June.
 - **Planned kcal per day:** each day shows what is planned per person (one portion of each meal).
 
 <table>

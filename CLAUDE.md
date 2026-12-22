@@ -56,7 +56,7 @@ meal_planner/
   app/batches.py           the bulk runs through the Message Batches API, kept in settings across restarts (0070)
   app/names.py             name_key(): the one way ingredient and item names are compared (0063)
   app/ideas.py             what to cook: suggestion ranking, recipes for what is at home, filling a week, swapping (0064)
-  app/household.py         the household size, the default servings wherever none are given (0074)
+  app/household.py         the household size (how many eat per meal), meal prep's shares, the default servings (the recipe's; 0074, 0078)
   app/products.py          recipe nutrition from ingredients (Open Food Facts is in off.py)
   app/categories.py        automatic categories: the editor on saving, items added to the list by hand sorted in later (0076, 0077)
   app/ha_sensors.py        today's and tomorrow's meals as HA sensors

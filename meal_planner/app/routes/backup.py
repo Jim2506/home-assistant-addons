@@ -12,7 +12,7 @@ from app import config, importer, link, state
 from app.db import q, run, tx
 from app.models import BACKUP_FORMAT, BackupIn
 from app.product_store import PRODUCT_COLUMNS, jpeg_of, local_products, product_values, store_product_image
-from app.recipes import facts_json, parse_recipe, recipe_values
+from app.recipes import facts_json, parse_recipe, recipe_values, seasons_json
 from app.schema import DEFAULT_COLLECTION, also_in_json, ensure_collection
 from app.shopping import ITEM_COLUMNS, LIST_RECIPE_COLUMNS, pantry_list, removed_recipes, restore_state
 from app.tracker_bridge import MOVE_BATCH, checked_product, in_tracker, tracker_json
@@ -38,7 +38,7 @@ def export_backup():
             with open(path, "rb") as f:
                 photo = base64.b64encode(f.read()).decode()
         recipes_out.append({k: r[k] for k in ("id", "title", "servings", "collection", "source_url", "ingredients",
-                                               "steps", "tags", "rating", "notes", "facts")}
+                                               "steps", "tags", "rating", "notes", "facts", "seasons")}
                            | {"collection": r["collection"] or DEFAULT_COLLECTION, "servings_guessed": bool(r["servings_guessed"]),
                               "tidied": bool(r["tidied"]), "also_in": r["also_in"],
                               "photo": photo})
@@ -181,9 +181,9 @@ def import_backup(b: BackupIn):
                 continue
             rid = existing[key] = run(
                 c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags,rating,notes,facts,servings_guessed,"
-                   "tidied,also_in) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", *recipe_values(r, main := ensure_collection(c, r.collection)),
+                   "tidied,also_in,seasons) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", *recipe_values(r, main := ensure_collection(c, r.collection)),
                 json.dumps(r.tags or [], ensure_ascii=False), r.rating, r.notes or None, facts_json(r.facts), int(r.servings_guessed),
-                int(bool(r.tidied)), also_in_json(c, r.also_in, main))
+                int(bool(r.tidied)), also_in_json(c, r.also_in, main), seasons_json(r.seasons))
             if r.id is not None:
                 recipe_ids[r.id] = rid
             if r.photo:

@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from app import categories, config
 from app.db import q, run, tx
 from app.models import NotesIn, RatingIn, RecipeIn
-from app.recipes import facts_json, get_recipe, parse_recipe, recipe_values
+from app.recipes import facts_json, get_recipe, parse_recipe, recipe_values, seasons_json
 from app.routes.imports import person_of
 from app.schema import also_in_json, ensure_collection
 from app.shopping import rebuild_list
@@ -33,10 +33,10 @@ def create_recipe(b: RecipeIn, request: Request):
     with tx() as c:
         # Names typed by hand are the household's own: the bulk tidying leaves them (decision 0068).
         main = ensure_collection(c, b.collection)
-        rid = run(c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags,facts,tidied,also_in) "
-                     "VALUES(?,?,?,?,?,?,?,?,1,?)",
+        rid = run(c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,tags,facts,tidied,also_in,seasons) "
+                     "VALUES(?,?,?,?,?,?,?,?,1,?,?)",
                   *recipe_values(b, main), json.dumps(b.tags or [], ensure_ascii=False),
-                  facts_json(b.facts), also_in_json(c, b.also_in, main))
+                  facts_json(b.facts), also_in_json(c, b.also_in, main), seasons_json(b.seasons))
     return get_recipe(rid)
 
 
@@ -57,6 +57,8 @@ def update_recipe(rid: int, b: RecipeIn, request: Request):
             run(c, "UPDATE recipes SET tags=? WHERE id=?", json.dumps(b.tags, ensure_ascii=False), rid)
         if "facts" in b.model_fields_set:
             run(c, "UPDATE recipes SET facts=? WHERE id=?", facts_json(b.facts), rid)
+        if "seasons" in b.model_fields_set:
+            run(c, "UPDATE recipes SET seasons=? WHERE id=?", seasons_json(b.seasons), rid)
         # A renamed ingredient keeps what was left off for this recipe on the list and marked as frozen in the
         # plan (decision 0075); its product links and the pantry go along only when the editor took the tidied
         # ingredients (decision 0068): by hand, a new name may as well be another ingredient.

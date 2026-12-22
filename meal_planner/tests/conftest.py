@@ -97,11 +97,11 @@ def client():
 @pytest.fixture
 def make_recipe():
     """Insert a recipe directly. ings: (name, amount, unit, category) tuples."""
-    def make(title="Rezept", servings=2, ings=(), steps=("Kochen",)):
+    def make(title="Rezept", servings=2, ings=(), steps=("Kochen",), seasons=None):
         return db.q(
-            "INSERT INTO recipes(title,servings,ingredients,steps) VALUES(?,?,?,?)",
+            "INSERT INTO recipes(title,servings,ingredients,steps,seasons) VALUES(?,?,?,?,?)",
             title, servings,
             json.dumps([{"name": n, "amount": a, "unit": u, "category": c} for n, a, u, c in ings]),
-            json.dumps(list(steps)),
+            json.dumps(list(steps)), None if seasons is None else json.dumps(seasons),
         )
     return make

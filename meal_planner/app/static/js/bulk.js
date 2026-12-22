@@ -29,7 +29,7 @@ const SEEN = 'batchesSeen'; // {kind: ended}
 const RESULT_MAX_AGE_MS = 3 * 24 * 3600 * 1000; // a phone opened for the first time in days doesn't dig up old news
 const failedText = (r) => (r.failed ? ` ${r.failed} nicht möglich${r.error ? `: ${r.error}` : ''}` : '');
 const RESULT_TEXT = {
-  facts: (r) => `Zeiten und Nährwerte für ${recipeCount(r.done)} ermittelt.`,
+  facts: (r) => `Zeiten, Nährwerte und Saison für ${recipeCount(r.done)} ermittelt.`,
   tidy: (r) => `${recipeCount(r.done)} aufgeräumt, ${r.changed === 1 ? '1 Zutat' : `${r.changed || 0} Zutaten`} geändert.`,
 };
 export const resultText = (kind, r) => RESULT_TEXT[kind](r) + failedText(r);

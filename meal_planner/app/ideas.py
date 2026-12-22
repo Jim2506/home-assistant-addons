@@ -1,5 +1,6 @@
 """What to cook (decisions 0028, 0064): the suggestion ranking, recipes for what is at home, a week
-filled with variety in one tap, and one entry swapped for the next suggestion.
+filled with variety in one tap, and one entry swapped for the next suggestion. Suggestions, the filled
+week and swaps leave out recipes that are out of season on their day (decision 0078).
 
 No Claude call anywhere: ingredient names are unified at import (decision 0015) and compared with
 the rules of the ingredients page (similar.py), so "Tomaten" finds "Kirschtomaten" and "Möhre"
@@ -36,6 +37,20 @@ KINDS = (
 )
 
 
+# Meteorological seasons, as the model is told (importer.SEASONS): December to February is winter.
+MONTH_SEASONS = ("Winter",) * 2 + ("Frühling",) * 3 + ("Sommer",) * 3 + ("Herbst",) * 3 + ("Winter",)
+
+
+def season_of(day):
+    return MONTH_SEASONS[day.month - 1]
+
+
+def in_season(r, day):
+    """The recipe fits the season of this day; not determined yet (None) or none given ([]): always."""
+    seasons = json.loads(r["seasons"] or "null") if isinstance(r["seasons"], str) or r["seasons"] is None else r["seasons"]
+    return not seasons or season_of(day) in seasons
+
+
 def main_key(ingredients):
     """The recipe's main ingredient as a comparable key, or None if no ingredient has a category."""
     for group in (FIRST, SECOND, REST):
@@ -52,7 +67,7 @@ def candidates(c, start, days, today=None):
     planned: in [start, start + days); recent: cooked in the last RECENT_DAYS."""
     today = today or date.today()
     rows = run(c,
-               "SELECT r.id,r.title,r.thumbnail,r.rating,r.collection,r.also_in,r.servings,r.tags,r.ingredients,"
+               "SELECT r.id,r.title,r.thumbnail,r.rating,r.collection,r.also_in,r.servings,r.tags,r.ingredients,r.seasons,"
                "(SELECT MAX(p.day) FROM plan p WHERE p.recipe_id=r.id AND p.day<=?) last_cooked,"
                "EXISTS(SELECT 1 FROM plan p WHERE p.recipe_id=r.id AND p.day>=? AND p.day<?) planned FROM recipes r",
                today.isoformat(), start.isoformat(), (start + timedelta(days=days)).isoformat())
@@ -66,8 +81,10 @@ def candidates(c, start, days, today=None):
 
 
 def suggestions(c, start, days, tag=None, today=None):
-    """"Was kochen wir?" (decision 0028): not planned in the range, not cooked recently; tag narrows."""
-    fresh = [r for r in candidates(c, start, days, today) if not r["planned"] and not r["recent"]]
+    """"Was kochen wir?" (decision 0028): not planned in the range, not cooked recently, in season at the
+    range's first day from today on (decision 0078); tag narrows."""
+    first = max(start, today or date.today())
+    fresh = [r for r in candidates(c, start, days, today) if not r["planned"] and not r["recent"] and in_season(r, first)]
     if tag:
         fresh = [r for r in fresh if tag.casefold() in (t.casefold() for t in json.loads(r["tags"] or "[]"))]
     return fresh
@@ -174,9 +191,10 @@ def week_keys(c, start, end, without=None):
 def fill_week(c, start, days=7, today=None, collections=(), meal=None, servings=None):
     """Plan a recipe on every free day of [start, start + days) from today on: the suggestions in their
     order, skipping a recipe whose main ingredient the week already has. A day stays empty when no
-    suggestion fits. collections: only recipes from these (none: all). meal: the slot of the new entries;
-    a day is free when it has no entry for that slot and none without a slot (no meal: nothing at all).
-    servings: for every new entry (none: the household's, else the recipe's; decision 0074).
+    suggestion fits; a recipe out of season on that day doesn't (decision 0078). collections: only recipes
+    from these (none: all). meal: the slot of the new entries; a day is free when it has no entry for that
+    slot and none without a slot (no meal: nothing at all). servings: for every new entry (none: the
+    recipe's, decision 0078).
     Returns the new plan entry ids and the days left empty."""
     today = today or date.today()
     end = start + timedelta(days=days)
@@ -184,27 +202,27 @@ def fill_week(c, start, days=7, today=None, collections=(), meal=None, servings=
                                    start.isoformat(), end.isoformat(), meal, meal)}
     keys = week_keys(c, start, end)
     wanted = {name_key(n) for n in collections}
-    pool = [r for r in suggestions(c, start, days, today=today) if in_collections(r, wanted)]
+    pool = [r for r in candidates(c, start, days, today) if not r["planned"] and not r["recent"] and in_collections(r, wanted)]
     ids, empty = [], 0
     day = max(start, today)
     while day < end:
         if day.isoformat() not in taken:
-            pick = next((r for r in pool if main_key(r["ingredients"]) not in keys), None)
+            pick = next((r for r in pool if main_key(r["ingredients"]) not in keys and in_season(r, day)), None)
             if pick is None:
                 empty += 1
             else:
                 pool.remove(pick)
                 keys.add(main_key(pick["ingredients"]))
                 keys.discard(None)
-                ids.append(insert_plan(c, day, pick["id"], servings or default_servings(c, pick["servings"]), meal=meal))
+                ids.append(insert_plan(c, day, pick["id"], servings or default_servings(pick["servings"]), meal=meal))
         day += timedelta(days=1)
     return ids, empty
 
 
 def swap(c, pid, skip=(), today=None):
     """Replace the recipe of a plan entry (and of its leftover days) with the best suggestion that is not
-    in its week, not in skip and doesn't repeat a main ingredient of the week, from the collections the
-    last fill used (decision 0073). Servings and the day stay; on the shopping list the entry's recipe
+    in its week, not in skip, in season on the entry's day and doesn't repeat a main ingredient of the week,
+    from the collections the last fill used (decisions 0073, 0078). Servings and the day stay; on the shopping list the entry's recipe
     follows. None if no suggestion fits."""
     rows = run(c, "SELECT day, recipe_id FROM plan WHERE id=?", pid)
     day = date.fromisoformat(rows[0]["day"])
@@ -212,8 +230,9 @@ def swap(c, pid, skip=(), today=None):
     keys = week_keys(c, start, start + timedelta(days=7), without=pid)
     skip = set(skip) | {rows[0]["recipe_id"]}
     wanted = {name_key(n) for n in fill_options(c)["collections"]}
-    pick = next((r for r in suggestions(c, start, 7, today=today)
-                 if r["id"] not in skip and main_key(r["ingredients"]) not in keys and in_collections(r, wanted)), None)
+    pick = next((r for r in candidates(c, start, 7, today)
+                 if not r["planned"] and not r["recent"] and in_season(r, day) and r["id"] not in skip
+                 and main_key(r["ingredients"]) not in keys and in_collections(r, wanted)), None)
     if pick is None:
         return None
     run(c, "UPDATE plan SET recipe_id=?, thaw=NULL WHERE id=? OR leftover_of=?", pick["id"], pid, pid)

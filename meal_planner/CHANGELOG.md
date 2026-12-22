@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.39.0
+
+- Recipes are planned, bought and shown with their own servings. The household size in the ⋮ menu now says how many eat per meal.
+- Planning says what the portions mean for the household: "3 essen mit · 1 Portion bleibt übrig" or "Reicht für 2 von 3".
+- Meal prep cooks what is entered once, on the first day. Each day the household eats from it, and the next days get what is left. The plan form shows the split per day, with a button to cook enough for all days. A day that would get nothing is refused.
+- The planner marks meals with too few portions for the household ("2 Portionen fehlen"). Tapping the mark cooks more on the cook day (the shopping list follows) or plans something besides.
+- Seasons: "Was kochen wir?", "Woche füllen" and "Anderes Rezept" leave out recipes that are out of season (no Kürbissuppe in June). Claude names the seasons on import. Older recipes get them with "Zeiten, Nährwerte und Saison ermitteln" in the ⋮ menu. The editor has them as chips under Schlagwörter, and the recipe shows them unless it fits the whole year.
+
 ## 0.38.1
 
 - The scanner says why there is no camera picture: Home Assistant opened over http (live scanning needs https), a browser that can't read barcodes live, or a camera that isn't allowed or is used by another app. Photo and typing the number work in all cases.
