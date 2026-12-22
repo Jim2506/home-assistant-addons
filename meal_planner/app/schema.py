@@ -37,6 +37,9 @@ SCHEMA = (
     # With the Ernährungstagebuch (decision 0042): the products live there; these links point to its product
     # ids (ingredient_products keeps the links to the own products as they were before the move).
     "CREATE TABLE IF NOT EXISTS tracker_products(key TEXT PRIMARY KEY, name TEXT NOT NULL, product_id INTEGER NOT NULL)",
+    # Ingredient names that need no product (decision 0079): loose goods, salt; they count with general values
+    # and leave "Zutaten ohne Produkt". Added in 0.40.0; key = name_key(name).
+    "CREATE TABLE IF NOT EXISTS loose_ingredients(key TEXT PRIMARY KEY, name TEXT NOT NULL)",
     # Small state of the add-on, e.g. products_moved: the day the own products went to the Ernährungstagebuch.
     "CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)",
     # Claude actions per person and day (decision 0050), added in 0.26.7; only today's rows are kept.

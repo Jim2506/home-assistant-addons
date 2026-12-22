@@ -173,3 +173,5 @@ button.row.measure { width: 100%; text-align: left; }
 .switch-row span { flex: 1; }
 .switch-row small { display: block; font-size: 13px; color: var(--secondary-text-color); }
 .switch-row input { flex: none; }
+.off-wait { display: flex; align-items: center; gap: 6px; }
+.off-wait .i { width: 18px; height: 18px; flex: none; }

@@ -150,12 +150,13 @@ def test_migrations_remove_doubles_and_keep_ids(tmp_path, monkeypatch):
     assert [e["id"] for e in live] == ["e1", "e3", "e4", "e5"]
     with pytest.raises(sqlite3.IntegrityError):
         db.q("UPDATE entries SET deleted=0 WHERE id='e2'")
-    assert db.q("SELECT id, name, ean FROM products ORDER BY id") == [
+    assert db.q("SELECT id, name, ean FROM products WHERE source IS NOT 'generic' ORDER BY id") == [
         {"id": 5, "name": "Quark", "ean": "4006381333931"}, {"id": 8, "name": "Skyr", "ean": None}]
     with pytest.raises(sqlite3.IntegrityError):  # the EAN stays unique
         db.q("INSERT INTO products(name,ean) VALUES('Quark 2','4006381333931')")
     db.q("DELETE FROM products WHERE id=8")
-    assert db.q("INSERT INTO products(name) VALUES('Neu')") == 9
+    new = db.q("INSERT INTO products(name) VALUES('Neu')")
+    assert new > 8 and new == db.q("SELECT max(id) m FROM products")[0]["m"]  # 8 is not given again
     assert "AUTOINCREMENT" in db.q("SELECT sql FROM sqlite_master WHERE name='recipes'")[0]["sql"]
 
 

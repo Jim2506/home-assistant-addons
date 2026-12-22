@@ -7,12 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app import config, importer, products, state
 from app.db import q, run, tx
-from app.models import BarcodePhotoIn, ProductIn, ProductLinkIn, ProductPhotosIn
+from app.models import BarcodePhotoIn, LooseIn, ProductIn, ProductLinkIn, ProductPhotosIn
 from app.product_store import (PRODUCT_COLUMNS, duplicate_ean, jpeg_of, local_products, product_out, product_values,
                                store_product_image)
 from app.routes.imports import claude_action
 from app.tracker_bridge import in_tracker, tracker_json, tracker_product, tracker_product_list
 from app.names import name_key
+from app.recipes import ingredient_list
 
 router = APIRouter()
 
@@ -151,9 +152,35 @@ def delete_product(pid: int, request: Request):
     return {"ok": True}
 
 
+@router.get("/api/ingredients/unlinked")
+def unlinked_ingredients():
+    """"Zutaten ohne Produkt" (decision 0079): {missing: the ingredient names without a product, used in the most
+    recipes first, each {name, recipes, category}; loose: the names marked as needing none}."""
+    table = "tracker_products" if in_tracker() else "ingredient_products"
+    linked = {r["key"] for r in q(f"SELECT key FROM {table}")}
+    loose = q("SELECT key, name FROM loose_ingredients ORDER BY name COLLATE NOCASE")
+    skip = linked | {r["key"] for r in loose}
+    missing = [i for i in ingredient_list() if name_key(i["name"]) not in skip]
+    missing.sort(key=lambda i: (-i["recipes"], i["name"].casefold()))
+    return {"missing": missing, "loose": [r["name"] for r in loose]}
+
+
+@router.put("/api/ingredients/loose")
+def mark_loose(b: LooseIn):
+    """An ingredient that needs no product: it keeps counting with general values (decision 0079)."""
+    if b.loose:
+        q("INSERT OR REPLACE INTO loose_ingredients(key,name) VALUES(?,?)", name_key(b.name), b.name)
+    else:
+        q("DELETE FROM loose_ingredients WHERE key=?", name_key(b.name))
+    return {"name": b.name, "loose": b.loose}
+
+
 @router.put("/api/ingredients/product")
 def link_product(b: ProductLinkIn, request: Request):
-    """The product the household uses for an ingredient name, in every recipe (case ignored)."""
+    """The product the household uses for an ingredient name, in every recipe (case ignored); one with a
+    product needs no "Kein Produkt nötig" any more (decision 0079)."""
+    if b.product_id is not None:
+        q("DELETE FROM loose_ingredients WHERE key=?", name_key(b.name))
     if in_tracker():
         if b.product_id is None:
             q("DELETE FROM tracker_products WHERE key=?", name_key(b.name))

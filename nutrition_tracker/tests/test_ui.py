@@ -275,12 +275,14 @@ def test_open_food_facts_search_saves_the_picked_product(page, monkeypatch):
     draft = {"ean": "40084060", "name": "Vollmilch", "brand": "Weihenstephan", "quantity": "1 l", "package_grams": 1000,
              "piece_grams": None, "portions": [], "image_url": None, "thumb_url": None, "source": "openfoodfacts",
              **products.nutrients_of({"kcal": 64, "protein": 3.4, "carbs": 4.8, "fat": 3.5})}
-    monkeypatch.setattr(products, "search_off", lambda text: [draft])
+    asked = []
+    monkeypatch.setattr(products, "search_off", lambda text, auto=False: asked.append((text, auto)) or [draft])
     monkeypatch.setattr(products, "lookup_off", lambda ean: dict(draft))
     page.get_by_role("button", name="Morgens eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("milch")
-    page.get_by_role("button", name="Bei Open Food Facts suchen").click()
+    # Nothing of the own: Open Food Facts is asked by itself after a pause in typing (decision 0079)
     page.locator("#off").get_by_role("button", name="Vollmilch").click()
+    assert asked == [("milch", True)]
     page.locator("#fa").fill("200")
     expect(page.locator("#fv")).to_contain_text("128 kcal")
     page.locator("#fu").select_option("ml")
@@ -864,3 +866,47 @@ def test_scanner_says_why_the_camera_is_missing(browser, base_url):
     expect(page.locator("#scan")).to_have_count(0)
     context.close()
     assert errors == []
+
+
+def test_general_foods_are_found_and_entered_by_the_piece(page, foods, monkeypatch):
+    """Decision 0079: "Lauch" is there without a barcode; one piece is the default amount. Few own results:
+    Open Food Facts is asked by itself and says it knows nothing more."""
+    monkeypatch.setattr(products, "search_off", lambda text, auto=False: [])
+    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("Lauch")
+    row = page.locator("#ar .row.product").first  # before Knoblauch and Schnittlauch
+    expect(row).to_contain_text("Lauch61 kcal / 100 g · allgemein")
+    expect(page.locator("#off")).to_contain_text("Open Food Facts kennt dazu nichts")
+    row.locator(".pick").click()
+    expect(page.locator("#fa")).to_have_value("1")
+    expect(page.locator("#fu")).to_have_value("piece")
+    expect(page.locator("#fv")).to_contain_text("122 kcal")  # one stick of 200 g
+
+
+def test_open_food_facts_waits_for_a_tap_when_enough_own_products_match(page, local, monkeypatch):
+    """Decision 0079: five own products are enough; a tap still searches, and what is already here isn't shown twice."""
+    for n in range(5):
+        seed_product(local, f"Milch {n}", ean=["40084060", "4006040000006", "96385074", "036000291452", "4006381333931"][n])
+    asked = []
+    drafts = [{"ean": "40084060", "name": "Milch 0", "kcal": 64}, {"ean": "4000417025005", "name": "Hafermilch", "kcal": 45}]
+    monkeypatch.setattr(products, "search_off", lambda text, auto=False: asked.append(auto) or drafts)
+    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("Milch")
+    expect(page.locator("#ar .row.product")).to_have_count(5)
+    page.wait_for_timeout(1600)
+    assert asked == []
+    page.get_by_role("button", name="Bei Open Food Facts suchen").click()
+    expect(page.locator("#off .row")).to_have_count(1)
+    expect(page.locator("#off")).to_contain_text("Hafermilch")
+    assert asked == [False]
+
+
+def test_the_general_foods_are_folded_on_the_products_page(page, local, foods):
+    seed_product(local, "Skyr")
+    open_products(page)
+    expect(page.locator("#pl")).to_contain_text("Skyr")
+    expect(page.locator("#pl")).not_to_contain_text("Banane")
+    page.get_by_role("button", name="149 Lebensmittel ohne Strichcode").click()
+    expect(page.locator("#pl")).to_contain_text("Banane")
+    page.locator("#pq").fill("Banane")
+    expect(page.locator("#pl .row.product")).to_have_count(1)

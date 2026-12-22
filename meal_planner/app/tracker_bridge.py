@@ -29,7 +29,7 @@ def setting(key):
     return rows[0]["value"] if rows else None
 
 
-SOURCES = ("openfoodfacts", "photo", "manual", "estimate")
+SOURCES = ("openfoodfacts", "photo", "manual", "estimate", "generic")
 
 
 def checked_product(p):

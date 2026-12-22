@@ -70,6 +70,7 @@ nutrition_tracker/         same files as above (config.yaml, Dockerfile, build.y
   app/persons.py           the person from the ingress headers (the Person dependency)
   app/catalog.py, diary.py, recipes.py, nutrition.py, profiles.py, planner.py, sensor_feed.py   services the routes call
   app/products.py          values of an amount (Open Food Facts is in off.py)
+  app/foods.json           the general foods without barcode (USDA values, German names), seeded as products (0079)
   app/llm.py               Claude: package photos, barcode photos, generic food estimates
   app/ha_sensors.py        each person's day as HA sensors, opt-in (0043)
   app/static/              frontend: store.js (offline copy and queue), views overview, diary, add (search, amount form), recipes, report, products, profile

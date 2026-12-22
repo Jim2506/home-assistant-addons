@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- About 150 general foods without barcode come with the add-on: fruit, vegetables, potatoes, bread, grains, meat, fish, dairy and nuts, with values from USDA FoodData Central and the weight of a piece. Search finds them like your own products ("allgemein"), and one with a piece weight starts at "1 Stück". Under Profil → Produkte they are folded under "Allgemeine Lebensmittel".
+- One search: when your products have few matches, Open Food Facts is searched by itself after a short pause in typing, and its products appear below your own. With enough own matches, "Bei Open Food Facts suchen" searches on a tap as before.
+- Search lists names that start with what you typed first ("Lauch" before "Knoblauch").
+- Open Food Facts' limits are kept: at most 6 searches a minute by themselves, 10 in all, and 15 product reads, as its documentation asks. Too many gives a short note instead of an error.
+
 ## 0.11.1
 
 - A new recipe shows "0 kcal – Noch keine Zutaten." instead of an empty box.

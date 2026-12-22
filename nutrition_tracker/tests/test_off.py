@@ -165,6 +165,18 @@ def test_searches_are_limited_per_minute(monkeypatch):
     assert len(calls) == off.PER_MINUTE["search"] + 1
 
 
+def test_searches_the_app_starts_leave_some_for_a_tap(monkeypatch):
+    """Decision 0079: automatic searches stop at AUTO_SEARCHES a minute; a tapped one may still go."""
+    get, calls = counting({"products": []})
+    for n in range(off.AUTO_SEARCHES):
+        off.search_off(f"Suche {n}", get=get, auto=True)
+    with pytest.raises(off.Busy):
+        off.search_off("noch eine", get=get, auto=True)
+    off.search_off("Suche 2", get=get, auto=True)  # kept answers still come
+    off.search_off("noch eine", get=get)
+    assert len(calls) == off.AUTO_SEARCHES + 1 and off.PER_MINUTE == {"lookup": 15, "search": 10}
+
+
 def test_kept_answers_expire(monkeypatch):
     now = [1000.0]
     monkeypatch.setattr(off.time, "monotonic", lambda: now[0])

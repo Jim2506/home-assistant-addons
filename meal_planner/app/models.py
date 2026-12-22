@@ -277,7 +277,8 @@ class ProductIn(BaseModel):
     fiber: Per100 | None = None
     salt: Per100 | None = None
     portions: list[PortionIn] = Field(default_factory=list, max_length=10)
-    source: Literal["openfoodfacts", "photo", "manual"] = "manual"
+    # estimate, generic: products of the Ernährungstagebuch, edited here (decision 0079)
+    source: Literal["openfoodfacts", "photo", "manual", "estimate", "generic"] = "manual"
     image_url: str | None = None
     photo: Annotated[str, StringConstraints(max_length=8_000_000)] | None = None
 
@@ -306,6 +307,12 @@ class BarcodePhotoIn(BaseModel):
 class ProductLinkIn(BaseModel):
     name: IngredientName
     product_id: int | None = None  # None removes the link
+
+
+class LooseIn(BaseModel):
+    """An ingredient that needs no product (decision 0079): Lauch from the market, salt; general values do."""
+    name: IngredientName
+    loose: bool
 
 
 # --- Ernährungstagebuch (decision 0042) ----------------------------------------------
@@ -359,8 +366,8 @@ class BackupRecipe(RecipeIn):
 
 class BackupProduct(ProductIn):
     links: list[IngredientName] = Field(default_factory=list, max_length=500)  # linked ingredient names
-    # A backup made while the products live in the Ernährungstagebuch also has its estimated foods.
-    source: Literal["openfoodfacts", "photo", "manual", "estimate"] = "manual"
+    # A backup made while the products live in the Ernährungstagebuch also has its estimated and general foods.
+    source: Literal["openfoodfacts", "photo", "manual", "estimate", "generic"] = "manual"
 
 
 class BackupPlanEntry(BaseModel):
@@ -408,6 +415,7 @@ class BackupIn(BaseModel):
     recipes: list[BackupRecipe] = Field(max_length=10000)
     collections: list[Text] = Field(default_factory=list, max_length=1000)
     pantry: list[IngredientName] = Field(default_factory=list, max_length=10000)
+    loose: list[IngredientName] = Field(default_factory=list, max_length=10000)  # ingredients without a product (0079)
     products: list[BackupProduct] = Field(default_factory=list, max_length=10000)
     plan: list[BackupPlanEntry] = Field(default_factory=list, max_length=100000)
     shopping: BackupList = Field(default_factory=BackupList)
@@ -417,7 +425,7 @@ class BackupIn(BaseModel):
 
 # German labels for validation errors; FastAPI's default messages are English.
 FIELD_LABELS = {
-    "seconds": "Dauer", "label": "Bezeichnung", "recipe": "Rezept",
+    "seconds": "Dauer", "label": "Bezeichnung", "recipe": "Rezept", "loose": "Kein Produkt nötig",
     "title": "Titel", "servings": "Portionen", "collection": "Sammlung", "source_url": "Quelle",
     "ingredients": "Zutaten", "steps": "Zubereitung", "name": "Name", "amount": "Menge", "unit": "Einheit",
     "note": "Hinweis", "category": "Kategorie", "day": "Datum", "recipe_id": "Rezept", "plan_id": "Planeintrag",
