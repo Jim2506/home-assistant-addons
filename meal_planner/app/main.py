@@ -7,7 +7,6 @@ import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -23,6 +22,7 @@ from app.routes import backup, cleanup, collections, imports, link, plan, produc
 from app.routes import timers as timer_routes
 from app.schema import init_db
 from app.shopping import TodoStore
+from app.validation import german_validation_errors
 
 config.setup_logging()
 
@@ -122,14 +122,7 @@ async def revalidate_static(request: Request, call_next):
     return response
 
 
-@app.exception_handler(RequestValidationError)
-async def german_validation_error(request: Request, exc: RequestValidationError):
-    def where(loc):
-        parts = [p for p in loc if p not in ("body", "query", "path")]
-        return " ".join(f"{p + 1}." if isinstance(p, int) else FIELD_LABELS.get(p, str(p)) for p in parts) or "Anfrage"
-
-    fields = dict.fromkeys(where(e["loc"]) for e in exc.errors())
-    return JSONResponse(status_code=422, content={"detail": "Ungültige Eingabe: " + ", ".join(fields)})
+german_validation_errors(app, FIELD_LABELS)
 
 
 @app.get("/api/health")

@@ -18,7 +18,7 @@ from fastapi import HTTPException
 
 from app import config, link, products, state
 from app.db import q, run, tx
-from app.product_store import PRODUCT_COLUMNS
+from app.product_data import PRODUCT_COLUMNS
 
 MOVE_BATCH = 20  # products per call (with their pictures)
 MOVE_RETRY = 600  # seconds after a failed move before it is tried again

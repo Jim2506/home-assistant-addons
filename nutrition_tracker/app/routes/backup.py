@@ -13,7 +13,8 @@ from fastapi import APIRouter
 from fastapi.responses import Response
 
 from app import config, guard, products
-from app.catalog import PRODUCT_COLUMNS, photo_bytes, product_here
+from app.catalog import product_here
+from app.product_data import PRODUCT_COLUMNS, photo_bytes
 from app.db import run, tx
 from app.diary import ENTRY_COLUMNS, insert_entry, stamp
 from app.models import BACKUP_FORMAT, BackupIn

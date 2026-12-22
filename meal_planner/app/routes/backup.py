@@ -11,7 +11,8 @@ from fastapi.responses import Response
 from app import config, guard, importer, link, state
 from app.db import q, run, tx
 from app.models import BACKUP_FORMAT, BackupIn
-from app.product_store import PRODUCT_COLUMNS, jpeg_of, local_products, product_values, store_product_image
+from app.product_data import PRODUCT_COLUMNS, insert_product_row, photo_bytes, same_product, store_product_image
+from app.product_store import local_products
 from app.recipes import facts_json, parse_recipe, recipe_values, seasons_json
 from app.schema import DEFAULT_COLLECTION, also_in_json, ensure_collection
 from app.shopping import ITEM_COLUMNS, LIST_RECIPE_COLUMNS, pantry_list, removed_recipes, restore_state
@@ -210,18 +211,10 @@ def import_backup(b: BackupIn):
                     run(c, "INSERT OR IGNORE INTO tracker_products(key,name,product_id) VALUES(?,?,?)", name_key(name), name, pid)
             state.tracker_products.changed()
         for p in (b.products if tracker_ids is None else ()):  # same EAN, or same name and brand: only the links are added
-            same = (run(c, "SELECT id FROM products WHERE ean=?", p.ean) if p.ean else
-                    run(c, "SELECT id FROM products WHERE ean IS NULL AND name=? COLLATE NOCASE AND "
-                           "coalesce(brand,'')=? COLLATE NOCASE", p.name, p.brand or ""))
-            if same:
-                pid = same[0]["id"]
-            else:
-                pid = run(c, f"INSERT INTO products({','.join(PRODUCT_COLUMNS)},portions,source,created) "
-                             f"VALUES({','.join('?' * (len(PRODUCT_COLUMNS) + 3))})", *product_values(p),
-                          json.dumps([x.model_dump() for x in p.portions], ensure_ascii=False), p.source,
-                          date.today().isoformat())
+            if (pid := same_product(c, p)) is None:
+                pid = insert_product_row(c, p)
                 try:
-                    store_product_image(c, pid, jpeg_of(p.model_copy(update={"image_url": None})) if p.photo else None)
+                    store_product_image(c, pid, photo_bytes(p.photo) if p.photo else None)
                 except HTTPException:
                     pass  # broken picture in the file: product without picture
             for name in p.links:

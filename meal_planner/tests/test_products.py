@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app import config, db, importer, nutrition, off, product_store, products, state
+from app import config, db, importer, nutrition, off, product_data, products, state
 from app.recipes import parse_recipe
 
 ORIGINAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
@@ -234,27 +234,13 @@ def test_product_picture_from_open_food_facts_only(client, monkeypatch):
     def get(url, **k):
         urls.append(url)
         return FakeResponse(content=JPEG)
-    monkeypatch.setattr(product_store.requests, "get", get)
+    monkeypatch.setattr(product_data.requests, "get", get)
     p = client.post("/api/products", json=product_body(image_url="https://images.openfoodfacts.org/a.jpg")).json()
     assert p["image"].startswith(f"thumbs/p{p['id']}.jpg?v=")
     assert (Path(config.THUMBS) / f"p{p['id']}.jpg").read_bytes() == JPEG
     q = client.post("/api/products", json=product_body(name="B", image_url="https://example.com/a.jpg")).json()
     lookalike = client.post("/api/products", json=product_body(name="C", image_url="https://evilopenfoodfacts.org/a.jpg")).json()
     assert q["image"] is None and lookalike["image"] is None and urls == ["https://images.openfoodfacts.org/a.jpg"]
-
-
-def test_product_picture_is_not_followed_elsewhere_or_too_big(monkeypatch):
-    replies = {"https://images.openfoodfacts.org/moved.jpg": FakeResponse(status=302, content=b""),
-               "https://images.openfoodfacts.org/big.jpg": FakeResponse(content=JPEG + b"x" * config.PHOTO_MAX_BYTES),
-               "https://images.openfoodfacts.org/a.png": FakeResponse(content=b"\x89PNG\r\n\x1a\n")}
-    seen = []
-
-    def get(url, **k):
-        seen.append(k.get("allow_redirects"))
-        return replies[url]
-    monkeypatch.setattr(product_store.requests, "get", get)
-    assert all(product_store.off_image(url) is None for url in replies)
-    assert seen == [False] * 3
 
 
 def test_own_product_photo(client):

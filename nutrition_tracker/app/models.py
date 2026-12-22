@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app import products
+from app.product_data import PortionIn, ProductIn, RequiredText, Text  # noqa: F401  (PortionIn: re-exported with ProductIn)
 
 SLOTS = ("morning", "noon", "evening")  # Morgens, Mittags, Abends
 DEFAULT_SLOT_START = {"noon": "11:00", "evening": "15:00"}  # FDDB's boundaries; Morgens starts at 00:00
@@ -31,8 +32,6 @@ FIELD_LABELS = {
     "per_portion": "Pro Portion",
 }
 
-Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
-RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 ClockTime = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 Unit = Literal["g", "ml", "portion", "piece", "package"]
 EntryId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9-]{8,64}$")]
@@ -59,50 +58,6 @@ class ProfileIn(BaseModel):
 
 
 # --- Products -----------------------------------------------------------------------------------
-
-class PortionIn(BaseModel):
-    name: RequiredText
-    grams: float = Field(gt=0, le=10000)
-
-
-Per100 = Annotated[float, Field(ge=0, le=100)]
-
-
-class ProductIn(BaseModel):
-    """A product with its values per 100 g (or 100 ml). image_url: picture to download (Open Food Facts);
-    photo: own picture as base64 JPEG; neither: the picture stays as it is."""
-    ean: str | None = None
-    name: RequiredText
-    brand: Text | None = None
-    quantity: Text | None = None
-    package_grams: float | None = Field(None, gt=0, le=100000)
-    piece_grams: float | None = Field(None, gt=0, le=100000)
-    kcal: float | None = Field(None, ge=0, le=1000)
-    protein: Per100 | None = None
-    carbs: Per100 | None = None
-    fat: Per100 | None = None
-    saturated_fat: Per100 | None = None
-    sugar: Per100 | None = None
-    fiber: Per100 | None = None
-    salt: Per100 | None = None
-    portions: list[PortionIn] = Field(default_factory=list, max_length=10)
-    source: Literal["openfoodfacts", "photo", "manual", "estimate", "generic"] = "manual"
-    image_url: str | None = None
-    photo: Annotated[str, StringConstraints(max_length=8_000_000)] | None = None
-
-    @field_validator("ean")
-    @classmethod
-    def check_ean(cls, v):
-        v = "".join((v or "").split()) or None
-        if v and not products.valid_ean(v):
-            raise ValueError("invalid EAN")
-        return v
-
-    @field_validator("brand", "quantity")
-    @classmethod
-    def empty_is_none(cls, v):
-        return v or None
-
 
 class BlsPickIn(BaseModel):
     """A food picked from the Bundeslebensmittelschlüssel search (decision 0080), by its BLS code."""

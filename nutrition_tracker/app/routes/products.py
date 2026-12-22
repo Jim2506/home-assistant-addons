@@ -1,6 +1,5 @@
 """Products: the shared list, scanning, Open Food Facts, reading photos and estimates. Some handlers
 are also registered for the Essensplaner (routes/link.py)."""
-import json
 import os
 from typing import Annotated
 
@@ -8,13 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field, ValidationError
 
 from app import bls, claude, config, llm, products
-from app.catalog import (
-    PRODUCT_COLUMNS, duplicate_ean, get_product, insert_product, jpeg_of, name_rank, product_out, product_values,
-    recipes_follow, store_product_image, word_in,
-)
+from app.catalog import get_product, insert_product, name_rank, product_out, recipes_follow, word_in
 from app.db import q, run, tx
-from app.models import BarcodePhotoIn, BlsPickIn, EstimateIn, OffPickIn, ProductIn, ProductPhotosIn
+from app.models import BarcodePhotoIn, BlsPickIn, EstimateIn, OffPickIn, ProductPhotosIn
 from app.persons import Person
+from app.product_data import ProductIn, jpeg_of, write_product
 
 router = APIRouter()
 
@@ -169,10 +166,7 @@ def update_product(pid: int, b: ProductIn, me: Person):
     get_product(pid)
     data = jpeg_of(b)
     with tx() as c:
-        duplicate_ean(c, b.ean, pid)
-        run(c, f"UPDATE products SET {','.join(k + '=?' for k in PRODUCT_COLUMNS)},portions=?,source=? WHERE id=?",
-            *product_values(b), json.dumps([p.model_dump() for p in b.portions], ensure_ascii=False), b.source, pid)
-        store_product_image(c, pid, data)
+        write_product(c, b, data, pid)
         recipes_follow(c, pid)
     return get_product(pid, me)
 

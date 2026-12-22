@@ -13,7 +13,6 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -23,6 +22,7 @@ from app import config, guard, ha_sensors, sensor_feed, state
 from app.models import FIELD_LABELS
 from app.routes import backup, body, diary, favorites, link, planner, products, profile, recipes, sensors, usage
 from app.schema import init_db
+from app.validation import german_validation_errors
 
 config.setup_logging()
 mimetypes.add_type("text/javascript", ".js")  # some platforms (Windows registry) map .js to text/plain
@@ -78,14 +78,7 @@ async def revalidate_static(request: Request, call_next):
     return response
 
 
-@app.exception_handler(RequestValidationError)
-async def german_validation_error(request: Request, exc: RequestValidationError):
-    def where(loc):
-        parts = [p for p in loc if p not in ("body", "query", "path")]
-        return " ".join(f"{p + 1}." if isinstance(p, int) else FIELD_LABELS.get(p, str(p)) for p in parts) or "Anfrage"
-
-    fields = dict.fromkeys(where(e["loc"]) for e in exc.errors())
-    return JSONResponse(status_code=422, content={"detail": "Ungültige Eingabe: " + ", ".join(fields)})
+german_validation_errors(app, FIELD_LABELS)
 
 
 for router in (profile.router, products.router, favorites.router, diary.router, recipes.router, planner.router, backup.router,

@@ -1,15 +1,13 @@
 """Products (decision 0034): the own ones, or the Ernährungstagebuch's once they live there (decision 0042)."""
-import json
 import os
-from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app import config, importer, products, state
 from app.db import q, run, tx
-from app.models import BarcodePhotoIn, LooseIn, ProductIn, ProductLinkIn, ProductPhotosIn
-from app.product_store import (PRODUCT_COLUMNS, duplicate_ean, jpeg_of, local_products, product_out, product_values,
-                               store_product_image)
+from app.models import BarcodePhotoIn, LooseIn, ProductLinkIn, ProductPhotosIn
+from app.product_data import ProductIn, jpeg_of, write_product
+from app.product_store import local_products, product_out
 from app.routes.imports import claude_action
 from app.tracker_bridge import in_tracker, tracker_json, tracker_product, tracker_product_list
 from app.names import name_key
@@ -103,11 +101,7 @@ def create_product(b: ProductIn, request: Request):
         return with_links(tracker_product(made), True)
     data = jpeg_of(b)
     with tx() as c:
-        duplicate_ean(c, b.ean)
-        pid = run(c, f"INSERT INTO products({','.join(PRODUCT_COLUMNS)},portions,source,created) "
-                     f"VALUES({','.join('?' * (len(PRODUCT_COLUMNS) + 3))})", *product_values(b),
-                  json.dumps([p.model_dump() for p in b.portions], ensure_ascii=False), b.source, date.today().isoformat())
-        store_product_image(c, pid, data)
+        pid = write_product(c, b, data)
     return get_product(pid)
 
 
@@ -125,10 +119,7 @@ def update_product(pid: int, b: ProductIn, request: Request):
     get_product(pid)
     data = jpeg_of(b)
     with tx() as c:
-        duplicate_ean(c, b.ean, pid)
-        run(c, f"UPDATE products SET {','.join(k + '=?' for k in PRODUCT_COLUMNS)},portions=?,source=? WHERE id=?",
-            *product_values(b), json.dumps([p.model_dump() for p in b.portions], ensure_ascii=False), b.source, pid)
-        store_product_image(c, pid, data)
+        write_product(c, b, data, pid)
     return get_product(pid)
 
 
