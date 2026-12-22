@@ -138,6 +138,11 @@ MIGRATIONS = (
     # The seasons a recipe fits as a JSON list ("Herbst", "Winter"; all four: the whole year), NULL = not determined
     # yet; suggestions leave out what is out of season (decision 0078).
     ("recipes.seasons", lambda c: ensure_column(c, "recipes", "seasons", "seasons TEXT")),
+    # Deleting or tidying a recipe looks up its list entries; the week view sums each cook day's leftover days
+    # (review BE-8). shopping_recipes.plan_id is UNIQUE, so it has its index already.
+    ("shopping_recipes.recipe_id, plan.leftover_of indexes", lambda c: (
+        c.execute("CREATE INDEX IF NOT EXISTS shopping_recipes_recipe ON shopping_recipes(recipe_id)"),
+        c.execute("CREATE INDEX IF NOT EXISTS plan_leftover_of ON plan(leftover_of)"))),
 )
 
 

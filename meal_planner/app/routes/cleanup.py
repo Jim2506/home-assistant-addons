@@ -15,7 +15,7 @@ def tidy_proposal(b: TidyIn):
     try:
         ingredients, changed = tidy.propose([i.model_dump() for i in b.ingredients])
     except Exception as e:
-        raise HTTPException(502, f"Die Zutaten konnten nicht aufgeräumt werden: {e}") from e
+        raise HTTPException(502, f"Die Zutaten konnten nicht aufgeräumt werden: {claude.error_text(e)}") from e
     return {"ingredients": ingredients, "changed": changed}
 
 

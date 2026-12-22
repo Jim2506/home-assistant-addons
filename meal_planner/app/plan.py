@@ -74,8 +74,10 @@ def plan_recipe(c, days, recipe_id, servings, meal=None, meal_prep=False, leftov
     for; decision 0078). A day with nothing left is refused. leftover_of: one day eating that cook day's
     leftovers. → the new ids."""
     if leftover_of is not None:
-        if len(days) > 1 or not run(c, "SELECT id FROM plan WHERE id=? AND leftover_of IS NULL", leftover_of):
+        if len(days) > 1 or not (cook := run(c, "SELECT day FROM plan WHERE id=? AND leftover_of IS NULL", leftover_of)):
             raise HTTPException(400, "Kochtag für die Reste nicht gefunden")
+        if days[0].isoformat() < cook[0]["day"]:
+            raise HTTPException(409, LEFTOVER_BEFORE_COOK)
         return [insert_plan(c, days[0], recipe_id, servings, leftover_of, meal)]
     if not meal_prep or len(days) == 1:
         return [insert_plan(c, d, recipe_id, servings, meal=meal) for d in days]
@@ -98,11 +100,21 @@ def copy_days(c, source, days, shift):
     return list(new_ids.values())
 
 
+LEFTOVER_BEFORE_COOK = "Reste können nicht vor ihrem Kochtag liegen."
+COOK_AFTER_LEFTOVERS = "Der Kochtag kann nicht nach seinen Resten liegen. Zuerst die Reste-Tage verschieben."
+
+
 def change_entry(c, pid, b):
     """Moves an entry to another day, changes its servings, slot or freezer ingredients, or the text of an entry
-    without recipe (b: models.PlanMoveIn). The list keeps its own servings."""
-    if not (row := run(c, "SELECT recipe_id,thaw FROM plan WHERE id=?", pid)):
+    without recipe (b: models.PlanMoveIn). The list keeps its own servings. Leftovers stay on or after their
+    cook day (review BE-7)."""
+    if not (row := run(c, "SELECT recipe_id,thaw,leftover_of,day FROM plan WHERE id=?", pid)):
         raise HTTPException(404, "Planeintrag nicht gefunden")
+    if b.day and (day := b.day.isoformat()) != row[0]["day"]:  # the edit sheet sends the day it has: only a move counts
+        if row[0]["leftover_of"] and run(c, "SELECT 1 FROM plan WHERE id=? AND day>?", row[0]["leftover_of"], day):
+            raise HTTPException(409, LEFTOVER_BEFORE_COOK)
+        if run(c, "SELECT 1 FROM plan WHERE leftover_of=? AND day<?", pid, day):
+            raise HTTPException(409, COOK_AFTER_LEFTOVERS)
     if b.thaw is not None and row[0]["recipe_id"] is not None:
         set_thaw(c, pid, unique_names(b.thaw), json.loads(row[0]["thaw"] or "[]"))
     if b.title and row[0]["recipe_id"] is None:

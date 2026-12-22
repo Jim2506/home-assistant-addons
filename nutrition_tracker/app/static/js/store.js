@@ -8,9 +8,12 @@
 // - Other reads (cached()): the last response per path; offline that is shown instead.
 // - Barcodes scanned offline that the phone doesn't know are parked with their amount and entered once
 //   Home Assistant can look them up.
-// Everything is kept per HA user (the key has the person id), as a phone may be shared.
+// Everything is kept per HA user (the key has the person id), as a phone may be shared. Whose phone it is
+// the page asks Home Assistant first (review 2026-12-22 SEC-4): until a fresh profile named the person,
+// nothing is sent, and a copy is shown only when Home Assistant can't be asked. Each change carries its
+// owner, and the cached reads of another person are removed.
 import { api, refused, RETRIES } from './api.js';
-import { addDays, iso, monday, slotAt, today } from './format.js';
+import { addDays, iso, monday, newId, slotAt, today } from './format.js';
 
 const ROOT = 'nutrition_tracker.';
 const KEEP_DAYS = 62; // days of entries kept on the phone (before today)
@@ -57,10 +60,76 @@ const reachable = () => {
   }
 };
 
+// --- Whose phone -----------------------------------------------------------------------------------
+// The person is checked once per page load, with a fresh profile (an HA session is one user). Changes made
+// before that (Home Assistant not reachable at start) carry this page's tag and go to the person it names.
+const PAGE = newId();
+let confirmed = false;
+let checking = null;
+const offlineError = () => Object.assign(new Error('Keine Verbindung zu Home Assistant'), { offline: true });
+
+function checkPerson() {
+  if (confirmed) return Promise.resolve(true);
+  checking ||= api('profile').then((p) => {
+    fromServer(p);
+    return true;
+  }, (e) => {
+    if (e.offline) offline(e);
+    else console.warn(e);
+    return false;
+  }).finally(() => { checking = null; });
+  return checking;
+}
+// Whether the person is known; waits for Home Assistant while it is reachable, else asks in the background.
+async function personKnown() {
+  if (confirmed) return true;
+  if (online) return checkPerson();
+  checkPerson();
+  return false;
+}
+
+// A profile from Home Assistant: its person is the one on the phone from now on.
+function fromServer(p) {
+  reachable();
+  confirmed = true;
+  become(p.person.id);
+  forgetOthers();
+  put('get:profile', p);
+}
+
+const ownLists = ['queue', 'parked']; // a person's changes, kept until they open the app again
+function become(id) {
+  const mineHere = (k) => get(k, []).filter((x) => x.page === PAGE);
+  if (id !== person) {
+    const moving = Object.fromEntries(ownLists.map((k) => [k, mineHere(k)]));
+    for (const k of ownLists) if (moving[k].length) put(k, get(k, []).filter((x) => x.page !== PAGE));
+    person = id;
+    localStorage.setItem(ROOT + 'person', person);
+    for (const k of ownLists) if (moving[k].length) put(k, [...get(k, []), ...moving[k]]);
+    updated();
+  }
+  for (const k of ownLists) {
+    const list = get(k, []);
+    if (list.some((x) => x.page === PAGE)) put(k, list.map((x) => (x.page === PAGE ? { ...x, owner: id, page: undefined } : x)));
+  }
+}
+// Removes what the phone keeps of other persons, except their changes not sent yet.
+function forgetOthers() {
+  const own = ROOT + person + '.';
+  const others = Object.keys(localStorage).filter((k) => k.startsWith(ROOT) && k !== ROOT + 'person' && !k.startsWith(own));
+  for (const k of others) if (!ownLists.some((x) => k.endsWith('.' + x))) localStorage.removeItem(k);
+}
+const ownedHere = (op) => !op.owner || op.owner === person;
+
 // --- Cached reads -------------------------------------------------------------------------------
 // The response of path, fresh if Home Assistant answers in time, else the copy on the phone. Without
 // a copy it waits for the answer (and throws when offline).
 export async function cached(path, { wait = FRESH_MS } = {}) {
+  if (!(await personKnown())) { // Home Assistant can't say whose phone it is: the copy, as last time
+    const copy = get('get:' + path, undefined);
+    if (copy === undefined) throw offlineError();
+    return copy;
+  }
   const copy = get('get:' + path, undefined);
   const fresh = api(path).then((v) => {
     reachable();
@@ -79,11 +148,7 @@ export const copyOf = (path, fallback = null) => get('get:' + path, fallback);
 // The person's profile; also decides whose data is on the phone.
 export async function profile() {
   const p = await cached('profile');
-  if (p.person.id !== person) {
-    person = p.person.id;
-    localStorage.setItem(ROOT + 'person', person);
-    put('get:profile', p);
-  }
+  if (confirmed && p.person.id !== person) become(p.person.id);
   return p;
 }
 
@@ -138,6 +203,7 @@ export const weekOf = (day) => days(iso(monday(new Date(day + 'T12:00'))), iso(a
 // Makes sure the week around day is on the phone; returns whether the day is (false: never loaded, offline).
 export async function loadWeek(day) {
   const week = weekOf(day);
+  if (!(await personKnown())) return !!known()[day]; // the copy, as last time
   const have = week.every((d) => known()[d]);
   const fresh = fetchRange(week[0], week[6]).then((changed) => { if (changed && have) updated(); });
   fresh.catch(offline);
@@ -209,8 +275,10 @@ export const entry = (id) => allEntries().get(id) || null;
 // --- Changes ------------------------------------------------------------------------------------
 // req: { path, method, body } as for api(); effects: what it does to the entries on the phone.
 // Shown at once; sent in order in the background.
+// Each change has an id (two tabs remove what they sent by id, review FE-12) and its owner.
 export function change(req, effects = []) {
-  put('queue', [...queue(), { req, effects }]);
+  const who = confirmed ? { owner: person } : { page: PAGE };
+  put('queue', [...queue(), { id: newId(), req, effects, ...who }]);
   flush();
 }
 
@@ -230,13 +298,17 @@ function bodyOf(req) {
   return was?.updated ? { ...req.body, base: was.updated } : req.body;
 }
 
+// Two tabs of the app share the queue: where the browser has Web Locks (only over HTTPS) one tab sends at a
+// time; either way a sent change is removed by its id, not by its place (review FE-12).
+const sameOp = (a, b) => (a.id || b.id ? a.id === b.id : JSON.stringify(a) === JSON.stringify(b));
+const exclusive = (fn) => (navigator.locks ? navigator.locks.request(ROOT + 'flush', fn) : fn());
+
 export function flush() {
-  flushing ||= (async () => {
+  flushing ||= exclusive(async () => {
+    if (!(await personKnown())) return; // nothing goes out before Home Assistant named the person (SEC-4)
     let did = false;
-    while (queue().length) {
-      const op = queue()[0];
+    for (let op; (op = queue().find(ownedHere));) {
       try {
-        sent++;
         const answer = await api(op.req.path, op.req.method, bodyOf(op.req));
         reachable();
         settle(op, answer);
@@ -247,30 +319,34 @@ export function flush() {
         }
         const tries = (op.tries || 0) + 1;
         if (!refused(e) && tries < RETRIES) { // a server error: keep the change, try again later (FE-1)
-          put('queue', [{ ...op, tries }, ...queue().slice(1)]);
+          put('queue', queue().map((o) => (sameOp(o, op) ? { ...o, tries } : o)));
           break;
         }
         rejectedFn(op, e);
         if (e.status === 409) refetchFor(op); // show the newer state from the other device
+      } finally {
+        sent++; // after the answer: a fetch answered before it may miss it (review FE-11)
       }
-      put('queue', queue().slice(1));
+      put('queue', queue().filter((o) => !sameOp(o, op)));
       did = true;
     }
     if (did) updated();
-  })().finally(() => { flushing = null; });
+  }).finally(() => { flushing = null; });
   return flushing;
 }
 
 // After a change was sent: write its effects into the server copy, so nothing flickers until the next fetch.
 // The server's answer (an entry, or {entries} of a bulk change) has the entries as stored, with their new
-// "updated"; they replace the effects computed on the phone.
+// "updated"; they replace the effects computed on the phone. A restore the server skipped (the planned meal
+// was recorded again meanwhile) isn't in its answer, so the entry stays deleted (review FE-9).
 function settle(op, answer) {
   if (!op.effects?.length) return;
   const stored = new Map([...(answer?.entries || []), ...(answer?.id ? [answer] : [])].map((e) => [e.id, e]));
+  const onlyStored = op.req.body?.action === 'restore';
   const entries = get('entries', {});
   for (const ef of op.effects) {
     const id = ef.remove || ef.set.id;
-    const set = ef.set && (stored.get(id) || ef.set);
+    const set = ef.set && (stored.get(id) || (onlyStored ? null : ef.set));
     for (const d of Object.keys(entries)) entries[d] = entries[d].filter((e) => e.id !== id);
     if (set && known()[set.day]) (entries[set.day] ||= []).push(set);
   }
@@ -289,15 +365,61 @@ function refetchFor(op) {
   for (const d of days) fetchRange(d, d).then((changed) => { if (changed) updated(); }).catch(offline);
 }
 
+// --- Measurements -------------------------------------------------------------------------------
+// The Bericht of one kind (GET api/report) with the measurements still waiting in ops, so the card, the
+// chart and the list show a value entered offline at once (review FE-7). The server's report has only the
+// period's values, the first and the latest: a change before the period counts as the last value before
+// it. startWeight: the profile's, else the first weight is the start (as on the server). Waiting values
+// are marked pending.
+const r2 = (v) => Math.round(v * 100) / 100;
+const bmiOf = (w, heightCm) => (w && heightCm ? Math.round((w / (heightCm / 100) ** 2) * 10) / 10 : null);
+export function withWaiting(r, ops, startWeight = null) {
+  const prefix = `measurements/${r.kind}/`;
+  const mine = ops.filter((op) => op.req.path.startsWith(prefix));
+  if (!mine.length) return r;
+  const values = new Map([r.first, ...r.values, r.latest].filter(Boolean).map((v) => [v.day, v.value]));
+  const waiting = new Set();
+  for (const op of mine) {
+    const day = op.req.path.slice(prefix.length);
+    if (op.req.method === 'DELETE') values.delete(day);
+    else values.set(day, op.req.body.value);
+    waiting.add(day);
+  }
+  const days = [...values.keys()].sort();
+  const lastBefore = days.filter((d) => d < r.since).at(-1);
+  const first = r.values[0];
+  let prev = lastBefore && waiting.has(lastBefore) ? values.get(lastBefore)
+    : first ? (first.change == null ? null : first.value - first.change)
+      : lastBefore ? values.get(lastBefore) : null;
+  const inPeriod = days.filter((d) => d >= r.since).map((day) => {
+    const value = values.get(day);
+    const v = { day, value, change: prev == null ? null : r2(value - prev), bmi: r.kind === 'weight' ? bmiOf(value, r.height_cm) : null,
+      ...(waiting.has(day) ? { pending: true } : {}) };
+    prev = value;
+    return v;
+  });
+  const point = (day) => (day ? { day, value: values.get(day), ...(waiting.has(day) ? { pending: true } : {}) } : null);
+  const out = { ...r, values: inPeriod, latest: point(days.at(-1)), first: point(days[0]) };
+  if (r.kind !== 'weight') return out;
+  const start = startWeight || (out.first ? out.first.value : null);
+  const current = out.latest?.value ?? null;
+  const progress = start != null && r.target != null && current != null && start !== r.target
+    ? Math.round(Math.max(0, Math.min(1, (start - current) / (start - r.target))) * 100) : null;
+  return { ...out, start, bmi: bmiOf(current, r.height_cm), progress,
+    since_start: start == null || current == null ? null : r2(current - start),
+    to_target: r.target == null || current == null ? null : r2(current - r.target) };
+}
+
 // --- Barcodes scanned offline ---------------------------------------------------------------------
 // { id (the entry id to use), ean, day, time, slot, amount, unknown (Open Food Facts doesn't know it) }
 export const parked = () => get('parked', []);
-export const park = (item) => { put('parked', [...parked(), item]); updated(); };
+export const park = (item) => { put('parked', [...parked(), { ...item, ...(confirmed ? { owner: person } : { page: PAGE }) }]); updated(); };
 export const unpark = (id) => { put('parked', parked().filter((x) => x.id !== id)); updated(); };
 
 // Enters parked barcodes: the product from Open Food Facts (saved for everyone), then the entry.
 async function resolveParked() {
-  for (const x of parked().filter((p) => !p.unknown)) {
+  if (!confirmed) return;
+  for (const x of parked().filter((p) => !p.unknown && ownedHere(p))) {
     let product;
     try {
       product = await api('products/off', 'POST', { ean: x.ean }, { timeout: 20000 });
@@ -317,15 +439,14 @@ export function enterParked(x, product) {
 }
 
 // --- Sync ---------------------------------------------------------------------------------------
-export const waiting = () => queue().length + parked().length;
+export const waiting = () => queue().filter(ownedHere).length + parked().filter(ownedHere).length;
 
 export async function sync() {
   await flush();
   if (!online && !queue().length) {
     // Try once: a light request tells whether Home Assistant is back.
     try {
-      put('get:profile', await api('profile'));
-      reachable();
+      fromServer(await api('profile'));
     } catch (e) {
       offline(e);
     }

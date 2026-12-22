@@ -152,3 +152,33 @@ def test_a_nested_write_after_an_outer_read_is_undone_with_the_outer_block(path)
         db.run(c, "INSERT INTO things(name) VALUES('Pfanne')")
         raise ValueError
     assert db.q("SELECT name FROM things") == []
+
+
+def test_what_is_undone_outside_sqlite_follows_the_transaction(path):
+    """Review BE-5: on_rollback() runs when the tx() it was registered in rolls back, also from a savepoint whose
+    outer block fails later; never after a commit, never outside a tx()."""
+    db.create(SCHEMA, STEPS, "things")
+    undone = []
+    db.on_rollback(lambda: undone.append("outside"))  # no transaction: nothing to undo
+    with db.tx():
+        db.on_rollback(lambda: undone.append("committed"))
+    with pytest.raises(ValueError), db.tx():
+        db.on_rollback(lambda: undone.append("outer"))
+        with db.tx():
+            db.on_rollback(lambda: undone.append("inner, released"))
+        with pytest.raises(KeyError), db.tx():
+            db.on_rollback(lambda: undone.append("inner, rolled back"))
+            raise KeyError
+        raise ValueError
+    assert undone == ["inner, rolled back", "inner, released", "outer"]
+
+
+def test_a_failing_undo_does_not_hide_the_error(path, caplog):
+    db.create(SCHEMA, STEPS, "things")
+
+    def broken():
+        raise OSError("gone")
+    with pytest.raises(ValueError), db.tx():
+        db.on_rollback(broken)
+        raise ValueError
+    assert "undo after a rollback failed" in caplog.text

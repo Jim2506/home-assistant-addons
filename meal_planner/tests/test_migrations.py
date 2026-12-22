@@ -108,3 +108,12 @@ def test_items_added_by_hand_wait_for_no_category(old_db):
 def test_older_recipes_have_no_seasons_yet(old_db):
     schema.init_db()
     assert db.q("SELECT seasons FROM recipes") == [{"seasons": None}]  # determined by the next bulk run (0078)
+
+
+def test_list_entries_and_leftover_days_are_indexed(old_db):
+    """Review BE-8: deleting a recipe finds its list entries, the week view each cook day's leftovers, by index."""
+    schema.init_db()
+    assert {"shopping_recipes_recipe"} <= {r["name"] for r in db.q("PRAGMA index_list(shopping_recipes)")}
+    assert {"plan_leftover_of"} <= {r["name"] for r in db.q("PRAGMA index_list(plan)")}
+    for sql in ("SELECT id FROM shopping_recipes WHERE recipe_id=?", "SELECT SUM(servings) FROM plan WHERE leftover_of=?"):
+        assert any("USING" in r["detail"] and "INDEX" in r["detail"] for r in db.q("EXPLAIN QUERY PLAN " + sql, 1)), sql

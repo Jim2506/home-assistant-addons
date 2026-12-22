@@ -4,12 +4,12 @@
 import { $, closeDialog, on, openDialog, registerView, render, segmented, toast } from '../core.js';
 import { dayLabel, decimal, html, today } from '../format.js';
 import { icon } from '../icons.js';
-import { cached, change, queue } from '../store.js';
+import { cached, change, copyOf, queue, withWaiting } from '../store.js';
 
 const KINDS = [['weight', 'Gewicht', 'kg', 0.1], ['hip', 'Hüfte', 'cm', 0.5], ['waist', 'Taille', 'cm', 0.5]];
 const PERIODS = [[30, '1 Monat'], [90, '3 Monate'], [180, '6 Monate'], [365, '1 Jahr']];
 const view = { kind: 'weight', days: 30 };
-let current = null; // the report as loaded
+let current = null; // the report as loaded, with the values not sent yet (review FE-7)
 
 const kindOf = (k) => KINDS.find(([key]) => key === k);
 const dec = (v, digits = 1) => (v == null ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
@@ -19,7 +19,7 @@ const dateText = (isoDay) => new Date(isoDay + 'T12:00').toLocaleDateString('de-
 const bmiClass = (b) => (b < 18.5 ? 'Untergewicht' : b < 25 ? 'Normalgewicht' : b < 30 ? 'Übergewicht' : 'Adipositas');
 
 registerView('report', async () => {
-  current = await cached(`report?kind=${view.kind}&days=${view.days}`);
+  current = withWaiting(await cached(`report?kind=${view.kind}&days=${view.days}`), queue(), copyOf('profile')?.start_weight ?? null);
   const [kind, label, unit] = kindOf(view.kind);
   return html`
     <div class="hd"><h2>Bericht</h2></div>
@@ -101,7 +101,8 @@ function chart(r, unit) {
     </svg>`;
 }
 
-// Values entered offline that are not on the server yet (decision 0041); the report shows them once sent.
+// Values entered offline that are not on the server yet (decision 0041); the card, chart and list show them
+// already, marked as waiting.
 function waitingValues(kind, unit) {
   const ops = queue().filter((op) => op.req.path.startsWith(`measurements/${kind}/`));
   if (!ops.length) return '';
@@ -115,7 +116,7 @@ function valueList(r, unit) {
   if (!r.values.length) return html`<p class="empty">Keine Einträge in diesem Zeitraum.</p>`;
   return html`<div class="list">${[...r.values].reverse().map((v) => html`
     <button class="row measure" data-act="editMeasure" data-day="${v.day}" data-value="${v.value}">
-      <span>${dateText(v.day)}${v.bmi != null ? html`<small class="note">BMI ${dec(v.bmi)}</small>` : ''}</span>
+      <span>${dateText(v.day)}${v.pending ? html` <span class="pending" title="Noch nicht übertragen">${icon('pending')}</span>` : ''}${v.bmi != null ? html`<small class="note">BMI ${dec(v.bmi)}</small>` : ''}</span>
       <span class="q"><b>${dec(v.value)} ${unit}</b><small class="note ${v.change > 0 ? 'up' : ''}">${signed(v.change, unit)}</small></span>
     </button>`)}</div>`;
 }
@@ -185,12 +186,7 @@ on('saveMeasureDialog', async () => {
   const value = parse($('#mx').value);
   if (!day || !(value > 0)) return ($('#mm').textContent = 'Bitte Tag und Wert angeben.');
   const old = $('#dlg [data-act=saveMeasureDialog]').dataset;
-  try {
-    await saveMeasure(day, value, old.day ? { day: old.day, value: Number(old.value) } : null);
-  } catch (e) {
-    if (e.offline) throw e;
-    $('#mm').textContent = e.message;
-  }
+  return saveMeasure(day, value, old.day ? { day: old.day, value: Number(old.value) } : null); // refusals: onRejected
 });
 
 on('deleteMeasure', async (el) => {

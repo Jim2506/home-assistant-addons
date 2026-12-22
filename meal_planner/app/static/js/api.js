@@ -2,7 +2,8 @@
 import { toast } from './ui.js';
 
 // Connection problems (no network, timeout, HA proxy errors, expired ingress session)
-// throw an Error with offline = true; callers can fall back instead of showing an error.
+// throw an Error with offline = true; callers can fall back instead of showing an error. An expired
+// session (401) also says so, with "Neu laden": it doesn't come back by waiting (review FE-15).
 const OFFLINE_STATUS = [401, 502, 503, 504];
 const TIMEOUT_MS = 8000; // short, so offline copies (the shopping list, the diary) take over quickly
 const offlineError = () => Object.assign(new Error('Keine Verbindung zu Home Assistant'), { offline: true });
@@ -31,6 +32,13 @@ function checkVersion(r) {
   toast('Das Add-on wurde aktualisiert.', { action: 'Neu laden', run: () => location.reload(), ms: RELOAD_OFFER_MS });
 }
 
+let expiredAt = 0;
+function expired() {
+  if (Date.now() - expiredAt < RELOAD_OFFER_MS) return;
+  expiredAt = Date.now();
+  toast('Die Sitzung ist abgelaufen.', { action: 'Neu laden', run: () => location.reload(), ms: RELOAD_OFFER_MS });
+}
+
 export async function api(path, method = 'GET', body, { timeout = TIMEOUT_MS } = {}) {
   const blob = body instanceof Blob;
   let r;
@@ -44,6 +52,7 @@ export async function api(path, method = 'GET', body, { timeout = TIMEOUT_MS } =
   } catch {
     throw offlineError();
   }
+  if (r.status === 401) expired();
   if (OFFLINE_STATUS.includes(r.status)) throw offlineError();
   checkVersion(r);
   if (!r.ok) {

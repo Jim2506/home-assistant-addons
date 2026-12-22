@@ -92,7 +92,8 @@ Each add-on is built from its own folder, so code both need is copied, byte-iden
 - **Never change `slug`** (`meal_planner`, `nutrition_tracker`) once installed: HA ties `/data` to it, so a new slug means losing the database.
 - **Bump `version`** in the changed add-on's `config.yaml` for every change that should reach HA; otherwise HA does not rebuild. A release with new features bumps the minor number (0.27.x → 0.28.0); fixes, polish and internals bump the patch number. Add an entry for the new version at the top of its `CHANGELOG.md` (English, user-facing; HA shows it in the add-on's changelog). `tests/test_addon.py` checks this.
 - The UI runs behind **ingress** under a dynamic path prefix: always use **relative** URLs (`api/...`, `thumbs/...`), never leading `/`.
-- Persistent data lives in `/data` (`meal_planner.db` or `nutrition_tracker.db`, `thumbs/`); it is included in HA backups. Add-on options arrive in `/data/options.json`.
+- Persistent data lives in `/data` (`meal_planner.db` or `nutrition_tracker.db`, `thumbs/`); it is included in HA backups. Add-on options arrive in `/data/options.json`. Write pictures with `product_data.write_picture` (whole or not at all, removed with a rolled-back `tx()`; [0085](.docs/decisions/0085-review-backend-hardening.md)).
+- Errors shown to users: the app's own German messages; anything else (library text, English, internals) through `claude.error_text(e)`, which logs it and shows a short German note (0085).
 - Schema changes: append a step to `MIGRATIONS` in `schema.py` (versioned via `PRAGMA user_version`, one transaction per step, backup before migrating; [0025](.docs/decisions/0025-versioned-migrations.md)). Never change or reorder released migrations; don't edit existing `SCHEMA` tables, only add new ones. Add a test to `tests/test_migrations.py`. The tracker has the same mechanism (`app/db.py` runs both; its generic tests are `tests/test_db.py`).
 
 ## Running locally

@@ -152,12 +152,17 @@ function factsBlock(r) {
 const FACTS_TIMEOUT_MS = 90000; // one model request
 on('fillFacts', async (el) => {
   const { servings, planned } = shown;
+  const was = el.innerHTML;
   el.disabled = true;
   el.innerHTML = String(html`${icon('pending')}${el.classList.contains('chip') ? 'Wird ermittelt …' : ''}`);
   try {
     await api(`recipes/${el.dataset.id}/facts`, 'POST', {}, { timeout: FACTS_TIMEOUT_MS });
   } catch (e) {
-    if (e.offline) throw e;
+    if (e.offline) { // the button as before, for another try (review FE-10)
+      el.innerHTML = was;
+      el.disabled = false;
+      throw e;
+    }
     toast(e.message);
   }
   await showRecipe(+el.dataset.id, planned, servings);

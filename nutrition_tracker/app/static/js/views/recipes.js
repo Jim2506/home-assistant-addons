@@ -3,7 +3,7 @@
 // with chosen persons or everyone in this Home Assistant; shared ones show "von <Name>". Only the creator
 // changes, shares or deletes a recipe; others can copy it as their own. Diary entries copy the values.
 import { api } from '../api.js';
-import { $, ask, closeDialog, fab, on, openDialog, registerView, render, sheetHeader, state, toast } from '../core.js';
+import { $, ask, closeDialog, fab, on, once, openDialog, registerView, render, sheetHeader, state, toast } from '../core.js';
 import { html, int, num, today } from '../format.js';
 import { icon } from '../icons.js';
 import { addDialog, amountText, enterItems, enterRecipe, favoriteButton, recipeNote, unitOptions } from './add.js';
@@ -98,12 +98,13 @@ on('enterShownRecipe', () => enterRecipe(shown));
 on('enterShownItems', () => enterItems(shown));
 on('enterPlanner', (el) => enterRecipe(planner.find((r) => String(r.id) === el.dataset.id)));
 
-on('recipeFavorite', async (el) => {
-  shown.favorite = !shown.favorite;
-  await api(`recipes/${shown.id}/favorite`, shown.favorite ? 'PUT' : 'DELETE');
+on('recipeFavorite', (el) => once(el, async () => {
+  const favorite = !shown.favorite;
+  await api(`recipes/${shown.id}/favorite`, favorite ? 'PUT' : 'DELETE');
+  shown.favorite = favorite; // only once the server has it (review FE-10)
   el.outerHTML = String(favoriteButton('recipeFavorite', shown.favorite));
   toast(shown.favorite ? 'Zu den Favoriten hinzugefügt' : 'Aus den Favoriten entfernt');
-});
+}));
 
 on('copyRecipe', async () => {
   const copy = await api(`recipes/${shown.id}/copy`, 'POST');
@@ -315,8 +316,8 @@ on('saveRecipe', async (el) => {
   try {
     saved = await api(d.id ? 'recipes/' + d.id : 'recipes', d.id ? 'PUT' : 'POST', body);
   } catch (e) {
-    if (e.offline) throw e;
     el.disabled = false;
+    if (e.offline) throw e;
     return ($('#rm').textContent = e.message);
   }
   await render();

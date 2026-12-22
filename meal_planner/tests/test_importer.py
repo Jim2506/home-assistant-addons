@@ -297,28 +297,34 @@ def test_expired_login_is_named(monkeypatch, all_methods_fail):
     assert caption_error(cookies="s.txt") == importer.LOGIN_EXPIRED
 
 
-def test_valid_login_keeps_method_errors(monkeypatch, all_methods_fail):
-    all_methods_fail("HTTP Error 404")
+def test_valid_login_gives_a_short_message_and_logs_the_tools_errors(monkeypatch, all_methods_fail, caplog):
+    """Review SEC-10: the tools' own messages (English, technical) go to the log, not to the user."""
+    all_methods_fail("HTTP Error 404: https://i.instagram.com/api/v1/...")
     monkeypatch.setattr(importer, "session_valid", lambda cookies: True)
-    assert caption_error(cookies="s.txt") == "yt-dlp: HTTP Error 404 | instaloader: HTTP Error 404 | html: HTTP Error 404"
+    assert caption_error(cookies="s.txt") == importer.NOT_FETCHED
+    assert "yt-dlp: HTTP Error 404" in caplog.text and "html: HTTP Error 404" in caplog.text
 
 
 def test_missing_cookie_file_is_named(all_methods_fail):
     all_methods_fail("login required")
     msg = caption_error(note="Cookie-Datei /share/c.txt nicht gefunden")
-    assert msg.startswith("Cookie-Datei /share/c.txt nicht gefunden. Abruf ohne Login fehlgeschlagen: yt-dlp: login required")
+    assert msg == "Cookie-Datei /share/c.txt nicht gefunden. Abruf ohne Login fehlgeschlagen."
 
 
 def test_login_wall_without_login_suggests_session_id(all_methods_fail):
     all_methods_fail("Use --cookies to authenticate")
-    msg = caption_error()
-    assert msg.startswith("Instagram verlangt einen Login.")
-    assert importer.LOGIN_HINT in msg
+    assert caption_error() == f"Instagram verlangt einen Login. {importer.LOGIN_HINT}"
 
 
-def test_other_failure_without_login_stays_technical(all_methods_fail):
+def test_other_failure_without_login_is_short(all_methods_fail):
     all_methods_fail("timed out")
-    assert caption_error() == "yt-dlp: timed out | instaloader: timed out | html: timed out"
+    assert caption_error() == importer.NOT_FETCHED
+
+
+def test_a_post_without_caption_is_named(monkeypatch):
+    for name in ("via_ytdlp", "via_instaloader", "via_html"):
+        monkeypatch.setattr(importer, name, lambda url, cookies=None: {"caption": "kurz", "author": "", "thumbnail": None})
+    assert caption_error() == importer.NO_CAPTION
 
 
 # --- extract_recipe response handling (fake Anthropic SDK) ----------------------

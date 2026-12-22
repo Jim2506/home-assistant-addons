@@ -6,7 +6,7 @@ import logging
 import sqlite3
 import threading
 
-from app import db, importer, state
+from app import claude, db, importer, state
 from app.db import q, run, tx
 from app.names import name_key
 from app.recipes import known_ingredient_names
@@ -149,7 +149,7 @@ class Tidier:
                 logging.getLogger("meal_planner.tidy").warning("tidying recipe %s failed: %s", rid, e)
                 with self.lock:
                     self.state["failed"] += 1
-                    self.state["error"] = str(e)
+                    self.state["error"] = claude.error_text(e, "meal_planner.tidy")
                 if in_a_row >= self.STOP_AFTER:
                     break
         with self.lock:

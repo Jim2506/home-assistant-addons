@@ -13,8 +13,9 @@ list.onDropped((op, e) => toast(`Nicht gespeichert${op.name ? ` („${op.name}�
 const POLL_MS = 5000;
 let shownSig = '';
 
-// Don't redraw while another tab is shown, the app is hidden, a dialog is open or the user types.
-const busy = () => state.tab !== 'shop' || document.hidden || $('#dlg').open || document.activeElement?.id === 'n';
+// Don't redraw while another tab is shown, the app is hidden, a dialog is open, the user types or a tick
+// waits for its moment (the row would lose its tick and flicker, review FE-14).
+const busy = () => state.tab !== 'shop' || document.hidden || $('#dlg').open || document.activeElement?.id === 'n' || checking.size > 0;
 
 async function refresh() {
   await list.sync();
@@ -38,13 +39,17 @@ function build() {
   const pending = list.queue().length;
   shownSig = sig;
 
-  const itemRow = (g) => html`
-    <label class="row ${g.checked ? 'done' : ''}">
-      <input type="checkbox" data-change="checkItem" data-keys="${JSON.stringify(g.keys)}" data-name="${g.name}" ${g.checked ? html`checked` : ''}>
+  // A row whose tick waits for its moment keeps it when the list is drawn again (another tick was sent).
+  const itemRow = (g) => {
+    const ticking = checking.has(JSON.stringify(g.keys));
+    return html`
+    <label class="row ${g.checked ? 'done' : ''} ${ticking ? 'checking' : ''}">
+      <input type="checkbox" data-change="checkItem" data-keys="${JSON.stringify(g.keys)}" data-name="${g.name}" ${g.checked || ticking ? html`checked` : ''}>
       <span>${g.name}${g.pending ? html` <small class="mut pending" title="noch nicht übertragen">${icon('pending')}</small>` : ''}${g.note ? html`<small class="note">${g.note}</small>` : ''}${g.product ? html`
         <small class="product-name">${icon('product')}${productName(g.product)}</small>` : ''}</span>
       <button class="q" data-act="editItem" data-name="${g.name}" aria-label="${g.name} ändern">${g.quantity || icon('edit')}</button>
     </label>`;
+  };
   const groups = groupItems(items);
   const open = groups.filter((g) => !g.checked);
   const done = groups.filter((g) => g.checked);

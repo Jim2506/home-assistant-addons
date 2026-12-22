@@ -247,16 +247,19 @@ async function keepAwake() {
   if (lock) return;
   if (navigator.wakeLock) {
     try {
-      lock = await navigator.wakeLock.request('screen');
-      lock.addEventListener('release', () => { lock = null; });
+      const got = await navigator.wakeLock.request('screen');
+      if (!cook) return got.release().catch(() => {}); // cooking ended while asking (review FE-13)
+      lock = got;
+      lock.addEventListener('release', () => { if (lock === got) lock = null; });
       return;
     } catch {
       lock = null; // denied (battery saver, not visible): the video instead
     }
   }
-  playVideo();
+  if (cook) playVideo();
 }
 function letSleep() {
+  $('#dlg').removeEventListener('close', letSleep);
   cook = null;
   lock?.release().catch(() => {});
   lock = null;
@@ -301,8 +304,9 @@ on('cook', async (el) => {
   if (!r.steps.length) return toast('Dieses Rezept hat keine Schritte.');
   cook = { r, servings: +el.dataset.servings || r.servings, step: 0, linked: await trackerLinked() };
   show();
-  await keepAwake();
+  // Before the await: closed while the lock is asked for, the screen may still sleep (review FE-13).
   $('#dlg').addEventListener('close', letSleep, { once: true });
+  await keepAwake();
 });
 function goStep(delta) {
   const step = Math.min(cook.r.steps.length - 1, Math.max(0, cook.step + delta));

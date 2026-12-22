@@ -5,6 +5,8 @@ The same file in both add-ons: tests/test_shared.py fails when the copies differ
 """
 import base64
 import json
+import os
+import tempfile
 import time
 from datetime import date
 from typing import Annotated, Literal
@@ -15,7 +17,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app import config
-from app.db import run
+from app.db import on_rollback, run
 from app.off import NUTRIENTS, USER_AGENT, valid_ean
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
@@ -116,9 +118,31 @@ def off_image(image_url):
 
 def store_product_image(c, pid, data):
     if data:
-        with open(f"{config.THUMBS}/p{pid}.jpg", "wb") as f:
-            f.write(data)
+        write_picture(f"{config.THUMBS}/p{pid}.jpg", data)
         run(c, "UPDATE products SET image=? WHERE id=?", f"thumbs/p{pid}.jpg?v={time.time_ns() // 1_000_000}", pid)
+
+
+def write_picture(path, data):
+    """Writes a picture whole or not at all: a temp file, then os.replace (review BE-5). A new file written in a
+    transaction is removed again if it rolls back, so no picture stays behind without its row."""
+    new = not os.path.exists(path)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        remove_file(tmp)
+        raise
+    if new:
+        on_rollback(lambda: remove_file(path))
+
+
+def remove_file(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 # --- Rows ----------------------------------------------------------------------------------------

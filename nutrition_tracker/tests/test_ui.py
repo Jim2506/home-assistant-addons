@@ -1000,3 +1000,227 @@ def test_the_general_foods_are_folded_on_the_products_page(page, local, foods):
     expect(page.locator("#pl")).to_contain_text("Banane")
     page.locator("#pq").fill("Banane")
     expect(page.locator("#pl .row.product")).to_have_count(1)
+
+
+# --- Review 2026-12-22, frontend findings (decision 0086) -------------------------------------------
+
+def test_a_weight_entered_offline_shows_in_the_card_chart_and_list(page, local):
+    """FE-7: the waiting value counts at once, marked as not sent yet; it goes out once online."""
+    week_ago = (date.today() - timedelta(days=7)).isoformat()
+    local.put("/api/profile", json={"height_cm": 180, "start_weight": 90, "target_weight": 80})
+    local.put(f"/api/measurements/weight/{week_ago}", json={"value": 86})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".big-value")).to_contain_text("86,0 kg")
+    go_offline(page)
+    page.locator("#mv").fill("85")
+    page.get_by_role("button", name="Eintragen").click()
+    expect(page.locator(".big-value")).to_contain_text("85,0 kg")
+    expect(page.locator(".target-left")).to_contain_text("noch 5,0 kg bis zum Ziel")
+    expect(page.locator(".bmi")).to_contain_text("26,2")
+    expect(page.locator(".line-chart circle")).to_have_count(2)
+    expect(page.locator(".row.measure").first).to_contain_text("−1,0 kg")
+    expect(page.locator(".row.measure").first.locator(".pending")).to_have_count(1)
+    expect(page.locator(".row.measure").nth(1).locator(".pending")).to_have_count(0)
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".row.measure .pending")).to_have_count(0)
+    assert local.get("/api/report?kind=weight").json()["latest"]["value"] == 85
+
+
+def test_a_shared_phone_sends_no_change_as_another_person(browser, base_url, local):
+    """SEC-4: Anna's change queued offline isn't sent with Ben's session, even when his profile is slow, and
+    Ben doesn't see Anna's copy; it goes out when Anna opens the app again."""
+    anna = {"X-Remote-User-Id": "u-anna", "X-Remote-User-Name": "anna", "X-Remote-User-Display-Name": "Anna"}
+    ben = {"X-Remote-User-Id": "u-ben", "X-Remote-User-Name": "ben", "X-Remote-User-Display-Name": "Ben"}
+    context = browser.new_context(viewport=PHONE, locale="de-DE")
+    context.set_extra_http_headers(anna)
+    page = context.new_page()
+    page.goto(base_url)
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".quick-measure")).to_be_visible()
+    go_offline(page)
+    page.locator("#mv").fill("61,5")
+    page.locator(".quick-measure").get_by_role("button", name="Eintragen").click()
+    expect(page.locator(".big-value")).to_contain_text("61,5 kg")
+    page.close()
+    context.set_offline(False)
+
+    context.set_extra_http_headers(ben)
+    context.add_init_script("""(() => {  // Ben's profile answers late
+      const fetch0 = window.fetch;
+      window.fetch = (url, opts) => (String(url).endsWith('api/profile')
+        ? new Promise((r) => setTimeout(r, 2500)).then(() => fetch0(url, opts)) : fetch0(url, opts));
+    })()""")
+    page = context.new_page()
+    page.goto(base_url)
+    page.wait_for_timeout(2000)
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".quick-measure")).to_be_visible()
+    expect(page.locator("#app")).not_to_contain_text("61,5")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(500)
+    for who in (anna, ben):
+        assert TestClient(main.app, headers=who).get("/api/report?kind=weight").json()["latest"] is None
+    stored = page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('nutrition_tracker.u-anna.'))")
+    assert stored == ["nutrition_tracker.u-anna.queue"]  # Anna's copy is gone, her change kept
+    page.close()
+
+    context.set_extra_http_headers(anna)
+    page = context.new_page()
+    page.goto(base_url)
+    for _ in range(50):
+        if TestClient(main.app, headers=anna).get("/api/report?kind=weight").json()["latest"]:
+            break
+        page.wait_for_timeout(200)
+    assert TestClient(main.app, headers=anna).get("/api/report?kind=weight").json()["latest"]["value"] == 61.5
+    context.close()
+
+
+def test_a_restore_the_server_skipped_leaves_no_entry(page, local):
+    """FE-9: the meal was recorded again meanwhile, so the server doesn't bring the entry back."""
+    p = seed_product(local)
+    seed_entry(local, p["id"])
+    page.reload()
+    page.locator(".row.entry").click()
+    page.get_by_role("button", name="Löschen").click()
+    expect(page.locator(".row.entry")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/entries/bulk", lambda route: route.fulfill(json={"changed": 1, "entries": []}))
+    page.route("**/api/entries?*", lambda route: route.abort())  # only the answer of the restore counts
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(".status")).to_have_count(1)  # offline now: the diary comes from the phone's copy
+    page.wait_for_timeout(300)
+    expect(page.locator(".row.entry")).to_have_count(0)
+
+
+def test_a_change_sent_while_a_dialog_was_open_shows_once_it_closes(page, local):
+    """FE-8: the update skipped under the dialog is drawn when it closes with Abbrechen."""
+    p = seed_product(local)
+    seed_entry(local, p["id"])
+    page.reload()
+    go_offline(page)
+    page.locator(".row.entry").click()
+    page.locator("#fa").fill("80")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    page.locator(".row.entry").click()
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(300)
+    page.get_by_role("button", name="Abbrechen").click()
+    expect(page.locator(".row.entry .pending")).to_have_count(0)
+
+
+def test_two_tabs_send_every_change_once(browser, base_url, local):
+    """FE-12: two tabs flushing the same queue lose nothing and send nothing twice."""
+    p = seed_product(local)
+    context = browser.new_context(viewport=PHONE, locale="de-DE")
+    one = context.new_page()
+    one.goto(base_url)
+    two = context.new_page()
+    two.goto(base_url)
+    one.wait_for_load_state("networkidle")
+    two.wait_for_load_state("networkidle")
+    context.set_offline(True)
+    for n, kcal in enumerate([100, 200, 300]):
+        one.get_by_role("button", name="Abend eintragen").click()
+        one.get_by_role("button", name="Schnelleintrag (nur kcal)").click()
+        one.locator("#qn").fill(f"Snack {n}")
+        one.locator("#qk").fill(str(kcal))
+        one.get_by_role("button", name="Eintragen", exact=True).click()
+        expect(one.locator(".row.entry")).to_have_count(n + 1)
+    context.set_offline(False)
+    for pg in (one, two):
+        pg.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(one.locator(".status")).to_have_count(0)
+    expect(two.locator(".status")).to_have_count(0)
+    assert sorted(e["kcal"] for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]) == [100, 200, 300]
+    assert p  # the product only makes the add dialog the usual one
+    context.close()
+
+
+def test_failed_requests_leave_the_heart_and_buttons_as_they_were(page, local):
+    """FE-10: a favourite that wasn't saved stays off; Speichern works again after a failed try offline."""
+    seed_product(local)
+    page.reload()
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+    page.route("**/api/favorites/*", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    heart = page.get_by_role("button", name="Favorit", exact=True)
+    heart.click()
+    expect(page.locator("#toast")).to_contain_text("Kaputt")
+    expect(heart).to_have_attribute("aria-pressed", "false")
+    expect(heart).to_be_enabled()
+    page.unroute("**/api/favorites/*")
+    heart.click()
+    expect(heart).to_have_attribute("aria-pressed", "true")
+    page.get_by_role("button", name="Abbrechen").click()
+    open_products(page)
+    page.get_by_role("button", name="Von Hand").click()
+    page.locator("#pn").fill("Skyr")
+    page.locator("#pv-kcal").fill("63")
+    page.context.set_offline(True)
+    save = page.locator("#dlg").get_by_role("button", name="Speichern")
+    save.click()
+    expect(page.locator("#toast")).to_contain_text("Keine Verbindung")
+    expect(save).to_be_enabled()
+    page.context.set_offline(False)
+    save.click()
+    expect(page.locator("#pl")).to_contain_text("Skyr")
+
+
+def test_an_expired_session_offers_to_load_again(page):
+    """FE-15: a 401 from the ingress isn't a dead spot that passes: Neu laden."""
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/**", lambda route: route.fulfill(status=401, body="Unauthorized"))
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator("#toast")).to_contain_text("Die Sitzung ist abgelaufen.")
+    page.unroute("**/api/**")
+    page.locator("#toast").get_by_role("button", name="Neu laden").click()
+    expect(page.locator("nav")).to_be_visible()
+
+
+def test_a_second_question_replaces_the_first(page):
+    """FE-15: ask() while a question is open: the first counts as cancelled, the second gets the answer."""
+    page.evaluate("""() => import('./js/ui.js').then((ui) => {
+      window.first = ui.ask('Erste Frage?');
+      window.second = ui.ask('Zweite Frage?', { ok: 'Ja' });
+    })""")
+    expect(page.locator("#ask")).to_contain_text("Zweite Frage?")
+    assert page.evaluate("() => window.first") is False
+    page.locator("#ask").get_by_role("button", name="Ja").click()
+    assert page.evaluate("() => window.second") is True
+    expect(page.locator("#ask")).not_to_be_visible()
+
+
+def test_js_measurements_waiting_to_be_sent(js):
+    """FE-7: the report with the measurements still in the queue, as the server would answer once they are sent."""
+    since = "2026-11-22"
+    server = {"kind": "weight", "since": since, "height_cm": 180, "target": 80, "start": 90,
+              "first": {"day": "2026-10-01", "value": 90}, "latest": {"day": "2026-12-15", "value": 86},
+              "values": [{"day": "2026-12-01", "value": 88, "change": -2, "bmi": 27.2},
+                         {"day": "2026-12-15", "value": 86, "change": -2, "bmi": 26.5}]}
+    put = lambda day, v: {"req": {"path": f"measurements/weight/{day}", "method": "PUT", "body": {"value": v}}}  # noqa: E731
+    delete = lambda day: {"req": {"path": f"measurements/weight/{day}", "method": "DELETE"}}  # noqa: E731
+    other = {"req": {"path": "measurements/waist/2026-12-20", "method": "PUT", "body": {"value": 90}}}
+
+    assert js("store.js", "withWaiting", server, [other], 90) == server  # nothing of this kind waits
+    got = js("store.js", "withWaiting", server, [put("2026-12-20", 85)], 90)
+    assert got["latest"] == {"day": "2026-12-20", "value": 85, "pending": True}
+    assert got["values"][-1] == {"day": "2026-12-20", "value": 85, "change": -1, "bmi": 26.2, "pending": True}
+    assert (got["since_start"], got["to_target"], got["progress"], got["bmi"]) == (-5, 5, 50, 26.2)
+    got = js("store.js", "withWaiting", server, [delete("2026-12-15")], 90)  # the latest deleted: the one before
+    assert got["latest"] == {"day": "2026-12-01", "value": 88} and [v["day"] for v in got["values"]] == ["2026-12-01"]
+    got = js("store.js", "withWaiting", server, [put("2026-12-01", 87.5), delete("2026-12-01")], 90)  # in order
+    assert [v["value"] for v in got["values"]] == [86] and got["values"][0]["change"] == -4  # from the 90 before
+    got = js("store.js", "withWaiting", {**server, "kind": "waist", "values": [], "first": None, "latest": None}, [other])
+    assert got["latest"] == {"day": "2026-12-20", "value": 90, "pending": True} and got["values"][0]["change"] is None
+    got = js("store.js", "withWaiting", {**server, "start": 86, "first": server["latest"], "values": server["values"][1:]},
+             [put("2026-11-01", 87)], None)  # before the period, earlier than the first: the new start
+    assert got["first"]["value"] == 87 and got["start"] == 87
+
+
+def test_js_escaping_covers_single_quotes(js):
+    check_table(js, "format.js", "esc", [("it's", "it&#39;s"), ('<a href="x">&', "&lt;a href=&quot;x&quot;&gt;&amp;"), (None, "")])

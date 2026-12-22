@@ -11,7 +11,7 @@ from app import config, importer, link, state
 from app.db import q, run
 from app.models import BACKUP_FORMAT, BackupIn
 from app.names import name_key
-from app.product_data import PRODUCT_COLUMNS, insert_product_row, photo_bytes, same_product, store_product_image
+from app.product_data import PRODUCT_COLUMNS, insert_product_row, photo_bytes, same_product, store_product_image, write_picture
 from app.product_store import local_products
 from app.recipes import facts_json, parse_recipe, recipe_values, seasons_json
 from app.schema import DEFAULT_COLLECTION, also_in_json, ensure_collection
@@ -192,8 +192,7 @@ def restore(c, b: BackupIn, tracker_ids=None):
         except ValueError:
             continue
         if data.startswith(b"\xff\xd8\xff") and len(data) <= config.PHOTO_MAX_BYTES:
-            with open(f"{config.THUMBS}/{rid}.jpg", "wb") as f:
-                f.write(data)
+            write_picture(f"{config.THUMBS}/{rid}.jpg", data)  # removed again if the restore fails later (BE-5)
             run(c, "UPDATE recipes SET thumbnail=? WHERE id=?", f"thumbs/{rid}.jpg?v={time.time_ns() // 1_000_000}", rid)
     if tracker_ids is not None:
         for p, pid in zip(b.products, tracker_ids, strict=True):

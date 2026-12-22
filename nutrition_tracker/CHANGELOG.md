@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.15.2
+
+- A phone shared by two Home Assistant users: the app asks Home Assistant whose it is before it shows the copy on the phone or sends changes made offline, so one person's changes no longer go into the other's diary. The copy of the other person is removed from the phone; their changes not sent yet stay until they open the app again.
+- Bericht: a weight, hip or waist entered offline shows at once in the card, the chart and the list, marked as not sent yet.
+- A change that went out while a sheet was open shows once the sheet closes, also with "Abbrechen".
+- Undoing a deletion the server refuses (the meal was entered again via "Gegessen?" meanwhile) no longer leaves the entry on the phone.
+- Two tabs of the app open at the same time no longer lose a change made offline.
+- The heart of a favourite changes only once it is saved; a row from Open Food Facts or the Bundeslebensmittelschlüssel and "Speichern" of a product or recipe can be tapped again after a failure.
+- An expired Home Assistant session says so, with "Neu laden", instead of looking like a dead spot.
+
+## 0.15.1
+
+- Errors of Claude (package and barcode photos, estimated values) and of Open Food Facts show a short German message instead of technical text; the details are in the add-on's log.
+- A restore that fails partway leaves no pictures behind; pictures are written whole or not at all.
+- One person's Claude action no longer holds up everyone else's while it is counted.
+
 ## 0.15.0
 
 - One look with the Essensplaner: both apps now build their pages from the same parts, so the day, the menus, the products page, "KI-Nutzung und Kosten" and the offline notices look and work the same.

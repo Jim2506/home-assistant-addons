@@ -3,7 +3,7 @@ import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app import config, importer, products, state
+from app import claude, config, importer, products, state
 from app.db import q, run, tx
 from app.models import BarcodePhotoIn, LooseIn, ProductLinkIn, ProductPhotosIn
 from app.product_data import ProductIn, jpeg_of, write_product
@@ -75,7 +75,7 @@ def read_product_photos(b: ProductPhotosIn):
     try:
         d = importer.read_product(b.images)
     except Exception as e:
-        raise HTTPException(502, f"Die Fotos konnten nicht gelesen werden: {e}") from e
+        raise HTTPException(502, f"Die Fotos konnten nicht gelesen werden: {claude.error_text(e)}") from e
     if not (draft := products.photo_draft(d)):
         raise HTTPException(422, "Auf den Fotos ist kein Produkt zu erkennen.")
     return {"draft": draft}
@@ -87,7 +87,7 @@ def read_barcode_photo(b: BarcodePhotoIn):
     try:
         code = importer.read_barcode(b.image)
     except Exception as e:
-        raise HTTPException(502, f"Das Foto konnte nicht gelesen werden: {e}") from e
+        raise HTTPException(502, f"Das Foto konnte nicht gelesen werden: {claude.error_text(e)}") from e
     if not code or not products.valid_ean(code):
         raise HTTPException(422, "Kein Strichcode zu erkennen. Bitte die Nummer eintippen.")
     return {"ean": code}

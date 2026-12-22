@@ -106,6 +106,21 @@ def german_error(e):
     return None
 
 
+UNEXPECTED = "Unerwarteter Fehler. Die Einzelheiten stehen im Protokoll des Add-ons."
+
+
+def error_text(e, log="claude"):
+    """What a user sees of a failure (review SEC-10): the app's own messages (German RuntimeErrors) and the
+    API's errors (in German) as they are; anything else, whose text is English or names internals, as a short
+    German note, with the details in the add-on's log (logger log)."""
+    if german := german_error(e):
+        return german
+    if isinstance(e, RuntimeError) and not isinstance(e, (NotImplementedError, RecursionError)):
+        return str(e)
+    logging.getLogger(log).warning("unexpected error: %s", e, exc_info=e)
+    return UNEXPECTED
+
+
 class LimitReached(RuntimeError):
     """A person used up their actions; the message is German and shown as it is."""
 
@@ -115,7 +130,9 @@ def available():
 
 
 def spend(person):
-    """Counts one action of person, or raises LimitReached (then nothing is counted)."""
+    """Counts one action of person, or raises LimitReached (then nothing is counted). The lock guards only the
+    per-minute window: the daily count is SQLite's (an immediate transaction), so one person's write doesn't
+    hold up everyone's calls (review BE-6)."""
     now = time.monotonic()
     with _recent_lock:
         recent = _recent[person]
@@ -123,6 +140,8 @@ def spend(person):
             recent.popleft()
         if len(recent) >= PER_MINUTE:
             raise LimitReached("Zu viele Anfragen an Claude in kurzer Zeit. Bitte eine Minute warten.")
+        recent.append(now)  # taken now, so two calls at once can't both get the last one; given back below
+    try:
         today = date.today().isoformat()
         with db.tx(immediate=True) as c:
             row = c.execute("SELECT actions FROM claude_usage WHERE person=? AND day=?", (person, today)).fetchone()
@@ -133,7 +152,11 @@ def spend(person):
             c.execute("INSERT INTO claude_usage(person, day, actions) VALUES(?,?,1) "
                       "ON CONFLICT(person, day) DO UPDATE SET actions=actions+1", (person, today))
             c.execute("DELETE FROM claude_usage WHERE day<?", (today,))  # only today counts
-        recent.append(now)
+    except BaseException:
+        with _recent_lock:
+            if now in recent:
+                recent.remove(now)
+        raise
 
 
 def spend_or_429(person):
