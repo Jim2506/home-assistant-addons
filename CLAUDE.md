@@ -82,7 +82,7 @@ nutrition_tracker/         same files as above (config.yaml, Dockerfile, build.y
   app/bls.py, bls.json.gz  the whole Bundeslebensmittelschlüssel as a search source; a pick becomes a product (0080)
   app/llm.py               Claude: package photos, barcode photos, generic food estimates
   app/ha_sensors.py        each person's day as HA sensors, opt-in (0043)
-  app/static/              frontend: store.js (offline copy and queue), views overview, diary, add (search, amount form), recipes, report, products, profile
+  app/static/              frontend: store.js (offline copy and queue), views overview, diary, add (dialog and search), entry-form (amount, items, quick entry), recipes, report, products, profile
 ```
 
 ## Shared files

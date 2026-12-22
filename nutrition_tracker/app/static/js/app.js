@@ -9,6 +9,7 @@ import './views/overview.js';
 import './views/diary.js';
 import './views/recipes.js';
 import './views/add.js';
+import './views/entry-form.js';
 import './views/products.js';
 import './views/report.js';
 import './views/profile.js';

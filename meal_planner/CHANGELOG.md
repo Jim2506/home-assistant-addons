@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.3
+
+- Internal: the recipe sheet's code is split into the sheet, the plan form, the editor and the import dialog (review FE-18). Nothing changes in the app.
+
 ## 0.42.2
 
 - The shopping list: a tick that waits for its moment stays ticked when another tick goes out at the same time, and the list no longer redraws under it.

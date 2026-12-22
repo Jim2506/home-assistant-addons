@@ -2281,7 +2281,7 @@ def test_js_suggested_tags(js):
         return {"ingredients": [{"name": n, "category": c} for n, c in zip(names, cats, strict=True)], "steps": steps,
                 "factsRaw": {"eft": minutes, "efc": "", "efk": kcal, "efp": protein}}
     veg, meat, dairy = "Obst & Gemüse", "Fleisch & Fisch", "Milch, Käse & Eier"
-    check_table(js, "views/recipe.js", "autoTags", [
+    check_table(js, "views/recipe-editor.js", "autoTags", [
         (draft(veg, "Sonstiges"), ["vegetarisch", "vegan"]),
         (draft(veg, dairy), ["vegetarisch"]),
         (draft(veg, "Sonstiges", names=["Apfel", "Honig"]), ["vegetarisch"]),
@@ -2301,7 +2301,7 @@ def test_js_suggested_tags(js):
 def test_js_portions_for_the_household(js):
     """Decision 0078: what the plan form says about the portions, and where the planner says some are missing."""
     check_table(js, "household.js", "shares", [(4, 2, 3, [3, 1]), (3, 2, 3, [3, 0]), (7, 3, None, [3, 2, 2])])
-    check_table(js, "views/recipe.js", "planHintText", [
+    check_table(js, "plan-form.js", "planHintText", [
         (4, ["Mo"], False, 3, {"text": "3 essen mit · 1 Portion bleibt übrig"}),
         (3, ["Mo"], False, 3, {"text": "Reicht für 3."}),
         (2, ["Mo"], False, 3, {"text": "Reicht für 2 von 3.", "short": True}),
