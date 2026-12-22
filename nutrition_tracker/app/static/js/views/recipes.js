@@ -241,7 +241,8 @@ function showRecipeValues() {
     $(`#ri .row[data-i="${n}"] .note`).textContent = k == null ? 'ohne kcal' : `${int(k)} kcal`;
   });
   const servings = draft.servings > 0 ? draft.servings : null;
-  $('#rv').innerHTML = String(draft.items.length ? html`<b>${int(kcal)} kcal</b><small>${servings ? `${int(kcal / servings)} kcal pro Portion` : 'Bitte die Portionen angeben.'}</small>` : '');
+  const below = !draft.items.length ? 'Noch keine Zutaten.' : servings ? `${int(kcal / servings)} kcal pro Portion` : 'Bitte die Portionen angeben.';
+  $('#rv').innerHTML = String(html`<b>${int(kcal)} kcal</b><small>${below}</small>`);
 }
 on('recipeChanged', showRecipeValues);
 

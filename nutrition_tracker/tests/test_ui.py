@@ -799,9 +799,13 @@ def test_new_recipe_without_a_stand_in_picture_and_an_ingredient_by_barcode(page
     page.get_by_role("button", name="Rezepte").click()
     page.get_by_role("button", name="Neues Rezept").click()
     expect(page.locator("#dlg .photo .ph, #dlg .photo img")).to_have_count(0)
+    expect(page.locator("#rv")).to_have_text("0 kcalNoch keine Zutaten.")  # not an empty box
     page.locator("#rn").fill("Skyr-Bowl")
     page.get_by_role("button", name="Scannen").click()
     expect(page.locator("#dlg h3")).to_have_text("Zutat scannen")
+    # this browser has no BarcodeDetector: the sheet says so instead of just showing no camera
+    expect(page.locator("#sh")).to_have_text("Dieses Gerät kann Strichcodes nicht live lesen. "
+                                             "Foto vom Strichcode aufnehmen oder Nummer eintippen.")
     page.locator("#se").fill("4001234567891")
     page.locator("#dlg").get_by_role("button", name="Suchen").click()
     expect(page.locator("#dlg h3")).to_have_text("Neues Rezept")
@@ -839,3 +843,24 @@ def test_enter_a_recipes_ingredients_one_by_one(page, local):
     assert sorted((e["name"], e["amount"], e["unit"], round(e["kcal"])) for e in entries) == [
         ("Milch", 400, "ml", 256), ("Proteinpulver", 40, "g", 152)]
     assert [i["amount"] for i in local.get("/api/recipes").json()[0]["items"]] == [300, 1, 1]  # the recipe stays
+
+
+def test_scanner_says_why_the_camera_is_missing(browser, base_url):
+    """A camera another app holds (or one that isn't allowed) shows the reason, not just no picture."""
+    context = browser.new_context(viewport=PHONE, locale="de-DE")
+    context.add_init_script("""
+        window.BarcodeDetector = class { static async getSupportedFormats() { return ['ean_13']; } async detect() { return []; } };
+        Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => {
+            throw new DOMException('busy', 'NotReadableError'); } } });""")
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(base_url)
+    page.get_by_role("button", name="Profil").click()
+    page.get_by_text("Produkte").first.click()
+    page.locator("[data-act=scanProduct]").click()
+    expect(page.locator("#sh")).to_have_text("Die Kamera wird gerade von einer anderen App benutzt. "
+                                             "Foto vom Strichcode aufnehmen oder Nummer eintippen.")
+    expect(page.locator("#scan")).to_have_count(0)
+    context.close()
+    assert errors == []

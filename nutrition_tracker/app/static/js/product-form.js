@@ -102,8 +102,8 @@ export async function scanDialog({ title = 'Produkt scannen', onProduct = null, 
   const live = !!(detector && navigator.mediaDevices?.getUserMedia);
   openDialog(html`
     <h3>${title}</h3>
-    ${live ? html`<div class="scan" id="scan"><video id="sv" playsinline muted></video><span class="scan-line"></span></div>
-      <p class="mut small-print" id="sh">Strichcode vor die Kamera halten.</p>` : ''}
+    ${live ? html`<div class="scan" id="scan"><video id="sv" playsinline muted></video><span class="scan-line"></span></div>` : ''}
+    <p class="mut small-print" id="sh">${live ? 'Strichcode vor die Kamera halten.' : noLiveScan()}</p>
     <label class="btn secondary">${icon('camera')}${live ? 'Foto vom Strichcode' : 'Strichcode fotografieren'}
       <input type="file" accept="image/*" capture="environment" hidden data-change="barcodePhoto"></label>
     <label>EAN-Nummer (unter dem Strichcode)
@@ -112,12 +112,24 @@ export async function scanDialog({ title = 'Produkt scannen', onProduct = null, 
     <p class="err" id="sm" role="status"></p>
     <button class="chip" data-act="productWithoutCode">${icon('camera')}Kein Strichcode? Packung fotografieren</button>
     <div class="actions"><button class="btn secondary" data-act="productCancel">Abbrechen</button></div>`);
-  if (live) startCamera(detector).catch(() => {
+  if (live) startCamera(detector).catch((e) => {
     $('#scan')?.remove();
     const hint = $('#sh');
-    if (hint) hint.textContent = 'Die Kamera ist nicht freigegeben. Foto aufnehmen oder Nummer eintippen.';
+    if (hint) hint.textContent = cameraTrouble(e);
   });
 }
+
+// Why there is no camera picture, and what works instead. Browsers give the camera (and read barcodes)
+// only over https: the Companion app at home often opens Home Assistant over http.
+const INSTEAD = 'Foto vom Strichcode aufnehmen oder Nummer eintippen.';
+const noLiveScan = () => (window.isSecureContext
+  ? `Dieses Gerät kann Strichcodes nicht live lesen. ${INSTEAD}`
+  : `Live scannen geht nur, wenn Home Assistant über https geöffnet ist (z. B. über die Adresse von unterwegs). ${INSTEAD}`);
+const cameraTrouble = (e) => ({
+  NotAllowedError: 'Die Kamera ist nicht freigegeben (Einstellungen der App bzw. des Browsers).',
+  NotReadableError: 'Die Kamera wird gerade von einer anderen App benutzt.',
+  NotFoundError: 'Keine Kamera gefunden.',
+}[e?.name] || 'Die Kamera ließ sich nicht starten.') + ` ${INSTEAD}`;
 
 async function startCamera(detector) {
   scanDetector = detector;

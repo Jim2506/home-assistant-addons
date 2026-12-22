@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.1
+
+- A new recipe shows "0 kcal – Noch keine Zutaten." instead of an empty box.
+- The scanner says why there is no camera picture: Home Assistant opened over http (live scanning needs https), a browser that can't read barcodes live, or a camera that isn't allowed or is used by another app. Photo and typing the number work in all cases.
+
 ## 0.11.0
 
 - "Zutaten einzeln eintragen" on a recipe: its ingredients for one portion, with amounts and units to change and ingredients to leave out; each becomes its own entry, the recipe stays as it is. "Rückgängig" removes them all.
