@@ -465,3 +465,24 @@ def test_general_foods_are_products_that_start_with_the_word_first(client, foods
     assert (leek["source"], leek["ean"], leek["piece_grams"], leek["kcal"]) == ("generic", None, 200, 36)
     body = {k: leek[k] for k in ("name", "kcal", "protein", "carbs", "fat", "piece_grams", "source")} | {"piece_grams": 150}
     assert client.put(f"/api/products/{leek['id']}", json=body).json()["piece_grams"] == 150  # editable like any product
+
+
+def test_the_bls_search_finds_foods_and_dishes_and_a_pick_becomes_a_product(client):
+    """Decision 0080: the whole Bundeslebensmittelschlüssel is searched locally; cooked variants only when typed,
+    the general foods not twice; a picked food is a product (once)."""
+    goulash = client.get("/api/products/bls", params={"text": "Gulasch"}).json()
+    assert goulash[0]["name"] == "Gulasch (mit Rindfleisch)" and goulash[0]["source"] == "generic"
+    assert set(goulash[0]) >= {"bls_code", "kcal", "protein", "carbs", "fat", "salt"}
+    names = lambda text: [d["name"] for d in client.get("/api/products/bls", params={"text": text}).json()]
+    assert not {"Broccoli gekocht", "Broccoli gedünstet", "Broccoli tiefgefroren"} & set(names("broccoli"))
+    assert "Broccoli gekocht" in names("Broccoli gekocht")
+    assert "Porree/Lauch, roh" not in names("porree")  # one of the general foods (Lauch/Porree)
+    assert names("Erbsensuppen")[0].startswith("Erbsensuppe")  # a plural finds the singular
+    pick = client.post("/api/products/bls", json={"code": goulash[0]["bls_code"]}).json()
+    assert (pick["name"], pick["source"], pick["ean"], pick["kcal"]) == ("Gulasch (mit Rindfleisch)", "generic", None, goulash[0]["kcal"])
+    assert client.post("/api/products/bls", json={"code": goulash[0]["bls_code"]}).json()["id"] == pick["id"]
+    assert "Gulasch (mit Rindfleisch)" not in names("Gulasch")  # it is a product now: found among the own ones
+    assert client.get("/api/products", params={"q": "gulasch"}).json()[0]["id"] == pick["id"]
+    assert client.post("/api/products/bls", json={"code": "Z999999"}).status_code == 404
+    r = client.post("/api/products/bls", json={"code": "Gulasch"})
+    assert r.status_code == 422 and "BLS-Code" in r.json()["detail"]

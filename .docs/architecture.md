@@ -242,7 +242,9 @@ Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for p
 | `PUT api/sensors` `{on}` | switch this person's HA sensors on or off (0043); 400 outside HA or for the local person |
 | `GET api/products?q=` | all products, or matches of every word (most entered by this person first, then by how the name fits the first word, `name_rank`; a plural also finds the singular, as the offline `store.searchCopy` does); `favorite` per product |
 | `GET api/products/lookup?ean=` | own product or Open Food Facts draft, 404 if unknown |
-| `GET api/products/off?text=&auto=` | Open Food Facts search by name (drafts); 429 beyond 10 searches a minute, or 6 with `auto=1` (the search the app starts after a pause in typing when few own products match, 0079) |
+| `GET api/products/bls?text=` | foods of the Bundeslebensmittelschlüssel by name (drafts with `bls_code`; `app/bls.py` over `app/bls.json.gz`, written by `tools/bls.py`): without the general foods and names already products, cooked variants only when typed, at most 10 ([0080](decisions/0080-bls-search.md)) |
+| `POST api/products/bls` `{code}` | the product of that BLS food (same name without EAN), else saved with source `generic` |
+| `GET api/products/off?text=&auto=` | Open Food Facts search by name (drafts); 429 beyond 10 searches a minute, or 6 with `auto=1` (the search the app starts after a pause in typing when fewer than 5 own products and BLS foods match, 0079, 0080) |
 | `POST api/products/off` `{ean}` | own product with that EAN, else saved from Open Food Facts |
 | `POST api/products/read`, `POST api/products/barcode` | package photos → draft, barcode photo → EAN (Claude) |
 | `POST api/products/estimate` `{name}` | generic food → draft with estimated values (Claude) |

@@ -7,12 +7,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field, ValidationError
 
-from app import claude, config, llm, products
+from app import bls, claude, config, llm, products
 from app.catalog import (
-    PRODUCT_COLUMNS, duplicate_ean, get_product, insert_product, jpeg_of, product_out, product_values, store_product_image,
+    PRODUCT_COLUMNS, duplicate_ean, get_product, insert_product, jpeg_of, name_rank, product_out, product_values,
+    store_product_image, word_in,
 )
 from app.db import q, run, tx
-from app.models import BarcodePhotoIn, EstimateIn, OffPickIn, ProductIn, ProductPhotosIn
+from app.models import BarcodePhotoIn, BlsPickIn, EstimateIn, OffPickIn, ProductIn, ProductPhotosIn
 from app.nutrition import BASIS_KEYS
 from app.persons import Person
 
@@ -24,27 +25,6 @@ def claude_action(me: Person):
     claude.spend_or_429(me["id"])
 
 SEARCH_SHOWN = 30
-PLURAL_ENDS = ("en", "n", "e", "s")  # "Tomaten" finds "Tomate", "Möhren" "Möhre/Karotte" (decision 0079)
-
-
-def word_forms(word):
-    """A search word and, for a German plural, the word without its ending (at least 4 letters stay)."""
-    return [word, *(word[:-len(end)] for end in PLURAL_ENDS if word.endswith(end) and len(word) - len(end) >= 4)]
-
-
-def word_in(word, text):
-    return any(form in text for form in word_forms(word))
-
-
-def name_rank(name, word):
-    """0: the name, or one of its other names after "/" ("Möhre/Karotte"), is the word; 1: the name starts with
-    it; 2: another name does; 3: the word is somewhere else."""
-    parts, forms = [p.strip() for p in name.casefold().split("/")], word_forms(word)
-    if any(p in forms for p in parts):
-        return 0
-    if any(parts[0].startswith(f) for f in forms):
-        return 1
-    return 2 if any(p.startswith(f) for p in parts[1:] for f in forms) else 3
 
 
 @router.get("/api/products")
@@ -113,6 +93,26 @@ def save_off_product(b: OffPickIn, me: Person):
     except ValidationError as e:
         raise HTTPException(502, "Open Food Facts liefert für dieses Produkt unbrauchbare Daten.") from e
     return get_product(insert_product(product), me)
+
+
+@router.get("/api/products/bls")
+def search_bls(text: Annotated[str, Field(min_length=2, max_length=100)]):
+    """Foods of the Bundeslebensmittelschlüssel by name (drafts, not saved; decision 0080), without those that are
+    products here already. Local: no limits, no connection to the outside."""
+    have = {r["name"].casefold() for r in q("SELECT name FROM products WHERE ean IS NULL")}
+    return bls.search(text.strip(), have)
+
+
+@router.post("/api/products/bls")
+def save_bls_product(b: BlsPickIn, me: Person):
+    """A food picked from the BLS search: the product of that name without EAN if there is one, else saved
+    (source "generic", like the general foods)."""
+    if not (draft := bls.food(b.code)):
+        raise HTTPException(404, "Lebensmittel nicht gefunden")
+    if same := q("SELECT id FROM products WHERE ean IS NULL AND name=?", draft["name"]):
+        return get_product(same[0]["id"], me)
+    draft.pop("bls_code")
+    return get_product(insert_product(ProductIn(**draft)), me)
 
 
 @router.post("/api/products/read", dependencies=[Depends(claude_action)])

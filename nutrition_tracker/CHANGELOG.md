@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0
+
+- Search also looks in the whole Bundeslebensmittelschlüssel, the German food table with over 7,000 foods and dishes (Gulasch, Erbsensuppe, Pizza Margherita, …). When few of your products match, they appear below them under "Bundeslebensmittelschlüssel". Picking one makes it a product, found among your own from then on.
+- Cooked variants ("Broccoli gekocht") appear only when you type the way of cooking.
+- Open Food Facts searches by itself only when your products and the food table together have few matches.
+
 ## 0.12.0
 
 - 168 general foods without barcode come with the add-on: fruit, vegetables, potatoes, bread, grains, meat, fish, dairy, nuts and kitchen staples like passierte Tomaten or Kokosmilch. Their values are from the Bundeslebensmittelschlüssel, the German food table of the Max Rubner-Institut, and each has the weight of a piece where it has one. Search finds them like your own products ("allgemein"), also by their other names ("Porree", "Karotte", "Hüttenkäse"), and one with a piece weight starts at "1 Stück". Under Profil → Produkte they are folded under "Allgemeine Lebensmittel".

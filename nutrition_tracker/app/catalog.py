@@ -22,6 +22,30 @@ FOODS = os.path.join(os.path.dirname(__file__), "foods.json")
 IMAGE_HOSTS = ("openfoodfacts.org", "openfoodfacts.net")  # pictures are only downloaded from there
 
 
+# --- Search by name: the own products (routes/products.py) and the Bundeslebensmittelschlüssel (bls.py) ---
+PLURAL_ENDS = ("en", "n", "e", "s")  # "Tomaten" finds "Tomate", "Möhren" "Möhre/Karotte" (decision 0079)
+
+
+def word_forms(word):
+    """A search word and, for a German plural, the word without its ending (at least 4 letters stay)."""
+    return [word, *(word[:-len(end)] for end in PLURAL_ENDS if word.endswith(end) and len(word) - len(end) >= 4)]
+
+
+def word_in(word, text):
+    return any(form in text for form in word_forms(word))
+
+
+def name_rank(name, word):
+    """0: the name, or one of its other names after "/" ("Möhre/Karotte"), is the word; 1: the name starts with
+    it; 2: another name does; 3: the word is somewhere else."""
+    parts, forms = [p.strip() for p in name.casefold().split("/")], word_forms(word)
+    if any(p in forms for p in parts):
+        return 0
+    if any(parts[0].startswith(f) for f in forms):
+        return 1
+    return 2 if any(p.startswith(f) for p in parts[1:] for f in forms) else 3
+
+
 def product_out(p, me=None):
     p = dict(p)
     p["portions"] = json.loads(p.get("portions") or "[]")
