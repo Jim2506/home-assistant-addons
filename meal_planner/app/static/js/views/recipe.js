@@ -1,7 +1,7 @@
 // Recipe dialogs: detail view, planning, editor (decision 0009) and import.
 import { api } from '../api.js';
 import { $, ask, closeDialog, on, once, openDialog, render, state, toast } from '../core.js';
-import { addDays, fmt, html, iso, minutes, monday, num, parseAmount, placeholder, totalMinutes } from '../format.js';
+import { addDays, decimal, fmt, html, iso, minutes, monday, num, parseAmount, placeholder, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { defaultServings, household, householdNow, shares } from '../household.js';
 import { importEvents, trackImport } from '../imports.js';
@@ -605,9 +605,8 @@ async function savePhoto(id) {
 let editFacts = null;
 function readFacts() {
   const value = (fid) => {
-    const v = String(draft.factsRaw[fid] ?? '').trim().replace(',', '.');
-    if (!v) return null;
-    const x = Number(v);
+    const x = decimal(draft.factsRaw[fid]);
+    if (x === null) return null;
     return Number.isFinite(x) && x >= 0 ? Math.round(x) : NaN;
   };
   const times = { prep_minutes: value('eft'), cook_minutes: value('efc') };

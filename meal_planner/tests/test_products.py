@@ -147,6 +147,11 @@ def test_grams_per_spoon_table_matches_the_frontend():
     assert table == products.GRAMS_PER_EL
 
 
+def test_every_recipe_unit_has_a_way_to_grams():
+    """A unit added to the importer's list must be weighed somewhere: fixed, by spoon, or per piece or package."""
+    assert set(importer.UNITS) == set(products.FIXED_GRAMS) | {"EL", "TL"} | set(products.COUNTED)
+
+
 # --- Importer -----------------------------------------------------------------------------------
 
 def test_estimate_ingredients_keeps_only_asked_names(monkeypatch):

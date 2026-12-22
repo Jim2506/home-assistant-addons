@@ -4,7 +4,7 @@
 // scans, the Essensplaner's ingredient links. Started as the Essensplaner's products page (decision 0034).
 import { api } from './api.js';
 import { $, ask, closeDialog, on, openDialog, render, toast } from './core.js';
-import { html, num, placeholder } from './format.js';
+import { decimal, html, num, placeholder } from './format.js';
 import { icon } from './icons.js';
 import { shrinkPhoto, toBase64 } from './photos.js';
 
@@ -327,10 +327,7 @@ on('productPhoto', async (el) => {
 });
 
 // null for an empty field, NaN for something that isn't a number.
-const decimalValue = (id) => {
-  const v = $('#' + id).value.trim().replace(',', '.');
-  return v === '' ? null : Number(v);
-};
+const decimalValue = (id) => decimal($('#' + id).value);
 
 function readProduct() {
   readPortions();

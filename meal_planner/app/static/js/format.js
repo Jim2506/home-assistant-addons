@@ -40,12 +40,18 @@ export const fmt = (a, u) => {
   return (Math.round(a * 10) / 10).toString().replace('.', ',') + (u ? ' ' + u : '');
 };
 export const num = (a) => (a == null ? '' : String(a).replace('.', ','));
-// "1,5" / "1.5" / "1/2" -> number; '' -> null; anything else -> NaN
+// A typed number, German or not: "1,5" and "1.5" -> 1.5; "1.500" and "12.345,6" -> 1500 and 12345.6 (a "." before
+// exactly three digits, after a first group without leading 0, separates thousands); '' -> null; anything else -> NaN.
+export const decimal = (v) => {
+  let t = String(v ?? '').trim();
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(t)) t = t.replace(/\./g, '');
+  t = t.replace(',', '.');
+  return t === '' ? null : Number(t);
+};
+// An amount: decimal(), and also "1/2" -> 0.5.
 export const parseAmount = (v) => {
-  v = v.trim().replace(',', '.');
-  if (!v) return null;
-  const f = v.match(/^(\d+)\s*\/\s*(\d+)$/);
-  return f ? f[1] / f[2] : Number(v);
+  const f = String(v ?? '').trim().match(/^(\d+)\s*\/\s*(\d+)$/);
+  return f ? f[1] / f[2] : decimal(v);
 };
 
 // Minutes: 75 -> "1 Std. 15 Min." (decision 0033)

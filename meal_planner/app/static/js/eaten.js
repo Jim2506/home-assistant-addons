@@ -3,7 +3,7 @@
 // app asks for them. Undo takes the entry out of the diary again.
 import { api } from './api.js';
 import { $, closeDialog, on, openDialog, render, toast } from './core.js';
-import { html } from './format.js';
+import { decimal, html } from './format.js';
 import { icon } from './icons.js';
 
 let linked = null; // promise of { linked }, asked once per page load
@@ -48,7 +48,7 @@ function kcalDialog(body, message) {
   $('#ek').focus();
 }
 on('saveEatenKcal', async () => {
-  const kcal = Number($('#ek').value.trim().replace(',', '.'));
+  const kcal = decimal($('#ek').value);
   if (!$('#ek').value.trim() || !(kcal >= 0) || kcal > 20000) return ($('#em').textContent = 'Bitte die kcal als Zahl eingeben.');
   closeDialog();
   return recordEaten({ ...asking, kcal });

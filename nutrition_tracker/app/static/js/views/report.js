@@ -2,7 +2,7 @@
 // weight: change since the start, progress to the target, BMI), a quick entry for today with −/+, a chart
 // over a chosen period and the list of values with their change. One value per kind and day.
 import { $, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
-import { dayLabel, html, today } from '../format.js';
+import { dayLabel, decimal, html, today } from '../format.js';
 import { icon } from '../icons.js';
 import { cached, change, queue } from '../store.js';
 
@@ -121,10 +121,7 @@ function valueList(r, unit) {
     </button>`)}</div>`;
 }
 
-const parse = (s) => {
-  const v = s.trim().replace(',', '.');
-  return v === '' ? null : Number(v);
-};
+const parse = (s) => decimal(s);
 
 on('reportKind', (el) => { view.kind = el.dataset.kind; return render(); });
 on('reportDays', (el) => { view.days = Number(el.dataset.days); return render(); });

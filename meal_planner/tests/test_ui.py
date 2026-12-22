@@ -1975,7 +1975,12 @@ def check_table(js, module, fn, cases):
 
 def test_js_amounts_and_formatting(js):
     check_table(js, "format.js", "parseAmount", [
-        ("1,5", 1.5), ("1.5", 1.5), ("1/2", 0.5), ("1 / 4", 0.25), (" 3 ", 3), ("", None), ("2 Stück", "NaN")])
+        ("1,5", 1.5), ("1.5", 1.5), ("1/2", 0.5), ("1 / 4", 0.25), (" 3 ", 3), ("", None), ("2 Stück", "NaN"), ("1.500", 1500)])
+    check_table(js, "format.js", "decimal", [  # every number field of both apps (decision 0084)
+        ("1,5", 1.5), ("1.5", 1.5), (" 3 ", 3), ("0,25", 0.25), (",5", 0.5), ("", None), ("  ", None), (None, None), (12, 12),
+        ("1.500", 1500), ("12.345", 12345), ("1.234.567", 1234567), ("12.345,6", 12345.6), ("-1.500", -1500),
+        ("1.50", 1.5), ("1.5000", 1.5), ("0.500", 0.5), ("1,500", 1.5),  # not a thousands separator: a decimal point
+        ("1/2", "NaN"), ("viel", "NaN"), ("1.2.3", "NaN"), ("1,5,0", "NaN")])
     check_table(js, "format.js", "fmt", [
         (1500, "g", "1,5 kg"), (999, "g", "999 g"), (2500, "ml", "2,5 l"), (None, "g", "n.B."), (0.25, "TL", "0,3 TL"), (3, None, "3")])
     check_table(js, "format.js", "minutes", [(75, "1 Std. 15 Min."), (60, "1 Std."), (45, "45 Min."), (0, "0 Min.")])

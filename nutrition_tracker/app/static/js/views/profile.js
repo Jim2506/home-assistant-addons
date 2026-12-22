@@ -1,7 +1,7 @@
 // Profil: day goals (the week goal is 7 x), body data and where the meal slots start. Private per person.
 import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, render, registerView, toast } from '../core.js';
-import { html, num } from '../format.js';
+import { decimal, html, num } from '../format.js';
 import { icon } from '../icons.js';
 import { prefetch, profile } from '../store.js';
 
@@ -110,7 +110,7 @@ on('restoreBackup', async (el) => {
 const weekText = (kcal) => (kcal ? `Wochenziel: ${num(Math.round(kcal * 7))} kcal (7 × Tagesziel)` : 'Das Wochenziel ist 7 × das Tagesziel.');
 
 on('saveProfile', async (el) => {
-  const value = (id) => { const v = $('#' + id).value.trim().replace(',', '.'); return v === '' ? null : Number(v); };
+  const value = (id) => decimal($('#' + id).value);
   const body = {
     goals: Object.fromEntries(GOALS.map(([k]) => [k, value('g-' + k)])),
     height_cm: value('height'), start_weight: value('start'), target_weight: value('target'),

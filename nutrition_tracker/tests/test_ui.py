@@ -13,12 +13,13 @@ import re
 import socket
 import threading
 import time
+import typing
 from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db, main, products, sensor_feed, state
+from app import db, main, models, products, sensor_feed, state
 
 pytestmark = pytest.mark.ui
 playwright_api = pytest.importorskip("playwright.sync_api")
@@ -820,6 +821,11 @@ def test_js_values_of_an_entry_as_the_server_computes_them(js):
     check_table(js, "store.js", "unitGrams", [
         (powder, "g", None, 1), (powder, "ml", None, 1), (powder, "portion", "Messlöffel", 30), (powder, "portion", "Tasse", None),
         (powder, "piece", None, None), (powder, "package", None, 500), (powder, "dl", None, None)])
+    # The same rule as the server's (products.unit_grams) for every unit an entry or recipe item can have (ARCH-5).
+    egg = {**powder, "piece_grams": 60, "package_grams": None}
+    cases = [(b, unit, portion) for b in (powder, egg) for unit in (*typing.get_args(models.Unit), "dl")
+             for portion in (None, "Messlöffel", "Tasse")]
+    check_table(js, "store.js", "unitGrams", [(*case, products.unit_grams(*case)) for case in cases])
     entry = js("store.js", "entryOf", "e1", {"day": "2026-12-21", "time": "08:00", "product_id": 7, "amount": 2, "unit": "portion",
                                              "portion": "Messlöffel"}, {"name": "Proteinpulver", "basis": powder})
     assert (entry["slot"], entry["grams"], entry["kcal"], entry["protein"], entry["sugar"]) == ("morning", 60, 228, 48, None)

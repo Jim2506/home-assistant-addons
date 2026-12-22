@@ -312,7 +312,7 @@ function parkDialog(ean) {
   $('#pa').select();
 }
 on('parkEntry', async () => {
-  const amount = Number($('#pa').value.trim().replace(',', '.'));
+  const amount = decimal($('#pa').value);
   if (!(amount > 0)) return ($('#fm').textContent = 'Bitte eine Menge eingeben.');
   if (!$('#ft').value) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
   park({ id: newId(), ean: parkEan, day: ctx.day, time: $('#ft').value, slot: $('#fs').value, amount, unknown: false });
@@ -498,7 +498,7 @@ const whenFields = (slot, time) => html`
 on('timeChanged', (el) => { if (el.value) $('#fs').value = slotAt(el.value, ctx.times); });
 
 function readAmount() {
-  const amount = Number($('#fa').value.trim().replace(',', '.'));
+  const amount = decimal($('#fa').value);
   const [unit, portion] = $('#fu').value.split(/:(.*)/s);
   const per = unitOptions(form.basis, form.isRecipe).find(([k]) => k === $('#fu').value)?.[2];
   return { amount, unit, portion: portion || null, grams: amount > 0 && per ? amount * per : null };
@@ -558,7 +558,7 @@ export function quickForm(entry = null) {
 on('quickEntry', () => quickForm());
 
 on('saveQuick', async () => {
-  const value = (id) => { const v = $('#' + id).value.trim().replace(',', '.'); return v === '' ? null : Number(v); };
+  const value = (id) => decimal($('#' + id).value);
   const body = { name: $('#qn').value.trim(), kcal: value('qk'), fat: value('qf'), carbs: value('qc'), protein: value('qp') };
   if (!body.name || body.kcal == null) return ($('#fm').textContent = 'Bitte angeben, was es war, und die kcal.');
   if (Object.values(body).some((v) => Number.isNaN(v) || v < 0)) return ($('#fm').textContent = 'kcal und Nährwerte müssen Zahlen sein.');
