@@ -4,7 +4,11 @@ import { toast } from './ui.js';
 // Connection problems (no network, timeout, HA proxy errors, expired ingress session)
 // throw an Error with offline = true; callers can fall back instead of showing an error. An expired
 // session (401) also says so, with "Neu laden": it doesn't come back by waiting (review FE-15).
+// A 502/503/504 the add-on sent itself (it carries X-Addon-Version, which HA's proxy errors don't) is not
+// a connection problem: a service behind the add-on (Claude, Open Food Facts, the other add-on) failed,
+// and its German message is shown. Such an error has unavailable = true: it may work later.
 const OFFLINE_STATUS = [401, 502, 503, 504];
+const UNAVAILABLE_STATUS = [502, 503, 504];
 const TIMEOUT_MS = 8000; // short, so offline copies (the shopping list, the diary) take over quickly
 const offlineError = () => Object.assign(new Error('Keine Verbindung zu Home Assistant'), { offline: true });
 
@@ -53,7 +57,8 @@ export async function api(path, method = 'GET', body, { timeout = TIMEOUT_MS } =
     throw offlineError();
   }
   if (r.status === 401) expired();
-  if (OFFLINE_STATUS.includes(r.status)) throw offlineError();
+  const fromAddon = r.headers.has('X-Addon-Version');
+  if (OFFLINE_STATUS.includes(r.status) && !(fromAddon && UNAVAILABLE_STATUS.includes(r.status))) throw offlineError();
   checkVersion(r);
   if (!r.ok) {
     // Server errors carry a German "detail" string (validation errors included); the framework's own
@@ -61,7 +66,8 @@ export async function api(path, method = 'GET', body, { timeout = TIMEOUT_MS } =
     let detail = (await r.json().catch(() => ({}))).detail;
     if (r.status === 413 && (!detail || detail === 'Content Too Large')) detail = 'Das ist zu groß für das Add-on.';
     // status: callers can react to e.g. 409 (import of a link that is already saved).
-    throw Object.assign(new Error(Array.isArray(detail) ? detail.map((x) => x.msg).join('; ') : detail || `Fehler im Add-on (${r.status})`), { status: r.status });
+    throw Object.assign(new Error(Array.isArray(detail) ? detail.map((x) => x.msg).join('; ') : detail || `Fehler im Add-on (${r.status})`),
+      { status: r.status, unavailable: UNAVAILABLE_STATUS.includes(r.status) });
   }
   return r.json();
 }

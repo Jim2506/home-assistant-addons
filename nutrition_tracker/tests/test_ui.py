@@ -568,6 +568,37 @@ def test_an_entry_answered_with_a_server_error_is_kept_and_sent_again(page, loca
     assert [e["grams"] for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == [60]
 
 
+def test_an_entry_answered_with_a_service_error_of_the_add_on_waits_without_offline(page, local):
+    """The add-on's own 502 (the Essensplaner or Open Food Facts not reachable) carries X-Addon-Version: the app
+    is not offline, and the entry waits for as long as it takes, without using up its tries (RETRIES = 5)."""
+    seed_product(local)
+    page.reload()
+    failed = []
+    def unavailable(route):
+        if route.request.method == "PUT" and len(failed) < 6:
+            failed.append(1)
+            return route.fulfill(status=502, headers={"X-Addon-Version": "0.0.0"},
+                                 json={"detail": "Der Essensplaner ist gerade nicht erreichbar."})
+        return route.fallback()
+    page.route("**/api/entries/*", unavailable)
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+    page.locator("#fa").fill("60")
+    with page.expect_response("**/api/entries/*"):
+        page.get_by_role("button", name="Eintragen", exact=True).click()
+    for _ in range(5):  # as many failed tries as a server error gets before the entry is given up
+        with page.expect_response("**/api/entries/*"):
+            page.evaluate("window.dispatchEvent(new Event('online'))")
+    assert len(failed) == 6
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    expect(page.locator(".status")).not_to_contain_text("Offline")
+    expect(page.locator("#toast")).not_to_contain_text("Nicht gespeichert")
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".row.entry .pending")).to_have_count(0)
+    assert [e["grams"] for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == [60]
+
+
 def test_a_diary_left_open_overnight_moves_on_to_the_new_day(browser, base_url):
     """Review 2026-12-22 FE-3: the Companion app keeps the page; after midnight it shows the new today, so
     nothing is entered on yesterday by mistake."""

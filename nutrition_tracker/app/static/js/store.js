@@ -317,6 +317,10 @@ export function flush() {
           offline(e);
           break;
         }
+        if (e.unavailable) { // the add-on answered, a service behind it didn't: keep the change, no try used up
+          reachable();
+          break;
+        }
         const tries = (op.tries || 0) + 1;
         if (!refused(e) && tries < RETRIES) { // a server error: keep the change, try again later (FE-1)
           put('queue', queue().map((o) => (sameOp(o, op) ? { ...o, tries } : o)));
@@ -425,6 +429,7 @@ async function resolveParked() {
       product = await api('products/off', 'POST', { ean: x.ean }, { timeout: 20000 });
     } catch (e) {
       if (e.offline) return offline(e);
+      if (e.unavailable) return; // Open Food Facts not reachable: the barcodes wait for the next sync
       put('parked', parked().map((p) => (p.id === x.id ? { ...p, unknown: true } : p)));
       updated();
       continue;

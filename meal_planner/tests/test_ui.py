@@ -1790,6 +1790,22 @@ def test_an_error_shows_a_way_to_load_again(open_page):
     expect(pg.locator(".day").first).to_be_visible()
 
 
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_a_service_error_of_the_add_on_shows_its_message_not_offline(open_page, status):
+    """The add-on's own 502/503/504 (Claude, Open Food Facts or the other add-on failed) carries
+    X-Addon-Version: its German message is shown; the same status from HA's proxy, without it, is offline."""
+    pg = open_page()
+    pg.route("**/api/plan*", lambda route: route.fulfill(
+        status=status, headers={"X-Addon-Version": "0.0.0"}, json={"detail": "Das Ernährungstagebuch hat unlesbar geantwortet."}))
+    pg.click("nav >> text=Planer")
+    expect(pg.locator(".error-state")).to_contain_text("Das Ernährungstagebuch hat unlesbar geantwortet.")
+    expect(pg.get_by_role("heading", name="Keine Verbindung")).to_have_count(0)
+    pg.unroute("**/api/plan*")
+    pg.route("**/api/plan*", lambda route: route.fulfill(status=status, body="Bad Gateway"))
+    pg.click("text=Neu laden")
+    expect(pg.get_by_role("heading", name="Keine Verbindung")).to_be_visible()
+
+
 def test_a_slow_page_shows_that_it_loads_and_starts_at_the_top(open_page):
     pg = open_page()
     pg.evaluate("document.body.style.minHeight = '4000px'; window.scrollTo(0, 2000)")
