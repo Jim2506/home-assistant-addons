@@ -16,3 +16,4 @@ Status: `analysing` → `analysed` → (user) `approved` → `tests-written` →
 
 | # | Feature | Status | Add-on(s) | Decision |
 |---|---|---|---|---|
+| [0001](0001-year-in-review/) | Year in review | analysed | both | |
