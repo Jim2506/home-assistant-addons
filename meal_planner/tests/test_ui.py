@@ -2129,7 +2129,8 @@ def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatc
     rid = seed_recipe(client, "Suppe")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     monkeypatch.setattr(claude, "submit_batch", lambda requests: "msgbatch_1")
-    monkeypatch.setattr(claude, "batch_status", lambda bid: "ended")
+    ended = []  # the add-on's own minute check may run any time: the batch ends only when the test says so
+    monkeypatch.setattr(claude, "batch_status", lambda bid: "ended" if ended else "in_progress")
     monkeypatch.setattr(claude, "batch_results", lambda bid, missing: {
         f"save_facts-{rid}": {"prep_minutes": 10, "cook_minutes": 5, "seasons": []},
         "save_values-0": {"ingredients": [{"name": n, "kcal": 80, "grams_per_unit": []} for n in ("Kartoffeln", "Sahne")]}})
@@ -2140,6 +2141,7 @@ def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatc
     expect(pg.locator("#dlg")).to_contain_text("Im Batch kostet es die Hälfte.")
     pg.click("#dlg .actions >> text=Im Batch")
     expect(pg.locator("#factsfill")).to_contain_text("Zeiten, Nährwerte und Saison für 1 Rezept im Batch angefragt")
+    ended.append(True)
     state.batches.check()  # the add-on looks every minute
     pg.reload()  # a page that didn't see it end still announces it, once (decision 0075)
     expect(pg.locator("#toast")).to_contain_text("Zeiten, Nährwerte und Saison für 1 Rezept ermittelt.")
