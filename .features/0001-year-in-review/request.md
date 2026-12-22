@@ -21,14 +21,41 @@ Started with `/feature "Year in review"` on 2026-12-23. The idea is in [.docs/ba
 
 ## Decisions by the user
 
-- 2026-12-22: private per person; shown only for a window at the end of the year (window still open); each add-on shows its own review, nothing over the link (from the backlog).
+- 2026-12-22 (from the backlog): private per person; shown only for a window at the end of the year; each add-on shows its own review and works without the other; nothing goes over the link (0042).
 - 2026-12-23 (Gate A):
-  - **Window:** 15 December to 10 January. In December the year so far, in January the whole previous year.
-  - **Ernährungstagebuch announcement** (changes AC-11): a **prominent card at the top of the first view** (Übersicht) during the window. The card can be closed; afterwards the review stays reachable through a less prominent entry (e.g. the Profil row). When resumed, decide whether the Essensplaner gets the same card for consistency (AC-10 proposes the ⋮ row with a dot).
+  - **Window:** 15 December to 10 January. In December the year so far ("Stand: …"), in January the whole previous year.
+  - **Announcement, the same in both apps:** a **prominent card at the top of the first view** (Sammlungen in the Essensplaner, Übersicht in the Ernährungstagebuch) during the window. The card can be closed; afterwards the review stays reachable through a less prominent entry: the ⋮ "Mehr" row in the Essensplaner, the Profil row in the tracker. No ⋮ dot. Replaces the analysis' AC-10/AC-11 entry points (updated in analysis.md).
   - **New recipes:** first cooked ever in that year, by the plan; hidden in the first year of use.
-  - Not asked, taken as analysed unless the user objects: meat and fish as kg plus meals with and without, no judgement; days without a plan counted from the year's first planned day.
-- 2026-12-23: **the Essensplaner gets the same card** at the top of its first view (Sammlungen), closable, then reachable through the less prominent entry (the ⋮ "Mehr" row): the same look and behaviour in both apps. Changes AC-10 (no ⋮ dot).
-  - **Parked** by the user. Resume with `/feature 0001`: update AC-10/AC-11 to the card decision (both apps), then approval and tests.
+  - **Meat and fish:** total in kg plus the number of dishes with and without, no judgement (analysis default, not objected to).
+  - **Days without a plan:** counted from the year's first planned day (analysis default, not objected to).
+  - **Parked** by the user. Resume with `/feature 0001`: approval, then tests.
+
+## Scope: the sections of the review
+
+Confirmed by the user on 2026-12-23. Both pages have the same order: number tiles, a ranked list, the app's own sections, a small-print line on what counts.
+
+### Essensplaner (the household; everyone sees the same)
+
+| Section | What it shows |
+|---|---|
+| **Number tiles** | Mahlzeiten (all plan entries), gekocht (entries with a recipe, without leftover days), Kochzeit in hours, Tage mit Plan (e.g. 301 / 357), verschiedene Rezepte, davon neu |
+| **Am häufigsten gekocht** | Top 5 recipes with picture and count ("9×") |
+| **Neu ausprobiert** | Up to 5 recipes first cooked ever in that year; hidden in the first year of use |
+| **Lieblingssammlungen** | Top 3 collections by how often their recipes were cooked |
+| **Lieblings-Tags** | Top 3 tags, counted the same way |
+| **Fleisch & Fisch** | Total in kg (scaled to the planned servings) and the number of dishes with and without, no judgement |
+| **Small print** | "Vergangene Tage im Plan zählen als gekocht", plus how many dishes had no times and how many ingredients had no known weight |
+
+### Ernährungstagebuch (only the person's own data)
+
+| Section | What it shows |
+|---|---|
+| **Number tiles** | Tage eingetragen, Ø kcal pro Tag against the goal, Ø Eiweiß / Kohlenhydrate / Fett against the goals, the weight change (e.g. −3,2 kg) |
+| **Am häufigsten gegessen** | Top 5 products, own recipes and Essensplaner recipes (quick entries left out) |
+| **Aus dem Essensplaner** | Meals from the Essensplaner, and of them those through "Gegessen?"; only when there are any |
+| **Small print** | "Nur du siehst diesen Rückblick"; the average counts only days with entries and compares with today's goals |
+
+Not in it, because the data can't support it: recipes added (no creation date), shopping statistics (the list keeps no history), a comparison with the year before, a goal history.
 
 ## Log
 
@@ -37,3 +64,4 @@ Started with `/feature "Year in review"` on 2026-12-23. The idea is in [.docs/ba
 - 2026-12-23: analysed (recommendation: go); waiting for the user's decisions.
 - 2026-12-23: parked by the user at Gate A; decisions on window, tracker card and "new" recorded.
 - 2026-12-23: decided that the Essensplaner gets the same closable card (still parked).
+- 2026-12-23: the sections of the review confirmed as scope; AC-10/AC-11 updated to the card (still parked).
