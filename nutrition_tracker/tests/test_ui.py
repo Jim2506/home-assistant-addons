@@ -87,7 +87,7 @@ def test_enter_a_product_from_the_search(page, local):
     page.reload()
     page.get_by_role("button", name="Morgens eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
-    page.locator("#ar").get_by_role("button", name="Haferflocken").click()
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
     page.locator("#fa").fill("60")
     expect(page.locator("#fv")).to_contain_text("222 kcal")
     page.get_by_role("button", name="Eintragen", exact=True).click()
@@ -108,7 +108,7 @@ def test_portions_in_the_amount_form(page, local):
     page.reload()
     page.get_by_role("button", name="Mittags eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("brot")
-    page.locator("#ar").get_by_role("button", name="Brot").click()
+    page.locator("#ar").get_by_role("button", name="Brot").first.click()
     expect(page.locator("#fu")).to_have_value("portion:Scheibe")
     page.locator("#fa").fill("2")
     expect(page.locator("#fv")).to_contain_text("200 kcal")
@@ -160,7 +160,7 @@ def test_changing_the_time_picks_the_slot(page, local):
     page.reload()
     page.get_by_role("button", name="Morgens eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
-    page.locator("#ar").get_by_role("button", name="Haferflocken").click()
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
     page.locator("#ft").fill("19:30")
     page.locator("#ft").dispatch_event("change")
     expect(page.locator("#fs")).to_have_value("evening")
@@ -262,7 +262,7 @@ def test_favorites(page, local):
     expect(page.locator("#ar")).to_contain_text("Noch keine Favoriten")
     page.get_by_role("tab", name="Suche").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
-    page.locator("#ar").get_by_role("button", name="Haferflocken").click()
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
     page.get_by_role("button", name="Favorit").click()
     expect(page.get_by_role("button", name="Favorit")).to_have_attribute("aria-pressed", "true")
     page.get_by_role("button", name="Abbrechen").click()
@@ -279,10 +279,10 @@ def test_open_food_facts_search_saves_the_picked_product(page, monkeypatch):
     monkeypatch.setattr(products, "search_off", lambda text, auto=False: asked.append((text, auto)) or [draft])
     monkeypatch.setattr(products, "lookup_off", lambda ean: dict(draft))
     page.get_by_role("button", name="Morgens eintragen").click()
-    page.get_by_placeholder("Lebensmittel suchen …").fill("milch")
-    # Nothing of the own: Open Food Facts is asked by itself after a pause in typing (decision 0079)
+    page.get_by_placeholder("Lebensmittel suchen …").fill("weihenstephan")
+    # Nothing of the own, nothing in the BLS (a brand): Open Food Facts is asked by itself after a pause (0079, 0080)
     page.locator("#off").get_by_role("button", name="Vollmilch").click()
-    assert asked == [("milch", True)]
+    assert asked == [("weihenstephan", True)]
     page.locator("#fa").fill("200")
     expect(page.locator("#fv")).to_contain_text("128 kcal")
     page.locator("#fu").select_option("ml")
@@ -353,7 +353,7 @@ def test_create_share_and_enter_a_recipe(page, local):
     for name, amount in (("Milch", "300"), ("Proteinpulver", None)):
         page.get_by_role("button", name="Zutat suchen").click()
         page.get_by_placeholder("Produkt suchen …").fill(name.lower())
-        page.locator("#ar").get_by_role("button", name=name).click()
+        page.locator("#ar").get_by_role("button", name=name).first.click()
         if amount:
             page.locator(".row.ingredient", has_text=name).locator("input").fill(amount)
             page.locator(".row.ingredient", has_text=name).locator("input").dispatch_event("input")
@@ -388,7 +388,7 @@ def test_a_recipe_with_a_picture_and_an_item_without_product(page, local):
     expect(page.locator("#rn")).to_have_value("Porridge")
     page.get_by_role("button", name="Zutat suchen").click()
     page.get_by_placeholder("Produkt suchen …").fill("hafer")
-    page.locator("#ar").get_by_role("button", name="Haferflocken").click()
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
     item(page, 0, "ia").fill("50")
     page.get_by_role("button", name="Ohne Produkt").click()
     item(page, 1, "in").fill("Honig (1 TL)")
@@ -415,7 +415,7 @@ def test_recipe_from_the_add_dialog_and_again_from_recent(page, local):
     page.get_by_role("button", name="Morgens eintragen").click()
     page.locator("#dlg").get_by_role("tab", name="Rezepte").click()
     expect(page.locator("#ar")).to_contain_text("160 kcal / Portion")
-    page.locator("#ar").get_by_role("button", name="Kakao").click()
+    page.locator("#ar").get_by_role("button", name="Kakao").first.click()
     page.get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator(".row.entry")).to_contain_text("Kakao")
     page.get_by_role("button", name="Morgens eintragen").click()
@@ -432,7 +432,7 @@ def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
     page.locator("#dlg").get_by_role("tab", name="Rezepte").click()
     expect(page.locator("#ar h4")).to_have_text("Aus dem Essensplaner")
     expect(page.locator("#ar")).to_contain_text("650 kcal / Portion · aus dem Essensplaner")
-    page.locator("#ar").get_by_role("button", name="Lasagne").click()
+    page.locator("#ar").get_by_role("button", name="Lasagne").first.click()
     expect(page.locator("#dlg")).to_contain_text("650 kcal pro Portion · aus dem Essensplaner")
     expect(page.locator("#fu option")).to_have_text(["Portion"])
     page.locator("#fa").fill("1,5")
@@ -525,7 +525,7 @@ def test_offline_entry_is_kept_and_sent_later(page, local):
     go_offline(page)
     page.get_by_role("button", name="Morgens eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
-    page.locator("#ar").get_by_role("button", name="Haferflocken").click()
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
     page.locator("#fa").fill("60")
     page.get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator(".status")).to_contain_text("Offline")
@@ -645,7 +645,7 @@ def test_a_new_entry_can_be_undone(page, local):
     page.reload()
     page.get_by_role("button", name="Morgens eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
-    page.locator("#ar").get_by_role("button", name="Haferflocken").click()
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
     page.locator("#fa").fill("60")
     page.get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator(".row.entry")).to_have_count(1)
@@ -872,18 +872,42 @@ def test_scanner_says_why_the_camera_is_missing(browser, base_url):
 
 
 def test_general_foods_are_found_and_entered_by_the_piece(page, foods, monkeypatch):
-    """Decision 0079: "Lauch" is there without a barcode; one piece is the default amount. Few own results:
-    Open Food Facts is asked by itself and says it knows nothing more."""
-    monkeypatch.setattr(products, "search_off", lambda text, auto=False: [])
+    """Decision 0079: "Lauch" is there without a barcode, also as "Porree"; one piece is the default amount. Few
+    results here and in the BLS: Open Food Facts is asked by itself and says it knows nothing more."""
+    asked = []
+    monkeypatch.setattr(products, "search_off", lambda text, auto=False: asked.append((text, auto)) or [])
     page.get_by_role("button", name="Morgens eintragen").click()
-    page.get_by_placeholder("Lebensmittel suchen …").fill("Lauch")
-    row = page.locator("#ar .row.product").first  # before Lauchzwiebel, Knoblauch and Schnittlauch
+    page.get_by_placeholder("Lebensmittel suchen …").fill("Porree")
+    row = page.locator("#ar .row.product").first
     expect(row).to_contain_text("Lauch/Porree36 kcal / 100 g · allgemein")
     expect(page.locator("#off")).to_contain_text("Open Food Facts kennt dazu nichts")
+    assert asked == [("Porree", True)]
+    page.get_by_placeholder("Lebensmittel suchen …").fill("Lauch")
+    row = page.locator("#ar .row.product").first  # before Lauchzwiebel, Knoblauch and Schnittlauch
+    expect(row).to_contain_text("Lauch/Porree")
+    expect(page.locator("#bls")).to_contain_text("Lauchcremesuppe")  # enough found: Open Food Facts waits for a tap
+    expect(page.get_by_role("button", name="Bei Open Food Facts suchen")).to_be_visible()
     row.locator(".pick").click()
     expect(page.locator("#fa")).to_have_value("1")
     expect(page.locator("#fu")).to_have_value("piece")
     expect(page.locator("#fv")).to_contain_text("72 kcal")  # one stick of 200 g
+
+
+def test_a_dish_from_the_bls_is_entered_and_then_one_of_the_products(page, monkeypatch):
+    """Decision 0080: the Bundeslebensmittelschlüssel comes after the own products; a picked food is a product."""
+    monkeypatch.setattr(products, "search_off", lambda text, auto=False: [])
+    page.get_by_role("button", name="Mittags eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("Gulasch")
+    expect(page.locator("#ar h4").first).to_have_text("Bundeslebensmittelschlüssel")
+    page.locator("#bls .row", has_text="Gulasch (mit Rindfleisch)").click()
+    page.locator("#fa").fill("300")
+    expect(page.locator("#fv")).to_contain_text("372 kcal")
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator("#app")).to_contain_text("Gulasch (mit Rindfleisch)")
+    page.get_by_role("button", name="Abends eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("Gulasch")
+    expect(page.locator("#ar .row.product").first).to_contain_text("Gulasch (mit Rindfleisch)124 kcal / 100 g · allgemein")
+    expect(page.locator("#bls")).not_to_contain_text("Gulasch (mit Rindfleisch)")
 
 
 def test_open_food_facts_waits_for_a_tap_when_enough_own_products_match(page, local, monkeypatch):
@@ -895,7 +919,7 @@ def test_open_food_facts_waits_for_a_tap_when_enough_own_products_match(page, lo
     monkeypatch.setattr(products, "search_off", lambda text, auto=False: asked.append(auto) or drafts)
     page.get_by_role("button", name="Morgens eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("Milch")
-    expect(page.locator("#ar .row.product")).to_have_count(5)
+    expect(page.locator("#ar > .list").first.locator(".row.product")).to_have_count(5)
     page.wait_for_timeout(1600)
     assert asked == []
     page.get_by_role("button", name="Bei Open Food Facts suchen").click()

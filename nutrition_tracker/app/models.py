@@ -15,7 +15,7 @@ FIELD_LABELS = {
     "name": "Name", "ean": "EAN", "brand": "Marke", "quantity": "Füllmenge", "package_grams": "Packungsgewicht",
     "piece_grams": "Gewicht pro Stück", "kcal": "kcal", "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett",
     "saturated_fat": "Gesättigte Fettsäuren", "sugar": "Zucker", "fiber": "Ballaststoffe", "salt": "Salz",
-    "portions": "Portionen", "grams": "Gramm", "source": "Quelle", "image_url": "Bild", "photo": "Foto",
+    "portions": "Portionen", "grams": "Gramm", "code": "BLS-Code", "source": "Quelle", "image_url": "Bild", "photo": "Foto",
     "images": "Bilder", "image": "Foto", "day": "Datum", "time": "Uhrzeit", "slot": "Mahlzeit", "product_id": "Produkt",
     "amount": "Menge", "unit": "Einheit", "portion": "Portion", "action": "Aktion", "ids": "Einträge",
     "new_ids": "Neue Einträge", "eid": "Eintrag", "height_cm": "Größe", "start_weight": "Startgewicht",
@@ -102,6 +102,11 @@ class ProductIn(BaseModel):
     @classmethod
     def empty_is_none(cls, v):
         return v or None
+
+
+class BlsPickIn(BaseModel):
+    """A food picked from the Bundeslebensmittelschlüssel search (decision 0080), by its BLS code."""
+    code: Annotated[str, StringConstraints(pattern=r"^[A-Z][0-9A-Z]{6}$")]
 
 
 class OffPickIn(BaseModel):

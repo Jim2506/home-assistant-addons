@@ -23,7 +23,8 @@ repository.yaml            HA add-on repository manifest
 LICENSE                    MIT
 pyproject.toml             ruff settings for the whole repository (CI runs `ruff check .`; 0061)
 tools/                     lock-requirements.sh: regenerates the lock files of both add-ons in Docker (0047);
-                           check_base_image.py: newer HA base image releases (weekly audit); requirements-lint.txt: ruff (0061)
+                           check_base_image.py: newer HA base image releases (weekly audit); requirements-lint.txt: ruff (0061);
+                           bls.py: the tracker's foods.json and bls.json.gz from the BLS Excel file (0079, 0080)
 blueprints/                HA automation blueprints using the sensors (essensplaner/, ernaehrungstagebuch/; imported by URL from GitHub)
 screenshots/               README screenshots (sample data, 390 px phone viewport at 2x), written by `pytest -m screenshots` (0061)
 meal_planner/
@@ -71,6 +72,7 @@ nutrition_tracker/         same files as above (config.yaml, Dockerfile, build.y
   app/catalog.py, diary.py, recipes.py, nutrition.py, profiles.py, planner.py, sensor_feed.py   services the routes call
   app/products.py          values of an amount (Open Food Facts is in off.py)
   app/foods.json           the general foods without barcode (BLS 4.0 values, CC BY 4.0; other names after "/"), seeded as products (0079)
+  app/bls.py, bls.json.gz  the whole Bundeslebensmittelschlüssel as a search source; a pick becomes a product (0080)
   app/llm.py               Claude: package photos, barcode photos, generic food estimates
   app/ha_sensors.py        each person's day as HA sensors, opt-in (0043)
   app/static/              frontend: store.js (offline copy and queue), views overview, diary, add (search, amount form), recipes, report, products, profile

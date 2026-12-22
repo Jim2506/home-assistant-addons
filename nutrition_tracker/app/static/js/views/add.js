@@ -14,7 +14,8 @@ import { decimal, ingredientRow, rowField } from '../recipe-form.js';
 
 const SEARCH_DELAY = 250;
 // Open Food Facts is searched by itself (decision 0079) once typing has paused this long, when fewer than OFF_FEW
-// own products match and the words have at least OFF_MIN_CHARS letters; its limits allow only a few searches a minute.
+// own products and BLS foods match and the words have at least OFF_MIN_CHARS letters; its limits allow only a few
+// searches a minute.
 const OFF_DELAY = 1200;
 const OFF_FEW = 5;
 const OFF_MIN_CHARS = 3;
@@ -122,6 +123,17 @@ async function searchProducts(words) {
   }
   return searchCopy(copyOf('products', []), words).slice(0, 30);
 }
+// Foods of the Bundeslebensmittelschlüssel (decision 0080): searched in Home Assistant when fewer than OFF_FEW own
+// products match (else more words narrow the search), none without connection.
+async function searchBls(words, own) {
+  if (!isOnline() || words.length < 2 || own.length >= OFF_FEW) return [];
+  try {
+    return await api('products/bls?text=' + encodeURIComponent(words));
+  } catch (e) {
+    if (!e.offline) throw e;
+    return [];
+  }
+}
 const recipesMatching = async (words) => (await cached('recipes')).filter((r) => !words || searchCopy([r], words).length);
 // The Essensplaner's recipes (decision 0042); none without it.
 const plannerMatching = async (words) => (await cached('planner/recipes').catch(() => [])).filter((r) => !words || searchCopy([r], words).length);
@@ -174,17 +186,21 @@ async function showResults() {
   }
   const [own, recipes, planner] = await Promise.all([searchProducts(words), ctx.pick ? [] : recipesMatching(words),
     ctx.pick ? [] : plannerMatching(words)]);
+  const bls = await searchBls(words, own);
   if (query.trim() !== words) return; // typed on meanwhile
   const found = [...recipes, ...planner, ...own];
   ownEans = new Set(own.map((p) => p.ean).filter(Boolean));
-  const auto = isOnline() && offResults == null && own.length < OFF_FEW && words.replace(/\s/g, '').length >= OFF_MIN_CHARS;
+  const auto = isOnline() && offResults == null && own.length + bls.length < OFF_FEW && words.replace(/\s/g, '').length >= OFF_MIN_CHARS;
   if (auto) {
     offState = 'waiting';
     offTimer = setTimeout(() => searchOff(words, true), OFF_DELAY);
   }
   box.innerHTML = String(html`
     ${found.length ? html`<div class="list">${found.map((p) => itemRow(p, { act: 'pickSearched' }))}</div>`
-      : auto ? '' : html`<p class="empty">Nichts Eigenes gefunden.</p>`}
+      : auto || bls.length ? '' : html`<p class="empty">Nichts Eigenes gefunden.</p>`}
+    ${bls.length ? html`<h4>Bundeslebensmittelschlüssel</h4><div class="list" id="bls">${bls.map((d) => html`
+      <button class="row product" data-act="pickBls" data-code="${d.bls_code}">${productThumb(d)}
+        <span>${productLabel(d)}<small class="note">${kcalText(d)} · allgemein</small></span></button>`)}</div>` : ''}
     ${isOnline() ? '' : html`<p class="mut small-print">Ohne Verbindung: nur Produkte und Rezepte, die schon auf dem Handy sind.</p>`}
     <div id="off">${offRows()}</div>
     ${ctx.llm ? html`<div class="search-more"><button class="chip" data-act="estimateFood">${icon('idea')}„${words}“ allgemein schätzen</button></div>` : ''}`);
@@ -233,6 +249,14 @@ const chosen = (product) => (ctx.pick ? ctx.pick(product) : amountForm({ product
 on('pickOff', async (el) => {
   el.disabled = true;
   const product = await api('products/off', 'POST', { ean: el.dataset.ean }, { timeout: LOOKUP_MS });
+  remember(product.id);
+  return chosen(product);
+});
+
+// A food of the Bundeslebensmittelschlüssel becomes a product (decision 0080), then as any product.
+on('pickBls', async (el) => {
+  el.disabled = true;
+  const product = await api('products/bls', 'POST', { code: el.dataset.code });
   remember(product.id);
   return chosen(product);
 });
