@@ -85,6 +85,8 @@ class RecipeIn(BaseModel):
     facts: FactsIn | None = None  # omitted: kept; null or no values: removed
     tidied: bool | None = None  # true: the editor took the tidied ingredients (decision 0068); else kept
     also_in: list[CollectionName] | None = Field(None, max_length=50)  # other collections (0071); None keeps them
+    # The seasons it fits (0078); [] or all four: the whole year. Omitted: kept; null: to be determined again.
+    seasons: list[Literal[tuple(importer.SEASONS)]] | None = Field(None, max_length=4)
 
     @field_validator("tags")
     @classmethod
@@ -128,8 +130,8 @@ class RatingIn(BaseModel):
 # --- Plan ----------------------------------------------------------------------
 
 class PlanIn(BaseModel):
-    """One day, or several days. meal_prep: cook once on the first day for all of them; the
-    other days eat the leftovers (decision 0028). servings are per day.
+    """One day, or several days, servings each (default: the recipe's). meal_prep: servings cooked once on the
+    first day; the other days eat what is left after the household ate (decisions 0028, 0078).
     Instead of recipe_id a title: an entry without recipe, only as a reminder (decision 0035)."""
     day: date | None = None
     days: list[date] | None = Field(None, max_length=14)
@@ -161,6 +163,10 @@ class PlanFillIn(BaseModel):
 
 class HouseholdIn(BaseModel):
     persons: int | None = Field(None, ge=1, le=20)  # None: each recipe's own servings (decision 0074)
+
+
+class PlanMoreIn(BaseModel):
+    servings: int = Field(ge=1, le=100)  # cooked in addition (decision 0078)
 
 
 class PlanSwapIn(BaseModel):
@@ -430,5 +436,5 @@ FIELD_LABELS = {
     "eid": "Eintrag", "items": "Artikel", "to_taste": "Nach Belieben", "manual": "Von Hand", "cleared": "Entfernt",
     "id": "Nummer", "version": "Version", "plan": "Plan", "shopping": "Einkaufsliste", "estimates": "Nährwert-Schätzungen",
     "unit_grams": "Gramm pro Einheit", "manual_history": "Häufig von Hand", "count": "Anzahl",
-    "servings_guessed": "Portionen geschätzt", "collections": "Sammlungen", "persons": "Personen",
+    "servings_guessed": "Portionen geschätzt", "collections": "Sammlungen", "persons": "Personen", "seasons": "Saison",
 }

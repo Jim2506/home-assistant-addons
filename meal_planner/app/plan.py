@@ -19,10 +19,12 @@ THAW_CATEGORIES = {"frozen": "Tiefkühl", "meat_fish": "Fleisch & Fisch"}
 def plan_rows(start, days):
     """Plan entries in range; list_id is the shopping_recipes id if the entry is on the list.
     leftover_of/leftover_day: the entry eats the leftovers of that (cook day) entry.
-    recipe_id NULL: an entry without recipe, title is its own text (decision 0035)."""
+    recipe_id NULL: an entry without recipe, title is its own text (decision 0035).
+    eats: the portions eaten that day: a cook day's servings without what its leftover days get (decision 0078)."""
     end = start + timedelta(days=days)
     return q(
         "SELECT p.id,p.day,p.servings,p.recipe_id,p.meal,p.leftover_of,lp.day leftover_day,"
+        "p.servings-coalesce((SELECT SUM(l.servings) FROM plan l WHERE l.leftover_of=p.id),0) eats,"
         "coalesce(r.title,p.title) title,r.thumbnail,s.id list_id,p.thaw "
         "FROM plan p LEFT JOIN recipes r ON r.id=p.recipe_id LEFT JOIN shopping_recipes s ON s.plan_id=p.id "
         "LEFT JOIN plan lp ON lp.id=p.leftover_of "

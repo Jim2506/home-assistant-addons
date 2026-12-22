@@ -70,7 +70,7 @@ def add_list_recipe(b: ListRecipeIn):
             if not r:
                 raise HTTPException(404, "Rezept nicht gefunden")
             lid = run(c, "INSERT INTO shopping_recipes(plan_id,recipe_id,servings,excluded) VALUES(NULL,?,?,?)",
-                      b.recipe_id, b.servings or default_servings(c, r[0]["servings"]), excluded_json(c, b.recipe_id, b.excluded))
+                      b.recipe_id, b.servings or default_servings(r[0]["servings"]), excluded_json(c, b.recipe_id, b.excluded))
         else:
             raise HTTPException(400, "Planeintrag oder Rezept nötig")
         rebuild_list(c)

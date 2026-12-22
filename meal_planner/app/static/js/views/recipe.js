@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { $, ask, closeDialog, on, openDialog, render, state, toast } from '../core.js';
 import { addDays, fmt, html, iso, minutes, monday, num, parseAmount, placeholder, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
-import { defaultServings, household } from '../household.js';
+import { defaultServings, household, householdNow, shares } from '../household.js';
 import { importEvents, trackImport } from '../imports.js';
 import { shrinkPhoto, toBase64 } from '../photos.js';
 import { ingredientProductDialog } from './products.js';
@@ -44,7 +44,7 @@ on('ingredientProduct', (el) => {
 
 export async function showRecipe(id, servings, view = servings) {
   const [r] = await Promise.all([api('recipes/' + id), household()]);
-  shown = { r, servings: view || defaultServings(r), planned: servings }; // the household's servings (decision 0074)
+  shown = { r, servings: view || defaultServings(r), planned: servings }; // the recipe's servings (decision 0078)
   const source = /^https?:\/\//.test(r.source_url || '')
     ? html`<a class="chip" href="${r.source_url}" target="_blank" rel="noopener">${icon('external')}Original</a>` : '';
   openDialog(html`
@@ -67,6 +67,7 @@ export async function showRecipe(id, servings, view = servings) {
         title="Das Rezept nennt keine Portionen; angenommen sind ${r.servings}. Im Editor prüfen.">Portionen geschätzt</button>` : ''}
       ${recipeCollections(r).map((c) => html`<span class="chip">${icon('folder')}${c}</span>`)}
       ${r.tags.map((t) => html`<span class="chip">${icon('tag')}${t}</span>`)}
+      ${seasonChip(r)}
       ${source}
     </div>
     ${stars(r, servings)}
@@ -85,6 +86,9 @@ export async function showRecipe(id, servings, view = servings) {
         <button class="btn" data-act="planRecipe" data-id="${r.id}">${icon('plan')}Einplanen</button>
       </div>`}`);
 }
+// The seasons it fits (decision 0078), only when they are not all of them.
+const seasonChip = (r) => (r.seasons?.length && r.seasons.length < SEASONS.length
+  ? html`<span class="chip" title="Passt in diese Jahreszeiten; außerhalb schlägt der Planer es nicht vor">${icon('plan')}${r.seasons.join(', ')}</span>` : '');
 // data-servings: opened from the planner (planned servings); data-view: servings shown before.
 on('showRecipe', (el) => showRecipe(+el.dataset.id, +el.dataset.servings || null, +el.dataset.view || undefined));
 
@@ -192,7 +196,8 @@ on('listRecipe', () => {
   });
 });
 
-// --- Planning: one or several days, optionally as meal prep (decision 0028) -------------------
+// --- Planning: one or several days, optionally as meal prep (decisions 0028, 0078) -------------
+export const SEASONS = ['Frühling', 'Sommer', 'Herbst', 'Winter']; // the server's importer.SEASONS
 const PLAN_DAYS = 14;
 export const MEALS = ['Frühstück', 'Mittag', 'Abend']; // optional slot of a plan entry (decision 0030)
 export const mealSelect = (id, selected = '') => html`
@@ -203,8 +208,9 @@ const weekday = (d) => d.toLocaleDateString('de-DE', { weekday: 'short' }).repla
 // recipes: a recipe select (planner); else recipeId. start: first day offered; day: preselected.
 // after: 'planner' re-renders the planner, else a confirmation offers to open it. back: markup
 // of the cancel button. From the planner, "Ohne Rezept" plans an own text instead (decision 0035);
-// free: start with it (no recipes yet).
-export function planForm({ recipeId, servings, recipes, start = new Date(), day = iso(start), back, after = '', free = false }) {
+// free: start with it (no recipes yet). meal: preselected slot. fixed: servings stay when another recipe
+// is chosen ("Etwas dazu einplanen" for the portions missing, decision 0078).
+export function planForm({ recipeId, servings, recipes, start = new Date(), day = iso(start), back, after = '', free = false, meal = '', fixed = false }) {
   const days = Array.from({ length: PLAN_DAYS }, (_, i) => addDays(start, i));
   const today = iso(new Date());
   openDialog(html`
@@ -218,25 +224,67 @@ export function planForm({ recipeId, servings, recipes, start = new Date(), day 
       <option value="${r.id}" data-servings="${defaultServings(r)}" ${r.id === recipeId ? html`selected` : ''}>${r.title}</option>`)}</select></label>
     <label class="for-free" ${free ? '' : html`hidden`}>Was gibt es?<input id="pt" maxlength="100" placeholder="z. B. Essen bei Oma, Pizza bestellen"></label>` : ''}
     <div class="two">
-      <label class="for-recipe" ${free ? html`hidden` : ''}>Portionen pro Tag<input id="ps" inputmode="numeric" value="${servings ?? ''}"></label>
-      <label>Mahlzeit${mealSelect('pml')}</label>
+      <label class="for-recipe" ${free ? html`hidden` : ''}>Portionen<input id="ps" inputmode="numeric" value="${servings ?? ''}"
+        data-input="planHint" ${fixed ? html`data-fixed="1"` : ''}></label>
+      <label>Mahlzeit${mealSelect('pml', meal)}</label>
     </div>
+    <p id="ph" class="mut small-print for-recipe" aria-live="polite" ${free ? html`hidden` : ''}></p>
     <fieldset class="daypick" id="pd"><legend>An welchen Tagen?</legend>${days.map((d) => html`
       <label title="${longDay(d)}"><input type="checkbox" value="${iso(d)}" aria-label="${longDay(d)}" data-change="planDaysChanged"
         ${iso(d) === day ? html`checked` : ''}><span>${iso(d) === today ? 'Heute' : weekday(d)}</span><b>${d.getDate()}.</b></label>`)}
     </fieldset>
-    <label class="row toggle" id="pm-row" hidden><input type="checkbox" id="pm">
-      <span>Meal Prep<small>Einmal am ersten Tag für alle Tage kochen, an den anderen Tagen gibt es Reste. Eingekauft wird nur für den Kochtag.</small></span></label>
+    <label class="row toggle" id="pm-row" hidden><input type="checkbox" id="pm" data-change="planHint">
+      <span>Meal Prep<small>Einmal am ersten Tag kochen, an den anderen Tagen gibt es, was übrig bleibt. Eingekauft wird nur für den Kochtag.</small></span></label>
     <p id="pe" class="err"></p>
     <div class="actions">
       ${back || html`<button class="btn secondary" data-act="closeDialog">Abbrechen</button>`}
       <button class="btn" data-act="savePlan" data-id="${recipes ? '' : recipeId}" data-after="${after}">${icon('plan')}Einplanen</button>
     </div>`);
+  planHint();
 }
-on('planRecipeChanged', (el) => { $('#ps').value = el.selectedOptions[0].dataset.servings; });
+on('planRecipeChanged', (el) => {
+  if (!$('#ps').dataset.fixed) $('#ps').value = el.selectedOptions[0].dataset.servings;
+  planHint();
+});
 const planFree = () => !!$('.for-free') && !$('.for-free').hidden;
 on('planDaysChanged', () => {
   $('#pm-row').hidden = planFree() || document.querySelectorAll('#pd input:checked').length < 2;
+  planHint();
+});
+
+// What the portions do for the household (decision 0078): enough, left over or short; with meal prep what each
+// day gets of them, and a button to cook enough for every day.
+const portions = (n) => `${n} ${n === 1 ? 'Portion' : 'Portionen'}`;
+export function planHintText(cooked, days, mealPrep, persons) {
+  if (!(cooked >= 1)) return { text: '' };
+  if (mealPrep && days.length > 1) {
+    const split = shares(cooked, days.length, persons);
+    const each = days.map((d, n) => `${d} ${split[n]}`).join(' · ');
+    const empty = days.find((d, n) => !split[n]);
+    if (!persons) return { text: `Aufgeteilt: ${each}`, empty };
+    const missing = split.reduce((s, n) => s + Math.max(0, persons - n), 0);
+    const left = cooked - persons * days.length;
+    return { text: `Pro Tag: ${each}${missing ? ` · es fehlen ${portions(missing)}` : left > 0 ? ` · ${portions(left)} bleiben übrig` : ''}`,
+      enough: missing ? persons * days.length : null, empty };
+  }
+  if (!persons) return { text: '' };
+  if (cooked < persons) return { text: `Reicht für ${cooked} von ${persons}.`, short: true };
+  return { text: cooked === persons ? `Reicht für ${persons}.` : `${persons} essen mit · ${portions(cooked - persons)} ${cooked - persons === 1 ? 'bleibt' : 'bleiben'} übrig` };
+}
+function planHint() {
+  const box = $('#ph');
+  if (!box) return;
+  const checked = [...document.querySelectorAll('#pd input:checked')];
+  const days = checked.map((b) => new Date(b.value + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', ''));
+  const mealPrep = !planFree() && checked.length > 1 && $('#pm').checked;
+  const { text, enough, empty } = planHintText(+$('#ps').value, days, mealPrep, householdNow());
+  box.innerHTML = String(html`${empty ? `Für ${empty} bleibt nichts übrig. ` : ''}${text}${enough
+    ? html` <button class="chip" data-act="planEnough" data-n="${enough}">Für alle Tage: ${enough} kochen</button>` : ''}`);
+}
+on('planHint', planHint);
+on('planEnough', (el) => {
+  $('#ps').value = el.dataset.n;
+  planHint();
 });
 on('planMode', (el) => {
   const free = !!el.dataset.free;
@@ -247,6 +295,7 @@ on('planMode', (el) => {
   document.querySelectorAll('.for-recipe').forEach((x) => { x.hidden = free; });
   $('.for-free').hidden = !free;
   $('#pm-row').hidden = free || document.querySelectorAll('#pd input:checked').length < 2;
+  planHint();
   if (free) $('#pt').focus();
 });
 
@@ -384,6 +433,10 @@ function showEditor() {
     <h4>Schlagwörter</h4>
     <div class="chips" id="etags">${tagChips()}</div>
     <input id="etn" placeholder="Schlagwort hinzufügen" aria-label="Schlagwort hinzufügen" enterkeyhint="done" data-enter="addTag">
+    <h4>Saison</h4>
+    <div class="chips" id="esea" role="group" aria-label="Saison">${SEASONS.map((s) => html`<label class="chip toggle">
+      <input type="checkbox" value="${s}" ${d.seasons?.includes(s) ? html`checked` : ''}>${s}</label>`)}</div>
+    <p class="mut small-print">${d.seasons == null ? 'Noch nicht ermittelt. ' : ''}Keine gewählt: passt das ganze Jahr. „Was kochen wir?“ und „Woche füllen“ schlagen es nur in seiner Saison vor.</p>
     <label>Quelle (Link, optional)<input id="eu" type="url" value="${d.source_url}"></label>
     <h4>Zutaten</h4>
     <div id="ei">${ingredientRows()}</div>
@@ -412,6 +465,8 @@ function captureEditor() {
   d.collections = [...document.querySelectorAll('#ecs input:checked')].map((x) => x.value);
   d.newCollection = $('#ecn').value;
   d.tags = [...document.querySelectorAll('#etags input:checked')].map((x) => x.value);
+  const seasons = [...document.querySelectorAll('#esea input:checked')].map((x) => x.value);
+  if (d.seasons != null || seasons.length) d.seasons = seasons; // untouched stays "not determined"
   d.source_url = $('#eu').value;
   d.steps = $('#ez').value;
   for (const id of ['eft', 'efc', 'efk', 'efp', 'efh', 'eff']) d.factsRaw[id] = $('#' + id).value;
@@ -428,7 +483,7 @@ async function editRecipe(id) {
   const [, collections, r, all, ingredients] = await Promise.all([loadMeta(), api('collections'), id ? api('recipes/' + id) : null,
     api('recipes'), api('ingredients')]);
   known = new Map(ingredients.map((i) => [nameKey(i.name), i.category]));
-  const v = r || { title: '', servings: defaultServings({ servings: 2 }), collection: currentCollection(), also_in: [], source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null };
+  const v = r || { title: '', servings: householdNow() || 2, collection: currentCollection(), also_in: [], source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null, seasons: null };
   const f = v.facts || {};
   const n = f.nutrition || {};
   photoChange = null;
@@ -436,7 +491,7 @@ async function editRecipe(id) {
   draft = {
     id, title: v.title, servings: v.servings, servings_guessed: v.servings_guessed, source_url: v.source_url || '',
     allCollections: collections.map((c) => c.name), collections: recipeCollections(v).filter(Boolean), newCollection: '', mainBefore: v.collection,
-    tags: [...v.tags], knownTags: [...new Set(all.flatMap((x) => x.tags))].sort((a, b) => a.localeCompare(b, 'de')),
+    tags: [...v.tags], seasons: v.seasons, seasonsBefore: JSON.stringify(v.seasons), knownTags: [...new Set(all.flatMap((x) => x.tags))].sort((a, b) => a.localeCompare(b, 'de')),
     ingredients: (v.ingredients.length ? v.ingredients : [{}]).map((i) => ({ ...i, amount: i.amount == null ? '' : num(i.amount) })),
     steps: v.steps.join('\n'), photoSrc: v.thumbnail, tidied: false, tidyNote: '',
     factsRaw: { eft: f.prep_minutes, efc: f.cook_minutes, efk: n.kcal, efp: n.protein, efh: n.carbs, eff: n.fat },
@@ -603,6 +658,7 @@ function readEditor() {
     ingredients,
     steps: draft.steps.split('\n').map((s) => s.trim()).filter(Boolean),
     tags: draft.tags,
+    ...(JSON.stringify(draft.seasons) !== draft.seasonsBefore ? { seasons: draft.seasons } : {}),
     facts: readFacts(),
     ...(draft.tidied ? { tidied: true } : {}),
   };

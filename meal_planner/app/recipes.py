@@ -17,6 +17,7 @@ def parse_recipe(r):
     r["tags"] = json.loads(r.get("tags") or "[]")
     r["facts"] = json.loads(r.get("facts") or "null")
     r["also_in"] = json.loads(r.get("also_in") or "[]")  # the other collections (decision 0071)
+    r["seasons"] = json.loads(r.get("seasons") or "null")  # None: not determined yet (decision 0078)
     return r
 
 
@@ -26,6 +27,12 @@ def get_recipe(rid):
     if not r:
         raise HTTPException(404, "Rezept nicht gefunden")
     return with_nutrition(parse_recipe(r[0]))
+
+
+def seasons_json(seasons):
+    """A list of seasons -> stored JSON in calendar order; None stays None (not determined)."""
+    from app.importer import SEASONS
+    return None if seasons is None else json.dumps([s for s in SEASONS if s in seasons], ensure_ascii=False)
 
 
 def facts_json(f):

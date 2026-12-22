@@ -1,5 +1,6 @@
-// How many people eat (decision 0074): the default servings wherever a recipe is planned, put on the list
-// or shown. null: each recipe's own servings. Loaded once at start; householdNow() for markup built at once.
+// How many people eat per meal (decisions 0074, 0078): recipes are planned and bought with their own servings;
+// this says whether they are enough, what meal prep shares out and where the planner warns. null: not given.
+// Loaded once at start; householdNow() for markup built at once.
 import { api } from './api.js';
 
 let loading = null;
@@ -10,8 +11,21 @@ export const household = () => (loading ??= api('household').then(
   () => { loading = null; return known; }, // offline: try again next time
 ));
 export const householdNow = () => known;
-// The servings for a recipe when none were chosen: the household's, else the recipe's.
-export const defaultServings = (r) => known || r.servings;
+// The servings for a recipe when none were chosen: the recipe's own (decision 0078).
+export const defaultServings = (r) => r.servings;
+
+// What cooked portions do over days (the server's household.shares): each day the household eats its fill
+// from what is left; without a household they are shared out evenly.
+export function shares(cooked, days, persons = known) {
+  if (!persons) return Array.from({ length: days }, (_, n) => Math.floor(cooked / days) + (n < cooked % days));
+  const out = [];
+  let left = cooked;
+  for (let n = 0; n < days; n++) {
+    out.push(Math.min(persons, left));
+    left -= out[n];
+  }
+  return out;
+}
 
 export async function setHousehold(persons) {
   await api('household', 'PUT', { persons });

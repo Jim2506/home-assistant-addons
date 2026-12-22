@@ -7,7 +7,7 @@ import threading
 from app import claude, config, duplicates, importer, nutrition, state
 from app.db import q, run, tx
 from app.models import ImportIn
-from app.recipes import facts_json, known_ingredient_names, parse_recipe
+from app.recipes import facts_json, known_ingredient_names, parse_recipe, seasons_json
 from app.schema import DEFAULT_COLLECTION, ensure_collection
 
 DEFAULT_SERVINGS = 2  # assumed when an imported recipe doesn't say
@@ -44,11 +44,11 @@ def import_and_store(url, caption=None, collection=DEFAULT_COLLECTION, images=No
         raise RecipeImportError(str(e)) from e
     with tx() as c:
         rid = run(
-            c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,servings_guessed,facts,tidied) "
-               "VALUES(?,?,?,?,?,?,?,?,1)",
+            c, "INSERT INTO recipes(title,servings,collection,source_url,ingredients,steps,servings_guessed,facts,tidied,seasons) "
+               "VALUES(?,?,?,?,?,?,?,?,1,?)",
             r["title"], r["servings"] or DEFAULT_SERVINGS, ensure_collection(c, collection), r.get("source_url") or url,
             json.dumps(r["ingredients"], ensure_ascii=False), json.dumps(r["steps"], ensure_ascii=False),
-            int(not r["servings"]), facts_json(importer.facts_of(r)),
+            int(not r["servings"]), facts_json(importer.facts_of(r)), seasons_json(importer.seasons_of(r)),
         )
     if r.get("thumbnail") and (img := importer.fetch_image(r["thumbnail"])):  # Instagram image URLs expire: keep a copy
         with open(f"{config.THUMBS}/{rid}.jpg", "wb") as out:
@@ -153,13 +153,21 @@ def source_page(r):
     return None
 
 
-def determine_facts(r):
-    """Ask the model for a saved recipe's times and nutrition. For a recipe web page its recipe data
-    (often with times and nutrition) goes along; Instagram isn't fetched again (slow, often blocked)."""
-    facts = importer.facts_of(importer.estimate_facts(r, source_page(r)))
-    if not facts:
+def determine_facts(r, only_missing=False):
+    """Ask the model for a saved recipe's times and nutrition, and its seasons if it has none (decision 0078).
+    For a recipe web page its recipe data (often with times and nutrition) goes along; Instagram isn't fetched
+    again (slow, often blocked). Seasons already there stay (they may be the household's choice); only_missing
+    (the bulk run): times and nutrition already there stay too, the recipe only lacked the seasons."""
+    answer = importer.estimate_facts(r, source_page(r))
+    facts, seasons = importer.facts_of(answer), importer.seasons_of(answer)
+    if r.get("seasons") is None and seasons is not None:
+        q("UPDATE recipes SET seasons=? WHERE id=? AND seasons IS NULL", seasons_json(seasons), r["id"])
+    if only_missing and r["facts"] is not None:
+        facts = r["facts"]
+    elif not facts:
         raise RuntimeError("Das Modell hat keine Werte geliefert.")
-    q("UPDATE recipes SET facts=? WHERE id=?", facts_json(facts), r["id"])
+    else:
+        q("UPDATE recipes SET facts=? WHERE id=?", facts_json(facts), r["id"])
     try:
         nutrition.fill_estimates([r])
     except Exception as e:  # the times and the whole-dish values are saved; the bulk fill catches up
@@ -178,10 +186,11 @@ class FactsFiller:
 
     @staticmethod
     def incomplete():
-        """Ids of recipes without times/nutrition or with ingredients that have no values yet, newest first."""
+        """Ids of recipes without times/nutrition or seasons (decision 0078), or with ingredients that have no values
+        yet, newest first."""
         rows = [parse_recipe(r) for r in q("SELECT * FROM recipes ORDER BY id DESC")]
         values = nutrition.known_values()
-        return [r["id"] for r in rows if r["facts"] is None or nutrition.needs_estimates(r, *values)]
+        return [r["id"] for r in rows if r["facts"] is None or r["seasons"] is None or nutrition.needs_estimates(r, *values)]
 
     def status(self):
         """Polled every few seconds during a run: the recipes are scanned only when no run is going (MP-5).
@@ -214,8 +223,8 @@ class FactsFiller:
             try:
                 if rows:
                     r = parse_recipe(rows[0])
-                    if r["facts"] is None:
-                        determine_facts(r)  # fills the ingredient values too
+                    if r["facts"] is None or r["seasons"] is None:
+                        determine_facts(r, only_missing=True)  # fills the ingredient values too
                     else:
                         nutrition.fill_estimates([r])
                 in_a_row = 0

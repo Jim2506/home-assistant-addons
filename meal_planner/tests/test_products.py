@@ -58,7 +58,7 @@ def product_body(**extra):
 
 
 def recipe_body(*ings, facts=None, servings=2):
-    return {"title": "Nudeln", "servings": servings, "steps": ["Kochen"], "facts": facts,
+    return {"title": "Nudeln", "servings": servings, "steps": ["Kochen"], "facts": facts, "seasons": [],
             "ingredients": [{"name": n, "amount": a, "unit": u, "category": "Sonstiges"} for n, a, u in ings]}
 
 

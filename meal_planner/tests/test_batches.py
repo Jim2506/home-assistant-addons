@@ -30,9 +30,10 @@ def anthropic(monkeypatch):
     return fake
 
 
-def recipe(title, ings, facts=None, tidied=0):
-    return db.q("INSERT INTO recipes(title,servings,ingredients,steps,facts,tidied) VALUES(?,2,?,'[\"Kochen\"]',?,?)",
-                title, json.dumps(ings), json.dumps(facts) if facts else None, tidied)
+def recipe(title, ings, facts=None, tidied=0, seasons=()):
+    return db.q("INSERT INTO recipes(title,servings,ingredients,steps,facts,tidied,seasons) VALUES(?,2,?,'[\"Kochen\"]',?,?,?)",
+                title, json.dumps(ings), json.dumps(facts) if facts else None, tidied,
+                None if seasons is None else json.dumps(list(seasons)))
 
 
 def result(status):
@@ -81,6 +82,23 @@ def test_facts_and_values_go_as_one_batch_and_are_stored_when_it_ends(client, an
     client.post("/api/facts", json={"batch": True})
     state.batches.join()
     assert client.get("/api/batches").json()["facts"] is None
+
+
+def test_a_recipe_without_seasons_gets_only_them(client, anthropic):
+    """Decision 0078: the times stay, the seasons come; a recipe whose seasons were chosen meanwhile keeps them."""
+    a = recipe("Kürbissuppe", [], facts={"prep_minutes": 5, "cook_minutes": 30}, seasons=None)
+    b = recipe("Spargel", [], facts={"prep_minutes": 5, "cook_minutes": 30}, seasons=None)
+    client.post("/api/facts", json={"batch": True})
+    state.batches.join()
+    assert sorted(ids_sent(anthropic)) == sorted([f"save_facts-{a}", f"save_facts-{b}"])
+    db.q("UPDATE recipes SET seasons='[\"Sommer\"]' WHERE id=?", b)
+    anthropic["status"] = "ended"
+    anthropic["answers"] = {f"save_facts-{a}": FACTS | {"seasons": ["Winter", "Herbst"]}, f"save_facts-{b}": FACTS | {"seasons": []}}
+    state.batches.check()
+    got = {r["id"]: r for r in (client.get(f"/api/recipes/{i}").json() for i in (a, b))}
+    assert (got[a]["seasons"], got[a]["facts"]["prep_minutes"]) == (["Herbst", "Winter"], 5)
+    assert got[b]["seasons"] == ["Sommer"]
+    assert client.get("/api/facts").json()["missing"] == 0
 
 
 def test_while_a_batch_waits_nothing_starts_twice(client, anthropic, monkeypatch):

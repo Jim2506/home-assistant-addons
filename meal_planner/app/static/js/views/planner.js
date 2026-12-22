@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
 import { addDays, dayShort, html, iso, monday, recipeCount, thumb } from '../format.js';
 import { eatenChip, toggleEaten } from '../eaten.js';
-import { defaultServings, householdNow } from '../household.js';
+import { defaultServings, household, householdNow } from '../household.js';
 import { icon } from '../icons.js';
 import { checkDialog, fold } from './check.js';
 import { cookedText, ratingStars } from './collections.js';
@@ -46,6 +46,30 @@ const freeMeal = (p) => html`
       title="Ändern oder entfernen" aria-label="${p.title} ändern oder entfernen">${icon('more')}</button>
   </div>`;
 
+// Portions a meal is short of the household (decision 0078), per entry id: the meals of a day are grouped by
+// slot (no slot is a group too); an entry without recipe covers its group; past days don't count. The chip
+// goes on the group's last recipe entry.
+export function missingPortions(meals, persons, today) {
+  const out = {};
+  if (!persons) return out;
+  const groups = new Map();
+  for (const p of meals) {
+    if (p.day < today) continue;
+    const key = `${p.day}|${p.meal || ''}`;
+    groups.set(key, [...(groups.get(key) || []), p]);
+  }
+  for (const group of groups.values()) {
+    if (group.some((p) => p.recipe_id == null)) continue;
+    const eats = group.reduce((s, p) => s + Math.max(0, p.eats ?? p.servings), 0);
+    if (eats < persons) out[group[group.length - 1].id] = persons - eats;
+  }
+  return out;
+}
+let missing = {}; // plan entry id -> portions missing that meal
+const portions = (n) => `${n} ${n === 1 ? 'Portion' : 'Portionen'}`;
+const missingChip = (p) => (missing[p.id] ? html`<button class="chip warn" data-act="missingMenu" data-id="${p.id}"
+  title="Der Haushalt isst ${householdNow()} Portionen">${icon('alert')}${portions(missing[p.id])} ${missing[p.id] === 1 ? 'fehlt' : 'fehlen'}</button>` : '');
+
 // Leftover entries (meal prep, decision 0028) aren't shopped for: their cook day is.
 const meal = (p) => (p.recipe_id == null ? freeMeal(p) : html`
   <div class="card meal" data-act="showRecipe" data-enter="showRecipe" data-id="${p.recipe_id}" data-servings="${p.servings}"
@@ -53,8 +77,8 @@ const meal = (p) => (p.recipe_id == null ? freeMeal(p) : html`
     ${thumb(p.thumbnail, p.title)}
     <div class="body">
       <b>${p.title}</b>
-      <small>${p.meal ? `${p.meal} · ` : ''}${p.servings} Portionen${entries.some((e) => e.leftover_of === p.id) ? ' · Meal Prep' : ''}</small>
-      <div class="meal-chips">${p.leftover_of ? html`<span class="chip leftover">${icon('leftovers')}Reste vom ${dayShort(p.leftover_day)}</span>` : cartChip(p)}${ateChip(p)}</div>
+      <small>${p.meal ? `${p.meal} · ` : ''}${portions(p.servings)}${entries.some((e) => e.leftover_of === p.id) ? ' · Meal Prep' : ''}</small>
+      <div class="meal-chips">${p.leftover_of ? html`<span class="chip leftover">${icon('leftovers')}Reste vom ${dayShort(p.leftover_day)}</span>` : cartChip(p)}${missingChip(p)}${ateChip(p)}</div>
       ${p.thaw.length ? html`<span class="chip thaw" title="Liegt im Tiefkühler">${icon('snowflake')}${p.thaw.join(', ')}</span>` : ''}
     </div>
     <button class="icon-btn" data-act="mealMenu" data-id="${p.id}"
@@ -77,10 +101,11 @@ const dayKcal = (meals) => {
 registerView('plan', async () => {
   // The week before is loaded too: an empty week can take it over.
   const [both, ate] = await Promise.all([api(`plan?start=${iso(addDays(state.week, -7))}&days=14`),
-    api(`tracker/eaten?start=${iso(state.week)}&days=7`).catch(() => ({ linked: false, eaten: {} }))]);
+    api(`tracker/eaten?start=${iso(state.week)}&days=7`).catch(() => ({ linked: false, eaten: {} })), household()]);
   eaten = ate;
   const start = iso(state.week);
   entries = both.filter((p) => p.day >= start);
+  missing = missingPortions(entries, householdNow(), iso(new Date()));
   const before = both.length - entries.length;
   const days = Array.from({ length: 7 }, (_, i) => addDays(state.week, i));
   const today = iso(new Date());
@@ -142,6 +167,35 @@ on('planDialog', async (el) => {
 // --- Change, move or remove a planned meal -----------------------------------------------
 const byId = (id) => entries.find((p) => p.id === +id);
 
+// "N Portionen fehlen" (decision 0078): cook more on the cook day (the list follows), or plan something besides.
+on('missingMenu', (el) => {
+  const p = byId(el.dataset.id);
+  const n = missing[p.id];
+  const cookDay = p.leftover_of ? `am ${dayShort(p.leftover_day)}` : '';
+  const listed = p.leftover_of ? entries.find((e) => e.id === p.leftover_of)?.list_id : p.list_id;
+  openDialog(html`
+    <h3>${portions(n)} ${n === 1 ? 'fehlt' : 'fehlen'}</h3>
+    <p class="mut">${long(fromIso(p.day))}${p.meal ? `, ${p.meal}` : ''}: ${householdNow()} essen mit, „${p.title}“ reicht für ${householdNow() - n}.</p>
+    <div class="list menu">
+      <button class="row" data-act="cookMore" data-id="${p.id}" data-n="${n}">${icon('cook')}<span>${n} mehr kochen${cookDay ? ` ${cookDay}` : ''}
+        <small class="mut">${p.leftover_of ? 'Der Kochtag kocht mehr, dieser Tag bekommt es' : 'Mehr Portionen an diesem Tag'}${listed ? '; die Einkaufsliste geht mit' : ''}</small></span></button>
+      <button class="row" data-act="planBesides" data-id="${p.id}" data-n="${n}">${icon('plus')}<span>Etwas dazu einplanen
+        <small class="mut">Ein Rezept mit ${portions(n)} oder ein Eintrag ohne Rezept</small></span></button>
+    </div>
+    <div class="actions"><button class="btn secondary" data-act="closeDialog">Abbrechen</button></div>`);
+});
+on('cookMore', async (el) => {
+  await api(`plan/${el.dataset.id}/more`, 'POST', { servings: +el.dataset.n });
+  closeDialog();
+  return render();
+});
+on('planBesides', async (el) => {
+  const p = byId(el.dataset.id);
+  const recipes = await api('recipes');
+  planForm({ recipes, recipeId: recipes.find((r) => r.id !== p.recipe_id)?.id, servings: +el.dataset.n, fixed: true,
+    start: fromIso(p.day), meal: p.meal || '', after: 'planner', free: !recipes.length });
+});
+
 // Ingredients in the freezer for this entry (decision 0036): meat, fish and frozen goods first.
 const FREEZER_FIRST = ['Fleisch & Fisch', 'Tiefkühl'];
 function freezerPicker(p, recipe) {
@@ -196,7 +250,8 @@ on('swapMeal', async (el) => {
 });
 
 // "Woche füllen" (decisions 0064, 0073): a suggestion on every free day from today on, the main ingredient
-// varying; from the chosen collections, in the chosen slot (kept on the server), with the household's servings (0074).
+// varying, in season; from the chosen collections, in the chosen slot (kept on the server), with the recipes'
+// servings unless others are given (0078).
 on('fillWeek', async () => {
   const [options, collections] = await Promise.all([api('plan/fill'), api('collections')]);
   const chosen = new Set(options.collections.map((n) => n.toLowerCase()));
@@ -208,7 +263,7 @@ on('fillWeek', async () => {
       <div class="chips" id="fwc">${names.map((n) => html`
         <label class="chip toggle"><input type="checkbox" value="${n}" ${chosen.has(n.toLowerCase()) ? html`checked` : ''}>${n}</label>`)}</div></div>` : ''}
     <label>Mahlzeit${mealSelect('fwm', options.meal || '')}</label>
-    <label>Portionen<input id="fwp" inputmode="numeric" enterkeyhint="done" value="${householdNow() ?? ''}" placeholder="wie im Rezept"></label>
+    <label>Portionen<input id="fwp" inputmode="numeric" enterkeyhint="done" placeholder="wie im Rezept"></label>
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="runFillWeek">Füllen</button></div>`);
 });

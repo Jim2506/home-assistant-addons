@@ -87,7 +87,7 @@ function showDot() {
 
 function moreMenu() {
   const hints = [
-    factsHint() && html`<div class="row hint">${icon('nutrition')}<span>${recipeCount(facts.missing)} ohne vollständige Zeiten und Nährwerte</span>
+    factsHint() && html`<div class="row hint">${icon('nutrition')}<span>${recipeCount(facts.missing)} ohne vollständige Zeiten, Nährwerte oder Saison</span>
       <button class="chip" data-act="fillAllFacts">Ermitteln</button></div>`,
     dupes.length && html`<div class="row hint">${icon('copy')}<span>${dupes.length === 1 ? 'Ein Rezept ist vielleicht doppelt'
       : `${dupes.length} Rezeptpaare sind vielleicht doppelt`}</span><button class="chip" data-act="duplicatesDialog">Ansehen</button></div>`,
@@ -105,14 +105,14 @@ function moreMenu() {
 }
 on('moreMenu', moreMenu);
 
-// How many people eat (decision 0074): the default servings everywhere.
-const householdText = () => (householdNow() ? `${householdNow()} ${householdNow() === 1 ? 'Person' : 'Personen'}` : 'Portionen wie im Rezept');
+// How many people eat per meal (decisions 0074, 0078): what meal prep shares out and the planner checks.
+const householdText = () => (householdNow() ? `${householdNow()} ${householdNow() === 1 ? 'Person' : 'Personen'}` : 'nicht angegeben');
 on('householdDialog', async () => {
   const persons = await household();
   openDialog(html`
     <h3>Haushalt</h3>
-    <p class="mut">So viele Portionen schlägt der Essensplaner vor: beim Ansehen eines Rezepts, beim Einplanen, für die Einkaufsliste und bei „Woche füllen“. Leer lassen nimmt die Portionen aus dem Rezept.</p>
-    <label>Personen im Haushalt<input id="hh" inputmode="numeric" enterkeyhint="done" data-enter="saveHousehold" value="${persons ?? ''}" placeholder="wie im Rezept"></label>
+    <p class="mut">So viele essen pro Mahlzeit mit. Eingeplant und eingekauft wird, was das Rezept ergibt; beim Einplanen steht dann, ob es reicht oder was übrig bleibt, Meal Prep teilt die Reste danach auf, und der Planer zeigt, wo Portionen fehlen.</p>
+    <label>Personen im Haushalt<input id="hh" inputmode="numeric" enterkeyhint="done" data-enter="saveHousehold" value="${persons ?? ''}" placeholder="nicht angegeben"></label>
     <div class="actions"><button class="btn secondary" data-act="moreMenu">Zurück</button>
       <button class="btn" data-act="saveHousehold">Speichern</button></div>`);
 });
@@ -120,7 +120,7 @@ on('saveHousehold', async () => {
   const value = $('#hh').value.trim();
   if (value && !(Number.isInteger(+value) && +value >= 1 && +value <= 20)) return toast('Personen: eine Zahl von 1 bis 20.');
   await setHousehold(value ? +value : null);
-  toast(value ? `Rezepte werden für ${householdText()} vorgeschlagen.` : 'Portionen wieder wie im Rezept.');
+  toast(value ? `Haushalt: ${householdText()} pro Mahlzeit.` : 'Haushalt nicht mehr angegeben.');
   return moreMenu();
 });
 on('moreGo', (el) => {
@@ -148,9 +148,9 @@ const FACTS_POLL_MS = 3000;
 const FACTS_HIDDEN = 'factsBannerHidden'; // number of recipes missing when the hint was last seen (⋮ menu)
 // On the page only while a run goes; the offer to start one is in the ⋮ menu (decision 0072).
 const factsBanner = () => {
-  if (facts.batch) return html`<p class="notice">${icon('pending')}<span>${batchText(facts.batch, 'Zeiten und Nährwerte')}</span></p>`;
+  if (facts.batch) return html`<p class="notice">${icon('pending')}<span>${batchText(facts.batch, 'Zeiten, Nährwerte und Saison')}</span></p>`;
   if (facts.running) {
-    return html`<p class="notice">${icon('pending')}<span>Zeiten und Nährwerte werden ermittelt … ${facts.done + facts.failed} von ${facts.total}</span></p>`;
+    return html`<p class="notice">${icon('pending')}<span>Zeiten, Nährwerte und Saison werden ermittelt … ${facts.done + facts.failed} von ${facts.total}</span></p>`;
   }
   return '';
 };
@@ -172,7 +172,7 @@ async function refreshFacts(start = null) {
 }
 on('fillAllFacts', () => {
   const n = facts.missing;
-  chooseRun('Zeiten und Nährwerte ermitteln', `Für ${recipeCount(n)} Zeiten und Nährwerte ermitteln? Das sind bis zu ${n === 1 ? 'eine Anfrage' : `${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund.`, 'startFacts');
+  chooseRun('Zeiten, Nährwerte und Saison ermitteln', `Für ${recipeCount(n)} Zeiten, Nährwerte und Saison ermitteln? Das sind bis zu ${n === 1 ? 'eine Anfrage' : `${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund.`, 'startFacts');
 });
 on('startFacts', async (el) => {
   closeDialog();

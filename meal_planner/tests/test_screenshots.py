@@ -304,7 +304,7 @@ def test_fill_week(phone, client, base_url):  # noqa: F811
         page.click("[aria-label='Nächste Woche']")
     expect(page.locator(".card.meal")).to_have_count(0)
     page.click("text=Woche füllen")
-    expect(page.locator("#fwp")).to_have_value("3")  # the household
+    expect(page.locator("#fwp")).to_have_value("")  # the recipes' servings (0078)
     page.click("#fwc >> text=Mittag")
     page.select_option("#fwm", "Mittag")
     save(page, "fill-week")
