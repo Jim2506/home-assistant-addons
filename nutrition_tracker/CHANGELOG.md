@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.4
+
+- When Claude, Open Food Facts or the Essensplaner can't be reached, the app shows the add-on's message (e.g. "Der Essensplaner ist gerade nicht erreichbar.") instead of "Offline". Entries waiting to be sent keep waiting without the app going offline, and barcodes scanned offline are no longer marked "Nicht gefunden" when Open Food Facts is down.
+
 ## 0.15.3
 
 - Internal: the code of "Eintragen" is split into the add dialog with its search and the entry forms (amount, ingredients one by one, Schnelleintrag; review FE-18). Nothing changes in the app.

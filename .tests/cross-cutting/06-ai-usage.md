@@ -146,9 +146,8 @@
 **Expected:**
 - Messages: „Der Anthropic-API-Key wird nicht angenommen. Bitte in der Add-on-Konfiguration prüfen.“, „Der Anthropic-API-Key darf dieses Modell nicht nutzen. …“, „Das Kontingent bei Anthropic ist gerade erschöpft. Bitte später noch einmal versuchen.“, „Claude hat die Anfrage abgelehnt, etwa ein Bild, das zu groß oder nicht lesbar ist.“, „Claude hat nicht rechtzeitig geantwortet. Bitte noch einmal versuchen.“
 - For photo reading the route wraps them: „Die Fotos konnten nicht gelesen werden: <message>“ / „Das Foto konnte nicht gelesen werden: <message>“.
-- Record what the UI actually shows for the photo cases (see note).
-**Automated:** `meal_planner/tests/test_claude.py::test_api_errors_reach_the_ui_in_german`, `meal_planner/tests/test_claude.py::test_api_errors_through_the_real_sdk_reach_the_ui_in_german`
-**Note:** Likely bug: these routes answer HTTP 502 (`meal_planner/app/routes/products.py:78,90`, `routes/imports.py:53`, `routes/cleanup.py:18`, `nutrition_tracker/app/routes/products.py:123`), and the shared `api.js` treats 502 as "offline" (`OFFLINE_STATUS = [401, 502, 503, 504]`), so the German detail is probably replaced by the offline state „Keine Verbindung zu Home Assistant“.
+- The UI shows these German messages, not „Keine Verbindung“: the add-on's own 502 carries `X-Addon-Version`, which HA's proxy errors don't (fixed in Essensplaner 0.42.4 / Ernährungstagebuch 0.15.4).
+**Automated:** `meal_planner/tests/test_claude.py::test_api_errors_reach_the_ui_in_german`, `meal_planner/tests/test_claude.py::test_api_errors_through_the_real_sdk_reach_the_ui_in_german`, `meal_planner/tests/test_ui.py::test_a_service_error_of_the_add_on_shows_its_message_not_offline`
 
 ### X-AI-013 — Too many calls at once
 **Priority:** P3   **Type:** Edge case

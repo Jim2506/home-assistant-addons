@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.4
+
+- When Claude, Open Food Facts or the Ernährungstagebuch can't be reached, the app shows the add-on's message (e.g. "Das Ernährungstagebuch hat unlesbar geantwortet.") instead of "Keine Verbindung". A change to the shopping list that meets such an error waits and goes out later instead of being given up.
+
 ## 0.42.3
 
 - Internal: the recipe sheet's code is split into the sheet, the plan form, the editor and the import dialog (review FE-18). Nothing changes in the app.

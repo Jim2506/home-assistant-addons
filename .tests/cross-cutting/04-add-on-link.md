@@ -183,10 +183,9 @@
 1. Stop the Essensplaner.
 2. Within 60 s open a „Aus dem Essensplaner“ recipe; then after 60 s reload Rezepte.
 **Expected:**
-- Within the cache window the recipe request fails with HTTP 502 „Der Essensplaner ist gerade nicht erreichbar.“ — observe what the UI shows (see note); after the window the section disappears and Profil no longer shows „Verbunden mit dem Essensplaner“.
+- Within the cache window the recipe request fails with HTTP 502 „Der Essensplaner ist gerade nicht erreichbar.“, and the UI shows this message, not „Offline“; after the window the section disappears and Profil no longer shows „Verbunden mit dem Essensplaner“.
 - Diary entries already recorded from Essensplaner recipes stay, with their values; their pictures show a placeholder (404).
-**Automated:** `nutrition_tracker/tests/test_planner.py::test_an_essensplaner_recipe_without_the_essensplaner`
-**Note:** Likely bug: `api.js` treats every 502 as "offline" (`OFFLINE_STATUS = [401, 502, 503, 504]`), so this German message is replaced by the offline state „Keine Verbindung zu Home Assistant“ (`nutrition_tracker/app/planner.py:43`). The Essensplaner side uses 424 for the same case.
+**Automated:** `nutrition_tracker/tests/test_planner.py::test_an_essensplaner_recipe_without_the_essensplaner`, partial: `meal_planner/tests/test_ui.py::test_a_service_error_of_the_add_on_shows_its_message_not_offline` (an add-on 502 in the UI)
 
 ### X-LINK-015 — Partner restarts with a new IP
 **Priority:** P2   **Type:** Edge case
@@ -239,7 +238,7 @@
 **Steps:**
 1. Open products page / planner recipes.
 **Expected:**
-- Unusable list items are left out (log `unusable products of the Ernährungstagebuch left out`); a single unusable product/recipe is a German 502: „Das Ernährungstagebuch hat ein unbrauchbares Produkt geschickt.“, „Der Essensplaner hat ein unbrauchbares Rezept geschickt.“, non-JSON → „Das Ernährungstagebuch hat unlesbar geantwortet.“ / „Der Essensplaner hat unerwartet geantwortet.“ (subject to the 502 note in X-LINK-014).
+- Unusable list items are left out (log `unusable products of the Ernährungstagebuch left out`); a single unusable product/recipe is a German 502: „Das Ernährungstagebuch hat ein unbrauchbares Produkt geschickt.“, „Der Essensplaner hat ein unbrauchbares Rezept geschickt.“, non-JSON → „Das Ernährungstagebuch hat unlesbar geantwortet.“ / „Der Essensplaner hat unerwartet geantwortet.“, shown as such in the UI.
 **Automated:** `meal_planner/tests/test_tracker.py::test_broken_products_are_left_out_and_messy_ones_repaired`, `meal_planner/tests/test_tracker.py::test_an_unreadable_answer_is_refused_in_german`, `nutrition_tracker/tests/test_planner.py::test_odd_answers_of_the_essensplaner_are_german_errors`
 
 ### X-LINK-020 — Eaten marks for a week range

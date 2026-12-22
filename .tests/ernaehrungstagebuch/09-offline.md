@@ -158,9 +158,10 @@
 **Preconditions:** A parked EAN that Open Food Facts knows. Make the add-on's `POST api/products/off` answer 429 (rate limit, e.g. many searches just before) or 502 (Open Food Facts unreachable: block its host on the HA host, or DevTools request blocking with a 502 override).
 **Steps:**
 1. Go online and let the sync run.
-**Expected (desired):**
-- The barcode stays "Wird ergänzt, sobald Home Assistant erreichbar ist" and is retried later; it should not be marked as unknown.
-**Note:** `store.js` `resolveParked` marks it "Nicht gefunden: antippen zum Anlegen" on any non-offline error, including 429; and a 502 is treated by `api.js` as "no connection", so the app shows "Offline" although Home Assistant is reachable. Likely bugs: record actual behaviour.
+**Expected:**
+- 502: the barcode stays "Wird ergänzt, sobald Home Assistant erreichbar ist" and is tried again with the next sync; the app does not show "Offline" (fixed in 0.15.4).
+- 429 (desired): the same.
+**Note:** Likely bug, still open: on 429 `store.js` `resolveParked` marks the barcode "Nicht gefunden: antippen zum Anlegen". Record actual behaviour.
 **Automated:** none (manual only)
 
 ### NT-OFF-014 — Weight entered offline shows at once
@@ -322,10 +323,11 @@
 **Preconditions:** Both add-ons; Essensplaner recipes cached. Offline: enter an Essensplaner recipe (1 Portion) and then a product. Stop the Essensplaner add-on, then bring the phone online.
 **Steps:**
 1. Watch the status line and the server.
-**Expected (desired):**
-- The product entry is sent; the Essensplaner entry waits or fails with "Der Essensplaner ist gerade nicht erreichbar."
-**Note:** The server answers 502 when it can't reach the Essensplaner (`planner.py` `planner_call`); `api.js` treats 502 as no connection, so the queue stops at the first change and the app shows "Offline" while HA is reachable, until the Essensplaner is back. Record actual behaviour.
-**Automated:** none (manual only)
+**Expected:**
+- The status line does not say "Offline"; it shows the changes still waiting.
+- The Essensplaner entry waits (the server answers 502 „Der Essensplaner ist gerade nicht erreichbar.“) without using up its tries, and is sent once the Essensplaner is back. Changes are sent in order, so the product entry behind it waits too.
+- Nothing is lost and no „Nicht gespeichert“ appears.
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_an_entry_answered_with_a_service_error_of_the_add_on_waits_without_offline`
 
 ### NT-OFF-029 — Phone storage full
 **Priority:** P3   **Type:** Edge case

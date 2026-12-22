@@ -75,6 +75,10 @@ export function flush() {
           online = false;
           return;
         }
+        if (e.unavailable) { // the add-on answered, a service behind it didn't: keep the op, no try used up
+          online = true;
+          return;
+        }
         const tries = (op.tries || 0) + 1;
         if (!refused(e) && tries < RETRIES) {
           store.set('queue', [{ ...op, tries }, ...queue().slice(1)]);
