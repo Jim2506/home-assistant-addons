@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.1
+
+- The scanner says why there is no camera picture: Home Assistant opened over http (live scanning needs https), a browser that can't read barcodes live, or a camera that isn't allowed or is used by another app. Photo and typing the number work in all cases.
+
 ## 0.38.0
 
 - Items added to the shopping list by hand get their category: a name known from the recipes or from before at once, new ones under "Noch nicht einsortiert" until the list has been quiet for two minutes (at most ten), then all of them in one Claude call. What was sorted in is remembered.
