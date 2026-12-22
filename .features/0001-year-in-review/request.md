@@ -1,6 +1,6 @@
 # 0001: Year in review
 
-- **Status:** analysed
+- **Status:** parked
 - **Requested:** 2026-12-21 (idea), 2026-12-23 (feature started)
 - **Branch:** feature/0001-year-in-review
 - **Base commit:** 1e65b31
@@ -22,9 +22,16 @@ Started with `/feature "Year in review"` on 2026-12-23. The idea is in [.docs/ba
 ## Decisions by the user
 
 - 2026-12-22: private per person; shown only for a window at the end of the year (window still open); each add-on shows its own review, nothing over the link (from the backlog).
+- 2026-12-23 (Gate A):
+  - **Window:** 15 December to 10 January. In December the year so far, in January the whole previous year.
+  - **Ernährungstagebuch announcement** (changes AC-11): a **prominent card at the top of the first view** (Übersicht) during the window. The card can be closed; afterwards the review stays reachable through a less prominent entry (e.g. the Profil row). When resumed, decide whether the Essensplaner gets the same card for consistency (AC-10 proposes the ⋮ row with a dot).
+  - **New recipes:** first cooked ever in that year, by the plan; hidden in the first year of use.
+  - Not asked, taken as analysed unless the user objects: meat and fish as kg plus meals with and without, no judgement; days without a plan counted from the year's first planned day.
+  - **Parked** by the user. Resume with `/feature 0001`: update AC-10/AC-11 to the card decision, then approval and tests.
 
 ## Log
 
 - 2026-12-21: idea added to the backlog.
 - 2026-12-23: feature started.
 - 2026-12-23: analysed (recommendation: go); waiting for the user's decisions.
+- 2026-12-23: parked by the user at Gate A; decisions on window, tracker card and "new" recorded.
