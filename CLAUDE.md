@@ -9,6 +9,10 @@ Both use the same stack and conventions; everything below applies to both unless
 
 Architecture, data model and API: [.docs/architecture.md](.docs/architecture.md). Decisions: [.docs/decisions/](.docs/decisions/). Known gaps: [.docs/backlog.md](.docs/backlog.md).
 
+## Workflow for new features
+
+Every new idea, feature request or change of behaviour goes through the `/feature` skill ([0088](.docs/decisions/0088-feature-workflow.md)), never straight into code: **analysis** (`feature-analyst` agent, acceptance criteria) → **the user approves** → **failing tests first** (`feature-qa` agent) → **the user approves** → **implementation** → **verification** (`feature-verifier` agent). Each feature has a folder `.features/NNNN-slug/` with its status in `request.md` and its own branch `feature/NNNN-slug`; continue one with `/feature NNNN`. The QA tests are the target: don't change them to make code pass without recording why in `implementation.md`. Bug fixes, polish, internal changes and review findings take the light track: a test with the fix, then `/feature verify`. When unsure which track, ask.
+
 ## Language convention
 
 - **English:** code, identifiers, comments, docstrings, commit messages, developer docs (this file, `.docs/`, root `README.md`), each add-on's `CHANGELOG.md` (UI labels in it stay German, as they appear in the app), dev-facing CLI output of `app/importer.py`.
@@ -27,6 +31,8 @@ tools/                     lock-requirements.sh: regenerates the lock files of b
                            bls.py: the tracker's foods.json and bls.json.gz from the BLS Excel file (0079, 0080)
                            sync_shared.py: copies shared/ into both add-ons, --check in CI (0087)
 shared/                    the one source of the files both add-ons share, paths as in an add-on folder (app/..., tests/...; 0087)
+.features/                 one folder per feature: request, analysis, test plan, implementation, verification (0088)
+.claude/                   agents/ (feature-analyst, feature-qa, feature-verifier), skills/ (feature, addon-review)
 blueprints/                HA automation blueprints using the sensors (essensplaner/, ernaehrungstagebuch/; imported by URL from GitHub)
 screenshots/               README screenshots (sample data, 390 px phone viewport at 2x), written by `pytest -m screenshots` (0061)
 meal_planner/
@@ -147,6 +153,6 @@ See [0012](.docs/decisions/0012-frontend-modules.md).
 
 ## Docs upkeep
 
-- Record a new architectural or product decision as `.docs/decisions/NNNN-title.md` (next free number, format as in existing ones). Don't rewrite old decisions; supersede them.
+- Record a new architectural or product decision as `.docs/decisions/NNNN-title.md` (next free number, format as in existing ones). Don't rewrite old decisions; supersede them. A feature's decision links its `.features/` folder.
 - Keep `.docs/architecture.md` in sync when the data model, API or HA integration changes.
 - Move items out of `.docs/backlog.md` when done.

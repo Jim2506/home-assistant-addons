@@ -91,6 +91,7 @@
   - [0085: Review backend hardening: download limits, pinned addresses, short errors, pictures with the transaction](decisions/0085-review-backend-hardening.md)
   - [0086: Review frontend fixes: the person checked before the offline copy, measurements offline, safer queues](decisions/0086-review-frontend-fixes.md)
   - [0087: One source folder for the shared files, copied by a sync tool](decisions/0087-shared-source-folder.md)
+  - [0088: A fixed workflow for new features: analysis, tests first, implementation, verification](decisions/0088-feature-workflow.md)
 
 ## Origin
 
