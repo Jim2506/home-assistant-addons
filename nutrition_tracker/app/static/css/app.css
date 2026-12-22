@@ -1,12 +1,6 @@
 /* The Ernährungstagebuch's own screens; css/base.css holds what both add-ons share (decision 0076). */
 
-/* Tracker: day navigation, summary, slots (decision 0038) */
-.daynav { display: flex; align-items: center; justify-content: space-between; margin: 0 8px 4px; }
-.daypicker { position: relative; display: flex; flex-direction: column; align-items: center; min-height: var(--tap); justify-content: center; cursor: pointer; }
-.daypicker b { font-weight: 500; }
-.daypicker small { font-size: 12px; }
-.daypicker input { position: absolute; inset: 0; opacity: 0; margin: 0; padding: 0; cursor: pointer; }
-.summary { margin: 4px 16px 8px; padding: 12px 16px; background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: var(--radius); }
+/* Tracker: the day's summary, the meals (decision 0038); day navigation and section headers are in base.css */
 .kcal-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .kcal-line b { font-size: 24px; font-weight: 500; }
 .kcal-line .over { color: var(--error-color); font-weight: 500; }
@@ -21,36 +15,20 @@
 .macros em { font-style: normal; font-size: 12px; }
 .macros em.over { color: var(--error-color); font-weight: 500; }
 .kcal-line small { font-size: 13px; }
-.slot-hd { display: flex; align-items: center; gap: 8px; margin: 12px 4px 4px 16px; min-height: var(--tap); }
-.slot-hd h4 { margin: 0; color: var(--primary-text-color); font-size: 15px; letter-spacing: 0; }
-.slot-hd small { flex: 1; min-width: 0; }
-.slot-hd .icon-btn { color: var(--primary-color); }
 .row.entry { width: 100%; text-align: left; cursor: pointer; }
-.row.entry > img, .row.entry > .ph, .row.product > img, .row.product > .ph, .row.product .pick > img, .row.product .pick > .ph {
+.row.entry > img, .row.entry > .ph, .row.product .pick > img, .row.product .pick > .ph {
   width: 44px; height: 44px; border-radius: 8px; object-fit: contain; flex: none; font-size: 18px;
 }
-.row img { background: var(--secondary-background-color); }
 .ph.quick { background: var(--tint); color: var(--primary-color); }
 .row.entry small:not(.note) { color: var(--secondary-text-color); }
 .row.product .pick { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; padding: 0; }
 .row.product .pick > span { flex: 1; min-width: 0; }
 .row.product .icon-btn { color: var(--primary-color); }
 .select-bar span { flex: 1; font-weight: 500; }
-.fab-space { height: 72px; }
-/* Scrolling down moves the button out of the way, so it covers no row's values; scrolling up brings it back (review UX-7). */
-.fab { transition: transform .2s, opacity .2s; }
-.fab.away { transform: translateY(calc(100% + 32px)); opacity: 0; pointer-events: none; }
-.fab.away:focus-visible { transform: none; opacity: 1; pointer-events: auto; }
-.slot-hd input[type=checkbox] { margin-right: 4px; }
+.section-hd input[type=checkbox] { margin-right: 4px; }
 .row.entry input[type=checkbox] { margin-right: 0; }
 
-/* Add dialog: tabs, search with barcode button, results; amount form */
-.dlg-hd { display: flex; align-items: center; gap: 12px; }
-.dlg-hd h3 { flex: 1; min-width: 0; margin: 0; }
-.dlg-hd > img, .dlg-hd > .ph { width: 48px; height: 48px; border-radius: 8px; object-fit: contain; flex: none; font-size: 20px; }
-.dlg-hd > img { background: var(--secondary-background-color); }
-.tabs { margin: 12px 0 4px; }
-.tabs .chip { margin: 0; }
+/* Add dialog: search with barcode button, results; amount form */
 .add-search .search { flex: 1; margin: 0; }
 .add-search .search input { margin: 6px 0; }
 .search-more { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
@@ -58,8 +36,6 @@
 #dlg.add { min-height: 70vh; }
 .values { display: flex; align-items: baseline; gap: 12px; margin: 8px 0; padding: 10px 12px; border-radius: var(--radius); background: var(--tint); }
 .values b { font-size: 20px; font-weight: 500; white-space: nowrap; }
-.input-row.portion input:first-child { flex: 2; }
-.input-row.portion { margin: 0; }
 .slot-pick { border: 0; padding: 0; margin: 12px 0 0; }
 .slot-pick legend { font-size: 13px; color: var(--secondary-text-color); padding: 0; }
 .slot-pick input[type=radio] { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--primary-color); }
@@ -68,8 +44,6 @@ dialog .slot-pick label.row.toggle { gap: 12px; padding: 8px 0 0; }
 .form-page > p.mut { display: flex; gap: 10px; align-items: center; }
 .form-page .notice { margin: 8px 0; }
 .form-page h4 { margin: 20px 0 6px; }
-.form-page label { display: block; margin-top: 8px; font-size: 13px; color: var(--secondary-text-color); }
-.form-page label input { font-size: 16px; color: var(--primary-text-color); }
 .form-page .btn.block { width: 100%; margin: 20px 0 8px; }
 
 /* Week strip (decision 0039): a ring per day for the share of the kcal goal */
@@ -88,7 +62,6 @@ dialog .slot-pick label.row.toggle { gap: 12px; padding: 8px 0 0; }
 .ring.nogoal .fill { stroke: var(--disabled-text-color); }
 
 /* Übersicht: panels, gauge, macro bars, kcal split, week chart and table */
-.panel { margin: 0 16px; padding: 12px 16px; background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: var(--radius); }
 .gauge { position: relative; max-width: 240px; margin: 0 auto; }
 .gauge svg { display: block; width: 100%; }
 .gauge path { fill: none; stroke-width: 9; stroke-linecap: round; }
@@ -128,14 +101,10 @@ table.days tr.mut td { color: var(--secondary-text-color); }
 .week-sum small { font-size: 12px; }
 
 /* Recipes: editor rows with amount and unit, sharing */
-.row.product > .ph { width: 44px; height: 44px; border-radius: 8px; flex: none; font-size: 18px; }
 .share-persons { margin: 4px 0 0 32px; }
 dialog .share-persons label.row.toggle { gap: 12px; align-items: center; padding: 6px 0 0; }
 
 /* Bericht (decision 0040): value card, quick entry, line chart, list */
-.page-tabs { margin: 0 16px 8px; }
-.page-tabs .chip { margin: 0; }
-.panel + .page-tabs { margin-top: 12px; }
 .big-value { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .big-value b { font-size: 32px; font-weight: 500; }
 .panel > p { margin: 6px 0; }
@@ -144,10 +113,9 @@ dialog .share-persons label.row.toggle { gap: 12px; align-items: center; padding
 .target-left, .bmi { font-weight: 500; }
 .bmi b { font-size: 18px; }
 .quick-measure { display: flex; align-items: center; gap: 4px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider-color); }
-.quick-measure > span { flex: 1; font-size: 14px; color: var(--secondary-text-color); }
-.quick-measure input { width: 76px; flex: none; text-align: center; margin: 0; }
+.quick-measure > span:first-child { flex: 1; font-size: 14px; color: var(--secondary-text-color); }
+.quick-measure input { width: 72px; flex: none; text-align: center; margin: 0; }
 .quick-measure .btn { margin-left: 4px; padding: 8px 14px; }
-.quick-measure .icon-btn { color: var(--primary-color); }
 .line-chart { display: block; width: 100%; height: auto; }
 .line-chart .grid { stroke: var(--divider-color); stroke-width: 1; }
 .line-chart .tick { font-size: 10px; fill: var(--secondary-text-color); }
@@ -159,19 +127,10 @@ button.row.measure { width: 100%; text-align: left; }
 .row.measure .q { display: flex; flex-direction: column; align-items: flex-end; color: var(--primary-text-color); }
 .row.measure .q b { font-weight: 500; }
 .row.measure .note.up { color: var(--error-color); }
-.profile-link .i:last-child { color: var(--secondary-text-color); }
 .form-page > .list { margin: 8px 0 4px; }
-.form-page .row.product > .i:first-child { color: var(--primary-color); }
 
-/* Offline (decision 0041): status line on top, entries not sent yet, parked barcodes */
-.off.status { margin: 8px 16px 0; font-size: 14px; }
-.off.status.sending { background: var(--tint); }
-.off.status .i { width: 20px; height: 20px; }
+/* Offline (decision 0041): entries not sent yet, parked barcodes; the status line is in base.css */
 .row.entry.parked { opacity: .85; }
 .note .pending .i { width: 14px; height: 14px; }
-.form-page label.switch-row { display: flex; align-items: center; gap: 12px; margin: 4px 0; font-size: 16px; color: var(--primary-text-color); cursor: pointer; }
-.switch-row span { flex: 1; }
-.switch-row small { display: block; font-size: 13px; color: var(--secondary-text-color); }
-.switch-row input { flex: none; }
 .off-wait { display: flex; align-items: center; gap: 6px; }
 .off-wait .i { width: 18px; height: 18px; flex: none; }

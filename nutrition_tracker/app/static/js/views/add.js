@@ -5,7 +5,7 @@
 // Offline (decision 0041) search, favourites, recipes and recent items come from the copy on the phone,
 // entries are queued, and an unknown barcode is parked with its amount.
 import { api } from '../api.js';
-import { $, closeDialog, on, openDialog, render, state, toast } from '../core.js';
+import { $, choose, closeDialog, on, openDialog, render, segmented, sheetHeader, state, toast } from '../core.js';
 import { SLOTS, dayLabel, html, int, newId, num, nowTime, round, slotAt, slotName, today } from '../format.js';
 import { icon } from '../icons.js';
 import { basisOf, cached, change, copyOf, entry as entryNow, entryOf, isOnline, park, profile, searchCopy } from '../store.js';
@@ -45,6 +45,10 @@ export const amountText = (e) => {
 };
 export const recipeNote = (r) => `${int(r.per_portion.kcal)} kcal / Portion${r.planner ? ' · aus dem Essensplaner' : r.mine ? '' : ` · von ${r.owner.name}`}`;
 
+// A favourite is a heart (decision 0083); a star is the Essensplaner's rating.
+export const favoriteButton = (act, on) => html`<button class="icon-btn fav ${on ? 'on' : ''}" data-act="${act}" aria-pressed="${on}"
+  title="Favorit" aria-label="Favorit">${icon(on ? 'heart' : 'heartOutline')}</button>`;
+
 // --- Add dialog ---------------------------------------------------------------------------------
 // times: { noon_from, evening_from } of the person; slot: null = by the current time.
 export async function addDialog({ day, slot, times, pick = null, back = null }) {
@@ -55,21 +59,17 @@ export async function addDialog({ day, slot, times, pick = null, back = null }) 
   offResults = null;
   offState = '';
   clearTimeout(offTimer);
+  const tabs = [{ value: 'search', label: 'Suche', icon: 'search' }, { value: 'fav', label: 'Favoriten', icon: 'heart' },
+    ...(pick ? [] : [{ value: 'recipes', label: 'Rezepte', icon: 'cook' }])];
   openDialog(html`
-    <div class="dlg-hd">
-      ${pick ? html`<button class="icon-btn" data-act="pickBack" aria-label="Zurück">${icon('back')}</button><h3>Zutat hinzufügen</h3>`
-        : html`<h3>${slotName(ctx.slot)} eintragen</h3>`}
-      ${pick ? '' : html`<button class="icon-btn" data-act="closeDialog" aria-label="Schließen">${icon('close')}</button>`}</div>
-    <div class="chips tabs" role="tablist" aria-label="Auswahl">
-      <button class="chip on" role="tab" aria-selected="true" aria-controls="ar" data-act="addTab" data-tab="search">${icon('search')}Suche</button>
-      <button class="chip" role="tab" aria-selected="false" aria-controls="ar" data-act="addTab" data-tab="fav">${icon('star')}Favoriten</button>
-      ${pick ? '' : html`<button class="chip" role="tab" aria-selected="false" aria-controls="ar" data-act="addTab" data-tab="recipes">${icon('cook')}Rezepte</button>`}
-    </div>
+    ${pick ? sheetHeader({ title: 'Zutat hinzufügen', lead: html`<button class="icon-btn" data-act="pickBack" title="Zurück" aria-label="Zurück">${icon('back')}</button>`, close: false })
+      : sheetHeader({ title: `${slotName(ctx.slot)} eintragen` })}
+    ${segmented(tabs, { act: 'addTab', selected: 'search', label: 'Auswahl' })}
     <div class="input-row add-search">
       <div class="search">${icon('search')}<input id="aq" type="search" aria-label="${pick ? 'Produkt suchen' : 'Lebensmittel suchen'}" placeholder="${pick ? 'Produkt suchen …' : 'Lebensmittel suchen …'}" enterkeyhint="search" autocomplete="off" data-input="addSearch" data-enter="addSearchNow"></div>
       <button class="icon-btn" data-act="addScan" title="Strichcode scannen" aria-label="Strichcode scannen">${icon('barcode')}</button>
     </div>
-    <div id="ar" role="tabpanel"></div>
+    <div id="ar"></div>
     ${pick ? '' : html`<div class="pad-actions"><button class="btn secondary" data-act="quickEntry">${icon('quick')}Schnelleintrag (nur kcal)</button></div>`}`, { cls: 'add' });
   return showResults();
 }
@@ -77,11 +77,8 @@ export async function addDialog({ day, slot, times, pick = null, back = null }) 
 on('pickBack', () => ctx.back());
 
 on('addTab', (el) => {
-  tab = el.dataset.tab;
-  document.querySelectorAll('.tabs .chip').forEach((b) => {
-    b.classList.toggle('on', b === el);
-    b.setAttribute('aria-selected', String(b === el)); // review FE-7
-  });
+  tab = el.dataset.value;
+  choose(el);
   return showResults();
 });
 
@@ -166,7 +163,7 @@ async function showResults() {
     if (stale()) return;
     const shown = [...recipes.filter((r) => r.favorite), ...favs].filter((p) => !words || matches(words, p.name, p.brand || ''));
     box.innerHTML = String(shown.length ? html`<div class="list">${shown.map((p) => itemRow(p))}</div>`
-      : html`<p class="empty">${words ? 'Kein Favorit gefunden.' : 'Noch keine Favoriten. Beim Eintragen mit dem Stern merken.'}</p>`);
+      : html`<p class="empty">${words ? 'Kein Favorit gefunden.' : 'Noch keine Favoriten. Beim Eintragen mit dem Herz merken.'}</p>`);
     return;
   }
   if (tab === 'recipes') {
@@ -467,9 +464,7 @@ export function amountForm({ product = null, recipe = null, entry = null }) {
     : recipe ? html`${int(recipe.per_portion.kcal)} kcal pro Portion${recipe.portion_grams ? ` (${num(recipe.portion_grams)} g)` : ''}${recipe.mine ? '' : ` · von ${recipe.owner.name}`}`
     : form.plannerId != null || basis.per_portion ? 'Aus dem Essensplaner' : isRecipe ? 'Eigenes Rezept' : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
   openDialog(html`
-    <div class="dlg-hd">${productThumb(p)}<h3>${productLabel(p)}</h3>
-      ${favId != null && !entry ? html`<button class="icon-btn ${form.favorite ? 'on' : ''}" id="fav" data-act="toggleFavorite" aria-pressed="${form.favorite}"
-        title="Favorit" aria-label="Favorit">${icon(form.favorite ? 'star' : 'starOutline')}</button>` : ''}</div>
+    ${sheetHeader({ title: productLabel(p), lead: productThumb(p), close: false, actions: favId != null && !entry ? favoriteButton('toggleFavorite', form.favorite) : '' })}
     <small class="mut">${about}</small>
     ${isNew && ctx.day !== today() ? html`<p class="mut small-print">Für ${dayLabel(ctx.day)}</p>` : ''}
     <div class="two amount">
@@ -515,9 +510,7 @@ on('amountChanged', showValues);
 on('toggleFavorite', async (el) => {
   form.favorite = !form.favorite;
   await api(form.recipeId != null ? `recipes/${form.recipeId}/favorite` : 'favorites/' + form.productId, form.favorite ? 'PUT' : 'DELETE');
-  el.classList.toggle('on', form.favorite);
-  el.setAttribute('aria-pressed', form.favorite);
-  el.innerHTML = String(icon(form.favorite ? 'star' : 'starOutline'));
+  el.outerHTML = String(favoriteButton('toggleFavorite', form.favorite));
   toast(form.favorite ? 'Zu den Favoriten hinzugefügt' : 'Aus den Favoriten entfernt');
 });
 
@@ -563,10 +556,13 @@ on('saveQuick', async () => {
   if (!body.name || body.kcal == null) return ($('#fm').textContent = 'Bitte angeben, was es war, und die kcal.');
   if (Object.values(body).some((v) => Number.isNaN(v) || v < 0)) return ($('#fm').textContent = 'kcal und Nährwerte müssen Zahlen sein.');
   if (!$('#ft').value) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
-  saveEntryOf(form.id, { ...body, day: form.entry ? form.entry.day : ctx.day, time: $('#ft').value, slot: $('#fs').value }, null);
+  const { id, entry } = form;
+  saveEntryOf(id, { ...body, day: entry ? entry.day : ctx.day, time: $('#ft').value, slot: $('#fs').value }, null);
   closeDialog();
   await render();
-  toast(form.entry ? 'Gespeichert' : `${body.name} eingetragen`);
+  if (entry) return toast('Gespeichert');
+  // Undo like any new entry (review UX-14).
+  toast(`${body.name} eingetragen`, { action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); } });
 });
 
 // Editing an entry from the diary; times: the person's slot times (for the time → slot rule).

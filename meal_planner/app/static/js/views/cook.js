@@ -281,7 +281,7 @@ function show() {
     <div class="chips">${durations(r.steps[step]).map((d) => html`
       <button class="chip" data-act="startTimer" data-seconds="${d.seconds}" data-label="${d.label}" data-recipe="${r.title}">${icon('timer')}Timer ${d.label}</button>`)}</div>
     <div id="timerctl" class="timer-ctl">${timerRows()}</div>
-    <details class="cook-ing" ${cook.ingredientsOpen ? html`open` : ''}><summary>Zutaten für ${servings} Portionen</summary>
+    <details class="list cook-ing" ${cook.ingredientsOpen ? html`open` : ''}><summary>Zutaten für ${servings} Portionen</summary>
       <ul class="ingredients">${r.ingredients.map((i) => html`
         <li><span class="amt">${i.amount == null ? '' : fmt(i.amount * factor, i.unit)}</span> <span>${i.name}${i.prep ? html` <small>${i.prep}</small>` : ''}</span></li>`)}</ul>
     </details>

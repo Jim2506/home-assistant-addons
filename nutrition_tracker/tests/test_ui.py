@@ -87,7 +87,7 @@ def seed_entry(local, product_id, day=TODAY, time_="08:00", amount=50, **body):
 def test_enter_a_product_from_the_search(page, local):
     seed_product(local)
     page.reload()
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
     page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
     page.locator("#fa").fill("60")
@@ -97,7 +97,7 @@ def test_enter_a_product_from_the_search(page, local):
     expect(page.locator(".row.entry")).to_contain_text("60 g")
     expect(page.locator(".summary")).to_contain_text("222 kcal gegessen")
     # chosen from a search: shown under "Zuletzt gesucht", and under "Kürzlich eingetragen" with "+"
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     expect(page.locator("#ar")).to_contain_text("Zuletzt gesucht")
     page.get_by_role("button", name="Noch einmal eintragen").click()
     expect(page.locator(".row.entry")).to_have_count(2)
@@ -108,7 +108,7 @@ def test_enter_a_product_from_the_search(page, local):
 def test_portions_in_the_amount_form(page, local):
     seed_product(local, "Brot", kcal=250, portions=[{"name": "Scheibe", "grams": 40}])
     page.reload()
-    page.get_by_role("button", name="Mittags eintragen").click()
+    page.get_by_role("button", name="Mittag eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("brot")
     page.locator("#ar").get_by_role("button", name="Brot").first.click()
     expect(page.locator("#fu")).to_have_value("portion:Scheibe")
@@ -116,7 +116,7 @@ def test_portions_in_the_amount_form(page, local):
     expect(page.locator("#fv")).to_contain_text("200 kcal")
     page.locator("#fs").select_option("noon")
     page.get_by_role("button", name="Eintragen", exact=True).click()
-    expect(page.locator(".slot", has_text="Mittags").locator(".row.entry")).to_contain_text("2 × Scheibe (80 g)")
+    expect(page.locator(".slot", has_text="Mittag").locator(".row.entry")).to_contain_text("2 × Scheibe (80 g)")
 
 
 
@@ -138,13 +138,13 @@ def test_the_add_button_leaves_while_scrolling_down(page, local):
 
 
 def test_quick_entry_edit_and_delete_with_undo(page):
-    page.get_by_role("button", name="Abends eintragen").click()
+    page.get_by_role("button", name="Abend eintragen").click()
     page.get_by_role("button", name="Schnelleintrag (nur kcal)").click()
     page.locator("#qn").fill("Kuchen")
     page.locator("#qk").fill("420")
     page.locator("#fs").select_option("evening")
     page.get_by_role("button", name="Eintragen", exact=True).click()
-    entry = page.locator(".slot", has_text="Abends").locator(".row.entry")
+    entry = page.locator(".slot", has_text="Abend").locator(".row.entry")
     expect(entry).to_contain_text("420 kcal")
     entry.click()
     page.locator("#qk").fill("380")
@@ -160,7 +160,7 @@ def test_quick_entry_edit_and_delete_with_undo(page):
 def test_changing_the_time_picks_the_slot(page, local):
     seed_product(local)
     page.reload()
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
     page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
     page.locator("#ft").fill("19:30")
@@ -174,7 +174,7 @@ def test_edit_mode_moves_and_deletes_several(page, local):
     seed_entry(local, p["id"], time_="12:00", amount=80)
     page.reload()
     page.get_by_role("button", name="Auswählen").click()
-    page.get_by_role("checkbox", name="Morgens auswählen").check()
+    page.get_by_role("checkbox", name="Frühstück auswählen").check()
     page.locator(".row.entry", has_text="80 g").locator("input").check()
     expect(page.locator(".select-bar")).to_contain_text("2 ausgewählt")
     page.locator(".select-bar").get_by_role("button", name="Verschieben").click()
@@ -184,7 +184,7 @@ def test_edit_mode_moves_and_deletes_several(page, local):
     expect(page.locator(".row.entry")).to_have_count(0)
     page.locator("#toast").get_by_role("button", name="Rückgängig").click()
     expect(page.locator(".row.entry")).to_have_count(2)
-    expect(page.locator(".slot", has_text="Mittags").locator(".row.entry")).to_have_count(1)  # back in its own slot
+    expect(page.locator(".slot", has_text="Mittag").locator(".row.entry")).to_have_count(1)  # back in its own slot
     page.get_by_role("button", name="Auswählen").click()
     page.locator(".row.entry", has_text="80 g").locator("input").check()
     page.get_by_role("button", name="Löschen").click()
@@ -198,12 +198,12 @@ def test_copy_a_slot_from_yesterday(page, local):
     seed_entry(local, p["id"], day=yesterday, time_="19:00", amount=100)
     page.reload()
     page.get_by_role("button", name="Von einem anderen Tag kopieren").click()
-    page.locator("label", has_text="Morgens").locator("input").check()
+    page.locator("label", has_text="Frühstück").locator("input").check()
     page.locator("#dlg").get_by_role("button", name="Kopieren").click()
     expect(page.locator(".row.entry")).to_have_count(1)
-    expect(page.locator(".slot", has_text="Morgens").locator(".row.entry")).to_contain_text("50 g")
+    expect(page.locator(".slot", has_text="Frühstück").locator(".row.entry")).to_contain_text("50 g")
     page.get_by_role("button", name="Tag davor").click()
-    expect(page.locator(".daypicker")).to_contain_text("Gestern")
+    expect(page.locator(".period-pick")).to_contain_text("Gestern")
     expect(page.locator(".row.entry")).to_have_count(2)
 
 
@@ -259,17 +259,17 @@ def test_saving_the_profile_offline_says_it_needs_a_connection(page):
 def test_favorites(page, local):
     seed_product(local)
     page.reload()
-    page.get_by_role("button", name="Morgens eintragen").click()
-    page.get_by_role("tab", name="Favoriten").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_role("button", name="Favoriten").click()
     expect(page.locator("#ar")).to_contain_text("Noch keine Favoriten")
-    page.get_by_role("tab", name="Suche").click()
+    page.get_by_role("button", name="Suche", exact=True).click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
     page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
-    page.get_by_role("button", name="Favorit").click()
-    expect(page.get_by_role("button", name="Favorit")).to_have_attribute("aria-pressed", "true")
+    page.get_by_role("button", name="Favorit", exact=True).click()
+    expect(page.get_by_role("button", name="Favorit", exact=True)).to_have_attribute("aria-pressed", "true")
     page.get_by_role("button", name="Abbrechen").click()
-    page.get_by_role("button", name="Morgens eintragen").click()
-    page.get_by_role("tab", name="Favoriten").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_role("button", name="Favoriten").click()
     expect(page.locator("#ar")).to_contain_text("Haferflocken")
 
 
@@ -280,7 +280,7 @@ def test_open_food_facts_search_saves_the_picked_product(page, monkeypatch):
     asked = []
     monkeypatch.setattr(products, "search_off", lambda text, auto=False: asked.append((text, auto)) or [draft])
     monkeypatch.setattr(products, "lookup_off", lambda ean: dict(draft))
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("weihenstephan")
     # Nothing of the own, nothing in the BLS (a brand): Open Food Facts is asked by itself after a pause (0079, 0080)
     page.locator("#off").get_by_role("button", name="Vollmilch").click()
@@ -350,7 +350,7 @@ def test_create_share_and_enter_a_recipe(page, local):
     seed_product(local, "Proteinpulver", kcal=380, protein=80, carbs=6, fat=5, portions=[{"name": "Messlöffel", "grams": 30}])
     TestClient(main.app, headers={"X-Remote-User-Id": "u-ben", "X-Remote-User-Display-Name": "Ben"}).get("/api/profile")
     page.get_by_role("button", name="Rezepte").click()
-    page.get_by_role("button", name="Neues Rezept").click()
+    page.get_by_role("button", name="Rezept hinzufügen").click()
     page.locator("#rn").fill("Shake")
     for name, amount in (("Milch", "300"), ("Proteinpulver", None)):
         page.get_by_role("button", name="Zutat suchen").click()
@@ -383,7 +383,7 @@ def test_a_recipe_with_a_picture_and_an_item_without_product(page, local):
     jpeg = base64.b64decode(page.evaluate(
         "() => { const c = document.createElement('canvas'); c.width = c.height = 8; return c.toDataURL('image/jpeg').split(',')[1]; }"))
     page.get_by_role("button", name="Rezepte").click()
-    page.get_by_role("button", name="Neues Rezept").click()
+    page.get_by_role("button", name="Rezept hinzufügen").click()
     page.locator("#rn").fill("Porridge")
     page.locator("#dlg input[type=file]").set_input_files({"name": "p.jpg", "mimeType": "image/jpeg", "buffer": jpeg})
     expect(page.locator("#dlg .photo-preview")).to_be_visible()
@@ -414,13 +414,13 @@ def test_recipe_from_the_add_dialog_and_again_from_recent(page, local):
     milk = seed_product(local, "Milch", kcal=64, protein=3.4, carbs=4.8, fat=3.5)
     local.post("/api/recipes", json={"name": "Kakao", "servings": 2, "items": [{"product_id": milk["id"], "amount": 500, "unit": "ml"}]})
     page.reload()
-    page.get_by_role("button", name="Morgens eintragen").click()
-    page.locator("#dlg").get_by_role("tab", name="Rezepte").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.locator("#dlg").get_by_role("button", name="Rezepte", exact=True).click()
     expect(page.locator("#ar")).to_contain_text("160 kcal / Portion")
     page.locator("#ar").get_by_role("button", name="Kakao").first.click()
     page.get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator(".row.entry")).to_contain_text("Kakao")
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     page.get_by_role("button", name="Noch einmal eintragen").click()
     expect(page.locator(".row.entry")).to_have_count(2)
     expect(page.locator(".summary")).to_contain_text("320 kcal gegessen")
@@ -430,8 +430,8 @@ def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
     from test_planner import FakePlanner
     monkeypatch.setattr(state, "planner", FakePlanner())
     page.reload()
-    page.get_by_role("button", name="Abends eintragen").click()
-    page.locator("#dlg").get_by_role("tab", name="Rezepte").click()
+    page.get_by_role("button", name="Abend eintragen").click()
+    page.locator("#dlg").get_by_role("button", name="Rezepte", exact=True).click()
     expect(page.locator("#ar h4")).to_have_text("Aus dem Essensplaner")
     expect(page.locator("#ar")).to_contain_text("650 kcal / Portion · aus dem Essensplaner")
     page.locator("#ar").get_by_role("button", name="Lasagne").first.click()
@@ -445,7 +445,7 @@ def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
     expect(entry).not_to_contain_text(" g)")  # the weight of a portion isn't known
     expect(page.locator(".summary")).to_contain_text("975 kcal gegessen")
     # In "Kürzlich eingetragen" too, and "+" enters it again (decision 0075)
-    page.get_by_role("button", name="Abends eintragen").click()
+    page.get_by_role("button", name="Abend eintragen").click()
     expect(page.locator("#ar")).to_contain_text("Kürzlich eingetragen")
     page.locator("#ar .row", has_text="Lasagne").get_by_role("button", name="Noch einmal eintragen").click()
     expect(page.locator(".row.entry", has_text="Lasagne")).to_have_count(2)
@@ -482,7 +482,7 @@ def test_weight_report_quick_entry_and_undo(page, local):
 
 def test_waist_on_another_day_edit_and_delete(page):
     page.get_by_role("button", name="Bericht").click()
-    page.get_by_role("tab", name="Taille").click()
+    page.get_by_role("button", name="Taille").click()
     page.get_by_role("button", name="Taille für einen anderen Tag").click()
     page.locator("#md").fill((date.today() - timedelta(days=2)).isoformat())
     page.locator("#mx").fill("91,5")
@@ -505,11 +505,11 @@ def pick_day(page, day):
     """Sets the day picker. The page may be drawn again in the background (a change was queued) just as the
     picker is set; a change on the replaced input is lost, so it is set again until the day shows."""
     for _ in range(10):
-        page.locator(".daypicker input").evaluate("(el, d) => { el.value = d; el.dispatchEvent(new Event('change', {bubbles: true})); }", day)
+        page.locator(".period-pick input").evaluate("(el, d) => { el.value = d; el.dispatchEvent(new Event('change', {bubbles: true})); }", day)
         try:
-            expect(page.locator(".daypicker input")).to_have_value(day, timeout=1000)
+            expect(page.locator(".period-pick input")).to_have_value(day, timeout=1000)
             page.wait_for_timeout(300)  # still there after a late redraw
-            if page.locator(".daypicker input").input_value() == day:
+            if page.locator(".period-pick input").input_value() == day:
                 return
         except AssertionError:
             pass
@@ -525,7 +525,7 @@ def test_offline_entry_is_kept_and_sent_later(page, local):
     seed_product(local)
     page.reload()
     go_offline(page)
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
     page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
     page.locator("#fa").fill("60")
@@ -555,7 +555,7 @@ def test_an_entry_answered_with_a_server_error_is_kept_and_sent_again(page, loca
             return route.fulfill(status=500, body="Internal Server Error")
         return route.fallback()
     page.route("**/api/entries/*", once_500)
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
     page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
     page.locator("#fa").fill("60")
@@ -575,11 +575,11 @@ def test_a_diary_left_open_overnight_moves_on_to_the_new_day(browser, base_url):
     page = context.new_page()
     page.clock.install(time=datetime.combine(date.today(), datetime.min.time()) - timedelta(seconds=30))
     page.goto(base_url)
-    expect(page.locator(".daynav")).to_contain_text("Heute")
+    expect(page.locator(".periodnav")).to_contain_text("Heute")
     page.clock.run_for(60_000)  # past midnight; the check runs every 15 s
     page.get_by_role("button", name="Bericht").click()
     page.get_by_role("button", name="Tagebuch").click()
-    expect(page.locator(".daynav")).to_contain_text("Heute")  # not "Gestern"
+    expect(page.locator(".periodnav")).to_contain_text("Heute")  # not "Gestern"
     context.close()
 
 
@@ -594,7 +594,7 @@ def test_offline_delete_with_undo_and_unknown_day(page, local):
     page.locator("#toast").get_by_role("button", name="Rückgängig").click()
     expect(page.locator(".row.entry")).to_have_count(1)
     pick_day(page, (date.today() - timedelta(days=40)).isoformat())
-    expect(page.locator(".notice")).to_contain_text("nicht auf dem Handy gespeichert")
+    expect(page.locator("#app p.off")).to_contain_text("nicht auf dem Handy gespeichert")
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
     expect(page.locator(".status")).to_have_count(0)
@@ -627,7 +627,7 @@ def test_unknown_barcode_offline_is_entered_later(page, local, monkeypatch):
              **products.nutrients_of({"kcal": 64, "protein": 3.4, "carbs": 4.8, "fat": 3.5})}
     monkeypatch.setattr(products, "lookup_off", lambda ean: dict(draft))
     go_offline(page)
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     page.get_by_role("button", name="Strichcode scannen").click()
     page.locator("#se").fill("40084060")
     page.locator("#dlg").get_by_role("button", name="Suchen").click()
@@ -684,7 +684,7 @@ def test_no_sensor_switch_outside_home_assistant(page):
 def test_a_new_entry_can_be_undone(page, local):
     seed_product(local)
     page.reload()
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
     page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
     page.locator("#fa").fill("60")
@@ -743,7 +743,7 @@ def test_usage_page_from_profil(page, monkeypatch):
 # --- Back gesture and tabs (review UX-4, FE-7) ------------------------------------------------
 
 def test_the_back_gesture_closes_the_add_dialog_and_subpages(page):
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     expect(page.locator("#dlg[open]")).to_be_visible()
     page.go_back()
     expect(page.locator("#dlg")).to_be_hidden()
@@ -756,15 +756,14 @@ def test_the_back_gesture_closes_the_add_dialog_and_subpages(page):
     expect(page.get_by_role("button", name="Produkte")).to_be_visible()
 
 
-def test_the_add_dialog_tabs_say_which_is_selected(page):
-    page.get_by_role("button", name="Morgens eintragen").click()
-    tabs = page.locator("#dlg [role=tab]")
+def test_the_add_dialog_choice_says_which_is_selected(page):
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    tabs = page.locator("#dlg [role=group][aria-label=Auswahl] .chip")  # segmented, as everywhere (decision 0083)
     expect(tabs).to_have_count(3)
-    expect(tabs.nth(0)).to_have_attribute("aria-selected", "true")
+    expect(tabs.nth(0)).to_have_attribute("aria-pressed", "true")
     tabs.nth(1).click()
-    expect(tabs.nth(0)).to_have_attribute("aria-selected", "false")
-    expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")
-    expect(page.locator("#ar")).to_have_attribute("role", "tabpanel")
+    expect(tabs.nth(0)).to_have_attribute("aria-pressed", "false")
+    expect(tabs.nth(1)).to_have_attribute("aria-pressed", "true")
 
 
 # --- JavaScript logic, table-driven (decision 0063) --------------------------------------------------
@@ -814,6 +813,24 @@ def test_js_amounts_slots_and_search(js):
         (foods, "Tomaten", foods[:1]), (foods, "karotten", foods[1:2]), (foods, "eier", [])])
 
 
+WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+
+
+def test_js_the_day_in_words(js):
+    """Decision 0083: Heute, Gestern, Morgen with the date; another day its weekday, the year only when another."""
+    def words(d, label=None):
+        year = f" {d.year}" if d.year != date.today().year else ""
+        return {"label": label or WEEKDAYS[d.weekday()], "sub": f"{d.day}. {MONTHS[d.month - 1]}{year}"}
+    t = date.today()
+    far = t - timedelta(days=9)
+    rows = [(far.isoformat(), words(far)), ("2024-03-05", words(date(2024, 3, 5)))]
+    check_table(js, "week.js", "dayWords", rows)
+    for d, label in [(t, "Heute"), (t - timedelta(days=1), "Gestern"), (t + timedelta(days=1), "Morgen")]:
+        got = js("week.js", "dayWords", d.isoformat())
+        assert got["label"] == label and got["sub"].startswith(f"{WEEKDAYS[d.weekday()]}, {d.day}. {MONTHS[d.month - 1]}")
+
+
 def test_js_values_of_an_entry_as_the_server_computes_them(js):
     """Offline the phone computes an entry's values itself (decision 0041); this is that arithmetic."""
     powder = {"kcal": 380, "protein": 80, "carbs": 6, "fat": 5, "portions": [{"name": "Messlöffel", "grams": 30}],
@@ -838,7 +855,7 @@ def test_sticky_actions_flush_with_the_bottom(page):
     at the bottom of a sheet sit on its lower edge, with the inset below them inside their own bar."""
     page.evaluate("document.documentElement.style.setProperty('--safe-bottom', '34px')")
     page.get_by_role("button", name="Rezepte").click()
-    page.get_by_role("button", name="Neues Rezept").click()
+    page.get_by_role("button", name="Rezept hinzufügen").click()
     expect(page.locator("#dlg .actions.sticky")).to_be_visible()
     assert page.evaluate("""() => { const d = document.querySelector('#dlg').getBoundingClientRect();
         return Math.round(d.bottom - document.querySelector('#dlg .actions.sticky').getBoundingClientRect().bottom); }""") == 0
@@ -848,7 +865,7 @@ def test_new_recipe_without_a_stand_in_picture_and_an_ingredient_by_barcode(page
     """Decision 0076: no letter tile before a photo is chosen; "Scannen" adds a product by its barcode."""
     seed_product(local, "Skyr", kcal=63, protein=11, carbs=4, fat=0.2, ean="4001234567891")
     page.get_by_role("button", name="Rezepte").click()
-    page.get_by_role("button", name="Neues Rezept").click()
+    page.get_by_role("button", name="Rezept hinzufügen").click()
     expect(page.locator("#dlg .photo .ph, #dlg .photo img")).to_have_count(0)
     expect(page.locator("#rv")).to_have_text("0 kcalNoch keine Zutaten.")  # not an empty box
     page.locator("#rn").fill("Skyr-Bowl")
@@ -922,7 +939,7 @@ def test_general_foods_are_found_and_entered_by_the_piece(page, foods, monkeypat
     results here and in the BLS: Open Food Facts is asked by itself and says it knows nothing more."""
     asked = []
     monkeypatch.setattr(products, "search_off", lambda text, auto=False: asked.append((text, auto)) or [])
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("Porree")
     row = page.locator("#ar .row.product").first
     expect(row).to_contain_text("Lauch/Porree36 kcal / 100 g · allgemein")
@@ -942,7 +959,7 @@ def test_general_foods_are_found_and_entered_by_the_piece(page, foods, monkeypat
 def test_a_dish_from_the_bls_is_entered_and_then_one_of_the_products(page, monkeypatch):
     """Decision 0080: the Bundeslebensmittelschlüssel comes after the own products; a picked food is a product."""
     monkeypatch.setattr(products, "search_off", lambda text, auto=False: [])
-    page.get_by_role("button", name="Mittags eintragen").click()
+    page.get_by_role("button", name="Mittag eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("Gulasch")
     expect(page.locator("#ar h4").first).to_have_text("Bundeslebensmittelschlüssel")
     page.locator("#bls .row", has_text="Gulasch (mit Rindfleisch)").click()
@@ -950,7 +967,7 @@ def test_a_dish_from_the_bls_is_entered_and_then_one_of_the_products(page, monke
     expect(page.locator("#fv")).to_contain_text("372 kcal")
     page.get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator("#app")).to_contain_text("Gulasch (mit Rindfleisch)")
-    page.get_by_role("button", name="Abends eintragen").click()
+    page.get_by_role("button", name="Abend eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("Gulasch")
     expect(page.locator("#ar .row.product").first).to_contain_text("Gulasch (mit Rindfleisch)124 kcal / 100 g · allgemein")
     expect(page.locator("#bls")).not_to_contain_text("Gulasch (mit Rindfleisch)")
@@ -963,7 +980,7 @@ def test_open_food_facts_waits_for_a_tap_when_enough_own_products_match(page, lo
     asked = []
     drafts = [{"ean": "40084060", "name": "Milch 0", "kcal": 64}, {"ean": "4000417025005", "name": "Hafermilch", "kcal": 45}]
     monkeypatch.setattr(products, "search_off", lambda text, auto=False: asked.append(auto) or drafts)
-    page.get_by_role("button", name="Morgens eintragen").click()
+    page.get_by_role("button", name="Frühstück eintragen").click()
     page.get_by_placeholder("Lebensmittel suchen …").fill("Milch")
     expect(page.locator("#ar > .list").first.locator(".row.product")).to_have_count(5)
     page.wait_for_timeout(1600)

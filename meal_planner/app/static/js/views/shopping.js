@@ -1,7 +1,7 @@
 // Shopping list tab: renders cache + pending queue, syncs in the background (decision 0010).
 import { api } from '../api.js';
-import { $, closeDialog, on, openDialog, registerView, render, setApp, state, toast } from '../core.js';
-import { dayShort, fmt, html, num, parseAmount, recipeCount, sleep } from '../format.js';
+import { $, closeDialog, on, openDialog, registerView, render, setApp, state, statusLine, toast } from '../core.js';
+import { dayShort, fmt, html, nameKey, num, parseAmount, recipeCount, sleep } from '../format.js';
 import { icon } from '../icons.js';
 import * as list from '../shopping-store.js';
 import { combineAmounts } from '../units.js';
@@ -33,8 +33,8 @@ function build() {
   const { data, sig } = list.current();
   const { items, recipes } = data;
   const pantry = data.pantry || []; // older cached lists have none
-  const onList = new Set(items.map((i) => i.name.trim().toLowerCase()));
-  const frequent = (data.frequent || []).filter((n) => !onList.has(n.trim().toLowerCase())); // also hides offline adds
+  const onList = new Set(items.map((i) => nameKey(i.name)));
+  const frequent = (data.frequent || []).filter((n) => !onList.has(nameKey(n))); // also hides offline adds
   const pending = list.queue().length;
   shownSig = sig;
 
@@ -53,12 +53,10 @@ function build() {
   const categories = [...new Set(sorted.map((i) => i.category))]; // server sorts in store order
 
   return html`
-    <div class="hd"><h2>Einkaufsliste</h2>${open.length ? html`<button class="icon-btn" data-act="shareList" title="Liste teilen" aria-label="Liste teilen">${icon('share')}</button>` : ''}${recipes.length || items.length ? html`<button class="btn danger" data-act="clearList">Liste leeren</button>` : ''}</div>
-    ${list.isOnline() ? '' : html`<p class="off">${icon('offline')}<span>Offline – ${pending
-      ? `${pending} ${pending === 1 ? 'Änderung wird' : 'Änderungen werden'} übertragen, sobald wieder Verbindung besteht.`
-      : 'die Liste zeigt den letzten Stand.'}</span></p>`}
+    ${statusLine({ online: list.isOnline(), waiting: pending, offlineText: 'Die Liste zeigt den letzten Stand; Änderungen werden auf dem Handy gespeichert.' })}
+    <div class="hd"><h2>Einkaufsliste</h2>${open.length ? html`<button class="icon-btn" data-act="shareList" title="Liste teilen" aria-label="Liste teilen">${icon('share')}</button>` : ''}</div>
     ${recipes.length ? html`
-      <details ${state.recipesOpen ? html`open` : ''} data-toggle="toggleListRecipes">
+      <details class="list" ${state.recipesOpen ? html`open` : ''} data-toggle="toggleListRecipes">
         <summary>Für ${recipeCount(recipes.length)}</summary>
         ${recipes.map((r) => html`<div class="row list-recipe">
           <button class="pick" data-act="editListRecipe" data-id="${r.id}" title="Zutaten auswählen">${r.title}${r.day ? html`<small class="mut">${dayShort(r.day)}</small>` : ''}<small class="link-text">${
@@ -81,6 +79,7 @@ function build() {
       <div class="list">${done.map(itemRow)}</div>` : ''}
     ${frequent.length ? html`<div class="frequent">${icon('history')}${frequent.map((n) => html`
       <button class="chip" data-act="addFrequent" data-name="${n}" aria-label="${n} hinzufügen">${n}</button>`)}</div>` : ''}
+    ${recipes.length || items.length ? html`<button class="btn danger block" data-act="clearList">${icon('delete')}Liste leeren</button>` : ''}
     <div class="bar"><input id="n" placeholder="Artikel hinzufügen …" aria-label="Artikel hinzufügen" autocapitalize="sentences" enterkeyhint="done" data-enter="addItem"><button class="btn round" data-act="addItem" title="Hinzufügen" aria-label="Hinzufügen">${icon('plus')}</button></div>`;
 }
 
@@ -118,7 +117,7 @@ on('shareList', async () => {
 function groupItems(items) {
   const groups = new Map();
   for (const i of items) {
-    const key = i.name.trim().toLowerCase();
+    const key = nameKey(i.name); // as the server compares names: "Weißwein" and "Weisswein" are one row
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(i);
   }

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15.0
+
+- One look with the Essensplaner: both apps now build their pages from the same parts, so the day, the menus, the products page, "KI-Nutzung und Kosten" and the offline notices look and work the same.
+- Meals are called Frühstück, Mittag and Abend, as in the Essensplaner. Profil says "Mittag ab" and "Abend ab". Sensors and automations are not affected.
+- The day on top: "Heute", "Gestern" or the weekday in bold, the date under it, a date picker, and "Zu heute" when another day is shown.
+- Favourites are a heart (it was a star), on the recipe and in the amount form.
+- The recipe: the heart, the pencil (your own recipes) and ✕ at the top; "Löschen" is in the editor.
+- "Rezept hinzufügen" is the floating "+" on the recipes page; the recipe search is always there.
+- "Auswählen" in the diary has its own icon instead of the pencil.
+- The products page matches the Essensplaner's: your own products first, "Allgemeine Lebensmittel" folded below.
+- "Keine Verbindung" has a "Neu laden" button; a day not stored on the phone is marked as offline.
+- The report: kind and period as chips, an error of the quick entry shown in place, and undo after a quick entry.
+- Accessibility: larger tap areas for small links and buttons, warning text easier to read.
+
 ## 0.14.1
 
 - Numbers with a thousands point are read as such: "1.500" g is 1500 g, not 1.5 g ("1,5" and "1.5" stay 1.5). This holds for amounts, quick entries, profile goals and weights, measurements in Bericht and product values.

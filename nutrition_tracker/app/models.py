@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 from app import products
 from app.product_data import PortionIn, ProductIn, RequiredText, Text  # noqa: F401  (PortionIn: re-exported with ProductIn)
 
-SLOTS = ("morning", "noon", "evening")  # Morgens, Mittags, Abends
-DEFAULT_SLOT_START = {"noon": "11:00", "evening": "15:00"}  # FDDB's boundaries; Morgens starts at 00:00
+SLOTS = ("morning", "noon", "evening")  # Frühstück, Mittag, Abend
+DEFAULT_SLOT_START = {"noon": "11:00", "evening": "15:00"}  # FDDB's boundaries; Frühstück starts at 00:00
 
 # German labels for validation errors; FastAPI's default messages are English.
 FIELD_LABELS = {
@@ -20,7 +20,7 @@ FIELD_LABELS = {
     "images": "Bilder", "image": "Foto", "day": "Datum", "time": "Uhrzeit", "slot": "Mahlzeit", "product_id": "Produkt",
     "amount": "Menge", "unit": "Einheit", "portion": "Portion", "action": "Aktion", "ids": "Einträge",
     "new_ids": "Neue Einträge", "eid": "Eintrag", "height_cm": "Größe", "start_weight": "Startgewicht",
-    "target_weight": "Zielgewicht", "goals": "Ziele", "noon_from": "Mittags ab", "evening_from": "Abends ab",
+    "target_weight": "Zielgewicht", "goals": "Ziele", "noon_from": "Mittag ab", "evening_from": "Abend ab",
     "q": "Suche", "pid": "Produkt", "recipe_id": "Rezept", "rid": "Rezept", "servings": "Portionen",
     "total_grams": "Gesamtgewicht", "items": "Zutaten", "item": "Zutat", "all": "Alle", "persons": "Personen",
     "kind": "Art", "value": "Wert", "days": "Zeitraum", "from": "Von", "to": "Bis",

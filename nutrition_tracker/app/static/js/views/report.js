@@ -1,7 +1,7 @@
 // Bericht (decision 0040): Gewicht, Hüfte and Taille per person. A card with the latest value (for the
 // weight: change since the start, progress to the target, BMI), a quick entry for today with −/+, a chart
 // over a chosen period and the list of values with their change. One value per kind and day.
-import { $, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
+import { $, closeDialog, on, openDialog, registerView, render, segmented, toast } from '../core.js';
 import { dayLabel, decimal, html, today } from '../format.js';
 import { icon } from '../icons.js';
 import { cached, change, queue } from '../store.js';
@@ -23,16 +23,12 @@ registerView('report', async () => {
   const [kind, label, unit] = kindOf(view.kind);
   return html`
     <div class="hd"><h2>Bericht</h2></div>
-    <div class="chips tabs page-tabs" role="tablist">
-      ${KINDS.map(([k, name]) => html`<button class="chip ${k === kind ? 'on' : ''}" role="tab" aria-selected="${k === kind}" data-act="reportKind" data-kind="${k}">${name}</button>`)}
-    </div>
+    ${segmented(KINDS.map(([value, name]) => ({ value, label: name })), { act: 'reportKind', selected: kind, label: 'Messwert' })}
     <div class="panel">${kind === 'weight' ? weightCard(current) : sizeCard(current, unit)}${quickEntry(current, label, unit)}</div>
-    <div class="chips page-tabs" role="group" aria-label="Zeitraum">
-      ${PERIODS.map(([d, name]) => html`<button class="chip ${d === view.days ? 'on' : ''}" aria-pressed="${d === view.days}" data-act="reportDays" data-days="${d}">${name}</button>`)}
-    </div>
+    ${segmented(PERIODS.map(([value, name]) => ({ value, label: name })), { act: 'reportDays', selected: view.days, label: 'Zeitraum' })}
     ${waitingValues(kind, unit)}
     <div class="panel">${chart(current, unit)}</div>
-    <div class="slot-hd"><h4>Einträge</h4><small></small>
+    <div class="section-hd"><h4>Einträge</h4>
       <button class="icon-btn" data-act="measureOther" aria-label="${label} für einen anderen Tag" title="${label} für einen anderen Tag">${icon('plus')}</button></div>
     ${valueList(current, unit)}`;
 });
@@ -60,18 +56,21 @@ function sizeCard(r, unit) {
     ${change != null ? html`<p class="mut">${signed(Math.round(change * 10) / 10, unit)} seit ${dateText(r.first.day)}</p>` : ''}`;
 }
 
-// Today's value with −/+; starts at today's value, else the latest.
+// Today's value with − / + (the stepper of both apps); starts at today's value, else the latest.
 function quickEntry(r, label, unit) {
   const todays = r.latest && r.latest.day === today() ? r.latest.value : null;
   const start = todays ?? r.latest?.value ?? (view.kind === 'weight' ? r.start : null);
   return html`
     <div class="quick-measure">
       <span>Heute</span>
-      <button class="icon-btn" data-act="stepMeasure" data-dir="-1" aria-label="Weniger">${icon('minus')}</button>
-      <input enterkeyhint="done" id="mv" inputmode="decimal" autocomplete="off" value="${start == null ? '' : dec(start)}" placeholder="${unit}" aria-label="${label} heute in ${unit}" data-enter="saveToday">
-      <button class="icon-btn" data-act="stepMeasure" data-dir="1" aria-label="Mehr">${icon('plus')}</button>
+      <span class="stepper" role="group" aria-label="${label} heute">
+        <button class="icon-btn" data-act="stepMeasure" data-dir="-1" title="Weniger" aria-label="Weniger">${icon('minus')}</button>
+        <input enterkeyhint="done" id="mv" inputmode="decimal" autocomplete="off" value="${start == null ? '' : dec(start)}" placeholder="${unit}" aria-label="${label} heute in ${unit}" data-enter="saveToday">
+        <button class="icon-btn" data-act="stepMeasure" data-dir="1" title="Mehr" aria-label="Mehr">${icon('plus')}</button>
+      </span>
       <button class="btn" data-act="saveToday">${todays == null ? 'Eintragen' : 'Ändern'}</button>
-    </div>`;
+    </div>
+    <p class="err" id="qm" role="status"></p>`;
 }
 
 // Line over the period; x by date from the start of the period to today. For the weight, the target as a dashed line.
@@ -123,8 +122,8 @@ function valueList(r, unit) {
 
 const parse = (s) => decimal(s);
 
-on('reportKind', (el) => { view.kind = el.dataset.kind; return render(); });
-on('reportDays', (el) => { view.days = Number(el.dataset.days); return render(); });
+on('reportKind', (el) => { view.kind = el.dataset.value; return render(); });
+on('reportDays', (el) => { view.days = Number(el.dataset.value); return render(); });
 
 on('stepMeasure', (el) => {
   const [, , , step] = kindOf(view.kind);
@@ -157,7 +156,7 @@ const valueOn = (day) => (current.latest?.day === day ? current.latest.value : c
 
 on('saveToday', () => {
   const value = parse($('#mv').value);
-  if (!(value > 0)) return toast('Bitte einen Wert eingeben.');
+  if (!(value > 0)) return ($('#qm').textContent = 'Bitte einen Wert eingeben.');
   return saveMeasure(today(), value);
 });
 

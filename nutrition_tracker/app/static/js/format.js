@@ -69,6 +69,8 @@ export const placeholder = (title, cls = 'ph') => {
   const letter = [...(title || '').trim()][0]?.toUpperCase();
   return html`<div class="${cls}" style="--ph-hue: ${hue(title || '')}" aria-hidden="true">${letter || icon('food')}</div>`;
 };
+// How names are compared, as the server's name_key (decision 0063): case, spaces around and ß/ss don't count.
+export const nameKey = (name) => String(name ?? '').trim().toLowerCase().replaceAll('ß', 'ss');
 export const thumb = (t, title) => (t ? html`<img src="${t}" loading="lazy" alt="">` : placeholder(title));
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -84,7 +86,8 @@ export const newId = () => {
 };
 export const nowTime = () => new Date().toTimeString().slice(0, 5); // "08:05", local time
 export const today = () => iso(new Date());
-export const SLOTS = [['morning', 'Morgens'], ['noon', 'Mittags'], ['evening', 'Abends']];
+// The meals of a day, the same words in both apps (decision 0083): the tracker's slots, the planner's meals.
+export const SLOTS = [['morning', 'Frühstück'], ['noon', 'Mittag'], ['evening', 'Abend']];
 export const slotName = (s) => Object.fromEntries(SLOTS)[s];
 // The slot a time falls into, with the person's slot times (from /api/diary or /api/profile).
 export const slotAt = (time, { noon_from: noon, evening_from: evening }) => (time >= evening ? 'evening' : time >= noon ? 'noon' : 'morning');

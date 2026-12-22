@@ -1,6 +1,6 @@
 // Entry point: registers all views and actions (by importing them), then renders. The data on the phone
 // (store.js, decision 0041) is refreshed at start and synced whenever Home Assistant is reachable again.
-import { installActions, render, state, toast } from './core.js';
+import { installActions, registerView, render, state, toast } from './core.js';
 import { today } from './format.js';
 import { icon } from './icons.js';
 import { isOnline, onRejected, onUpdate, prefetch, sync, waiting } from './store.js';
@@ -12,8 +12,9 @@ import './views/add.js';
 import './views/products.js';
 import './views/report.js';
 import './views/profile.js';
-import './views/usage.js';
+import { usagePage } from './views/usage.js';
 
+registerView('usage', usagePage, 'profile'); // KI-Nutzung, the same page in both add-ons (decision 0083)
 followHaTheme(); // inside HA: use its colors and light/dark mode (decision 0019)
 document.querySelectorAll('nav [data-icon]').forEach((el) => { el.innerHTML = String(icon(el.dataset.icon)); });
 installActions();

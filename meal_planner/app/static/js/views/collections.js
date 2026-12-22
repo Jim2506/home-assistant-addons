@@ -1,6 +1,6 @@
 // Collections tab (decision 0011): grid overview, one collection, search across all recipes.
 import { api } from '../api.js';
-import { $, ask, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
+import { $, ask, closeDialog, fab, menuRow, on, openDialog, registerView, render, state, toast } from '../core.js';
 import { html, minutes, placeholder, recipeCount, thumb, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
@@ -68,9 +68,12 @@ registerView('rec', async () => {
 });
 
 // The ⋮ menu of the start page (decision 0072): the pages needed now and then, and the hints that wait
-// (missing times and nutrition, possible duplicates). A dot on ⋮ shows a hint not seen yet.
-const MORE = [['ing', 'merge', 'Zutaten und Vorrat'], ['prod', 'product', 'Produkte und Nährwerte'],
-  [null, 'download', 'Sichern und wiederherstellen'], ['usage', 'usage', 'KI-Nutzung und Kosten']];
+// (missing times and nutrition, possible duplicates). A dot on ⋮ shows a hint not seen yet. The entries both
+// apps have read the same as in the tracker's Profil (decision 0083).
+const MORE = [['ing', 'merge', 'Zutaten und Vorrat', 'Gleiche Zutaten zusammenführen, Vorrat festlegen'],
+  ['prod', 'product', 'Produkte und Nährwerte', 'Alle Produkte mit Nährwerten ansehen, scannen, ändern'],
+  [null, 'download', 'Sichern und wiederherstellen', 'Rezepte, Plan und Einkaufsliste als Datei'],
+  ['usage', 'usage', 'KI-Nutzung und Kosten', 'Aufrufe von Claude mit Tokens und Kosten']];
 const DUPES_SEEN = 'duplicatesSeen'; // number of pairs when the menu was last opened
 const seen = (key) => +(localStorage.getItem(key) || 0);
 const remember = (key, n) => { try { localStorage.setItem(key, String(n)); } catch { /* private mode: the dot comes back */ } };
@@ -94,9 +97,8 @@ function moreMenu() {
   ].filter(Boolean);
   openDialog(html`
     <h3>Mehr</h3>
-    <div class="list menu">${MORE.map(([tab, ic, label]) => html`
-      <button class="row" data-act="moreGo" data-tab="${tab || ''}">${icon(ic)}<span>${label}</span>${icon('next')}</button>`)}
-      <button class="row" data-act="householdDialog">${icon('people')}<span>Haushalt<small class="mut">${householdText()}</small></span>${icon('next')}</button></div>
+    <div class="list menu">${MORE.map(([tab, ic, label, note]) => menuRow({ attrs: html`data-act="moreGo" data-tab="${tab || ''}"`, ic, label, note }))}
+      ${menuRow({ attrs: html`data-act="householdDialog"`, ic: 'people', label: 'Haushalt', note: householdText() })}</div>
     ${hints.length ? html`<h4>Hinweise</h4><div class="list">${hints}</div>` : ''}
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Schließen</button></div>`);
   remember(FACTS_HIDDEN, facts.missing);
@@ -113,12 +115,13 @@ on('householdDialog', async () => {
     <h3>Haushalt</h3>
     <p class="mut">So viele essen pro Mahlzeit mit. Eingeplant und eingekauft wird, was das Rezept ergibt; beim Einplanen steht dann, ob es reicht oder was übrig bleibt, Meal Prep teilt die Reste danach auf, und der Planer zeigt, wo Portionen fehlen.</p>
     <label>Personen im Haushalt<input id="hh" inputmode="numeric" enterkeyhint="done" data-enter="saveHousehold" value="${persons ?? ''}" placeholder="nicht angegeben"></label>
+    <p id="hhe" class="err" role="status"></p>
     <div class="actions"><button class="btn secondary" data-act="moreMenu">Zurück</button>
       <button class="btn" data-act="saveHousehold">Speichern</button></div>`);
 });
 on('saveHousehold', async () => {
   const value = $('#hh').value.trim();
-  if (value && !(Number.isInteger(+value) && +value >= 1 && +value <= 20)) return toast('Personen: eine Zahl von 1 bis 20.');
+  if (value && !(Number.isInteger(+value) && +value >= 1 && +value <= 20)) return ($('#hhe').textContent = 'Personen: eine Zahl von 1 bis 20.');
   await setHousehold(value ? +value : null);
   toast(value ? `Haushalt: ${householdText()} pro Mahlzeit.` : 'Haushalt nicht mehr angegeben.');
   return moreMenu();
@@ -200,7 +203,7 @@ function duplicatesDialog() {
         <small class="mut">${REASONS[p.reason] || ''}</small>
         <button class="btn secondary" data-act="notDuplicate" data-a="${p.a.id}" data-b="${p.b.id}">Kein Duplikat</button>
       </div>`)}</div>
-    <div class="actions"><button class="btn" data-act="closeDialog">Schließen</button></div>`);
+    <div class="actions"><button class="btn secondary" data-act="closeDialog">Schließen</button></div>`);
 }
 on('duplicatesDialog', duplicatesDialog);
 on('notDuplicate', async (el) => {
@@ -215,8 +218,8 @@ on('search', (el) => {
   $('#rv').innerHTML = String(overview());
 });
 
-// Floats above the navigation, so it is in reach however many collections there are (decision 0072).
-const addRecipeButton = () => html`<button class="fab" data-act="importDialog" title="Rezept hinzufügen" aria-label="Rezept hinzufügen">${icon('plus')}</button>`;
+// Floats above the navigation, so it is in reach however many collections there are (decisions 0072, 0083).
+const addRecipeButton = () => fab({ act: 'importDialog', label: 'Rezept hinzufügen' });
 
 // Read-only stars on cards; the detail view has the clickable ones.
 export const ratingStars = (n) => html`<span class="rating" role="img" aria-label="${n} von 5 Sternen">${Array.from({ length: n }, () => icon('star'))}</span>`;
@@ -253,7 +256,7 @@ let tag = null; // tag filter: recipes with this tag only (case ignored)
 const hasTag = (r, t) => r.tags.some((x) => x.toLowerCase() === t.toLowerCase());
 
 const sortBar = (tags) => html`
-  <div class="sortbar">
+  <div class="chip-row" role="group" aria-label="Sortieren und filtern">
     <label class="chip select">${icon('sort')}<select data-change="sortRecipes" aria-label="Sortierung">
       ${Object.entries(SORTS).map(([key, s]) => html`<option value="${key}" ${key === sort ? html`selected` : ''}>${s.label}</option>`)}
     </select></label>
@@ -346,7 +349,7 @@ function nameDialog(title, value, id) {
   openDialog(html`
     <h3>${title}</h3>
     <input enterkeyhint="done" id="cn" value="${value}" placeholder="Name der Sammlung" data-enter="saveCollection" data-id="${id ?? ''}">
-    <p id="cm" class="err"></p>
+    <p id="cm" class="err" role="status"></p>
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Abbrechen</button><button class="btn" data-act="saveCollection" data-id="${id ?? ''}">Speichern</button></div>`);
   $('#cn').focus();
 }
@@ -388,7 +391,7 @@ const backupDialog = () => openDialog(html`
     <a class="btn secondary" href="api/backup" download>${icon('download')}Datei sichern</a>
     <label class="btn">${icon('upload')}Aus Datei wiederherstellen<input id="bf" type="file" accept="application/json,.json" data-change="restoreBackup" hidden></label>
   </div>
-  <p id="bm" class="err"></p>
+  <p id="bm" class="err" role="status"></p>
   <div class="actions"><button class="btn secondary" data-act="closeDialog">Schließen</button></div>`);
 
 on('restoreBackup', async (el) => {

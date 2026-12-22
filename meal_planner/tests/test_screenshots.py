@@ -185,7 +185,7 @@ def open_app(phone, client, base_url, dark=False):  # noqa: F811
 
 
 def pictures_loaded(page):
-    page.wait_for_function("[...document.images].every((i) => i.complete && i.naturalWidth > 0)")
+    page.wait_for_function("() => [...document.images].every((i) => i.complete && i.naturalWidth > 0)")
 
 
 def save(page, name):
@@ -209,7 +209,7 @@ def test_collections(phone, client, base_url):  # noqa: F811
 def test_planner(phone, client, base_url):  # noqa: F811
     page = open_app(phone, client, base_url)
     page.click("nav >> text=Planer")
-    expect(page.locator(".wk-label small")).to_have_text("Diese Woche")
+    expect(page.locator(".period-pick b")).to_have_text("Diese Woche")
     expect(page.locator(".cart.on")).to_have_count(5)
     save(page, "planner")
 
@@ -229,7 +229,7 @@ def test_shopping_list_end(phone, client, base_url):  # noqa: F811
     expect(page.locator(".frequent .chip")).to_have_text(["Brot", "Klopapier", "Spülmittel"])
     expect(row(page, "Ingwer")).to_contain_text("daumengroß")
     page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-    page.wait_for_function("window.scrollY > 0")
+    page.wait_for_function("() => window.scrollY > 0")
     save(page, "shopping-list-end")
 
 

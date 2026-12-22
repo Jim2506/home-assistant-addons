@@ -1,27 +1,15 @@
-// Tagebuch: one day of the person, entries by meal slot (Morgens, Mittags, Abends) with sums. On top the
+// Tagebuch: one day of the person, entries by meal slot (Frühstück, Mittag, Abend) with sums. On top the
 // week strip and the delta card: what is left or over per nutrient (decision 0039). Everything comes from
 // the copy on the phone and works offline (decision 0041); changes are queued.
 // Edit mode selects entries to move, copy or delete them together (with undo); a slot or the whole
 // day can be copied from another day (decision 0038).
-import { $, closeDialog, on, openDialog, registerView, render, state, toast } from '../core.js';
+import { $, closeDialog, fab, on, openDialog, registerView, render, state, toast } from '../core.js';
 import { SLOTS, dayLabel, html, int, newId, num, round, slotName } from '../format.js';
 import { icon } from '../icons.js';
 import { change, dayData, enterParked, isOnline, loadWeek, park, parked, profile, unpark, weekData } from '../store.js';
 import { dayNav, shiftDay, weekStrip } from '../week.js';
 import { addDialog, amountText, editEntry } from './add.js';
 import { productThumb, unknownProduct } from './products.js';
-
-// The add button leaves while the page scrolls down, so it covers no kcal at the row's end, and comes back
-// on the way up (review UX-7). Small jitters are ignored.
-let lastY = 0;
-let fabAway = false; // kept across re-renders, which replace the button
-addEventListener('scroll', () => {
-  const y = scrollY;
-  if (Math.abs(y - lastY) < 8) return;
-  fabAway = y > lastY && y > 0;
-  document.querySelector('.fab')?.classList.toggle('away', fabAway);
-  lastY = y;
-}, { passive: true });
 
 let current = null; // the day as last loaded from /api/diary
 
@@ -44,13 +32,13 @@ registerView('diary', async () => {
   return html`
     <div class="hd">
       <h2>Tagebuch</h2>
-      ${current.entries.length ? html`<button class="icon-btn ${editing ? 'on' : ''}" data-act="toggleSelect" title="Auswählen" aria-label="Auswählen" aria-pressed="${editing}">${icon('edit')}</button>` : ''}
+      ${current.entries.length ? html`<button class="icon-btn ${editing ? 'on' : ''}" data-act="toggleSelect" title="Auswählen" aria-label="Auswählen" aria-pressed="${editing}">${icon('select')}</button>` : ''}
       <button class="icon-btn" data-act="copyFromDay" title="Von einem anderen Tag kopieren" aria-label="Von einem anderen Tag kopieren">${icon('copy')}</button>
     </div>
-    ${dayNav(state.day, dayLabel(state.day))}
+    ${dayNav(state.day)}
     ${weekStrip(week, state.day)}
-    ${have ? '' : html`<p class="notice">${icon('offline')}<span>Dieser Tag ist nicht auf dem Handy gespeichert. Was schon eingetragen ist, erscheint, sobald Home Assistant erreichbar ist.</span></p>`}
-    <div class="summary">
+    ${have ? '' : html`<p class="off">${icon('offline')}<span>Dieser Tag ist nicht auf dem Handy gespeichert. Was schon eingetragen ist, erscheint, sobald Home Assistant erreichbar ist.</span></p>`}
+    <div class="panel summary">
       <div class="kcal-line"><span><b>${int(totals.kcal)}</b> kcal gegessen${goals.kcal ? html` <small>von ${int(goals.kcal)}</small>` : ''}</span>
         ${left == null ? html`<button class="link" data-act="tab" data-tab="profile">Ziel festlegen</button>`
           : html`<span class="${left < 0 ? 'over' : ''}">${left < 0 ? `${int(-left)} kcal zu viel` : `noch ${int(left)} kcal`}</span>`}</div>
@@ -60,7 +48,7 @@ registerView('diary', async () => {
       </div>
     </div>
     ${SLOTS.map(([slot, label]) => slotSection(slot, label))}
-    ${editing ? selectBar() : html`<div class="fab-space"></div><button class="fab${fabAway && scrollY > 0 ? ' away' : ''}" data-act="addEntry" aria-label="Mahlzeit eintragen" title="Mahlzeit eintragen">${icon('plus')}</button>`}`;
+    ${editing ? selectBar() : fab({ act: 'addEntry', label: 'Mahlzeit eintragen' })}`;
 });
 
 function slotSection(slot, label) {
@@ -70,7 +58,7 @@ function slotSection(slot, label) {
   const editing = state.selected != null;
   return html`
     <section class="slot">
-      <div class="slot-hd">
+      <div class="section-hd">
         ${editing && entries.length ? html`<input type="checkbox" data-change="selectSlot" data-slot="${slot}" aria-label="${label} auswählen"
           ${entries.every((e) => state.selected.has(e.id)) ? html`checked` : ''}>` : ''}
         <h4>${label}</h4>

@@ -81,7 +81,7 @@ def test_profile_rejects_slots_in_wrong_order_and_bad_times(client):
     r = client.put("/api/profile", json={"noon_from": "16:00", "evening_from": "15:00"})
     assert r.status_code == 400 and "später" in r.json()["detail"]
     r = client.put("/api/profile", json={"noon_from": "25:00"})
-    assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: Mittags ab"
+    assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: Mittag ab"
 
 
 # --- Products -----------------------------------------------------------------------------------

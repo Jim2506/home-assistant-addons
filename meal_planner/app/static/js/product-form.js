@@ -1,7 +1,8 @@
 // Products in both add-ons (decision 0076): scanning the barcode (Open Food Facts), photos of the package
 // read by the model, and the product form with portions. Shared and byte-identical (tests/test_shared.py);
 // what differs per app comes in through setProductHooks(): the tracker's copy on the phone for offline
-// scans, the Essensplaner's ingredient links. Started as the Essensplaner's products page (decision 0034).
+// scans, the Essensplaner's ingredient links. Started as the Essensplaner's products page (decision 0034);
+// the products page itself is built here too (productListPage, decision 0083).
 import { api } from './api.js';
 import { $, ask, closeDialog, on, openDialog, render, toast } from './core.js';
 import { decimal, html, num, placeholder } from './format.js';
@@ -288,10 +289,10 @@ export function productForm(p, { photo = null, onSaved = null, onCancel = null }
     <div id="pp">${portionRows()}</div>
     <button class="chip" data-act="addPortion">${icon('plus')}Portion</button>
     ${extras.note}
+    ${p.id && extras.actions ? html`<div class="row-actions">${extras.actions}</div>` : ''}
     <p class="err" id="pm" role="status"></p>
-    ${p.id ? html`<div class="row-actions">${extras.actions}
-      <button class="btn danger" data-act="deleteProduct" data-id="${p.id}" data-name="${p.name}">${icon('delete')}Löschen</button></div>` : ''}
     <div class="actions sticky">
+      ${p.id ? html`<button class="btn danger" data-act="deleteProduct" data-id="${p.id}" data-name="${p.name}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="productCancel">Abbrechen</button>
       <button class="btn" data-act="saveProduct">${then && !p.id ? 'Speichern und weiter' : 'Speichern'}</button>
     </div>`);
@@ -373,4 +374,61 @@ on('deleteProduct', async (el) => {
   closeDialog();
   toast('Produkt gelöscht');
   return render();
+});
+
+// --- Products page (decision 0083) ----------------------------------------------------------------
+// The same page in both apps, opened from ⋮ "Mehr" or Profil. intro: the line on top; top: markup under it
+// (a notice); before: markup above the products (the Essensplaner's ingredients without product);
+// note(p): the line under a product; empty: the text while there are no own products. The general foods
+// (decision 0079) are folded away under their own heading unless asked for or filtered; general(p) says
+// which ones (the Essensplaner keeps one linked to an ingredient with its own products).
+let page = null;
+let filter = '';
+let showGeneric = false;
+export function productListPage({ products, intro, top = '', before = '', note, empty, general = (p) => p.source === 'generic' }) {
+  page = { products: [...products].sort((a, b) => a.name.localeCompare(b.name, 'de')), note, empty, general };
+  return html`
+    <div class="hd"><button class="icon-btn" data-act="back" title="Zurück" aria-label="Zurück">${icon('back')}</button><h2>Produkte</h2></div>
+    <p class="row mut">${intro}</p>
+    ${top}
+    <div class="pad-actions">
+      <button class="btn" data-act="scanProduct">${icon('barcode')}Produkt scannen</button>
+      <button class="btn secondary" data-act="newProduct">${icon('plus')}Von Hand</button>
+    </div>
+    ${before}
+    ${products.length > 6 ? html`<div class="search">${icon('search')}<input enterkeyhint="search" id="pq" type="search" aria-label="Produkte filtern" placeholder="Produkte filtern …" value="${filter}" data-input="filterProducts"></div>` : ''}
+    <div id="pl">${productRows()}</div>`;
+}
+
+const productRow = (p) => html`
+  <button class="row product" data-act="editProduct" data-id="${p.id}">
+    ${productThumb(p)}
+    <span>${productLabel(p)}<small class="note">${page.note(p)}</small></span>
+  </button>`;
+
+function productRows() {
+  const { products, empty, general } = page;
+  const q = filter.trim().toLowerCase();
+  if (q) {
+    const shown = products.filter((p) => `${p.name} ${p.brand || ''}`.toLowerCase().includes(q));
+    return shown.length ? html`<div class="list">${shown.map(productRow)}</div>` : html`<p class="empty">Kein Produkt gefunden.</p>`;
+  }
+  const own = products.filter((p) => !general(p));
+  const generic = products.filter(general);
+  return html`
+    ${generic.length ? html`<h4>Eigene Produkte</h4>` : ''}
+    ${own.length ? html`<div class="list">${own.map(productRow)}</div>` : html`<p class="empty">${empty}</p>`}
+    ${generic.length ? html`
+      <h4>Allgemeine Lebensmittel</h4>
+      <div class="list"><button class="row product" data-act="toggleGeneric" aria-expanded="${showGeneric}">${icon('food')}
+        <span>${showGeneric ? 'Weniger anzeigen' : `${generic.length} Lebensmittel ohne Strichcode`}<small class="note">Obst, Gemüse, Brot, Fleisch und mehr · Werte: Bundeslebensmittelschlüssel 4.0, Max Rubner-Institut (CC BY 4.0)</small></span>${showGeneric ? '' : icon('next')}</button>
+      ${showGeneric ? generic.map(productRow) : ''}</div>` : ''}`;
+}
+on('toggleGeneric', () => {
+  showGeneric = !showGeneric;
+  $('#pl').innerHTML = String(productRows());
+});
+on('filterProducts', (el) => {
+  filter = el.value;
+  $('#pl').innerHTML = String(productRows());
 });

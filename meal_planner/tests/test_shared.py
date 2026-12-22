@@ -27,6 +27,7 @@ SHARED = (
     "app/static/js/theme.js",
     "app/static/js/ui.js",
     "app/validation.py",
+    "app/static/js/views/usage.js",
     "tests/test_claude.py",
     "tests/test_claude_calls.py",
     "tests/test_db.py",
