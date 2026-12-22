@@ -95,6 +95,8 @@ Many more cases are only partly automated (`partial:`), for example because an A
 
 ## Findings from writing the cases
 
+These are now tracked one file per bug, checked against the code, in [.bugs/](../.bugs/README.md); the numbers below are not the bug ids. The list stays as the record of what writing the cases found.
+
 While reading the code for these cases, the authors noted the following. Items marked *verified* were checked by hand in the code; the others are still unconfirmed. Each points to the case that shows it.
 
 ### Likely bugs

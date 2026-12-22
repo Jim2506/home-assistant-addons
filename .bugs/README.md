@@ -1,0 +1,72 @@
+# Known bugs
+
+Open bugs of both add-ons, one file per bug. Each file gives the add-on, severity, status, the test case in [.tests/](../.tests/) that shows it, steps to reproduce, the cause with file and line, and a fix idea. They were found while writing the manual test cases (2026-12-22) and checked against the code on `main` (Essensplaner 0.42.4, Ernährungstagebuch 0.15.4) on 2026-12-23. The 502-shown-as-offline bug from the same review is already fixed ([0089](../.docs/decisions/0089-add-on-errors-are-not-offline.md)).
+
+**Severity:** high = data loss, wrong stored data, privacy or security; medium = a feature misbehaves, or a message is missing or wrong; low = text, polish, rare cases.
+**Status:** `open` = confirmed in the code; `not a bug?` = the code shows it is intended or no user sees it. Read the reason before closing or fixing it.
+
+When a bug is fixed, delete its file in the fixing commit, or mark it `fixed in <version>`, and update this index. A fix follows the usual release rules: a patch bump with a CHANGELOG entry for each changed add-on, and both add-ons when a shipped file in `shared/` changes.
+
+## High
+
+| Bug | Add-on | Title |
+|---|---|---|
+| [BUG-015](BUG-015-body-value-move-deletes-original.md) | Ernährungstagebuch | Moving a body value with an out-of-range value deletes the original |
+| [BUG-016](BUG-016-body-move-undo-outside-period.md) | Ernährungstagebuch | Undo of a body-value move deletes the target day's value when it lies outside the shown period |
+| [BUG-017](BUG-017-offline-entry-of-deleted-product-dropped.md) | Ernährungstagebuch | Offline entry is dropped when its product was deleted on another device before the sync |
+
+## Medium
+
+| Bug | Add-on | Title |
+|---|---|---|
+| [BUG-001](BUG-001-claude-limit-counts-refused-requests.md) | both (mainly Essensplaner) | Requests that are refused still use up the daily Claude limit (also 422s, attempts without a key; a confirmed duplicate import costs two) |
+| [BUG-002](BUG-002-item-edit-drops-category-pending.md) | Essensplaner | Editing the quantity of a waiting hand-added item stops it from being sorted in |
+| [BUG-003](BUG-003-plan-sensors-off-keeps-mqtt-entities.md) | Essensplaner | Switching `plan_sensors` off leaves stale sensors in Home Assistant |
+| [BUG-004](BUG-004-undo-cook-day-removal-loses-leftover-link.md) | Essensplaner | Undoing the removal of a meal-prep cook day doesn't relink its leftover days |
+| [BUG-006](BUG-006-bulk-tidy-refusal-not-shown.md) | Essensplaner | Starting the bulk tidy shows nothing when it is refused (daily limit) |
+| [BUG-007](BUG-007-pasted-text-has-no-length-limit.md) | Essensplaner | Pasted recipe text has no length limit and goes to Claude uncut |
+| [BUG-008](BUG-008-import-result-lost-after-app-closed.md) | Essensplaner | An in-app import that ends after the app was closed is never announced (shared links are: HA notification) |
+| [BUG-018](BUG-018-parked-barcode-not-found-on-429.md) | Ernährungstagebuch | A barcode parked offline is marked „Nicht gefunden“ on a 429 (or a 500) |
+| [BUG-019](BUG-019-overview-day-not-on-phone-no-notice.md) | Ernährungstagebuch | Übersicht shows 0 kcal for a day that isn't on the phone, without a notice |
+| [BUG-020](BUG-020-entry-of-product-without-kcal-vanishes.md) | Ernährungstagebuch | „Eintragen“ of a product without kcal is accepted by the form, then refused and removed |
+| [BUG-030](BUG-030-restore-with-tracker-stopped.md) | both | Restoring an Essensplaner backup while the tracker is stopped puts its products into the old table, where they are lost (code bug, found as a docs mismatch) |
+| [BUG-034](BUG-034-restore-other-persons-file-adds-no-entries.md) | Ernährungstagebuch | DOCS.md: restoring another person's diary file on the same installation adds no entries (intended; the doc must say so) |
+
+## Low
+
+| Bug | Add-on | Title |
+|---|---|---|
+| [BUG-005](BUG-005-plan-sensors-not-woken-by-other-changes.md) | Essensplaner | Plan sensors lag up to 10 minutes after changes outside `api/plan` and `api/recipes` (also bulk tidy and batch results) |
+| [BUG-009](BUG-009-link-without-scheme-refused.md) | Essensplaner | A link pasted without https:// is refused with „Ungültige Eingabe: Link“ |
+| [BUG-010](BUG-010-list-recipe-servings-unbounded.md) | Essensplaner | `ListRecipeIn.servings` has no upper bound |
+| [BUG-012](BUG-012-tidy-question-wrong-case.md) | Essensplaner | „Die Zutaten von 5 Rezepte aufräumen?“ uses the wrong case |
+| [BUG-013](BUG-013-check-dialog-1-portionen.md) | Essensplaner | „Was brauchst du?“ shows „1 Portionen“ |
+| [BUG-014](BUG-014-ean-hint-wrong-lengths.md) | both (shared) | The EAN hint says „8 oder 13 Stellen“, but 12 and 14 digits are accepted |
+| [BUG-021](BUG-021-recipe-without-weight-shows-empty-grams.md) | Ernährungstagebuch | A recipe of only items without a product shows „pro Portion ( g)“ and „zusammen 0 g“ |
+| [BUG-022](BUG-022-kcal-goal-zero-refused-without-hint.md) | Ernährungstagebuch | kcal goal 0 is refused with an unclear message; macro goal 0 is accepted as "no goal" |
+| [BUG-023](BUG-023-move-with-empty-date-does-nothing.md) | Ernährungstagebuch | „Verschieben“ with a cleared date silently does nothing; „Kopieren“ with a cleared „Von“ copies the day shown before |
+| [BUG-024](BUG-024-copy-from-same-day-duplicates.md) | Ernährungstagebuch | „Von einem anderen Tag kopieren“ accepts the same day and duplicates it (product decision) |
+| [BUG-025](BUG-025-product-routes-without-person-check.md) | Ernährungstagebuch | Some routes skip the `Person` check (worst: `DELETE api/products/{pid}`); only the ingress guard protects them |
+| [BUG-028](BUG-028-claude-daily-limit-doc-incomplete.md) | Essensplaner | DOCS.md: `claude_daily_limit` doesn't list tidying, categories and hand-added items |
+| [BUG-029](BUG-029-offline-shopping-doc-incomplete.md) | Essensplaner | DOCS.md: „Einkaufen ohne Empfang“ misses three actions that need the server |
+| [BUG-031](BUG-031-offline-measurements-shown-at-once.md) | Ernährungstagebuch | DOCS.md: offline body values show in the Bericht at once, not only once sent |
+| [BUG-032](BUG-032-decision-0043-sensor-details-outdated.md) | Ernährungstagebuch | Decision 0043 still states `measurement` and a 10-minute return (superseded by 0046/0054; needs a pointer) |
+| [BUG-033](BUG-033-ki-nutzung-row-only-with-key.md) | Ernährungstagebuch | DOCS.md: „KI-Nutzung und Kosten“ in Profil only appears with an API key |
+
+## Not a bug?
+
+| Bug | Add-on | Title | Why |
+|---|---|---|---|
+| [BUG-011](BUG-011-tick-undo-toast-short-and-replaced.md) | Essensplaner | The undo after ticking lasts 5 s; only the last tick can be undone | Intended by decision 0067 |
+| [BUG-026](BUG-026-recipe-search-umlauts.md) | Ernährungstagebuch | Recipe search doesn't match „kase“ to „Käsespätzle“ | No search in the tracker folds umlauts; a feature, if wanted |
+| [BUG-027](BUG-027-off-busy-message-says-10-searches.md) | both (shared) | „10 Suchen pro Minute“ when the automatic cap of 6 is hit | The text is wrong, but no user sees it |
+
+## Suggested fix batches
+
+Grouped so that each batch touches its own files and they can run in parallel:
+
+1. **Tracker body values and offline** (high): BUG-015, BUG-016, BUG-017, BUG-018, BUG-019. Files: `report.js`, `store.js`, `overview.js`.
+2. **Tracker forms:** BUG-020, BUG-021, BUG-022, BUG-023, BUG-024, BUG-025. Files: `entry-form.js`, `recipes.js`, `profile.js`, `diary.js`, `routes/products.py`.
+3. **Essensplaner Claude limit and import:** BUG-001, BUG-006, BUG-007, BUG-008, BUG-009, BUG-010, BUG-012. Files: `routes/imports.py`, `routes/cleanup.py`, `models.py`, `ingredients.js`, `imports.js`; BUG-001 may also touch `shared/app/claude.py` and the tracker's `routes/products.py`, as BUG-025 does: merge batch 2 first or do both together.
+4. **Essensplaner planner, list and sensors:** BUG-002, BUG-003, BUG-004, BUG-005, BUG-013. Files: `shopping.py`, `main.py`, `planner.js`, `check.js`.
+5. **Backup and docs:** BUG-030 (code), BUG-014 (shared), BUG-028, BUG-029, BUG-031, BUG-032, BUG-033, BUG-034.
