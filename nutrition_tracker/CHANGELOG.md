@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.3
+
+- Internal: the code of "Eintragen" is split into the add dialog with its search and the entry forms (amount, ingredients one by one, Schnelleintrag; review FE-18). Nothing changes in the app.
+
 ## 0.15.2
 
 - A phone shared by two Home Assistant users: the app asks Home Assistant whose it is before it shows the copy on the phone or sends changes made offline, so one person's changes no longer go into the other's diary. The copy of the other person is removed from the phone; their changes not sent yet stay until they open the app again.

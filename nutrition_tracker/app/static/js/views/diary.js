@@ -8,7 +8,8 @@ import { SLOTS, dayLabel, html, int, newId, num, round, slotName } from '../form
 import { icon } from '../icons.js';
 import { change, dayData, enterParked, isOnline, loadWeek, park, parked, profile, unpark, weekData } from '../store.js';
 import { dayNav, shiftDay, weekStrip } from '../week.js';
-import { addDialog, amountText, editEntry } from './add.js';
+import { addDialog } from './add.js';
+import { amountText, editEntry } from './entry-form.js';
 import { productThumb, unknownProduct } from './products.js';
 
 let current = null; // the day as last loaded from /api/diary

@@ -9,6 +9,8 @@ import { followHaTheme } from './theme.js';
 import './views/planner.js';
 import './views/collections.js';
 import './views/recipe.js';
+import './views/recipe-editor.js';
+import './views/import.js';
 import './views/ingredients.js';
 import './views/products.js';
 import './views/cook.js';

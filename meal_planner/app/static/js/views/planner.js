@@ -7,7 +7,7 @@ import { defaultServings, household, householdNow } from '../household.js';
 import { icon } from '../icons.js';
 import { checkDialog, fold } from './check.js';
 import { cookedText, ratingStars } from './collections.js';
-import { MEALS, mealSelect, planForm } from './recipe.js';
+import { MEALS, mealSelect, planForm } from '../plan-form.js';
 
 const dayName = (d) => d.toLocaleDateString('de-DE', { weekday: 'long' });
 const dayDate = (d) => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
