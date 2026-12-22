@@ -6,7 +6,7 @@ import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 
-from app import claude, config, db, llm, main, persons, products
+from app import bls, claude, config, db, llm, main, persons, products
 from conftest import REAL_CALL_TOOL
 
 DAY = "2026-12-21"
@@ -478,6 +478,8 @@ def test_the_bls_search_finds_foods_and_dishes_and_a_pick_becomes_a_product(clie
     assert "Broccoli gekocht" in names("Broccoli gekocht")
     assert "Porree/Lauch, roh" not in names("porree")  # one of the general foods (Lauch/Porree)
     assert names("Erbsensuppen")[0].startswith("Erbsensuppe")  # a plural finds the singular
+    assert not [n for n in names("Sardelle") if n.startswith("Sardelle")]  # erratum 6: no corrected values
+    assert bls.food("S121000")["kcal"] == 316  # erratum 3: Blütenhonig 318 kcal without oligosaccharides twice
     pick = client.post("/api/products/bls", json={"code": goulash[0]["bls_code"]}).json()
     assert (pick["name"], pick["source"], pick["ean"], pick["kcal"]) == ("Gulasch (mit Rindfleisch)", "generic", None, goulash[0]["kcal"])
     assert client.post("/api/products/bls", json={"code": goulash[0]["bls_code"]}).json()["id"] == pick["id"]

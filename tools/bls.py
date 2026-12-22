@@ -7,6 +7,12 @@ Nährstoffdatenbank. Karlsruhe. DOI: 10.25826/Data20251217-134202-0. Licence CC 
 fibre (FIBT), salt (NACL). "<LOD", "<LOQ" (below the limit of detection or quantification) and "TR" (traces)
 count as 0; "-" (not determined) stays empty.
 
+Erratum to BLS 4.0 (Max Rubner-Institut, status August 2026), the parts that touch these values:
+- 3: the energy of 411 foods counts their available oligosaccharides (OLSAC) twice, once in CHO and once more
+  with 2 kcal/g; their kcal here are ENERCC - 2 * OLSAC.
+- 6: the fat of raw anchovy (T104100) is too high, and so is the energy of the 16 foods made with it; the
+  erratum gives no corrected value, so these 17 are left out (SKIPPED).
+
 Writes
 - nutrition_tracker/app/foods.json: the general foods below, seeded as products (names with their other names
   after "/", piece weights, portions);
@@ -24,6 +30,9 @@ COLUMNS = {"ENERCC": "kcal", "PROT625": "protein", "CHO": "carbs", "FAT": "fat",
            "SUGAR": "sugar", "FIBT": "fiber", "NACL": "salt"}
 KEYS = tuple(COLUMNS.values())
 REQUIRED = ("kcal", "protein", "carbs", "fat")
+# Erratum 6: Sardelle roh and the foods made with it (appendix 7.7)
+SKIPPED = {"T104100", "T104162", "T104172", "T104182", "T104400", "T104702", "T860100", "W278400", "X295460",
+           "X328453", "X3A7030", "X702233", "X740833", "X740862", "X912363", "X915113", "X915233"}
 
 # (German name with other names after "/", BLS code, grams per piece or None, [(portion, grams)])
 FOODS = [
@@ -218,9 +227,20 @@ def read_table(xlsx):
 
     rows = openpyxl.load_workbook(xlsx, read_only=True).worksheets[0].iter_rows(values_only=True)
     head = next(rows)
-    col = {COLUMNS[h.split(" ")[0]]: i for i, h in enumerate(head) if h and "[" in h and h.split(" ")[0] in COLUMNS}
+    codes = {h.split(" ")[0]: i for i, h in enumerate(head) if h and "[" in h}
+    col = {COLUMNS[c]: i for c, i in codes.items() if c in COLUMNS}
     assert set(col) == set(KEYS), col
-    return {r[0]: {"name": r[1].strip(), **{k: value(r[i], k) for k, i in col.items()}} for r in rows if r[0]}
+    olsac = codes["OLSAC"]
+    table = {}
+    for r in rows:
+        if not r[0] or r[0] in SKIPPED:
+            continue
+        food = {"name": r[1].strip(), **{k: value(r[i], k) for k, i in col.items()}}
+        if isinstance(r[olsac], (int, float)) and r[olsac] > 0 and isinstance(r[col["kcal"]], (int, float)):
+            food["kcal"] = round(r[col["kcal"]] - 2 * r[olsac])  # erratum 3: oligosaccharides counted twice
+        table[r[0]] = food
+    assert not SKIPPED & set(f[1] for f in FOODS)
+    return table
 
 
 def main(xlsx):

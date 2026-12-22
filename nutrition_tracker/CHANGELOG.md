@@ -5,6 +5,7 @@
 - Search also looks in the whole Bundeslebensmittelschlüssel, the German food table with over 7,000 foods and dishes (Gulasch, Erbsensuppe, Pizza Margherita, …). When few of your products match, they appear below them under "Bundeslebensmittelschlüssel". Picking one makes it a product, found among your own from then on.
 - Cooked variants ("Broccoli gekocht") appear only when you type the way of cooking.
 - Open Food Facts searches by itself only when your products and the food table together have few matches.
+- The values follow the BLS erratum: 411 foods had a few kcal too many (Honig 298 instead of 305 kcal, a few breads and beans 1–4 kcal less), and Sardelle roh with the dishes made from it is left out until the Max Rubner-Institut corrects its fat.
 
 ## 0.12.0
 
