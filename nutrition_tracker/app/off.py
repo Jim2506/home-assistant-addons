@@ -25,9 +25,11 @@ USER_AGENT = "HomeAssistantMealAddons/1.0 (Essensplaner, Ernaehrungstagebuch; ht
 KJ_PER_KCAL = 4.184
 SEARCH_RESULTS = 20
 
-# Open Food Facts allows 100 product reads and 10 searches a minute per client (review NT-9). Answers are kept
-# for a while, so a product scanned twice or a search repeated is asked once; errors are not kept.
-PER_MINUTE = {"lookup": 100, "search": 10}
+# Open Food Facts allows 15 product reads and 10 searches a minute per client (its API docs; review NT-9). Answers
+# are kept for a while, so a product scanned twice or a search repeated is asked once; errors are not kept.
+PER_MINUTE = {"lookup": 15, "search": 10}
+# Searches the app starts by itself after a pause in typing (decision 0079) stop here, so a few stay for a tap.
+AUTO_SEARCHES = 6
 CACHE_S = 15 * 60
 CACHE_SIZE = 500
 _cache = OrderedDict()  # (kind, key) -> (time, answer)
@@ -39,8 +41,9 @@ class Busy(RuntimeError):
     """Too many requests to Open Food Facts in the last minute; the message is German."""
 
 
-def cached(kind, key, ask):
-    """The answer to (kind, key): from the cache while it is fresh, else ask() within the limit per minute."""
+def cached(kind, key, ask, limit=None):
+    """The answer to (kind, key): from the cache while it is fresh, else ask() within the limit per minute
+    (limit: a lower one for this call)."""
     now = time.monotonic()
     with _lock:
         hit = _cache.get((kind, key))
@@ -49,7 +52,7 @@ def cached(kind, key, ask):
         sent = _requests[kind]
         while sent and now - sent[0] >= 60:
             sent.popleft()
-        if len(sent) >= PER_MINUTE[kind]:
+        if len(sent) >= (limit or PER_MINUTE[kind]):
             wait = max(1, round(60 - (now - sent[0])))
             raise Busy(f"Open Food Facts erlaubt nur {PER_MINUTE[kind]} "
                        f"{'Suchen' if kind == 'search' else 'Abfragen'} pro Minute. Bitte in {wait} s noch einmal versuchen.")
@@ -166,10 +169,12 @@ def ask_lookup(ean, get):
     return off_draft(ean, data["product"])
 
 
-def search_off(text, get=None):
+def search_off(text, get=None, auto=False):
     """Product drafts from Open Food Facts whose name matches text, German products first (cached, limited:
-    see cached). Only products with a valid EAN, a name and kcal: the others can't be entered sensibly."""
-    return cached("search", " ".join(text.casefold().split()), lambda: ask_search(text, get or requests.get))
+    see cached; auto: a search the app started by itself, within AUTO_SEARCHES). Only products with a valid
+    EAN, a name and kcal: the others can't be entered sensibly."""
+    return cached("search", " ".join(text.casefold().split()), lambda: ask_search(text, get or requests.get),
+                  AUTO_SEARCHES if auto else None)
 
 
 def ask_search(text, get):

@@ -133,11 +133,14 @@ def test_lookup_prefers_own_product_then_open_food_facts(client, make_product, m
 
 
 def test_open_food_facts_search_returns_drafts(client, monkeypatch):
-    monkeypatch.setattr(products, "search_off", lambda text: [{"ean": "40084060", "name": text}])
+    asked = []
+    monkeypatch.setattr(products, "search_off", lambda text, auto=False: asked.append(auto) or [{"ean": "40084060", "name": text}])
     assert client.get("/api/products/off", params={"text": "Milch"}).json() == [{"ean": "40084060", "name": "Milch"}]
+    client.get("/api/products/off", params={"text": "Milch", "auto": 1})  # started by the app (decision 0079)
+    assert asked == [False, True]
     assert client.get("/api/products/off", params={"text": "M"}).status_code == 422
 
-    def down(text):
+    def down(text, auto=False):
         raise RuntimeError("Open Food Facts nicht erreichbar: timeout")
     monkeypatch.setattr(products, "search_off", down)
     assert client.get("/api/products/off", params={"text": "Milch"}).status_code == 502
@@ -444,3 +447,21 @@ def test_api_answers_carry_the_add_on_version(client, monkeypatch):
     assert client.get("/api/health").headers["x-addon-version"] == "1.2.3"
     assert client.get("/api/does-not-exist").headers["x-addon-version"] == "1.2.3"
     assert "x-addon-version" not in client.get("/").headers
+
+
+def test_general_foods_are_products_that_start_with_the_word_first(client, foods):
+    """Decision 0079: the general foods are found like own products, by each of their names and in the plural;
+    the name that is the word comes first, then those starting with it."""
+    assert foods == 168
+    found = client.get("/api/products", params={"q": "lauch"}).json()
+    assert [p["name"] for p in found] == ["Lauch/Porree", "Frühlingszwiebel/Lauchzwiebel", "Knoblauch", "Schnittlauch"]
+    first = lambda text: client.get("/api/products", params={"q": text}).json()[0]["name"]
+    assert first("porree") == "Lauch/Porree"
+    assert first("Karotten") == first("möhren") == "Möhre/Karotte"
+    assert first("tomaten") == "Tomate"
+    assert first("Hüttenkäse") == "Körniger Frischkäse/Hüttenkäse"
+    assert not client.get("/api/products", params={"q": "eis"}).json()[0]["name"].startswith("Ei,")  # 3 letters: no plural
+    leek = found[0]
+    assert (leek["source"], leek["ean"], leek["piece_grams"], leek["kcal"]) == ("generic", None, 200, 36)
+    body = {k: leek[k] for k in ("name", "kcal", "protein", "carbs", "fat", "piece_grams", "source")} | {"piece_grams": 150}
+    assert client.put(f"/api/products/{leek['id']}", json=body).json()["piece_grams"] == 150  # editable like any product

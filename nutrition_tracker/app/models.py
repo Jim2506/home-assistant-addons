@@ -86,7 +86,7 @@ class ProductIn(BaseModel):
     fiber: Per100 | None = None
     salt: Per100 | None = None
     portions: list[PortionIn] = Field(default_factory=list, max_length=10)
-    source: Literal["openfoodfacts", "photo", "manual", "estimate"] = "manual"
+    source: Literal["openfoodfacts", "photo", "manual", "estimate", "generic"] = "manual"
     image_url: str | None = None
     photo: Annotated[str, StringConstraints(max_length=8_000_000)] | None = None
 

@@ -341,8 +341,15 @@ export async function prefetch() {
   await sync();
 }
 
+// A search word and, for a German plural, the word without its ending: "Tomaten" finds "Tomate" (as on the
+// server, routes/products.py).
+export function wordForms(word) {
+  return [word, ...['en', 'n', 'e', 's'].filter((end) => word.endsWith(end) && word.length - end.length >= 4)
+    .map((end) => word.slice(0, -end.length))];
+}
+
 // Offline search over the products on the phone (all words in name or brand).
 export function searchCopy(list, words) {
   const ws = words.toLowerCase().split(/\s+/).filter(Boolean);
-  return list.filter((p) => ws.every((w) => `${p.name} ${p.brand || ''}`.toLowerCase().includes(w)));
+  return list.filter((p) => ws.every((w) => wordForms(w).some((form) => `${p.name} ${p.brand || ''}`.toLowerCase().includes(form))));
 }

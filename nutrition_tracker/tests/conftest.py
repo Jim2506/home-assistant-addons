@@ -14,7 +14,7 @@ for var in ("MEAL_PLANNER_URL", "SUPERVISOR_TOKEN"):  # no Essensplaner unless a
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import claude, config, db, link, llm, main, off, persons, products, schema, state  # noqa: E402
+from app import catalog, claude, config, db, link, llm, main, off, persons, products, schema, state  # noqa: E402
 
 # What the app's startup (main.lifespan) makes; API tests use TestClient without it.
 os.makedirs(config.THUMBS, exist_ok=True)
@@ -50,6 +50,9 @@ def fresh_database(path):
         db.DB = template
         try:
             schema.init_db()
+            with db.tx() as c:  # the general foods only where a test asks for them (fixture foods)
+                c.execute("DELETE FROM products WHERE source='generic'")
+                c.execute("UPDATE sqlite_sequence SET seq=0 WHERE name='products'")
         finally:
             db.DB = before
         TEMPLATE["path"] = template
@@ -88,6 +91,13 @@ def client():
 @pytest.fixture
 def ben():
     return TestClient(main.app, headers=BEN, client=(link.INGRESS_IP, 50000))
+
+
+@pytest.fixture
+def foods():
+    """The general foods (decision 0079), as a new installation has them."""
+    with db.tx() as c:
+        return catalog.seed_foods(c)
 
 
 @pytest.fixture

@@ -13,6 +13,11 @@ import { LOOKUP_MS, MODEL_MS, SOURCE_NOTE, kcalText, productForm, productLabel, 
 import { decimal, ingredientRow, rowField } from '../recipe-form.js';
 
 const SEARCH_DELAY = 250;
+// Open Food Facts is searched by itself (decision 0079) once typing has paused this long, when fewer than OFF_FEW
+// own products match and the words have at least OFF_MIN_CHARS letters; its limits allow only a few searches a minute.
+const OFF_DELAY = 1200;
+const OFF_FEW = 5;
+const OFF_MIN_CHARS = 3;
 const MACRO_LABELS = [['fat', 'Fett'], ['carbs', 'KH'], ['protein', 'Eiweiß']];
 
 // Where new entries go: the diary's day, the slot the dialog was opened for, the person's slot times.
@@ -21,7 +26,11 @@ let ctx = { day: today(), slot: 'morning', times: { noon_from: '11:00', evening_
 let tab = 'search';
 let query = '';
 let searchTimer = null;
+let offTimer = null;
 let offResults = null; // Open Food Facts results for the current query, null = not searched there
+let offState = ''; // '' | 'waiting' (searching by itself soon or now) | 'failed' (with the reason in offError)
+let offError = '';
+let ownEans = new Set(); // EANs of the own products shown: Open Food Facts doesn't show them twice
 let recent = {}; // "p<id>" / "r<id>" -> recently entered product or recipe with its last amount, for "+"
 
 const macroLine = (v) => html`${MACRO_LABELS.map(([k, label], i) => html`${i ? ' · ' : ''}${label} ${v[k] == null ? '–' : num(Math.round(v[k] * 10) / 10)}`)}`;
@@ -43,6 +52,8 @@ export async function addDialog({ day, slot, times, pick = null, back = null }) 
   tab = 'search';
   query = '';
   offResults = null;
+  offState = '';
+  clearTimeout(offTimer);
   openDialog(html`
     <div class="dlg-hd">
       ${pick ? html`<button class="icon-btn" data-act="pickBack" aria-label="Zurück">${icon('back')}</button><h3>Zutat hinzufügen</h3>`
@@ -76,6 +87,8 @@ on('addTab', (el) => {
 on('addSearch', (el) => {
   query = el.value;
   offResults = null;
+  offState = '';
+  clearTimeout(offTimer);
   clearTimeout(searchTimer);
   searchTimer = setTimeout(showResults, SEARCH_DELAY);
 });
@@ -86,7 +99,8 @@ on('addSearchNow', () => { clearTimeout(searchTimer); return showResults(); });
 const itemRow = (p, { act = 'pickProduct', extra = '', again = null } = {}) => {
   const key = (p.planner ? 'e' : p.recipe ? 'r' : 'p') + p.id;
   if (again) recent[key] = p;
-  const note = extra || (p.recipe || p.planner ? recipeNote(p) : `${kcalText(p)}${p.source === 'estimate' ? ' · geschätzt' : ''}`);
+  const note = extra || (p.recipe || p.planner ? recipeNote(p)
+    : `${kcalText(p)}${p.source === 'estimate' ? ' · geschätzt' : p.source === 'generic' ? ' · allgemein' : ''}`);
   return html`
   <div class="row product">
     <button class="pick" data-act="${p.planner ? 'pickPlanner' : p.recipe ? 'pickRecipe' : act}" data-id="${p.id}">${productThumb(p)}
@@ -162,18 +176,45 @@ async function showResults() {
     ctx.pick ? [] : plannerMatching(words)]);
   if (query.trim() !== words) return; // typed on meanwhile
   const found = [...recipes, ...planner, ...own];
+  ownEans = new Set(own.map((p) => p.ean).filter(Boolean));
+  const auto = isOnline() && offResults == null && own.length < OFF_FEW && words.replace(/\s/g, '').length >= OFF_MIN_CHARS;
+  if (auto) {
+    offState = 'waiting';
+    offTimer = setTimeout(() => searchOff(words, true), OFF_DELAY);
+  }
   box.innerHTML = String(html`
-    ${found.length ? html`<div class="list">${found.map((p) => itemRow(p, { act: 'pickSearched' }))}</div>` : html`<p class="empty">Nichts Eigenes gefunden.</p>`}
+    ${found.length ? html`<div class="list">${found.map((p) => itemRow(p, { act: 'pickSearched' }))}</div>`
+      : auto ? '' : html`<p class="empty">Nichts Eigenes gefunden.</p>`}
     ${isOnline() ? '' : html`<p class="mut small-print">Ohne Verbindung: nur Produkte und Rezepte, die schon auf dem Handy sind.</p>`}
-    <div class="search-more">
-      <button class="chip" data-act="searchOff">${icon('search')}Bei Open Food Facts suchen</button>
-      ${ctx.llm ? html`<button class="chip" data-act="estimateFood">${icon('idea')}„${words}“ allgemein schätzen</button>` : ''}
-    </div>
-    <div id="off">${offRows()}</div>`);
+    <div id="off">${offRows()}</div>
+    ${ctx.llm ? html`<div class="search-more"><button class="chip" data-act="estimateFood">${icon('idea')}„${words}“ allgemein schätzen</button></div>` : ''}`);
+}
+
+// Open Food Facts below the own products (decision 0079): searched by itself after a pause, else on a tap.
+async function searchOff(words, auto = false) {
+  if (query.trim() !== words || (auto && !$('#off'))) return; // typed on, or the dialog is closed
+  offState = 'waiting';
+  if ($('#off')) $('#off').innerHTML = String(offRows());
+  try {
+    const found = await api(`products/off?text=${encodeURIComponent(words)}${auto ? '&auto=1' : ''}`, 'GET', undefined, { timeout: LOOKUP_MS });
+    if (query.trim() !== words) return;
+    offResults = found.filter((d) => !ownEans.has(d.ean));
+    offState = '';
+  } catch (e) {
+    if (query.trim() !== words) return;
+    if (e.offline) throw e;
+    offState = 'failed';
+    offError = e.status === 429 ? 'Open Food Facts: gerade zu viele Suchen.' : e.message;
+  }
+  if ($('#off')) $('#off').innerHTML = String(offRows());
 }
 
 function offRows() {
-  if (offResults == null) return '';
+  if (!isOnline()) return '';
+  if (offState === 'waiting') return html`<p class="mut small-print off-wait">${icon('pending')}Suche bei Open Food Facts …</p>`;
+  const again = html`<div class="search-more"><button class="chip" data-act="searchOff">${icon('search')}Bei Open Food Facts suchen</button></div>`;
+  if (offState === 'failed') return html`<p class="mut small-print">${offError}</p>${again}`;
+  if (offResults == null) return again;
   if (!offResults.length) return html`<p class="empty">Open Food Facts kennt dazu nichts mit Nährwerten.</p>`;
   return html`<h4>Open Food Facts</h4><div class="list">${offResults.map((d) => html`
     <button class="row product" data-act="pickOff" data-ean="${d.ean}">
@@ -181,15 +222,9 @@ function offRows() {
       <span>${productLabel(d)}<small class="note">${kcalText(d)}${d.quantity ? ` · ${d.quantity}` : ''}</small></span></button>`)}</div>`;
 }
 
-on('searchOff', async (el) => {
-  el.disabled = true;
-  el.lastChild.textContent = 'Suche bei Open Food Facts …';
-  try {
-    offResults = await api('products/off?text=' + encodeURIComponent(query.trim()), 'GET', undefined, { timeout: LOOKUP_MS });
-  } finally {
-    el.remove();
-  }
-  $('#off').innerHTML = String(offRows());
+on('searchOff', () => {
+  clearTimeout(offTimer);
+  return searchOff(query.trim());
 });
 
 // A product was chosen: the amount form, or in pick mode back to the recipe editor.
@@ -378,7 +413,8 @@ export function amountForm({ product = null, recipe = null, entry = null }) {
   const isRecipe = entry ? !!entry.recipe_id : !!recipe;
   const isNew = !entry;
   const last = item && item.last_amount != null ? { amount: item.last_amount, unit: item.last_unit, portion: item.last_portion } : null;
-  const current = entry || last || { amount: basis.portions?.length ? 1 : 100, unit: basis.portions?.length ? 'portion' : 'g', portion: basis.portions?.[0]?.name };
+  const current = entry || last || (basis.source === 'generic' && basis.piece_grams ? { amount: 1, unit: 'piece' } // "1 Apfel"
+    : { amount: basis.portions?.length ? 1 : 100, unit: basis.portions?.length ? 'portion' : 'g', portion: basis.portions?.[0]?.name });
   const unitKey = current.unit === 'portion' ? `portion:${current.portion}` : current.unit;
   const time = entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot);
   form = {

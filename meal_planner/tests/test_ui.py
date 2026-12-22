@@ -2389,3 +2389,38 @@ def test_shopping_items_are_sorted_in_later_and_can_be_changed(open_page, client
     expect(potatoes.locator("input")).not_to_be_checked()
     expect(pg.locator("h4", has_text="Konserven & Vorräte")).to_be_visible()
     assert client.get(f"/api/recipes/{rid}").json()["ingredients"][0]["category"] == "Konserven & Vorräte"
+
+
+def test_js_the_general_food_of_an_ingredient(js):
+    """Decision 0079: the general food the link dialog offers for an ingredient name."""
+    check_table(js, "views/products.js", "sameFood", [
+        ("Lauch", "Lauch", True), ("Möhren", "Möhre", True), ("Paprika", "Paprika, rot", True), ("Zwiebeln", "Zwiebel", True),
+        ("Ei", "Eisbergsalat", False), ("Lauch", "Knoblauch", False), ("Straße", "Strasse", True),
+        ("Porree", "Lauch/Porree", True), ("Karotten", "Möhre/Karotte", True), ("Lauch", "Frühlingszwiebel/Lauchzwiebel", False),
+        ("Tomaten", "Tomatenmark", False), ("Tomaten", "Tomaten (Dose)", True), ("Kartoffeln", "Kartoffeln, gekocht", True)])
+
+
+def test_ingredients_without_product_on_the_products_page(open_page, client):
+    """Decision 0079: the most used first; "Kein Produkt nötig" takes one off the list, and the recipe's sheet can undo it."""
+    seed_recipe(client, "Lauchsuppe", ingredients=ings(("Lauch", 2, "Stk.", "Obst & Gemüse"), ("Salz", 1, "Prise", "Gewürze, Öle & Soßen")))
+    seed_recipe(client, "Kartoffelsuppe", ingredients=ings(("Salz", 1, "Prise", "Gewürze, Öle & Soßen")))
+    pg = open_page()
+    more(pg, "Produkte und Nährwerte")
+    rows = pg.locator("#ul .row.product")
+    expect(rows).to_have_count(2)
+    expect(rows.first).to_contain_text("Salzin 2 Rezepten · Gewürze, Öle & Soßen")
+    rows.first.click()
+    expect(pg.locator("#dlg h3")).to_have_text("Salz")
+    pg.click("#dlg >> text=Kein Produkt nötig")
+    expect(pg.locator("#toast")).to_contain_text("„Salz“ rechnet mit allgemeinen Werten.")
+    expect(rows).to_have_count(1)
+    expect(pg.locator("#ul")).to_contain_text("Kein Produkt nötig: Salz")
+
+    pg.click("#app [aria-label=Zurück]")
+    pg.click(".tile >> text=Alle Rezepte")
+    pg.click(".card >> text=Lauchsuppe")
+    pg.click("#ri li >> text=Salz")
+    expect(pg.locator("#dlg")).to_contain_text("Kein Produkt nötig: die Rezepte rechnen mit allgemeinen Werten.")
+    pg.click("#dlg >> text=Doch ein Produkt")
+    expect(pg.locator("#dlg h3")).to_have_text("Lauchsuppe")
+    assert [i["name"] for i in client.get("/api/ingredients/unlinked").json()["missing"]] == ["Salz", "Lauch"]

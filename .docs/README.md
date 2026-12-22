@@ -82,6 +82,7 @@
   - [0076: Shared look and parts of both add-ons, one recipe editor, automatic categories](decisions/0076-shared-ui-and-recipe-editor.md)
   - [0077: Shopping list: categories sorted in later, items editable, the to-do list in store order; more suggested tags](decisions/0077-shopping-list-categories-and-widget.md)
   - [0078: Recipes keep their servings, meal prep the way the household eats, seasons](decisions/0078-recipe-servings-meal-prep-and-seasons.md)
+  - [0079: General foods without barcode, one search with Open Food Facts, ingredients without product](decisions/0079-general-foods-merged-search-and-unlinked-ingredients.md)
 
 ## Origin
 

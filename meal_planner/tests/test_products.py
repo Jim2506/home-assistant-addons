@@ -423,3 +423,33 @@ def test_recipe_nutrition_leaves_out_values_a_product_lacks():
     recipe = {"servings": 1, "ingredients": [{"name": "Hack", "amount": 100, "unit": "g"}]}
     n = products.recipe_nutrition(recipe, {"hack": {"kcal": 120, "protein": 21, "carbs": None, "fat": None}}, {})
     assert (n["kcal"], n["protein"], n["carbs"], n["fat"]) == (120, 21, None, None)
+
+
+def test_ingredients_without_product_and_those_that_need_none(client):
+    """Decision 0079: "Zutaten ohne Produkt", the most used first; "Kein Produkt nötig" takes one off the list,
+    a link too (and ends the mark); the marks go into the backup."""
+    for title in ("Suppe", "Eintopf"):
+        client.post("/api/recipes", json=recipe_body(("Lauch", 1, "Stk."), ("Salz", 1, "Prise")) | {"title": title})
+    client.post("/api/recipes", json=recipe_body(("Frischkäse", 200, "g")))
+    missing = lambda: [(i["name"], i["recipes"]) for i in client.get("/api/ingredients/unlinked").json()["missing"]]  # noqa: E731
+    assert missing() == [("Lauch", 2), ("Salz", 2), ("Frischkäse", 1)]
+
+    assert client.put("/api/ingredients/loose", json={"name": "salz", "loose": True}).json() == {"name": "salz", "loose": True}
+    assert missing() == [("Lauch", 2), ("Frischkäse", 1)]
+    assert client.get("/api/ingredients/unlinked").json()["loose"] == ["salz"]
+    pid = client.post("/api/products", json=product_body()).json()["id"]
+    client.put("/api/ingredients/product", json={"name": "Frischkäse", "product_id": pid})
+    assert missing() == [("Lauch", 2)]
+
+    backup = client.get("/api/backup").json()
+    assert backup["loose"] == ["salz"]
+    client.put("/api/ingredients/loose", json={"name": "Salz", "loose": False})
+    assert missing() == [("Lauch", 2), ("Salz", 2)]
+    client.post("/api/backup", json=backup)
+    assert missing() == [("Lauch", 2)]
+
+    client.put("/api/ingredients/loose", json={"name": "Lauch", "loose": True})
+    client.put("/api/ingredients/product", json={"name": "Lauch", "product_id": pid})  # a product after all
+    assert client.get("/api/ingredients/unlinked").json() == {"missing": [], "loose": ["salz"]}
+    r = client.put("/api/ingredients/loose", json={"name": "", "loose": True})
+    assert r.status_code == 422

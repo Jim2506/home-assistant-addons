@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.40.0
+
+- The products page (⋮ → Produkte und Nährwerte) starts with "Zutaten ohne Produkt": the ingredients of your recipes that have no product yet, those in the most recipes first. Tapping one offers Scannen, a product to choose, or "Kein Produkt nötig".
+- "Kein Produkt nötig" for salt, water or spices: the ingredient keeps its general values and leaves the list. "Doch ein Produkt" takes it back. The marks are in the backup.
+- With the Ernährungstagebuch: its new general foods without barcode (Lauch, Banane, Vollkornbrot, …, values from the Bundeslebensmittelschlüssel) are offered for an ingredient of the same name, also in the plural or by another name ("Karotten" for "Möhre/Karotte"), so recipes count them with fixed values instead of estimates. On the products page they are folded under "Allgemeine Lebensmittel".
+- Choosing a product for an ingredient has a filter when there are many.
+- Open Food Facts is asked for at most 15 products a minute, as its documentation asks.
+
 ## 0.39.0
 
 - Recipes are planned, bought and shown with their own servings. The household size in the ⋮ menu now says how many eat per meal.

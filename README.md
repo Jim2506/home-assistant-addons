@@ -52,7 +52,7 @@ The UI is German. Code and developer docs are English. The user guides are [meal
 - **Sorting and filtering:** sort by newest, A–Z, rating or last cooked; filter to 4+ stars.
 - **Per recipe:** a 1–5 star rating, your own notes, and your own photo.
 - **Times and nutrition:** working and total time, and kcal, protein, carbs and fat per serving. Taken from the source when it has them, otherwise estimated (marked as such). Older recipes can be filled in with one tap, now or through Anthropic's Batch API at half the price; when a batch is done, every phone shows the result once.
-- **Products:** scan the barcode of what you actually buy (values from Open Food Facts, or read from photos of the package) and link it to recipe ingredients; recipe nutrition is calculated from the ingredients, so "Frischkäse" counts as your Frischkäse light.
+- **Products:** scan the barcode of what you actually buy (values from Open Food Facts, or read from photos of the package) and link it to recipe ingredients; recipe nutrition is calculated from the ingredients, so "Frischkäse" counts as your Frischkäse light. The products page lists the ingredients without a product, used most first; with the Ernährungstagebuch, its general foods (Lauch, Banane, …) can be linked too.
 - **Household size:** set once how many people you cook for (e.g. 3). Every recipe then opens for that many servings, and planning, the shopping list, suggestions and "Woche füllen" use it, however many servings the recipe was written for.
 - **Servings:** a stepper scales all amounts.
 - **Editing:** the same editor as in the Ernährungstagebuch: compact ingredient rows, add an ingredient by scanning its barcode, collections and tags as chips (it suggests "vegetarisch", "vegan", "schnell", "eiweißreich", "leicht", "ofen" and "airfryer" where they fit). No category to pick: a known ingredient keeps its category, new ones get theirs from Claude on saving, all in one call.
@@ -148,7 +148,7 @@ A separate add-on with its own sidebar tab. It works without the Essensplaner; w
 
 - **Per person:** each Home Assistant user gets a private diary, goals, measurements and favourites; products are shared within the installation.
 - **Diary:** Morgens, Mittags, Abends with sums, eaten and left against the day goals for kcal, fat, carbs and protein. Each entry has a time; the meal follows from it.
-- **Adding food:** search your products, Open Food Facts by name, scan a barcode, or let Claude estimate a generic food ("Kartoffeln, gekocht"). "Recently entered" per meal with one-tap repeat (including Essensplaner recipes), recent searches, favourites, and a quick entry with just kcal.
+- **Adding food:** one search over your products, 168 general foods without barcode (values from the German Bundeslebensmittelschlüssel, other names like "Porree", piece weights) and, when few match, Open Food Facts after a pause in typing; scan a barcode, or let Claude estimate a generic food ("Kartoffeln, gekocht"). "Recently entered" per meal with one-tap repeat (including Essensplaner recipes), recent searches, favourites, and a quick entry with just kcal.
 - **Overview:** the day as a gauge with macro bars and the kcal split; the week as a chart and a table against the goal. A week strip with a ring per day on top of overview and diary.
 - **Own recipes:** made of products, with values per portion and an optional photo; small things like "Olivenöl (1 EL)" can be added without a product, with just their kcal. Private until shared with chosen persons or everyone in the same Home Assistant (only the creator edits, others can copy). "Zutaten einzeln eintragen" enters a recipe's ingredients as separate entries with this time's amounts, e.g. a shake with more milk, and leaves the recipe as it is.
 - **Report:** weight, hip and waist with charts over up to a year; progress from start to target weight and BMI; quick entry with −/+.
@@ -199,3 +199,5 @@ The screenshots in [screenshots/](screenshots/) show sample data with placeholde
 ## License
 
 [MIT](LICENSE).
+
+The general foods of the Ernährungstagebuch ([nutrition_tracker/app/foods.json](nutrition_tracker/app/foods.json)) take their values from: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 – Deutsche Nährstoffdatenbank. Karlsruhe. DOI: [10.25826/Data20251217-134202-0](https://doi.org/10.25826/Data20251217-134202-0), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Selected foods, rounded, some with other names, piece weights and portions added.

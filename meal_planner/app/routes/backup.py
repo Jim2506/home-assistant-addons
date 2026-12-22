@@ -45,7 +45,8 @@ def export_backup():
     products_out = tracker_products_out() if in_tracker() else local_products_out()
     data = {"format": BACKUP_FORMAT, "version": BACKUP_VERSION, "exported": date.today().isoformat(),
             "collections": [c["name"] for c in q("SELECT name FROM collections ORDER BY id")],
-            "pantry": pantry_list(), "recipes": recipes_out, "products": products_out, **planning_out()}
+            "pantry": pantry_list(), "loose": [r["name"] for r in q("SELECT name FROM loose_ingredients ORDER BY name")],
+            "recipes": recipes_out, "products": products_out, **planning_out()}
     return Response(json.dumps(data, ensure_ascii=False, indent=1), media_type="application/json",
                     headers={"Content-Disposition": f'attachment; filename="essensplaner-{date.today().isoformat()}.json"'})
 
@@ -119,13 +120,16 @@ def local_products_out():
 
 def tracker_products_out():
     """The products as the Ernährungstagebuch keeps them, with this add-on's links and their pictures
-    (review MP-3): a backup made after the move restores them too."""
+    (review MP-3): a backup made after the move restores them too. The general foods every installation has
+    (decision 0079) only when an ingredient is linked to one."""
     links = {}
     for row in q("SELECT name, product_id FROM tracker_products ORDER BY name"):
         links.setdefault(row["product_id"], []).append(row["name"])
     out = []
     found = tracker_json("GET", "/api/link/products")
     for p in filter(None, map(checked_product, found if isinstance(found, list) else [])):
+        if p["source"] == "generic" and p["id"] not in links:
+            continue
         out.append({k: p.get(k) for k in (*PRODUCT_COLUMNS, "portions", "source")}
                    | {"links": links.get(p["id"], []), "photo": tracker_photo(p.get("image"))})
     return out
@@ -171,6 +175,8 @@ def import_backup(b: BackupIn):
                 ensure_collection(c, name)
         for name in b.pantry:
             run(c, "INSERT OR IGNORE INTO pantry(key,name) VALUES(?,?)", name_key(name), name)
+        for name in b.loose:
+            run(c, "INSERT OR IGNORE INTO loose_ingredients(key,name) VALUES(?,?)", name_key(name), name)
         photos = []
         for r in b.recipes:
             key = (name_key(r.title), importer.normalize_url(r.source_url))

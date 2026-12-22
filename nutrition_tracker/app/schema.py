@@ -3,7 +3,7 @@ import logging
 import os
 from datetime import datetime
 
-from app import claude, claude_calls, config, db, persons
+from app import catalog, claude, claude_calls, config, db, persons
 from app.db import autoincrement, ensure_column, run, tx
 
 SCHEMA = (
@@ -13,7 +13,8 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS profiles(person_id TEXT PRIMARY KEY, height_cm REAL, start_weight REAL, target_weight REAL, "
     "kcal REAL, protein REAL, carbs REAL, fat REAL, noon_from TEXT, evening_from TEXT)",
     # Shared products: values per 100 g, image = thumbs/p<id>.jpg, portions = JSON [{name, grams}].
-    # source: openfoodfacts, photo, manual, estimate (generic food, values estimated by the model).
+    # source: openfoodfacts, photo, manual, estimate (generic food, values estimated by the model), generic (one
+    # of the general foods shipped with the add-on, decision 0079).
     "CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY, ean TEXT UNIQUE, name TEXT NOT NULL, brand TEXT, "
     "quantity TEXT, package_grams REAL, piece_grams REAL, image TEXT, kcal REAL, protein REAL, carbs REAL, fat REAL, "
     "saturated_fat REAL, sugar REAL, fiber REAL, salt REAL, portions TEXT, source TEXT, created TEXT)",
@@ -70,6 +71,8 @@ MIGRATIONS = (
     ("products, recipes: AUTOINCREMENT", lambda c: (autoincrement(c, "products"), autoincrement(c, "recipes"))),
     # A picture of an own recipe (decision 0075): thumbs/r<id>.jpg?v=..., NULL without.
     ("recipes.image", lambda c: ensure_column(c, "recipes", "image", "image TEXT")),
+    # Fruit, vegetables and other foods without a barcode, as products everyone can find (decision 0079).
+    ("products: general foods", lambda c: catalog.seed_foods(c)),
 )
 
 

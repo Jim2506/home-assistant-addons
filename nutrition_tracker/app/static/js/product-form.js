@@ -16,7 +16,7 @@ const NUTRIENTS = [
   ['sugar', 'davon Zucker (g)'], ['saturated_fat', 'gesättigte Fetts. (g)'], ['fiber', 'Ballaststoffe (g)'], ['salt', 'Salz (g)'],
 ];
 const BARCODE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
-export const SOURCE_NOTE = { estimate: 'geschätzt', openfoodfacts: 'Open Food Facts', photo: 'von Fotos', manual: 'eigene Angaben' };
+export const SOURCE_NOTE = { estimate: 'geschätzt', openfoodfacts: 'Open Food Facts', photo: 'von Fotos', manual: 'eigene Angaben', generic: 'allgemein (Bundeslebensmittelschlüssel)' };
 
 export const validEan = (code) => {
   if (!/^(\d{8}|\d{12,14})$/.test(code)) return false;
