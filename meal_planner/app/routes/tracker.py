@@ -18,7 +18,7 @@ router = APIRouter()
 @router.get("/tracker/thumbs/{name}")
 def tracker_thumb(name: Annotated[str, Path(pattern=link.PICTURE_NAME)]):
     """Pictures of the Ernährungstagebuch's products; always as a JPEG (decision 0082)."""
-    if (data := state.TRACKER.picture(name)) is None:
+    if (data := state.tracker.picture(name)) is None:
         raise HTTPException(404, "Bild nicht gefunden")
     return Response(data, media_type="image/jpeg")
 
@@ -26,13 +26,13 @@ def tracker_thumb(name: Annotated[str, Path(pattern=link.PICTURE_NAME)]):
 @router.get("/api/tracker")
 def tracker_status():
     """linked: the Ernährungstagebuch is installed and running."""
-    return {"linked": state.TRACKER.available()}
+    return {"linked": state.tracker.available()}
 
 
 @router.get("/api/tracker/eaten")
 def tracker_eaten(request: Request, start: date, days: Annotated[int, Query(ge=1, le=62)] = 7):
     """{linked, eaten: {plan id: diary entry id}}: the plan entries in range the person recorded as eaten."""
-    if not state.TRACKER.available():
+    if not state.tracker.available():
         return {"linked": False, "eaten": {}}
     plans = ",".join(str(p["id"]) for p in plan_rows(start, days))
     try:

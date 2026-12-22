@@ -159,6 +159,3 @@ class Tidier:
         """Wait for the run (tests)."""
         if self.thread:
             self.thread.join(30)
-
-
-state.tidier = Tidier()

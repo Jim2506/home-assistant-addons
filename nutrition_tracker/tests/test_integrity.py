@@ -75,7 +75,7 @@ def test_restoring_returns_the_entries_with_their_new_state(client, entry):
 
 @pytest.fixture
 def planner(monkeypatch):
-    monkeypatch.setattr(state, "PLANNER", FakePlanner())
+    monkeypatch.setattr(state, "planner", FakePlanner())
 
 
 def eaten():
@@ -113,14 +113,14 @@ class Sensors:
 
 
 def test_switching_sensors_on_at_the_same_moment_is_one_row(client, monkeypatch):
-    monkeypatch.setattr(state, "SENSORS", Sensors())
+    monkeypatch.setattr(state, "sensors", Sensors())
     replies = at_once(lambda: client.put("/api/sensors", json={"on": True}))
     assert {r.status_code for r in replies} == {200}
     assert db.q("SELECT person_id, key FROM ha_sensors") == [{"person_id": "u-anna", "key": "anna"}]
 
 
 def test_two_persons_with_the_same_name_get_different_keys(client, ben, monkeypatch):
-    monkeypatch.setattr(state, "SENSORS", Sensors())
+    monkeypatch.setattr(state, "sensors", Sensors())
     client.put("/api/sensors", json={"on": True})
     ben.put("/api/sensors", json={"on": True})
     assert sorted(r["key"] for r in db.q("SELECT key FROM ha_sensors")) == ["anna", "anna_2"]

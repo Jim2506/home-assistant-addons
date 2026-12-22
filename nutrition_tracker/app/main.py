@@ -17,7 +17,6 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-# config first: it puts the add-on options in the environment before llm is imported (by the routes).
 from app import config, guard, ha_sensors, sensor_feed, state
 from app.models import FIELD_LABELS
 from app.routes import backup, body, diary, favorites, link, planner, products, profile, recipes, sensors, usage
@@ -37,10 +36,10 @@ async def lifespan(_app):
     init_db()
     task = None
     if token := os.environ.get("SUPERVISOR_TOKEN"):
-        state.SENSORS = ha_sensors.PersonSensors(ha_sensors.HaApi(token), sensor_feed.sensor_persons, sensor_feed.sensor_day)
-        task = asyncio.create_task(state.SENSORS.run())
+        state.sensors = ha_sensors.PersonSensors(ha_sensors.HaApi(token), sensor_feed.sensor_persons, sensor_feed.sensor_day)
+        task = asyncio.create_task(state.sensors.run())
     yield
-    state.SENSORS = None
+    state.sensors = None
     if task:
         task.cancel()
 
@@ -53,7 +52,7 @@ async def only_ingress(request: Request, call_next):
     """Inside HA only through ingress; api/link/... is for the Essensplaner's calls over the internal
     network, not for the browser (decisions 0042, 0044)."""
     path, caller = request.url.path, request.client.host if request.client else ""
-    if not await run_in_threadpool(state.PLANNER.admits, path, caller):
+    if not await run_in_threadpool(state.planner.admits, path, caller):
         detail = "Nur der Essensplaner darf das." if path.startswith("/api/link/") else "Nur über Home Assistant erreichbar."
         return JSONResponse(status_code=403, content={"detail": detail})
     return await call_next(request)
@@ -73,8 +72,8 @@ async def revalidate_static(request: Request, call_next):
         response.headers.setdefault("Cache-Control", "no-cache")
         return response
     response.headers["X-Addon-Version"] = config.VERSION
-    if request.method != "GET" and response.status_code < 400 and state.SENSORS and request.url.path.startswith(SENSOR_PATHS):
-        state.SENSORS.changed()  # an entry, measurement or goal changed: publish the sensors now
+    if request.method != "GET" and response.status_code < 400 and state.sensors and request.url.path.startswith(SENSOR_PATHS):
+        state.sensors.changed()  # an entry, measurement or goal changed: publish the sensors now
     return response
 
 

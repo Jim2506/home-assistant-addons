@@ -62,7 +62,7 @@ class FakePlanner:
 @pytest.fixture
 def planner(monkeypatch):
     fake = FakePlanner()
-    monkeypatch.setattr(state, "PLANNER", fake)
+    monkeypatch.setattr(state, "planner", fake)
     return fake
 
 
@@ -273,7 +273,7 @@ def test_the_essensplaner_uses_the_products_here(client, planner, make_product):
 
 
 def test_real_partner_without_home_assistant_refuses_link_calls(client, monkeypatch):
-    monkeypatch.setattr(state, "PLANNER", link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL"))
+    monkeypatch.setattr(state, "planner", link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL"))
     assert client.get("/api/link/products").status_code == 403
     monkeypatch.setenv("MEAL_PLANNER_URL", "http://localhost:8099")  # local development: open
     assert client.get("/api/link/products").status_code == 200

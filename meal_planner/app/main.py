@@ -11,10 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-# config first: the add-on options must be in the environment before the importer is imported.
-from app import config  # noqa: I001
-from app import categories, guard, ha_sensors, importer, share, state, timers, todo_sync, updater
-from app import batches, jobs, tidy, tracker_bridge  # noqa: F401  (state.import_jobs, facts_filler, tidier, batches, tracker_products)
+from app import batches, categories, config, guard, ha_sensors, importer, share, state, timers, todo_sync, tracker_bridge, updater
 from app.db import q
 from app.models import FIELD_LABELS
 from app.plan import plan_of_day
@@ -25,6 +22,7 @@ from app.shopping import TodoStore
 from app.validation import german_validation_errors
 
 config.setup_logging()
+state.build()  # the background services (imports, batches, tidying, the tracker's products)
 
 # Frontend ES modules must be served as JavaScript; some platforms (Windows registry) map .js to text/plain.
 mimetypes.add_type("text/javascript", ".js")
@@ -99,7 +97,7 @@ async def only_ingress(request: Request, call_next):
     """Inside HA only through ingress; api/link/... is for the Ernährungstagebuch's calls over the
     internal network, not for the browser (decisions 0042, 0044)."""
     path, caller = request.url.path, request.client.host if request.client else ""
-    if not await run_in_threadpool(state.TRACKER.admits, path, caller):
+    if not await run_in_threadpool(state.tracker.admits, path, caller):
         detail = "Nur das Ernährungstagebuch darf das." if path.startswith("/api/link/") else "Nur über Home Assistant erreichbar."
         return JSONResponse(status_code=403, content={"detail": detail})
     return await call_next(request)

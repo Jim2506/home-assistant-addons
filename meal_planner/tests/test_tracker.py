@@ -101,7 +101,7 @@ class FakeTracker:
 @pytest.fixture
 def tracker(monkeypatch):
     fake = FakeTracker()
-    monkeypatch.setattr(state, "TRACKER", fake)
+    monkeypatch.setattr(state, "tracker", fake)
     return fake
 
 
@@ -135,7 +135,7 @@ def test_own_products_move_once_with_their_links(client, make_recipe, monkeypatc
     butter = own_product(client, "Butter", kcal=740, portions=[{"name": "Stück", "grams": 10}])
     client.put("/api/ingredients/product", json={"name": "Frischkäse", "product_id": cheese["id"]})
     fake = FakeTracker()
-    monkeypatch.setattr(state, "TRACKER", fake)
+    monkeypatch.setattr(state, "tracker", fake)
     listed = client.get("/api/products").json()  # the first look finds the Ernährungstagebuch: the move
     assert [(p["name"], p["ingredients"]) for p in listed] == [("Butter", []), ("Frischkäse light", ["Frischkäse"])]
     sent = {p["ref"]: p for p in fake.imported}
@@ -158,7 +158,7 @@ def test_own_products_move_once_with_their_links(client, make_recipe, monkeypatc
 def test_a_failed_move_is_tried_again_later(client, monkeypatch):
     own_product(client)
     fake = FakeTracker()
-    monkeypatch.setattr(state, "TRACKER", fake)
+    monkeypatch.setattr(state, "tracker", fake)
     monkeypatch.setattr(fake, "call", lambda *a, **k: Reply(422, {"detail": "Ungültige Eingabe"}))
     assert [p["name"] for p in client.get("/api/products").json()] == ["Frischkäse light"]  # still the own ones
     assert tracker_bridge.setting("products_moved") is None and state.move_failed["at"]
@@ -173,7 +173,7 @@ def test_reading_recipes_doesnt_move_the_products(client, make_recipe, monkeypat
     own_product(client)
     rid = make_recipe("Lasagne", ings=[("Frischkäse", 100, "g", "Milch, Käse & Eier")])
     fake = FakeTracker()
-    monkeypatch.setattr(state, "TRACKER", fake)
+    monkeypatch.setattr(state, "tracker", fake)
     client.get(f"/api/recipes/{rid}")
     client.get("/api/facts")
     assert fake.imported == [] and tracker_bridge.setting("products_moved") is None
@@ -184,7 +184,7 @@ def test_reading_recipes_doesnt_move_the_products(client, make_recipe, monkeypat
 def test_the_tracker_products_are_asked_by_one_caller_at_a_time(monkeypatch):
     """Others get the last list while one waits for the Ernährungstagebuch (review MP-5)."""
     fake = FakeTracker([{"id": 100, "name": "Quark", "image": None}])
-    monkeypatch.setattr(state, "TRACKER", fake)
+    monkeypatch.setattr(state, "tracker", fake)
     products = tracker_bridge.TrackerProducts()
     assert list(products.get()) == [100]
     entered, release = threading.Event(), threading.Event()

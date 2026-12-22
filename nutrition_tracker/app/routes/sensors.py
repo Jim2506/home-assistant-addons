@@ -14,12 +14,12 @@ router = APIRouter()
 def set_sensors(b: SensorsIn, me: Person):
     """Show (or no longer show) this person's day as HA sensors; every HA user can read them."""
     if b.on:
-        if state.SENSORS is None:
+        if state.sensors is None:
             raise HTTPException(400, "Sensoren gibt es nur, wenn das Add-on in Home Assistant läuft.")
         if not me["identified"]:
             raise HTTPException(400, "Ohne Home-Assistant-Benutzer gibt es keine Sensoren.")
         if not q("SELECT 1 FROM ha_sensors WHERE person_id=?", me["id"]):
-            key = state.SENSORS.key_for(me, set())  # asks HA, so outside the transaction
+            key = state.sensors.key_for(me, set())  # asks HA, so outside the transaction
             with tx(immediate=True) as c:  # two quick taps, or two persons with the same name at once
                 taken = {r["key"] for r in run(c, "SELECT key FROM ha_sensors WHERE person_id<>?", me["id"])}
                 key = ha_sensors.unique_key(key, taken)
@@ -28,6 +28,6 @@ def set_sensors(b: SensorsIn, me: Person):
         with tx(immediate=True) as c:
             row = run(c, "SELECT key FROM ha_sensors WHERE person_id=?", me["id"])
             run(c, "DELETE FROM ha_sensors WHERE person_id=?", me["id"])
-        if row and state.SENSORS:
-            state.SENSORS.forget(row[0]["key"])
+        if row and state.sensors:
+            state.sensors.forget(row[0]["key"])
     return sensors_of(me["id"])

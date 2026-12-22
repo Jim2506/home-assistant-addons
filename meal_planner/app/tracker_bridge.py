@@ -93,7 +93,7 @@ class TrackerProducts:
                     return self.items
                 version = self.version
             try:
-                r = state.TRACKER.call("GET", "/api/link/products")
+                r = state.tracker.call("GET", "/api/link/products")
                 r.raise_for_status()
                 items = {p["id"]: p for p in tracker_product_list(r.json())}
             except (link.Unavailable, requests.RequestException, ValueError) as e:
@@ -115,9 +115,6 @@ class TrackerProducts:
             self.version += 1
 
 
-state.tracker_products = TrackerProducts()
-
-
 def move_products():
     """Moves the own products to the Ernährungstagebuch, once: same EAN (or name and brand) there means the
     one there is used. The links go along; the own products and their links stay as they were."""
@@ -135,7 +132,7 @@ def move_products():
                         photo = base64.b64encode(f.read()).decode()
                 body.append({**{k: p[k] for k in PRODUCT_COLUMNS}, "portions": json.loads(p["portions"] or "[]"),
                              "source": p["source"] or "manual", "ref": p["id"], "photo": photo})
-            r = state.TRACKER.call("POST", "/api/link/products/import", json={"products": body}, timeout=60)
+            r = state.tracker.call("POST", "/api/link/products/import", json={"products": body}, timeout=60)
             r.raise_for_status()
             ids |= r.json()["ids"]
         with tx() as c:
@@ -153,7 +150,7 @@ def in_tracker(move=True):
     products moved there (with move: now, the first time). Read paths (recipes, the facts poll, sensors)
     pass move=False: the move uploads pictures and must not hold them up (review MP-5); it runs at startup
     (move_at_startup) and from the product endpoints."""
-    if not state.TRACKER.available():
+    if not state.tracker.available():
         return False
     if setting("products_moved"):
         return True
@@ -182,7 +179,7 @@ def move_at_startup(delay=30):
 def tracker_json(method, path, request=None, **kwargs):
     """A call to the Ernährungstagebuch; its errors (German) are passed on."""
     try:
-        r = state.TRACKER.call(method, path, request=request, **kwargs)
+        r = state.tracker.call(method, path, request=request, **kwargs)
     except link.Unavailable:
         raise HTTPException(424, "Das Ernährungstagebuch ist gerade nicht erreichbar.") from None
     if not r.ok:

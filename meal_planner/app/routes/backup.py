@@ -141,7 +141,7 @@ def tracker_photo(image):
     if not (image or "").startswith("thumbs/"):
         return None
     try:
-        r = state.TRACKER.call("GET", "/" + image.split("?")[0], timeout=20)
+        r = state.tracker.call("GET", "/" + image.split("?")[0], timeout=20)
     except link.Unavailable:
         return None
     return base64.b64encode(r.content).decode() if r.ok and r.content.startswith(b"\xff\xd8\xff") else None

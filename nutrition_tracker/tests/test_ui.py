@@ -427,7 +427,7 @@ def test_recipe_from_the_add_dialog_and_again_from_recent(page, local):
 
 def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
     from test_planner import FakePlanner
-    monkeypatch.setattr(state, "PLANNER", FakePlanner())
+    monkeypatch.setattr(state, "planner", FakePlanner())
     page.reload()
     page.get_by_role("button", name="Abends eintragen").click()
     page.locator("#dlg").get_by_role("tab", name="Rezepte").click()
@@ -648,7 +648,7 @@ def test_sensors_switched_on_and_off_in_the_profile(browser, base_url, monkeypat
     from test_sensors import FakeHa
     from app.ha_sensors import PersonSensors
     fake = FakeHa({"jona": "u-anna"})
-    monkeypatch.setattr(state, "SENSORS", PersonSensors(fake, sensor_feed.sensor_persons, sensor_feed.sensor_day))
+    monkeypatch.setattr(state, "sensors", PersonSensors(fake, sensor_feed.sensor_persons, sensor_feed.sensor_day))
     errors = []
     context = browser.new_context(viewport=PHONE, locale="de-DE",
                                   extra_http_headers={"X-Remote-User-Id": "u-anna", "X-Remote-User-Display-Name": "Anna"})
@@ -662,11 +662,11 @@ def test_sensors_switched_on_and_off_in_the_profile(browser, base_url, monkeypat
     switch.check()
     expect(page.locator("#toast")).to_contain_text("Sensoren angelegt")
     expect(page.locator("#sensors")).to_contain_text("sensor.ernaehrung_jona_…")
-    state.SENSORS.publish()
+    state.sensors.publish()
     assert fake.states_["sensor.ernaehrung_jona_kcal_heute"]["state"] == 0
     page.get_by_label("Meine Werte als Sensoren").uncheck()
     expect(page.locator("#toast")).to_contain_text("Sensoren entfernt")
-    state.SENSORS.publish()
+    state.sensors.publish()
     assert "sensor.ernaehrung_jona_kcal_heute" not in fake.states_
     context.close()
     assert errors == []

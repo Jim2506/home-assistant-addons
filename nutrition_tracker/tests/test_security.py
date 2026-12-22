@@ -23,7 +23,7 @@ class Essensplaner:
 @pytest.fixture
 def in_ha(monkeypatch):
     monkeypatch.setenv("SUPERVISOR_TOKEN", "t0ken")
-    monkeypatch.setattr(state, "PLANNER", Essensplaner())
+    monkeypatch.setattr(state, "planner", Essensplaner())
 
 
 def test_inside_home_assistant_only_ingress_is_answered(client, in_ha):

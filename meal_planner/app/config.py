@@ -1,12 +1,14 @@
 """Add-on options, paths and the Instagram login.
 
-Imported first by app.main: the options go into the environment (ANTHROPIC_API_KEY, ANTHROPIC_MODEL), where
-the importer and app/claude.py read them. Nothing here creates folders or opens the database; the
-app's lifespan does that at startup.
+The options go into the environment (ANTHROPIC_API_KEY, ANTHROPIC_MODEL), where app/claude.py reads them
+each time it calls Claude (the importer, also run alone as a CLI, calls it), so the order of imports does not
+matter. Nothing here creates folders or opens the database; the app's lifespan does that at startup.
 """
 import json
 import logging
 import os
+
+from app import claude, db, importer
 
 
 def read_options(path="/data/options.json"):
@@ -26,7 +28,6 @@ def read_options(path="/data/options.json"):
     return opts
 
 
-# The importer, also run alone as a CLI, takes the key and the model from the environment.
 OPTS = read_options()
 if OPTS.get("anthropic_api_key"):
     os.environ["ANTHROPIC_API_KEY"] = OPTS["anthropic_api_key"]
@@ -34,7 +35,6 @@ if OPTS.get("model"):
     os.environ["ANTHROPIC_MODEL"] = OPTS["model"]
 if "model_simple" in OPTS:  # empty: the simple calls use the model above too (decision 0051)
     os.environ["ANTHROPIC_MODEL_SIMPLE"] = OPTS["model_simple"] or ""
-from app import claude, db, importer  # noqa: E402
 
 claude.DAILY_LIMIT = int(OPTS.get("claude_daily_limit", claude.DAILY_LIMIT))
 

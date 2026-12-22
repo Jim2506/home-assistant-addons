@@ -1673,7 +1673,7 @@ def test_mark_ingredients_in_the_freezer(open_page, client):
 def test_gegessen_in_the_planner_and_the_cooking_mode(open_page, client, monkeypatch):
     from test_tracker import FakeTracker
     fake = FakeTracker()
-    monkeypatch.setattr(state, "TRACKER", fake)
+    monkeypatch.setattr(state, "tracker", fake)
     rid = seed_recipe(client, "Lasagne")
     db.q("UPDATE recipes SET facts=? WHERE id=?", '{"nutrition": {"kcal": 650, "protein": 32, "carbs": 55, "fat": 30}}', rid)
     today = date.today().isoformat()
