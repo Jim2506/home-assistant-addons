@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.40.2
+
+- Security hardening: the Ernährungstagebuch's product pictures are passed on only as pictures, every page carries a Content-Security-Policy, and requests have a size limit (a restore up to 256 MB, anything else 32 MB).
+- An import link must be a web address (http or https).
+
 ## 0.40.1
 
 - The shopping list keeps a check-off or a new item when Home Assistant answers with an error for a moment, and sends it again later; before, it was lost without a word. A change that is refused for good now says so ("Nicht gespeichert").

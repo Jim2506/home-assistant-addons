@@ -29,6 +29,14 @@ def unique_names(names):
     return result
 
 
+def http_link(v):
+    """A link to keep and show: http(s) only (a javascript: link must never be stored)."""
+    v = (v or "").strip() or None
+    if v and urlparse(v).scheme not in ("http", "https"):
+        raise ValueError("only http(s) links")
+    return v
+
+
 # --- Recipes and imports -------------------------------------------------------
 
 class ImportIn(BaseModel):
@@ -38,6 +46,8 @@ class ImportIn(BaseModel):
     force: bool = False  # import even if the link is already saved
     # Photos/screenshots of a recipe as base64 JPEGs (the frontend scales them down).
     images: list[Annotated[str, StringConstraints(max_length=4_000_000)]] | None = Field(None, max_length=importer.MAX_IMAGES)
+
+    http_only = field_validator("url")(classmethod(lambda cls, v: http_link(v)))
 
 
 class IngredientIn(BaseModel):
@@ -103,13 +113,7 @@ class RecipeIn(BaseModel):
     def drop_empty_steps(cls, v):
         return [s.strip() for s in v if s.strip()]
 
-    @field_validator("source_url")
-    @classmethod
-    def http_only(cls, v):
-        v = (v or "").strip() or None
-        if v and urlparse(v).scheme not in ("http", "https"):
-            raise ValueError("only http(s) links")
-        return v
+    http_only = field_validator("source_url")(classmethod(lambda cls, v: http_link(v)))
 
 
 class NotesIn(BaseModel):

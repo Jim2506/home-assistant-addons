@@ -16,15 +16,11 @@ router = APIRouter()
 
 
 @router.get("/tracker/thumbs/{name}")
-def tracker_thumb(name: Annotated[str, Path(pattern=r"^[A-Za-z0-9._-]{1,100}$")]):
-    """Pictures of the Ernährungstagebuch's products."""
-    try:
-        r = state.TRACKER.call("GET", f"/thumbs/{name}")
-    except link.Unavailable:
-        raise HTTPException(404, "Bild nicht gefunden") from None
-    if not r.ok:
+def tracker_thumb(name: Annotated[str, Path(pattern=link.PICTURE_NAME)]):
+    """Pictures of the Ernährungstagebuch's products; always as a JPEG (decision 0082)."""
+    if (data := state.TRACKER.picture(name)) is None:
         raise HTTPException(404, "Bild nicht gefunden")
-    return Response(r.content, media_type=r.headers.get("content-type", "image/jpeg"))
+    return Response(data, media_type="image/jpeg")
 
 
 @router.get("/api/tracker")

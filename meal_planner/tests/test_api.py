@@ -63,6 +63,12 @@ def test_import_needs_url_or_caption(client):
     assert client.post("/api/recipes/import", json={}).status_code == 400
 
 
+def test_an_import_link_must_be_http(client):
+    """It is kept as the recipe's source link (decision 0082)."""
+    r = client.post("/api/recipes/import", json={"url": "javascript:alert(1)", "caption": "Pfannkuchen mit Mehl und Ei"})
+    assert (r.status_code, r.json()["detail"]) == (422, "Ungültige Eingabe: Link")
+
+
 def test_import_error_is_returned_as_german_detail(client, monkeypatch):
     def fail(*a, **k):
         raise RuntimeError("kein Rezept im Text: Rezept in den Kommentaren")

@@ -58,6 +58,7 @@ def open_page(browser, base_url):
             contexts.append(context)
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: "Content Security Policy" in m.text and errors.append(m.text))  # decision 0082
         page.on("dialog", lambda d: (page.dialogs.append(d.message), d.accept()))
         page.dialogs = []
         page.goto(base_url)
@@ -1073,7 +1074,7 @@ def test_the_shopping_list_is_shared_as_text(open_page, client):
     pg = open_page(context)
     pg.click("nav >> text=Einkaufsliste")
     pg.click("[aria-label='Liste teilen']")
-    pg.wait_for_function("window.shared")
+    pg.wait_for_function("() => window.shared")  # a function: a bare expression is eval()ed, which the CSP refuses
     assert pg.evaluate("window.shared") == {"title": "Einkaufsliste", "text": "Einkaufsliste\n\nSonstiges\n• Milch"}  # checked items stay out
 
 
@@ -1850,7 +1851,7 @@ def test_usage_page_names_a_replaced_model(open_page, monkeypatch):
 def layers_open(pg, n):
     """Waits until the history entry says n layers are open: a close in the app has landed (a person
     can't press back within the same milliseconds)."""
-    pg.wait_for_function(f"(history.state?.layers ?? 0) === {n}")
+    pg.wait_for_function(f"() => (history.state?.layers ?? 0) === {n}")
 
 
 def test_the_back_gesture_closes_sheets_and_subpages(open_page, client):
@@ -2190,9 +2191,9 @@ def test_cooking_mode_keeps_the_screen_on_without_wake_lock(browser, base_url, c
     pg.locator(".card").click()
     pg.click("dialog >> text=Kochmodus")
     expect(pg.locator(".cook-awake")).to_be_visible()
-    pg.wait_for_function("(v => v && !v.paused && v.currentTime > 0)(document.querySelector('video.awake'))")
+    pg.wait_for_function("() => (v => v && !v.paused && v.currentTime > 0)(document.querySelector('video.awake'))")
     pg.click("dialog [aria-label='Kochmodus beenden']")
-    pg.wait_for_function("document.querySelector('video.awake').paused")
+    pg.wait_for_function("() => document.querySelector('video.awake').paused")
     context.close()
     assert errors == []
 
@@ -2341,6 +2342,7 @@ def test_missing_portions_in_the_plan_form_and_the_planner(open_page, client):
     expect(cards.nth(0).locator(".chip.warn")).to_have_count(0)
     cards.nth(0).locator(".cart").click()
     pg.click("dialog button >> text=Auf die Liste")
+    expect(cards.nth(0).locator(".cart.on")).to_have_count(1)  # the plan came back with the list
     expect(cards.nth(1).locator(".chip.warn")).to_have_text("2 Portionen fehlen")
     cards.nth(1).locator(".chip.warn").click()
     expect(pg.locator("#dlg h3")).to_have_text("2 Portionen fehlen")

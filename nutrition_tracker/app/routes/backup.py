@@ -12,7 +12,7 @@ from datetime import date, datetime
 from fastapi import APIRouter
 from fastapi.responses import Response
 
-from app import config, products
+from app import config, guard, products
 from app.catalog import PRODUCT_COLUMNS, photo_bytes, product_here
 from app.db import run, tx
 from app.diary import ENTRY_COLUMNS, insert_entry, stamp
@@ -99,7 +99,7 @@ def plan_entry_of(e, plan, taken):
             or next((p for p in here if p["title"].casefold() == e.name.casefold()), None))
 
 
-@router.post("/api/backup")
+@router.post("/api/backup", max_body_size=guard.RESTORE_MAX)
 def import_backup(b: BackupIn, me: Person):
     """Add a backup file to this person. Products already here (same EAN, or name and brand) are used as they
     are; an own recipe of the same name stays; entries already here (same id) stay; a measurement of a day

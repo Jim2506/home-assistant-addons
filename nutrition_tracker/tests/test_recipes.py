@@ -292,6 +292,24 @@ def test_a_recipe_has_a_picture_that_entries_copies_and_backups_keep(client, ben
     assert picture(shake["id"]) is None and picture(copy["id"])  # the copy has its own
 
 
+def test_a_recipe_picture_is_shown_only_to_who_sees_the_recipe_or_ate_it(client, ben, shake):
+    """Recipe ids are sequential: the picture folder must not show private recipes' pictures (decision 0082)."""
+    body = {"name": shake["name"], "servings": 1, "items": [
+        {"product_id": i["product_id"], "amount": i["amount"], "unit": i["unit"], "portion": i["portion"]} for i in shake["items"]]}
+    client.put(f"/api/recipes/{shake['id']}", json=body | {"photo": JPEG})
+    path = f"/thumbs/r{shake['id']}.jpg?v=1"
+    r = client.get(path)
+    assert r.status_code == 200 and r.content == base64.b64decode(JPEG) and r.headers["content-type"] == "image/jpeg"
+    assert ben.get(path).status_code == 404  # private
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={"persons": ["u-ben"]})
+    assert ben.get(path).status_code == 200
+    enter_recipe(ben, shake["id"])
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={"persons": []})
+    assert ben.get(path).status_code == 200  # still in Ben's diary
+    assert ben.get(f"/thumbs/r{shake['id'] + 1}.jpg").status_code == 404
+    assert client.get("/thumbs/r999.jpg").status_code == 404
+
+
 def test_a_recipe_item_without_product(client, shake):
     """A pinch of salt or a spoon of oil: values as a whole, times the count, no weight."""
     items = [{"product_id": i["product_id"], "amount": i["amount"], "unit": i["unit"], "portion": i["portion"]} for i in shake["items"]]

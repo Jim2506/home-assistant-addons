@@ -41,6 +41,7 @@ class FakePlanner:
         return ip == "testclient"
 
     admits = link.Partner.admits  # the real rule, with calls_from above
+    picture = link.Partner.picture
 
     def call(self, method, path, request=None, **kw):
         self.calls.append((method, path))
@@ -53,6 +54,8 @@ class FakePlanner:
             return Reply(200, self.plan)
         if path == "/thumbs/7.jpg":
             return Reply(200, content=JPEG, kind="image/jpeg")
+        if path == "/thumbs/9.jpg":  # a page where a picture should be
+            return Reply(200, content=b"<script>alert(1)</script>", kind="text/html")
         return Reply(404, {"detail": "Nicht gefunden"})
 
 
@@ -112,6 +115,8 @@ def test_the_planners_pictures_come_through_the_tracker(client, planner):
     assert r.status_code == 200 and r.content == JPEG and r.headers["content-type"] == "image/jpeg"
     assert client.get("/planner/thumbs/8.jpg").status_code == 404
     assert client.get("/planner/thumbs/..%2Fmeal_planner.db").status_code == 404
+    assert client.get("/planner/thumbs/9.jpg").status_code == 404  # only a JPEG is passed on (decision 0082)
+    assert client.get("/planner/thumbs/index.html").status_code == 422
 
 
 def test_an_essensplaner_recipe_is_entered_by_portions(client, planner):
