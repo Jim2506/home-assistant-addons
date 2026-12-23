@@ -179,3 +179,43 @@ def test_a_change_from_a_worker_thread_wakes_the_loop():
         task.cancel()
     asyncio.run(scenario())
     assert len(sent) == 4
+
+
+def test_switched_off_the_sensors_are_removed_once():
+    """BUG-003: with plan_sensors off, both MQTT entities get an empty retained config (decision 0055), in one
+    connection; remembered, so the next start sends nothing, until the option is on again."""
+    sent = []
+    states = ha_states.States("tok", "essensplaner", find_broker=lambda token: {"host": "core-mosquitto"},
+                              send=lambda messages, info: sent.append(messages), rest=Gone())
+    ha_sensors.remove_once("tok", states=states)
+    [messages] = sent
+    assert messages == [(t, "", True) for key, _ in ha_sensors.DAYS for t in (
+        f"homeassistant/sensor/essensplaner/essensplaner_{key}/config", f"essensplaner/essensplaner_{key}/state",
+        f"essensplaner/essensplaner_{key}/attributes")]
+    ha_sensors.remove_once("tok", states=states)
+    assert len(sent) == 1
+    ha_sensors.switched_on()
+    ha_sensors.remove_once("tok", states=states)
+    assert len(sent) == 2
+
+
+def test_without_mosquitto_the_plain_states_are_deleted_and_a_failure_is_tried_again():
+    deleted = []
+
+    class Rest:
+        fail = True
+
+        def delete(self, entity_id):
+            if self.fail:
+                raise RuntimeError("HA starting")
+            deleted.append(entity_id)
+
+        def batch(self):
+            return ha_states.RestStates.batch(self)
+
+    rest = Rest()
+    states = ha_states.States("tok", "essensplaner", find_broker=lambda token: None, rest=rest)
+    ha_sensors.remove_once("tok", states=states)  # only logged
+    rest.fail = False
+    ha_sensors.remove_once("tok", states=states)
+    assert deleted == ["sensor.essensplaner_heute", "sensor.essensplaner_morgen"]
