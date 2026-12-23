@@ -162,6 +162,21 @@ def test_import_runs_in_the_background(open_page, monkeypatch, claude_key):
     expect(pg.locator("dialog h3")).to_have_text("Langsame Suppe")
 
 
+def test_a_pasted_text_cut_at_the_limit_says_so(open_page):
+    """The text field stops at the server's limit; a longer paste is cut by the browser, and the
+    dialog says so instead of importing the cut text silently (BUG-048)."""
+    from app import importer
+    pg = open_page()
+    pg.click("[aria-label='Rezept hinzufügen']")
+    pg.fill("#c", "Zwiebel schneiden. " * 10)
+    expect(pg.locator("#m")).to_be_empty()
+    pg.fill("#c", "x" * (importer.CAPTION_LIMIT + 1))
+    assert pg.eval_on_selector("#c", "el => el.value.length") == importer.CAPTION_LIMIT
+    expect(pg.locator("#m")).to_have_text("Der Text ist zu lang und wurde nach 50.000 Zeichen abgeschnitten.")
+    pg.fill("#c", "Zwiebel schneiden.")
+    expect(pg.locator("#m")).to_be_empty()
+
+
 def test_import_of_a_saved_link_asks_first(open_page, client, monkeypatch, claude_key):
     from app import importer
     seen = []

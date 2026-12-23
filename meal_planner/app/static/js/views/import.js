@@ -1,7 +1,7 @@
 // Adding recipes: the import dialog and the announcements of finished imports.
 import { api } from '../api.js';
 import { $, ask, closeDialog, on, openDialog, render, state, toast } from '../core.js';
-import { html } from '../format.js';
+import { html, int } from '../format.js';
 import { icon } from '../icons.js';
 import { importEvents, trackImport } from '../imports.js';
 import { shrinkPhoto, toBase64 } from '../photos.js';
@@ -27,7 +27,7 @@ async function importDialog(url = '') {
   openDialog(html`
     <h3>Rezept hinzufügen</h3>
     <input id="u" type="url" inputmode="url" aria-label="Link" placeholder="Link (Instagram oder Rezeptseite)" value="${url}">
-    <textarea id="c" rows="4" maxlength="50000" aria-label="Beschreibungstext" placeholder="Optional: Beschreibungstext einfügen, falls der Link nicht klappt"></textarea>
+    <textarea id="c" rows="4" maxlength="50000" aria-label="Beschreibungstext" data-input="captionInput" placeholder="Optional: Beschreibungstext einfügen, falls der Link nicht klappt"></textarea>
     <div class="photo-import">
       <label class="btn secondary">${icon('camera')}Foto oder Screenshot<input id="ii" type="file" accept="image/*" multiple data-change="importImagesPicked" hidden></label>
       <span id="iin" class="mut">z. B. eine Kochbuchseite</span>
@@ -42,6 +42,14 @@ async function importDialog(url = '') {
   if (url) $('#c').focus();
 }
 on('importDialog', () => importDialog());
+
+// The browser cuts a longer paste at maxlength without a word; the dialog says so (BUG-048).
+on('captionInput', (el) => {
+  const note = `Der Text ist zu lang und wurde nach ${int(el.maxLength)} Zeichen abgeschnitten.`;
+  const message = $('#m');
+  if (el.value.length >= el.maxLength) message.textContent = note;
+  else if (message.textContent === note) message.textContent = '';
+});
 
 const IMAGE_UPLOAD_MS = 60000; // photos make the request large
 
