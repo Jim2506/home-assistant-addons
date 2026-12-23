@@ -422,7 +422,8 @@ export function withWaiting(r, ops, startWeight = null) {
 }
 
 // --- Barcodes scanned offline ---------------------------------------------------------------------
-// { id (the entry id to use), ean, day, time, slot, amount, unknown (Open Food Facts doesn't know it) }
+// { id (the entry id to use), ean, day, time, slot, amount, unknown (Open Food Facts doesn't know it),
+//   tries (failed lookups so far) }
 export const parked = () => get('parked', []);
 export const park = (item) => { put('parked', [...parked(), { ...item, ...(confirmed ? { owner: person } : { page: PAGE }) }]); updated(); };
 export const unpark = (id) => { put('parked', parked().filter((x) => x.id !== id)); updated(); };
@@ -436,10 +437,17 @@ async function resolveParked() {
       product = await api('products/off', 'POST', { ean: x.ean }, { timeout: 20000 });
     } catch (e) {
       if (e.offline) return offline(e);
-      if (e.unavailable) return; // Open Food Facts not reachable: the barcodes wait for the next sync
-      put('parked', parked().map((p) => (p.id === x.id ? { ...p, unknown: true } : p)));
+      // Open Food Facts not reachable, or the add-on's limit a minute reached (429): the barcodes wait for
+      // the next sync (BUG-018).
+      if (e.unavailable || e.status === 429) return;
+      // Only a refusal (404: Open Food Facts doesn't know it) marks it unknown; another error (a server
+      // error) keeps it for the next sync, up to RETRIES tries as in the queue.
+      const tries = (x.tries || 0) + 1;
+      const unknown = refused(e) || tries >= RETRIES;
+      put('parked', parked().map((p) => (p.id === x.id ? { ...p, ...(unknown ? { unknown: true } : { tries }) } : p)));
       updated();
-      continue;
+      if (unknown) continue;
+      return;
     }
     enterParked(x, product);
   }

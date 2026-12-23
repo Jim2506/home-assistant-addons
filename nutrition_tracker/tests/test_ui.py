@@ -770,6 +770,56 @@ def test_unknown_barcode_offline_is_entered_later(page, local, monkeypatch):
     expect(page.locator(".summary")).to_contain_text("160 kcal gegessen")
 
 
+def park_barcode(page, ean="40084060"):
+    go_offline(page)
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_role("button", name="Strichcode scannen").click()
+    page.locator("#se").fill(ean)
+    page.locator("#dlg").get_by_role("button", name="Suchen").click()
+    page.locator("#pa").fill("250")
+    page.locator("#fs").select_option("morning")
+    page.get_by_role("button", name="Merken").click()
+    expect(page.locator(".row.parked")).to_contain_text("Wird ergänzt, sobald Home Assistant erreichbar ist")
+
+
+def sync_parked(page):
+    """Goes online, waits for the lookup of the parked barcode and returns whether the phone marked it unknown."""
+    page.context.set_offline(False)
+    with page.expect_response("**/api/products/off"):
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+    page.wait_for_load_state("networkidle")
+    return [x.get("unknown", False) for x in page.evaluate("JSON.parse(localStorage['nutrition_tracker.local.parked'])")]
+
+
+def test_a_parked_barcode_waits_while_open_food_facts_is_busy_or_failing(page, local, monkeypatch):
+    """BUG-018: a 429 (the add-on's Open Food Facts limit a minute) or a server error is not "not found": the
+    barcode keeps waiting and is entered with a later sync."""
+    draft = {"ean": "40084060", "name": "Vollmilch", "brand": None, "quantity": None, "package_grams": None,
+             "piece_grams": None, "portions": [], "image_url": None, "thumb_url": None, "source": "openfoodfacts",
+             **products.nutrients_of({"kcal": 64, "protein": 3.4, "carbs": 4.8, "fat": 3.5})}
+    def busy(ean):
+        raise products.Busy("Open Food Facts erlaubt nur wenige Abfragen pro Minute.")
+    monkeypatch.setattr(products, "lookup_off", busy)
+    park_barcode(page)
+    assert sync_parked(page) == [False]
+    expect(page.locator(".row.parked")).to_contain_text("Wird ergänzt, sobald Home Assistant erreichbar ist")
+    page.route("**/api/products/off", lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    assert sync_parked(page) == [False]
+    expect(page.locator(".row.parked")).to_contain_text("Wird ergänzt, sobald Home Assistant erreichbar ist")
+    page.unroute("**/api/products/off")
+    monkeypatch.setattr(products, "lookup_off", lambda ean: dict(draft))
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".row.parked")).to_have_count(0)
+    expect(page.locator(".row.entry")).to_contain_text("Vollmilch")
+
+
+def test_a_parked_barcode_open_food_facts_does_not_know_is_marked_not_found(page, local, monkeypatch):
+    monkeypatch.setattr(products, "lookup_off", lambda ean: None)
+    park_barcode(page)
+    assert sync_parked(page) == [True]
+    expect(page.locator(".row.parked")).to_contain_text("Nicht gefunden: antippen zum Anlegen")
+
+
 # --- Phase 6: sensors in Home Assistant (decision 0043) ---------------------------------------------
 
 def test_sensors_switched_on_and_off_in_the_profile(browser, base_url, monkeypatch):
