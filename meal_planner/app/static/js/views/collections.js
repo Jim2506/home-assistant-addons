@@ -4,7 +4,7 @@ import { $, ask, closeDialog, fab, menuRow, on, openDialog, registerView, render
 import { html, minutes, placeholder, recipeCount, thumb, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
-import { household, householdNow, setHousehold } from '../household.js';
+import { household, householdNow, portions, setHousehold } from '../household.js';
 import { checkImports, importEvents, runningImports } from '../imports.js';
 
 export const DEFAULT_COLLECTION = 'Unsortiert';
@@ -289,7 +289,7 @@ export const cookedText = (r) => {
 const recipeCard = (r, showCollection) => html`
   <div class="card" data-act="showRecipe" data-enter="showRecipe" data-id="${r.id}" role="button" tabindex="0">
     ${thumb(r.thumbnail, r.title)}<b>${r.title}<small>${r.rating ? html`${ratingStars(r.rating)} · ` : ''}${
-      sort === 'cooked' || sort === 'long' ? cookedText(r) : `${r.servings} Portionen · ${r.ingredients.length} Zutaten${totalMinutes(r.facts) ? ` · ${minutes(totalMinutes(r.facts))}` : ''}`}${showCollection ? ' · ' + r.collection : ''}</small></b>
+      sort === 'cooked' || sort === 'long' ? cookedText(r) : `${portions(r.servings)} · ${r.ingredients.length} Zutaten${totalMinutes(r.facts) ? ` · ${minutes(totalMinutes(r.facts))}` : ''}`}${showCollection ? ' · ' + r.collection : ''}</small></b>
   </div>`;
 
 const tile = (c) => html`

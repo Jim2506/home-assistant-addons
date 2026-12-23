@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, render, state, toast } from '../core.js';
 import { fmt, html, minutes, placeholder, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
-import { defaultServings, household } from '../household.js';
+import { defaultServings, household, portions } from '../household.js';
 import { planForm } from '../plan-form.js';
 import { ingredientProductDialog } from './products.js';
 import { checkDialog } from './check.js';
@@ -56,7 +56,7 @@ export async function showRecipe(id, servings, view = servings) {
         ${icon('people')}
         <button class="icon-btn" data-act="scaleRecipe" data-delta="-1" title="Weniger Portionen" aria-label="Weniger Portionen"
           ${shown.servings <= 1 ? html`disabled` : ''}>${icon('minus')}</button>
-        <span id="rs">${shown.servings} Portionen</span>
+        <span id="rs">${portions(shown.servings)}</span>
         <button class="icon-btn" data-act="scaleRecipe" data-delta="1" title="Mehr Portionen" aria-label="Mehr Portionen"
           ${shown.servings >= 100 ? html`disabled` : ''}>${icon('plus')}</button>
       </span>
@@ -94,7 +94,7 @@ on('showRecipe', (el) => showRecipe(+el.dataset.id, +el.dataset.servings || null
 on('scaleRecipe', (el) => {
   shown.servings = Math.min(100, Math.max(1, shown.servings + +el.dataset.delta));
   $('#ri').innerHTML = String(ingredientList(shown.r, shown.servings));
-  $('#rs').textContent = `${shown.servings} Portionen`;
+  $('#rs').textContent = portions(shown.servings);
   const cook = $('.cook-btn');
   if (cook) cook.dataset.servings = shown.servings;
   const [less, more] = el.closest('.stepper').querySelectorAll('button');

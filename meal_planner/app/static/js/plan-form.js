@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { $, choose, closeDialog, on, once, openDialog, render, segmented, state } from './core.js';
 import { SLOTS, addDays, html, iso, monday } from './format.js';
 import { icon } from './icons.js';
-import { defaultServings, householdNow, shares } from './household.js';
+import { defaultServings, householdNow, portions, shares } from './household.js';
 
 const PLAN_DAYS = 14;
 // Optional slot of a plan entry (decision 0030), the words of the tracker's meals (shared SLOTS, decision 0083).
@@ -60,7 +60,6 @@ on('planDaysChanged', () => {
 
 // What the portions do for the household (decision 0078): enough, left over or short; with meal prep what each
 // day gets of them, and a button to cook enough for every day.
-const portions = (n) => `${n} ${n === 1 ? 'Portion' : 'Portionen'}`;
 export function planHintText(cooked, days, mealPrep, persons) {
   if (!(cooked >= 1)) return { text: '' };
   if (mealPrep && days.length > 1) {

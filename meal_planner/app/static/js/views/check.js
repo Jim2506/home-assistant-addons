@@ -4,6 +4,7 @@
 import { api } from '../api.js';
 import { $, closeDialog, on, openDialog } from '../core.js';
 import { fmt, html } from '../format.js';
+import { portions } from '../household.js';
 import { icon } from '../icons.js';
 
 // Comparable form of a name, like the server's str.casefold() for German names.
@@ -21,7 +22,7 @@ export async function checkDialog({ recipe, servings, excluded = null, alsoOff =
   ctx = { save, back };
   openDialog(html`
     <h3>Was brauchst du?</h3>
-    <p class="mut">${recipe.title} · ${servings} Portionen. Was du noch da hast, abwählen: das wird nicht eingekauft.</p>
+    <p class="mut">${recipe.title} · ${portions(servings)}. Was du noch da hast, abwählen: das wird nicht eingekauft.</p>
     <div class="list check-list" id="cl">${recipe.ingredients.map((i) => {
       const name = fold(i.name);
       return html`

@@ -872,6 +872,23 @@ def test_scale_servings_in_recipe_view(open_page, client):
 
 # --- Check dialog and pantry (decision 0027) ------------------------------------------------
 
+def test_one_serving_reads_1_portion(open_page, client):
+    """Recipe list, recipe page and check dialog: "1 Portion", not "1 Portionen"."""
+    seed_recipe(client, "Linsensuppe", servings=1)
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    expect(pg.locator(".card small").first).to_contain_text("1 Portion · 3 Zutaten")
+    pg.locator(".card").click()
+    expect(pg.locator("#rs")).to_have_text("1 Portion")
+    pg.click("dialog [aria-label='Mehr Portionen']")
+    expect(pg.locator("#rs")).to_have_text("2 Portionen")
+    pg.click("dialog [aria-label='Weniger Portionen']")
+    expect(pg.locator("#rs")).to_have_text("1 Portion")
+    pg.click("dialog button >> text=Einkaufsliste")
+    expect(pg.locator("dialog p.mut").first).to_have_text(
+        "Linsensuppe · 1 Portion. Was du noch da hast, abwählen: das wird nicht eingekauft.")
+
+
 def test_untick_ingredients_and_mark_pantry_staples(open_page, client):
     seed_recipe(client, "Linsensuppe")  # Kartoffeln, Salz, Sahne
     pg = open_page()
@@ -2363,6 +2380,7 @@ def test_js_suggested_tags(js):
 def test_js_portions_for_the_household(js):
     """Decision 0078: what the plan form says about the portions, and where the planner says some are missing."""
     check_table(js, "household.js", "shares", [(4, 2, 3, [3, 1]), (3, 2, 3, [3, 0]), (7, 3, None, [3, 2, 2])])
+    check_table(js, "household.js", "portions", [(1, "1 Portion"), (2, "2 Portionen"), (0, "0 Portionen")])
     check_table(js, "plan-form.js", "planHintText", [
         (4, ["Mo"], False, 3, {"text": "3 essen mit · 1 Portion bleibt übrig"}),
         (3, ["Mo"], False, 3, {"text": "Reicht für 3."}),

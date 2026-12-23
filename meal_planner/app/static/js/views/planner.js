@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { $, closeDialog, on, once, openDialog, periodNav, registerView, render, state, toast } from '../core.js';
 import { addDays, dayShort, html, iso, monday, recipeCount, thumb } from '../format.js';
 import { eatenChip, toggleEaten } from '../eaten.js';
-import { defaultServings, household, householdNow } from '../household.js';
+import { defaultServings, household, householdNow, portions } from '../household.js';
 import { icon } from '../icons.js';
 import { checkDialog, fold } from './check.js';
 import { cookedText, ratingStars } from './collections.js';
@@ -74,9 +74,8 @@ export function missingPortions(meals, persons, today) {
   return out;
 }
 let missing = {}; // plan entry id -> portions missing that meal
-const portions = (n) => `${n} ${n === 1 ? 'Portion' : 'Portionen'}`;
 const missingChip = (p) => (missing[p.id] ? html`<button class="chip warn" data-act="missingMenu" data-id="${p.id}"
-  title="Der Haushalt isst ${householdNow()} Portionen">${icon('alert')}${portions(missing[p.id])} ${missing[p.id] === 1 ? 'fehlt' : 'fehlen'}</button>` : '');
+  title="Der Haushalt isst ${portions(householdNow())}">${icon('alert')}${portions(missing[p.id])} ${missing[p.id] === 1 ? 'fehlt' : 'fehlen'}</button>` : '');
 
 // Leftover entries (meal prep, decision 0028) aren't shopped for: their cook day is.
 const meal = (p) => (p.recipe_id == null ? freeMeal(p) : html`
