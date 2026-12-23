@@ -2123,6 +2123,21 @@ def test_older_recipes_are_tidied_from_the_ingredients_page(open_page, client, m
     expect(pg.locator("#il")).not_to_contain_text("Knoblauchzehen")
 
 
+def test_a_refused_tidy_start_shows_the_reason(open_page, client, monkeypatch):
+    from app import claude
+    seed_recipe(client, "Pesto", ingredients=[{"name": "Knoblauchzehen", "amount": 2, "unit": "Stk."}])
+    db.q("UPDATE recipes SET tidied=0")
+    monkeypatch.setattr(claude, "DAILY_LIMIT", 1)
+    claude.spend("local")  # the one action of the day is used
+    pg = open_page()
+    pg.click("nav >> text=Sammlungen")
+    more(pg, "Zutaten und Vorrat")
+    pg.click("#tidy button")
+    pg.click("#dlg .actions >> text=Jetzt")
+    expect(pg.locator("#toast")).to_contain_text("Für heute sind die 1 Anfragen an Claude aufgebraucht")
+    expect(pg.locator("#tidy")).to_contain_text("1 Rezept stammt von früher.")
+
+
 def test_possible_duplicates_are_shown_and_can_be_kept(open_page, client):
     seed_recipe(client, "Linsensuppe")
     seed_recipe(client, "Linsensuppe!", ingredients=[{"name": "Linsen", "amount": 200, "unit": "g"}])
