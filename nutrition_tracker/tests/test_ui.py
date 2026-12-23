@@ -324,6 +324,8 @@ def test_backup_and_restore(page, local, tmp_path):
     page.get_by_role("button", name="Profil").click()
     page.get_by_role("button", name="Sichern und wiederherstellen").click()
     expect(page.locator("dialog a.btn")).to_have_attribute("href", "api/backup")
+    # BUG-041: another person's file adds no entries on the same installation; the dialog says so.
+    expect(page.locator("#dlg")).to_contain_text("Einträge, die es hier schon gibt, auch bei einer anderen Person, kommen nicht noch einmal dazu.")
     upload = page.locator("dialog input[type=file]")
     upload.set_input_files(str(bad))
     expect(page.locator("#bm")).to_have_text("Die Datei ist keine Sicherung des Ernährungstagebuchs.")
