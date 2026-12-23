@@ -24,6 +24,11 @@ export const dayNav = (day) => periodNav({ ...dayWords(day), value: day, pick: '
 
 // Offline, for a day the phone never loaded (loadWeek() said no): the same notice in Übersicht and Tagebuch.
 export const notOnPhone = () => html`<p class="off">${icon('offline')}<span>Dieser Tag ist nicht auf dem Handy gespeichert. Was schon eingetragen ist, erscheint, sobald Home Assistant erreichbar ist.</span></p>`;
+// Home Assistant answered, but with an error (loadWeek() gave the Error; BUG-056).
+export const notLoadedText = (e) => `Dieser Tag konnte nicht geladen werden: ${e.message}`;
+// The notice for a day loadWeek() didn't have: offline or an error; none when it has the day.
+export const dayMissing = (have) => (have === true ? '' : have
+  ? html`<p class="off" role="alert">${icon('alert')}<span>${notLoadedText(have)}</span></p>` : notOnPhone());
 
 // Offline, a past day of weekData() that isn't on the phone: its values aren't known (not 0 kcal).
 export const unknownDay = (d) => d.day <= today() && !d.known;
