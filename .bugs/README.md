@@ -64,6 +64,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-054](BUG-054-typed-item-lost-after-server-action.md) | Essensplaner | Text typed into „Artikel hinzufügen“ is lost when a server-only list action finishes |
 | [BUG-055](BUG-055-three-flaky-ui-tests.md) | both | Three UI tests fail now and then in full runs |
 | [BUG-056](BUG-056-load-error-shown-as-not-on-phone.md) | Ernährungstagebuch | A server error while loading a week shows the offline notice „nicht auf dem Handy gespeichert“ |
+| [BUG-057](BUG-057-queue-sent-late-after-offline-reload.md) | Ernährungstagebuch | After a reload without connection, waiting changes go out up to 15 s late |
 
 ## Not a bug?
 
