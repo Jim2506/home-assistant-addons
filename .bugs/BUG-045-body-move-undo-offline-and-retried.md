@@ -48,6 +48,9 @@ return {..., "was": old[0]["value"] if old else None}
 ```
 On the repeated request `old` is the value the first request stored. Nothing tells the server it is the same change.
 
+## Decision by the user (2026-12-23)
+Queue undo + safe resend: when the phone knows the day's earlier value (the shown period), the undo is queued at once like any offline change (it survives a reload); otherwise a toast says the undo waits for the connection. The server returns the same earlier value (`was`) when an identical move is sent twice. This picks from the options in "Fix idea".
+
 ## Fix idea
 - Part 1: offline, show that the undo waits (a toast after the tap), and keep it across a reload, e.g. queue the undo as a change of its own that the flush resolves from the previous answer. Or, when the phone knows the day's value (it is in the shown period, as `withWaiting()` in `store.js` combines it), queue the undo at once and only fall back to `was` for days outside the period.
 - Part 2: make the move idempotent for `was`: the phone sends the value it believes the target day had (or the change's id) and the server returns that `was` on a repeat, or the server keeps `was` of the last change per (person, kind, day) and returns it when the same value is sent again with the same `from_day`.

@@ -35,6 +35,9 @@ run(c, "UPDATE recipe_items SET name=?, brand=?, image=?, basis=?, ...", ..., js
 ```
 `nutrition_tracker/app/nutrition.py:16-17` `recipe_out` counts an unknown value as 0 (`sum(v[k] or 0 for v in vals)`), so the recipe's basis has a number and `diary.py:102-103` (`if basis.get("kcal") is None`) lets the entry through. Only `recipes.py:65-66` (`item_rows`, on saving the recipe) refuses the item.
 
+## Decision by the user (2026-12-23)
+Refuse it: saving a product without kcal that own recipes use is refused with a message naming the recipes („„<Produkt>“ steckt in Rezepten (<Namen>). Ohne kcal lassen sie sich nicht mehr berechnen.“). Products used by no recipe may still lose their kcal. This is option 1 of "Fix idea".
+
 ## Fix idea
 Options:
 1. **Refuse** removing kcal from a product that own recipes use: `update_product` answers 400 „„<Produkt>“ steckt in Rezepten (<Namen>). Ohne kcal lassen sie sich nicht mehr berechnen.“ Simple, and keeps everything consistent; the user can still delete the product (recipes keep the items' last values, as after a delete).
