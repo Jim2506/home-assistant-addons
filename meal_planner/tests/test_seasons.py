@@ -65,7 +65,7 @@ def test_suggestions_fill_and_swap_leave_out_what_is_out_of_season(client, make_
     assert client.post(f"/api/plan/{pid}/swap", json={}).json()["id"] == asparagus  # not the soup in April
 
 
-def test_import_and_editor_keep_the_seasons(client, monkeypatch):
+def test_import_and_editor_keep_the_seasons(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: {
         "title": "Kürbissuppe", "servings": 4, "ingredients": [{"name": "Kürbis", "amount": 1, "unit": "Stk."}],
         "steps": ["Kochen"], "seasons": ["Winter", "Herbst"]})
@@ -90,7 +90,7 @@ def test_import_and_editor_keep_the_seasons(client, monkeypatch):
     assert client.get("/api/recipes").json()[0]["seasons"] == ["Sommer"]
 
 
-def test_refreshing_the_facts_keeps_chosen_seasons_and_fills_missing_ones(client, monkeypatch):
+def test_refreshing_the_facts_keeps_chosen_seasons_and_fills_missing_ones(client, monkeypatch, claude_key):
     answer = {"prep_minutes": 10, "cook_minutes": 30, "seasons": ["Winter"]}
     monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: answer)
     monkeypatch.setattr(jobs.nutrition, "fill_estimates", lambda rows: None)

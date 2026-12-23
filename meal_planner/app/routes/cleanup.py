@@ -1,6 +1,6 @@
 """Older recipes with today's rules and possible duplicates (decision 0068). Included before the recipe
 routes: GET api/recipes/duplicates would otherwise be taken for a recipe id."""
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 
 from app import claude, duplicates, state, tidy
 from app.models import BulkIn, NotDuplicateIn, TidyIn
@@ -9,9 +9,10 @@ from app.routes.imports import claude_action, person_of
 router = APIRouter()
 
 
-@router.post("/api/recipes/tidy", dependencies=[Depends(claude_action)])
-def tidy_proposal(b: TidyIn):
+@router.post("/api/recipes/tidy")
+def tidy_proposal(b: TidyIn, request: Request):
     """The editor's ingredients as the model tidies them; nothing is saved (the editor shows them to check)."""
+    claude_action(request)
     try:
         ingredients, changed = tidy.propose([i.model_dump() for i in b.ingredients])
     except Exception as e:
@@ -28,8 +29,9 @@ def tidy_status():
 @router.post("/api/tidy")
 def tidy_all(request: Request, b: BulkIn | None = None):
     status = state.tidier.status()
-    if not (status["running"] or status["batch"]):
-        claude.spend_or_429(person_of(request))  # one action for the whole run; it asked before (decision 0050)
+    if not (status["running"] or status["batch"]) and status["missing"]:
+        # one action for the whole run; it asked before (decision 0050); nothing to do costs nothing (BUG-001)
+        claude.spend_or_429(person_of(request))
     state.tidier.start(batch=bool(b and b.batch))
     return state.tidier.status()
 

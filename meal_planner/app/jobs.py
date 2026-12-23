@@ -19,7 +19,10 @@ class RecipeImportError(Exception):
 
 
 def spend_for_share():
-    """Links shared from the Companion app count as the person "share" (decision 0050)."""
+    """Links shared from the Companion app count as the person "share" (decision 0050). Without an API key
+    the listener still runs: refused before counting (BUG-001)."""
+    if not claude.available():
+        raise RecipeImportError(claude.NO_KEY)
     try:
         claude.spend("share")
     except claude.LimitReached as e:

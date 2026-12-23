@@ -12,6 +12,8 @@ The same file in both add-ons: tests/test_shared.py fails when the copies differ
 - spend(person) (spend_or_429 in a route): counts one action of a person (an import, reading photos, an estimate; it may make
   several calls) before it runs. At most PER_MINUTE a minute, and DAILY_LIMIT a day (0 = no limit),
   counted in the table claude_usage, which each add-on's SCHEMA creates (USAGE_TABLE).
+  A route calls spend_or_429 in its handler after its own checks: a request it refuses (invalid, empty, already
+  saved, unknown id, no API key) costs nothing (decision 0050, BUG-001).
 """
 import base64
 import binascii
@@ -37,6 +39,7 @@ RUNNING = 4  # calls at once
 WAIT_S = 60  # how long a call waits for a free place
 PER_MINUTE = 10  # actions per person
 DAILY_LIMIT = 50  # actions per person and day; the add-on option claude_daily_limit sets it, 0 = no limit
+NO_KEY = "Kein Anthropic-API-Key in der Add-on-Konfiguration eingetragen"
 USAGE_TABLE = "CREATE TABLE IF NOT EXISTS claude_usage(person TEXT NOT NULL, day TEXT NOT NULL, actions INTEGER NOT NULL, PRIMARY KEY(person, day))"
 
 _running = threading.BoundedSemaphore(RUNNING)
@@ -160,8 +163,11 @@ def spend(person):
 
 
 def spend_or_429(person):
-    """spend() for a request: a used-up limit answers 429 with the German message."""
+    """spend() for a request: a used-up limit answers 429 with the German message. Without an API key nothing
+    could be asked: 503 with the message, and nothing is counted."""
     from fastapi import HTTPException
+    if not available():
+        raise HTTPException(503, NO_KEY)
     try:
         spend(person)
     except LimitReached as e:
@@ -228,7 +234,7 @@ def call_tool(system, tool, content, missing, max_tokens=8000):
     """One request that should end in one call of tool; returns its input. max_tokens: room for the answer,
     sized to the task (and to the thinking of models that still think first)."""
     if not available():
-        raise RuntimeError("Kein Anthropic-API-Key in der Add-on-Konfiguration eingetragen")
+        raise RuntimeError(NO_KEY)
     purpose = PURPOSES.get(tool["name"], tool["name"])
     model = models()["simple" if purpose in SIMPLE else "main"]
     if not _running.acquire(timeout=WAIT_S):
@@ -289,7 +295,7 @@ def batch_request(key, system, tool, content, max_tokens=8000):
 def batch_call(do):
     """do(client) for a batch call, with the API's errors in German."""
     if not available():
-        raise RuntimeError("Kein Anthropic-API-Key in der Add-on-Konfiguration eingetragen")
+        raise RuntimeError(NO_KEY)
     try:
         return do(client())
     except Exception as e:

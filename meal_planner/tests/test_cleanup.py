@@ -68,7 +68,7 @@ def test_no_usable_answer_changes_nothing(monkeypatch):
 
 # --- One recipe in the editor ------------------------------------------------------------------
 
-def test_the_editor_gets_a_proposal_with_the_same_amounts(client, model):
+def test_the_editor_gets_a_proposal_with_the_same_amounts(client, model, claude_key):
     ings = [{**i, "note": None, "prep": "fein"} for i in as_dicts(GARLIC, CHEESE, ONION)]
     r = client.post("/api/recipes/tidy", json={"ingredients": ings}).json()
     assert r["changed"] == 2
@@ -77,7 +77,7 @@ def test_the_editor_gets_a_proposal_with_the_same_amounts(client, model):
     assert model == [["Knoblauchzehen", "Schmelzkäse light", "Zwiebel"]]
 
 
-def test_a_failing_model_is_a_german_error(client, monkeypatch):
+def test_a_failing_model_is_a_german_error(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "tidy_ingredients", lambda *a: (_ for _ in ()).throw(RuntimeError("Kein API-Key")))
     r = client.post("/api/recipes/tidy", json={"ingredients": as_dicts(ONION)})
     assert r.status_code == 502 and r.json()["detail"] == "Die Zutaten konnten nicht aufgeräumt werden: Kein API-Key"
@@ -153,7 +153,7 @@ def test_only_ingredients_in_the_same_place_with_the_same_amount_count_as_rename
     assert tidy.renames(old, new) == {"knoblauchzehen": "Knoblauch"}
 
 
-def test_new_recipes_follow_todays_rules_already(client, monkeypatch):
+def test_new_recipes_follow_todays_rules_already(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: {
         "title": "Import", "servings": 2, "ingredients": as_dicts(ONION), "steps": [], "warnings": []})
     monkeypatch.setattr(importer, "estimate_ingredients", lambda items: {})
@@ -164,7 +164,7 @@ def test_new_recipes_follow_todays_rules_already(client, monkeypatch):
 
 # --- All older recipes in the background ---------------------------------------------------------
 
-def test_all_older_recipes_are_tidied_in_the_background(client, make_recipe, model):
+def test_all_older_recipes_are_tidied_in_the_background(client, make_recipe, model, claude_key):
     a = make_recipe("A", ings=(GARLIC, ONION))
     b = make_recipe("B", ings=(CHEESE,))
     make_recipe("Leer")
@@ -185,7 +185,7 @@ def test_all_older_recipes_are_tidied_in_the_background(client, make_recipe, mod
     assert os.path.isfile(f"{db.DB}.before-tidy.bak")
 
 
-def test_the_bulk_run_stops_after_failures_in_a_row(client, make_recipe, monkeypatch):
+def test_the_bulk_run_stops_after_failures_in_a_row(client, make_recipe, monkeypatch, claude_key):
     calls = []
 
     def fail(ingredients, known_names=()):
@@ -201,7 +201,7 @@ def test_the_bulk_run_stops_after_failures_in_a_row(client, make_recipe, monkeyp
     assert (status["missing"], status["failed"], status["running"], status["error"]) == (5, 3, False, "Kein API-Key")
 
 
-def test_nothing_to_tidy_starts_nothing(client):
+def test_nothing_to_tidy_starts_nothing(client, claude_key):
     assert client.post("/api/tidy").json()["running"] is False
     assert not os.path.exists(f"{db.DB}.before-tidy.bak")
 
@@ -248,7 +248,7 @@ def test_a_pair_marked_as_no_duplicate_is_not_shown_again(client, make_recipe):
     assert db.q("SELECT * FROM not_duplicates") == []  # gone with the recipe
 
 
-def test_an_import_that_looks_like_a_saved_recipe_gets_a_warning(client, make_recipe, monkeypatch):
+def test_an_import_that_looks_like_a_saved_recipe_gets_a_warning(client, make_recipe, monkeypatch, claude_key):
     make_recipe("Linsensuppe", ings=(ONION,))
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: {
         "title": "Linsensuppe", "servings": 2, "ingredients": as_dicts(ONION), "steps": [], "warnings": []})

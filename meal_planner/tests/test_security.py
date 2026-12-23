@@ -220,7 +220,7 @@ def test_thumbnails_must_be_pictures(web):
     assert importer.fetch_image("http://internal:8100/api/link/products") is None
 
 
-def test_an_imported_recipe_keeps_only_a_real_picture(client, monkeypatch, tmp_path):
+def test_an_imported_recipe_keeps_only_a_real_picture(client, monkeypatch, tmp_path, claude_key):
     recipe = {"title": "Suppe", "servings": 2, "steps": [], "warnings": [], "thumbnail": "http://internal/x",
               "ingredients": [{"name": "Linsen", "amount": 200, "unit": "g", "category": "Sonstiges"}]}
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(recipe))
@@ -277,7 +277,7 @@ def test_unusable_model_answers_give_a_german_error(monkeypatch, answer):
     assert str(e.value) in ("Modell hat kein Rezept geliefert", "keine Zutaten erkannt")
 
 
-def test_an_odd_answer_does_not_break_the_shopping_list(client, monkeypatch):
+def test_an_odd_answer_does_not_break_the_shopping_list(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "extract_recipe", lambda *a, **k: dict(ODD_ANSWER))
     monkeypatch.setattr(nutrition, "fill_estimates", lambda recipes: 0)
     r = client.post("/api/recipes/import", json={"caption": "Linsensuppe"})

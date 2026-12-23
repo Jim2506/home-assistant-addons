@@ -138,7 +138,7 @@ def test_manual_recipe_create_edit_and_validation(open_page):
     expect(pg.locator(".tile", has_text="Abends")).to_contain_text("1 Rezept")
 
 
-def test_import_runs_in_the_background(open_page, monkeypatch):
+def test_import_runs_in_the_background(open_page, monkeypatch, claude_key):
     """Imports take longer than the 8 s timeout of ordinary requests (yt-dlp, thinking model):
     the dialog closes at once and a snackbar reports the result."""
     from app import importer
@@ -162,7 +162,7 @@ def test_import_runs_in_the_background(open_page, monkeypatch):
     expect(pg.locator("dialog h3")).to_have_text("Langsame Suppe")
 
 
-def test_import_of_a_saved_link_asks_first(open_page, client, monkeypatch):
+def test_import_of_a_saved_link_asks_first(open_page, client, monkeypatch, claude_key):
     from app import importer
     seen = []
     monkeypatch.setattr(importer, "import_one", lambda url, *a, **k: seen.append(url) or {
@@ -184,7 +184,7 @@ def test_import_of_a_saved_link_asks_first(open_page, client, monkeypatch):
     assert seen == ["https://instagram.com/reel/abc"]
 
 
-def test_failed_import_offers_the_dialog_again(open_page, monkeypatch):
+def test_failed_import_offers_the_dialog_again(open_page, monkeypatch, claude_key):
     from app import importer
 
     def fail(*a, **k):
@@ -244,7 +244,7 @@ def test_plan_recipe_from_collection(open_page, client):
     expect(pg.locator(".card", has_text="Linsensuppe")).to_contain_text("2 Portionen")
 
 
-def test_collection_dropdowns_offer_all_collections(open_page, client, monkeypatch):
+def test_collection_dropdowns_offer_all_collections(open_page, client, monkeypatch, claude_key):
     from app import importer
     for title, coll in [("Suppe", "Mittag"), ("Flammkuchen", "Abends")]:
         seed_recipe(client, title, coll)
@@ -1274,7 +1274,7 @@ def test_cooking_timer(open_page, client):
     expect(pg.locator("#timerctl .timer-row")).to_have_count(0)
 
 
-def test_import_from_a_photo(open_page, client, monkeypatch):
+def test_import_from_a_photo(open_page, client, monkeypatch, claude_key):
     from app import importer
     seen = {}
 
@@ -1473,7 +1473,7 @@ def test_cooking_timers_are_reported_to_the_server(open_page, client, monkeypatc
     assert cook_timers.running() == []
     cook_timers.stop_all()
 
-def test_times_and_nutrition_in_the_recipe(open_page, client, monkeypatch):
+def test_times_and_nutrition_in_the_recipe(open_page, client, monkeypatch, claude_key):
     from app import importer
     rid = seed_recipe(client, "Linsensuppe")
     monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {
@@ -1501,7 +1501,7 @@ def test_times_and_nutrition_in_the_recipe(open_page, client, monkeypatch):
     assert (stored["cook_minutes"], stored["times_estimated"], stored["nutrition_estimated"]) == (40, False, True)
 
 
-def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch):
+def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch, claude_key):
     from app import importer
     for title in ("Suppe", "Salat"):
         seed_recipe(client, title)
@@ -2106,7 +2106,7 @@ def test_js_shopping_queue_applies_to_the_cached_list(js):
 TIDY_ANSWER = {"Knoblauchzehen": {"name": "Knoblauch", "note": None, "prep": "gehackt", "category": "Obst & Gemüse"}}
 
 
-def test_the_editor_tidies_the_ingredients_for_review(open_page, client, monkeypatch):
+def test_the_editor_tidies_the_ingredients_for_review(open_page, client, monkeypatch, claude_key):
     from app import importer
     monkeypatch.setattr(importer, "tidy_ingredients", lambda ings, known=(): [TIDY_ANSWER.get(i["name"]) for i in ings])
     rid = seed_recipe(client, "Pesto", ingredients=[
@@ -2133,7 +2133,7 @@ def test_the_editor_tidies_the_ingredients_for_review(open_page, client, monkeyp
     assert client.get("/api/pantry").json() == ["Knoblauch", "Knoblauchzehen"]
 
 
-def test_older_recipes_are_tidied_from_the_ingredients_page(open_page, client, monkeypatch):
+def test_older_recipes_are_tidied_from_the_ingredients_page(open_page, client, monkeypatch, claude_key):
     from app import importer
     monkeypatch.setattr(importer, "tidy_ingredients", lambda ings, known=(): [TIDY_ANSWER.get(i["name"]) for i in ings])
     for title in ("Pesto", "Aioli"):
@@ -2151,7 +2151,7 @@ def test_older_recipes_are_tidied_from_the_ingredients_page(open_page, client, m
     expect(pg.locator("#il")).not_to_contain_text("Knoblauchzehen")
 
 
-def test_a_refused_tidy_start_shows_the_reason(open_page, client, monkeypatch):
+def test_a_refused_tidy_start_shows_the_reason(open_page, client, monkeypatch, claude_key):
     from app import claude
     seed_recipe(client, "Pesto", ingredients=[{"name": "Knoblauchzehen", "amount": 2, "unit": "Stk."}])
     db.q("UPDATE recipes SET tidied=0")

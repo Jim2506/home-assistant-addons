@@ -89,6 +89,13 @@ def isolated(tmp_path, monkeypatch, request):
 
 
 @pytest.fixture
+def claude_key(monkeypatch):
+    """A configured API key: the Claude routes refuse without one before counting (BUG-001). The calls
+    themselves stay stubbed or blocked; not autouse, so saving a recipe doesn't start category requests."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+
+
+@pytest.fixture
 def client():
     """Requests as they come through ingress (from the Supervisor's address)."""
     return TestClient(main.app, client=(link.INGRESS_IP, 50000))

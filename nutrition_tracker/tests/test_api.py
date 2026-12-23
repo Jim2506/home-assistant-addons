@@ -172,7 +172,7 @@ def test_picking_an_open_food_facts_result_saves_it_once(client, monkeypatch):
     assert calls == ["40084060"]
 
 
-def test_estimated_generic_food(client, monkeypatch):
+def test_estimated_generic_food(client, monkeypatch, claude_key):
     monkeypatch.setattr(llm, "estimate_food", lambda name: {
         "known": True, "name": "Kartoffeln, gekocht", "kcal": 72, "protein": 2, "carbs": 15, "fat": 0.1,
         "saturated_fat": None, "sugar": 0.8, "fiber": 1.7, "salt": 0, "piece_grams": 90,
@@ -184,7 +184,7 @@ def test_estimated_generic_food(client, monkeypatch):
     assert saved["source"] == "estimate"
 
 
-def test_estimate_of_something_unknown(client, monkeypatch):
+def test_estimate_of_something_unknown(client, monkeypatch, claude_key):
     monkeypatch.setattr(llm, "estimate_food", lambda name: {"known": False, "name": name})
     r = client.post("/api/products/estimate", json={"name": "Schrank"})
     assert r.status_code == 422 and "Schrank" in r.json()["detail"]
@@ -193,17 +193,17 @@ def test_estimate_of_something_unknown(client, monkeypatch):
 def test_without_api_key_the_model_is_not_called(client, monkeypatch):
     monkeypatch.setattr(llm, "call_tool", REAL_CALL_TOOL)  # conftest replaces it; ANTHROPIC_API_KEY is unset there
     r = client.post("/api/products/estimate", json={"name": "Reis"})
-    assert r.status_code == 502 and "API-Key" in r.json()["detail"]
+    assert r.status_code == 503 and "API-Key" in r.json()["detail"]  # refused before counting (BUG-001)
 
 
-def test_photos_are_read_into_a_draft(client, monkeypatch):
+def test_photos_are_read_into_a_draft(client, monkeypatch, claude_key):
     monkeypatch.setattr(llm, "read_product", lambda images: {"found": True, "name": "Skyr", "brand": "Arla", "kcal": "63",
                                                                "protein": 11, "package_grams": 450})
     d = client.post("/api/products/read", json={"images": ["eA=="]}).json()["draft"]
     assert (d["name"], d["brand"], d["kcal"], d["package_grams"], d["source"]) == ("Skyr", "Arla", 63, 450, "photo")
 
 
-def test_claude_actions_are_capped_per_person(client, ben, monkeypatch):
+def test_claude_actions_are_capped_per_person(client, ben, monkeypatch, claude_key):
     """Decision 0050: refused with 429 before Claude is asked; each person has their own budget."""
     calls = []
     monkeypatch.setattr(llm, "read_barcode", lambda image: calls.append(1) or "4006040000006")
@@ -215,6 +215,21 @@ def test_claude_actions_are_capped_per_person(client, ben, monkeypatch):
         assert r.status_code == 429 and "aufgebraucht" in r.json()["detail"], path
     assert len(calls) == 1
     assert ben.post("/api/products/barcode", json={"image": "eA=="}).status_code == 200
+
+
+def test_refused_claude_requests_dont_count(client, monkeypatch):
+    """BUG-001, decision 0050: an invalid request, or one without an API key, costs no action."""
+    monkeypatch.setattr(claude, "DAILY_LIMIT", 1)
+    for path, body in (("/api/products/read", {"images": []}), ("/api/products/barcode", {}),
+                       ("/api/products/estimate", {"name": " "})):
+        assert client.post(path, json=body).status_code == 422, path
+        r = client.post(path, json={"images": ["eA=="], "image": "eA==", "name": "Reis"})  # no key (conftest)
+        assert (r.status_code, r.json()["detail"]) == (503, claude.NO_KEY), path
+    assert claude.used_today("u-anna") == 0
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(llm, "read_barcode", lambda image: "4006040000006")
+    assert client.post("/api/products/barcode", json={"image": "eA=="}).status_code == 200
+    assert claude.used_today("u-anna") == 1
 
 
 def test_deleting_a_product_keeps_the_diary(client, make_product):

@@ -3,7 +3,7 @@ are also registered for the Essensplaner (routes/link.py)."""
 import os
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import Field, ValidationError
 
 from app import bls, claude, config, llm, products
@@ -16,8 +16,9 @@ from app.product_data import ProductIn, jpeg_of, write_product
 router = APIRouter()
 
 
-def claude_action(me: Person):
-    """Counts one Claude action of the person before the route runs (decision 0050)."""
+def claude_action(me):
+    """Counts one Claude action of the person (decision 0050). Called in the handler, not as a route
+    dependency: that would run before the body is validated (BUG-001)."""
     claude.spend_or_429(me["id"])
 
 SEARCH_SHOWN = 30
@@ -114,9 +115,10 @@ def save_bls_product(b: BlsPickIn, me: Person):
     return get_product(pid, me)
 
 
-@router.post("/api/products/read", dependencies=[Depends(claude_action)])
-def read_product_photos(b: ProductPhotosIn):
+@router.post("/api/products/read")
+def read_product_photos(b: ProductPhotosIn, me: Person):
     """Photos of the front and the nutrition table -> a draft (not saved); takes a few seconds."""
+    claude_action(me)
     try:
         d = llm.read_product(b.images)
     except Exception as e:
@@ -126,9 +128,10 @@ def read_product_photos(b: ProductPhotosIn):
     return {"draft": draft}
 
 
-@router.post("/api/products/barcode", dependencies=[Depends(claude_action)])
-def read_barcode_photo(b: BarcodePhotoIn):
+@router.post("/api/products/barcode")
+def read_barcode_photo(b: BarcodePhotoIn, me: Person):
     """Digits of a barcode on a photo, for phones whose browser can't decode barcodes itself."""
+    claude_action(me)
     try:
         code = llm.read_barcode(b.image)
     except Exception as e:
@@ -138,9 +141,10 @@ def read_barcode_photo(b: BarcodePhotoIn):
     return {"ean": code}
 
 
-@router.post("/api/products/estimate", dependencies=[Depends(claude_action)])
-def estimate_food(b: EstimateIn):
+@router.post("/api/products/estimate")
+def estimate_food(b: EstimateIn, me: Person):
     """A generic food without package ("Kartoffeln") -> a draft with values estimated by the model (not saved)."""
+    claude_action(me)
     try:
         draft = llm.food_draft(llm.estimate_food(b.name))
     except Exception as e:

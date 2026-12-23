@@ -255,7 +255,7 @@ def test_own_product_photo(client):
     assert r.status_code == 415
 
 
-def test_read_product_photos(client, monkeypatch):
+def test_read_product_photos(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "read_product", lambda images: {
         "found": True, "name": " Skyr ", "brand": "Arla", "quantity": "450 g", "package_grams": 450,
         "kcal": 63, "protein": "11", "carbs": 4, "fat": 0.2, "saturated_fat": 0.1, "sugar": 4, "fiber": None, "salt": 0.1})
@@ -266,7 +266,7 @@ def test_read_product_photos(client, monkeypatch):
     assert client.post("/api/products/read", json={"images": []}).status_code == 422
 
 
-def test_barcode_from_photo(client, monkeypatch):
+def test_barcode_from_photo(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "read_barcode", lambda image: EAN)
     assert client.post("/api/products/barcode", json={"image": "AAA"}).json() == {"ean": EAN}
     monkeypatch.setattr(importer, "read_barcode", lambda image: "123")
@@ -364,7 +364,7 @@ def test_fill_estimates_asks_once_per_name_and_unit(client, monkeypatch):
     assert json.loads(row["unit_grams"]) == {"Stk.": None}
 
 
-def test_import_fills_ingredient_values(client, monkeypatch):
+def test_import_fills_ingredient_values(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: {
         "title": "Suppe", "servings": 2, "steps": ["Kochen"], "source_url": None,
         "ingredients": [{"name": "Linsen", "amount": 200, "unit": "g", "category": "Sonstiges"}]})
@@ -373,7 +373,7 @@ def test_import_fills_ingredient_values(client, monkeypatch):
     assert client.get(f"/api/recipes/{rid}").json()["nutrition"]["kcal"] == 100
 
 
-def test_import_succeeds_when_values_fail(client, monkeypatch):
+def test_import_succeeds_when_values_fail(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: {
         "title": "Suppe", "servings": 2, "steps": [], "source_url": None,
         "ingredients": [{"name": "Linsen", "amount": 200, "unit": "g", "category": "Sonstiges"}]})
@@ -426,7 +426,7 @@ def test_a_restore_that_fails_partway_leaves_nothing_behind(client, monkeypatch)
     assert sorted(f.suffix for f in Path(config.THUMBS).glob("*.jpg")) == [".jpg", ".jpg"]
 
 
-def test_facts_status_counts_recipes_without_ingredient_values(client, monkeypatch):
+def test_facts_status_counts_recipes_without_ingredient_values(client, monkeypatch, claude_key):
     client.post("/api/recipes", json=recipe_body(("Linsen", 200, "g"), facts=SOURCE_FACTS))
     assert client.get("/api/facts").json()["missing"] == 1
     monkeypatch.setattr(importer, "estimate_ingredients", fake_estimates)
