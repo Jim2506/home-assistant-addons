@@ -60,7 +60,8 @@ def needs_planner(b: EntryIn, old):
 def entry_values(b: EntryIn, me, old, planner=None):
     """Column values of an entry. A product's values are copied when it is first entered; later changes
     of the amount scale this copy, so editing the product doesn't rewrite the diary. planner: the Essensplaner's
-    recipe, fetched before the transaction (review BE-3); asked for here only if it wasn't."""
+    recipe, fetched before the transaction (review BE-3), or its 404 when there is a fallback; asked for here only
+    if it wasn't."""
     slot = b.slot or slot_at(b.time, profile_of(me["id"]))
     source = (b.product_id, b.recipe_id, b.planner_recipe_id)
     if sum(x is not None for x in source) > 1:
@@ -80,25 +81,27 @@ def entry_values(b: EntryIn, me, old, planner=None):
     same = old and old["basis"] and (old["product_id"], old["recipe_id"], old["planner_recipe_id"]) == source
     if same:
         basis, name, brand, image = json.loads(old["basis"]), old["name"], old["brand"], old["image"]
-    elif b.planner_recipe_id is not None:
-        r = planner or planner_recipe(b.planner_recipe_id)
-        basis, name, brand, image = r["basis"], r["name"], None, r["image"]
     else:
         try:
-            if b.recipe_id is not None:
+            if isinstance(planner, HTTPException):  # the Essensplaner's refusal, asked before the transaction
+                raise planner
+            if b.planner_recipe_id is not None:
+                r = planner or planner_recipe(b.planner_recipe_id)
+                basis, name, brand, image = r["basis"], r["name"], None, r["image"]
+            elif b.recipe_id is not None:
                 r = get_recipe(b.recipe_id, me)
                 basis, name, brand, image = r["basis"], r["name"], None, r["image"]
             else:
                 p = get_product(b.product_id)
                 basis, name, brand, image = {k: p[k] for k in BASIS_KEYS}, p["name"], p["brand"], p["image"]
         except HTTPException as e:
-            # Deleted before this change arrived (entered offline, BUG-017): the values the phone sent, without
-            # the product or recipe, as entries keep them when it is deleted later.
+            # Deleted before this change arrived (entered offline, BUG-017, BUG-043): the values the phone sent,
+            # without the product or recipe, as entries keep them when it is deleted later.
             if e.status_code != 404 or b.fallback is None:
                 raise
             f = b.fallback
             basis, name, brand, image = json.loads(f.basis.stored()), f.name, f.brand, None
-            b = b.model_copy(update={"product_id": None, "recipe_id": None})
+            b = b.model_copy(update={"product_id": None, "recipe_id": None, "planner_recipe_id": None})
     if basis.get("kcal") is None:
         raise HTTPException(400, f"Für „{name}“ sind keine kcal bekannt. Bitte im Produkt ergänzen.")
     if basis.get("per_portion") and b.unit != "portion":  # its "100 g" are a portion (review NT-6)

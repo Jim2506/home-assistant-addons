@@ -27,7 +27,12 @@ def put_entry(eid: Annotated[str, Path(pattern=r"^[A-Za-z0-9-]{8,64}$")], b: Ent
     # wait for that call (review 2026-12-22 BE-3). The entry is read again inside the transaction.
     with tx() as c:
         before = own_entry(c, me, eid)
-    planner = planner_recipe(b.planner_recipe_id) if needs_planner(b, before) else None
+    try:
+        planner = planner_recipe(b.planner_recipe_id) if needs_planner(b, before) else None
+    except HTTPException as e:  # deleted in the Essensplaner meanwhile: entry_values uses the phone's values (BUG-043)
+        if e.status_code != 404 or b.fallback is None:
+            raise
+        planner = e
     with tx(immediate=True) as c:
         return diary.save_entry(c, me, eid, b, planner)
 

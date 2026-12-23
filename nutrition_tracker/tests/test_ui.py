@@ -766,6 +766,34 @@ def test_an_offline_entry_of_a_product_deleted_meanwhile_is_kept(page, local):
     assert [(e["name"], e["grams"], e["kcal"], e["product_id"]) for e in saved] == [("Haferflocken", 60, 222, None)]
 
 
+def test_an_offline_entry_of_an_essensplaner_recipe_deleted_meanwhile_is_kept(page, local, monkeypatch):
+    """BUG-043: the Essensplaner recipe is deleted there before the phone is back online: the entry is saved with
+    the values the phone has, without the link to the recipe."""
+    from test_planner import FakePlanner
+    planner = FakePlanner()
+    monkeypatch.setattr(state, "planner", planner)
+    page.reload()
+    page.get_by_role("button", name="Abend eintragen").click()
+    page.locator("#dlg").get_by_role("button", name="Rezepte", exact=True).click()
+    expect(page.locator("#ar")).to_contain_text("Lasagne")  # the phone has the Essensplaner's recipes
+    page.locator("#dlg").get_by_role("button", name="Schließen").click()
+    go_offline(page)
+    page.get_by_role("button", name="Abend eintragen").click()
+    page.locator("#dlg").get_by_role("button", name="Rezepte", exact=True).click()
+    page.locator("#ar").get_by_role("button", name="Lasagne").first.click()
+    page.locator("#fa").fill("1,5")
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    planner.recipes.clear()
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".row.entry .pending")).to_have_count(0)
+    expect(page.locator(".row.entry", has_text="Lasagne")).to_contain_text("1,5 × Portion")
+    expect(page.locator("#toast")).not_to_contain_text("Nicht gespeichert")
+    saved = local.get(f"/api/diary?day={TODAY}").json()["entries"]
+    assert [(e["name"], e["amount"], e["kcal"], e["planner_recipe_id"]) for e in saved] == [("Lasagne", 1.5, 975, None)]
+
+
 def test_an_entry_answered_with_a_server_error_is_kept_and_sent_again(page, local):
     """Review 2026-12-22 FE-1: a 500 (a locked database) is not a refusal: the entry waits and goes out later."""
     seed_product(local)
