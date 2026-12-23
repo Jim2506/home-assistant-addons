@@ -289,7 +289,7 @@ export const cookedText = (r) => {
 const recipeCard = (r, showCollection) => html`
   <div class="card" data-act="showRecipe" data-enter="showRecipe" data-id="${r.id}" role="button" tabindex="0">
     ${thumb(r.thumbnail, r.title)}<b>${r.title}<small>${r.rating ? html`${ratingStars(r.rating)} · ` : ''}${
-      sort === 'cooked' || sort === 'long' ? cookedText(r) : `${portions(r.servings)} · ${r.ingredients.length} Zutaten${totalMinutes(r.facts) ? ` · ${minutes(totalMinutes(r.facts))}` : ''}`}${showCollection ? ' · ' + r.collection : ''}</small></b>
+      sort === 'cooked' || sort === 'long' ? cookedText(r) : `${portions(r.servings)} · ${r.ingredients.length === 1 ? '1 Zutat' : `${r.ingredients.length} Zutaten`}${totalMinutes(r.facts) ? ` · ${minutes(totalMinutes(r.facts))}` : ''}`}${showCollection ? ' · ' + r.collection : ''}</small></b>
   </div>`;
 
 const tile = (c) => html`

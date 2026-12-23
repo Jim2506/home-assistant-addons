@@ -252,7 +252,7 @@ async function loadSource() {
   const present = SLOTS.filter(([slot]) => source.entries.some((e) => e.slot === slot));
   $('#cs').innerHTML = String(present.length ? html`
     <fieldset class="slot-pick"><legend>Was?</legend>
-      <label class="row toggle"><input type="radio" name="cslot" value="" checked><span>Ganzer Tag <small>${source.entries.length} Einträge, ${num(round(source.totals.kcal))} kcal</small></span></label>
+      <label class="row toggle"><input type="radio" name="cslot" value="" checked><span>Ganzer Tag <small>${source.entries.length === 1 ? '1 Eintrag' : `${source.entries.length} Einträge`}, ${num(round(source.totals.kcal))} kcal</small></span></label>
       ${present.map(([slot, label]) => html`<label class="row toggle"><input type="radio" name="cslot" value="${slot}"><span>${label}
         <small>${source.entries.filter((e) => e.slot === slot).map((e) => e.name).join(', ')}</small></span></label>`)}
     </fieldset>` : html`<p class="empty">An diesem Tag ist nichts eingetragen.</p>`);

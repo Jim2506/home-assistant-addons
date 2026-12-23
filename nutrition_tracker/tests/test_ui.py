@@ -234,6 +234,15 @@ def test_copy_a_slot_from_yesterday(page, local):
     expect(page.locator(".row.entry")).to_have_count(2)
 
 
+def test_copy_from_a_day_with_one_entry_reads_1_eintrag(page, local):
+    """BUG-040: „Ganzer Tag“ read „1 Einträge“ for a day with one entry."""
+    p = seed_product(local)
+    seed_entry(local, p["id"], day=(date.today() - timedelta(days=1)).isoformat(), time_="08:00")
+    page.reload()
+    page.get_by_role("button", name="Von einem anderen Tag kopieren").click()
+    expect(page.locator("label", has_text="Ganzer Tag")).to_contain_text("1 Eintrag,")
+
+
 def test_bulk_move_without_a_day_says_so(page, local):
     """BUG-023: a cleared „Tag“ showed nothing and sent nothing."""
     p = seed_product(local)
