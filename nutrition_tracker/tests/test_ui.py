@@ -1023,11 +1023,12 @@ def test_a_new_tab_starts_at_the_top(page):
 
 
 def test_usage_page_from_profil(page, monkeypatch):
-    """KI-Nutzung (decision 0051): a row under Profil when an API key is set; the add-on's calls with their cost."""
+    """KI-Nutzung (decision 0051): a row under Profil, also without an API key, so past costs stay visible
+    after the key is removed (BUG-033, as in the Essensplaner); the add-on's calls with their cost."""
     from types import SimpleNamespace
 
     from app import claude
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     claude.log_call("food", "claude-haiku-5-5", SimpleNamespace(input_tokens=1500, output_tokens=300), True)
     page.get_by_role("button", name="Profil").click()
     page.get_by_role("button", name="KI-Nutzung").click()
