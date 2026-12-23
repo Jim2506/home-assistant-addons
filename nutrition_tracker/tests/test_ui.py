@@ -785,6 +785,31 @@ def test_offline_overview_of_a_day_not_on_the_phone_says_so(page, local):
     expect(page.locator("#app p.off")).to_contain_text("Dieser Tag ist nicht auf dem Handy gespeichert")
     expect(page.locator(".gauge")).to_have_count(0)
     expect(page.locator("table.split")).to_have_count(0)
+    expect(page.locator(".week-sum")).to_have_count(0)  # no "Gegessen 0 kcal" for a week never loaded
+    expect(page.locator("#app")).not_to_contain_text("Deine Woche")
+
+
+def test_offline_overview_week_sums_only_when_the_whole_week_is_on_the_phone(page, local):
+    """BUG-019: offline, a week only partly on the phone gives no sums as if complete; online all as before."""
+    old = date.today() - timedelta(days=40)
+    p = seed_product(local)
+    seed_entry(local, p["id"], day=old.isoformat())
+    page.reload()
+    go_offline(page)
+    page.get_by_role("button", name="Übersicht").click()
+    expect(page.locator(".week-sum")).to_contain_text("Gegessen")  # this week is on the phone
+    first = date.today() - timedelta(days=13)  # the oldest day loaded at start
+    if first.weekday():  # its week begins with days the phone never loaded
+        pick_day(page, first.isoformat())
+        expect(page.locator(".gauge")).to_have_count(1)
+        expect(page.locator(".week-sum")).to_have_count(0)
+        expect(page.locator("table.days")).to_contain_text("–")
+        expect(page.locator("#app")).to_contain_text("Nicht alle Tage dieser Woche sind auf dem Handy gespeichert")
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    pick_day(page, old.isoformat())
+    expect(page.locator(".week-sum")).to_contain_text("Gegessen")  # online: loaded on the spot
+    expect(page.locator(".week-sum")).not_to_contain_text("0 Tage")
 
 
 def test_offline_change_of_an_entry_changed_elsewhere_is_refused(page, local):

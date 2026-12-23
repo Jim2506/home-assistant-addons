@@ -3,7 +3,7 @@
 // table per day and the week's sums. The week goal is 7 x the day goal.
 import { registerView, state } from '../core.js';
 import { html, int, today } from '../format.js';
-import { dayData, loadWeek, profile, weekData } from '../store.js';
+import { dayData, hasDay, loadWeek, profile, weekData } from '../store.js';
 import { dayNav, notOnPhone, weekStrip } from '../week.js';
 
 const MACROS = [['fat', 'Fett', 9], ['carbs', 'Kohlenhydrate', 4], ['protein', 'Eiweiß', 4]]; // kcal per gram
@@ -15,6 +15,7 @@ registerView('overview', async () => {
   const day = dayData(state.day);
   const week = weekData(state.day);
   const { totals, goals } = day;
+  const missing = week.days.filter((d) => d.day <= today() && !hasDay(d.day)).length; // offline, not loaded
   return html`
     <div class="hd"><h2>Übersicht</h2></div>
     ${dayNav(state.day)}
@@ -27,8 +28,8 @@ registerView('overview', async () => {
     </div>
     <h4>Nährwertverteilung</h4>
     <div class="panel">${split(totals)}</div>` : notOnPhone()}
-    <h4>Deine Woche</h4>
-    <div class="panel">${weekChart(week, state.day)}${weekTable(week)}</div>`;
+    ${missing && missing === week.days.filter((d) => d.day <= today()).length ? '' : html`<h4>Deine Woche</h4>
+    <div class="panel">${weekChart(week, state.day)}${weekTable(week, missing)}</div>`}`;
 });
 
 // Half circle: eaten against the goal; red when over.
@@ -80,16 +81,20 @@ function weekChart(week, day) {
     </div>`;
 }
 
-function weekTable(week) {
+const dayCell = (day) => new Date(day + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+
+// Offline, days not on the phone show '–', and the week's sums give way to a note (they'd be too low).
+function weekTable(week, missing) {
   const goal = week.goals.kcal;
   const now = today();
   const eaten = week.days.filter((d) => d.count);
   const average = eaten.length ? week.totals.kcal / eaten.length : null;
   const rows = week.days.map((d) => {
     const future = d.day > now;
+    if (!future && !hasDay(d.day)) return html`<tr class="mut"><td>${dayCell(d.day)}</td><td>–</td><td></td><td></td></tr>`;
     const diff = goal && !future ? Math.round(d.kcal - goal) : null;
     return html`<tr class="${future ? 'mut' : ''}">
-      <td>${new Date(d.day + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}</td>
+      <td>${dayCell(d.day)}</td>
       <td>${future && !d.count ? '–' : int(d.kcal)}${goal ? html`<small> / ${int(goal)}</small>` : ''}</td>
       <td class="${diff > 0 ? 'over' : ''}">${diff == null ? '' : `${diff > 0 ? '+' : diff < 0 ? '−' : ''}${int(Math.abs(diff))}`}</td>
       <td>${goal && !future ? `${pct(d.kcal, goal)} %` : ''}</td></tr>`;
@@ -99,11 +104,11 @@ function weekTable(week) {
       <tr><th>Tag</th><th>kcal</th><th>Differenz</th><th>%</th></tr>
       ${rows}
     </table>
-    <div class="week-sum">
+    ${missing ? html`<p class="mut small-print">Nicht alle Tage dieser Woche sind auf dem Handy gespeichert. Die Summen der Woche erscheinen, sobald Home Assistant erreichbar ist.</p>` : html`<div class="week-sum">
       <span>Gegessen<b>${int(week.totals.kcal)} kcal</b></span>
       ${goal ? html`<span>Wochenziel<b>${int(goal * 7)} kcal</b></span>
         <span>${goal * 7 - week.totals.kcal < 0 ? 'Zu viel' : 'Übrig'}<b class="${goal * 7 - week.totals.kcal < 0 ? 'over' : ''}">${int(Math.abs(goal * 7 - week.totals.kcal))} kcal</b></span>
         <span>Erreicht<b>${pct(week.totals.kcal, goal * 7)} %</b></span>` : ''}
       <span>Ø pro Tag<b>${int(average)} kcal</b><small>${eaten.length} ${eaten.length === 1 ? 'Tag' : 'Tage'} mit Einträgen</small></span>
-    </div>`;
+    </div>`}`;
 }
