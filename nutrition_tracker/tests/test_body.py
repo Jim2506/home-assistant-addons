@@ -72,3 +72,24 @@ def test_delete_and_privacy(client, ben):
     assert len(client.get("/api/report").json()["values"]) == 1
     client.delete(f"/api/measurements/weight/{ago(0)}")
     assert client.get("/api/report").json()["latest"] is None
+
+
+def test_move_to_another_day_is_one_change(client):
+    """BUG-015: a value moved to another day (from_day) is set there and removed from the old day together."""
+    measure(client, "weight", ago(5), 86)
+    r = client.put(f"/api/measurements/weight/{ago(3)}", json={"value": 85, "from_day": ago(5)})
+    assert r.status_code == 200, r.text
+    assert db.q("SELECT day, value FROM measurements") == [{"day": ago(3), "value": 85}]
+    measure(client, "weight", ago(3), 84)  # without from_day nothing else changes
+    client.put(f"/api/measurements/weight/{ago(3)}", json={"value": 83, "from_day": ago(3)})  # the same day: kept
+    assert db.q("SELECT day, value FROM measurements") == [{"day": ago(3), "value": 83}]
+
+
+def test_a_refused_move_keeps_the_old_day(client):
+    """BUG-015: a move whose new value is refused changes nothing, the value stays on its day."""
+    measure(client, "weight", ago(5), 86)
+    r = client.put(f"/api/measurements/weight/{ago(3)}", json={"value": 500, "from_day": ago(5)})
+    assert r.status_code == 400 and r.json()["detail"] == "Gewicht muss zwischen 20 und 400 kg liegen."
+    future = (date.today() + timedelta(days=1)).isoformat()
+    assert client.put(f"/api/measurements/weight/{future}", json={"value": 85, "from_day": ago(5)}).status_code == 400
+    assert db.q("SELECT day, value FROM measurements") == [{"day": ago(5), "value": 86}]

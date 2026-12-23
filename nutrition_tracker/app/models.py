@@ -29,7 +29,7 @@ FIELD_LABELS = {
     "format": "Format", "version": "Version", "profile": "Profil", "favorites": "Favoriten", "recipes": "Rezepte",
     "recipe_favorites": "Lieblingsrezepte", "entries": "Einträge", "measurements": "Messwerte", "id": "Nummer",
     "product": "Produkt", "recipe": "Rezept", "shared_all": "Für alle", "shared_with": "Geteilt mit",
-    "per_portion": "Pro Portion",
+    "per_portion": "Pro Portion", "from_day": "Bisheriger Tag",
 }
 
 ClockTime = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
@@ -207,6 +207,7 @@ Kind = Literal["weight", "hip", "waist"]
 
 class MeasurementIn(BaseModel):
     value: float = Field(gt=0, le=1000)
+    from_day: date | None = None  # moved from this day: its value goes in the same transaction (BUG-015)
 
 
 # --- Backup file (decision 0065) -------------------------------------------------------------------

@@ -499,6 +499,80 @@ def test_waist_on_another_day_edit_and_delete(page):
     expect(page.locator(".row.measure")).to_contain_text("90,0 cm")
 
 
+def test_a_value_out_of_range_is_refused_before_sending(page, local):
+    """BUG-015: 500 kg is refused in the dialog and in the quick entry, nothing is sent, day A keeps its value."""
+    day_a, day_b = (date.today() - timedelta(days=5)).isoformat(), (date.today() - timedelta(days=3)).isoformat()
+    local.put(f"/api/measurements/weight/{day_a}", json={"value": 86})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
+    sent = []
+    page.on("request", lambda r: sent.append(r.method) if "/api/measurements/" in r.url else None)
+    page.locator(".row.measure").click()
+    page.locator("#md").fill(day_b)
+    page.locator("#mx").fill("500")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator("#mm")).to_have_text("Gewicht muss zwischen 20 und 400 kg liegen.")
+    page.locator("#dlg").get_by_role("button", name="Abbrechen").click()
+    page.locator("#mv").fill("10")
+    page.get_by_role("button", name="Eintragen").click()
+    expect(page.locator("#qm")).to_have_text("Gewicht muss zwischen 20 und 400 kg liegen.")
+    page.wait_for_timeout(300)
+    assert sent == []
+    assert [(v["day"], v["value"]) for v in local.get("/api/report?kind=weight").json()["values"]] == [(day_a, 86)]
+
+
+def test_a_refused_move_keeps_the_old_day(page, local):
+    """BUG-015: a move is one change; when the server refuses it, the value stays on its old day."""
+    day_a, day_b = (date.today() - timedelta(days=5)).isoformat(), (date.today() - timedelta(days=3)).isoformat()
+    local.put(f"/api/measurements/weight/{day_a}", json={"value": 86})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
+    page.route("**/api/measurements/**", lambda route: route.fulfill(status=400, json={"detail": "Abgelehnt."})
+               if route.request.method == "PUT" else route.continue_())
+    page.locator(".row.measure").click()
+    page.locator("#md").fill(day_b)
+    page.locator("#mx").fill("85")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Abgelehnt.")
+    assert [(v["day"], v["value"]) for v in local.get("/api/report?kind=weight").json()["values"]] == [(day_a, 86)]
+
+
+def test_a_value_moved_offline_moves_once_online(page, local):
+    """BUG-015: the move waits in the queue as one change; the old day is shown as gone at once."""
+    day_a, day_b = (date.today() - timedelta(days=5)).isoformat(), (date.today() - timedelta(days=3)).isoformat()
+    local.put(f"/api/measurements/weight/{day_a}", json={"value": 86})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
+    go_offline(page)
+    page.locator(".row.measure").click()
+    page.locator("#md").fill(day_b)
+    page.locator("#mx").fill("85")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_have_count(1)
+    expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+    expect(page.locator(".row.measure .pending")).to_have_count(1)
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".row.measure .pending")).to_have_count(0)
+    assert [(v["day"], v["value"]) for v in local.get("/api/report?kind=weight").json()["values"]] == [(day_b, 85)]
+
+
+def test_undo_of_a_move_puts_the_value_back(page, local):
+    """BUG-015: undoing a move to an empty day moves the value back."""
+    day_a, day_b = (date.today() - timedelta(days=5)).isoformat(), (date.today() - timedelta(days=3)).isoformat()
+    local.put(f"/api/measurements/weight/{day_a}", json={"value": 86})
+    page.get_by_role("button", name="Bericht").click()
+    page.locator(".row.measure").click()
+    page.locator("#md").fill(day_b)
+    page.locator("#mx").fill("85")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
+    page.wait_for_load_state("networkidle")
+    assert [(v["day"], v["value"]) for v in local.get("/api/report?kind=weight").json()["values"]] == [(day_a, 86)]
+
+
 # --- Phase 4: offline (decision 0041) ---------------------------------------------------------------
 
 def pick_day(page, day):
