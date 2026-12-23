@@ -9,7 +9,13 @@ Fix them with the `/bugfix` skill (`.claude/skills/bugfix/SKILL.md`): one branch
 
 ## Open
 
-None. New bugs go into a severity table here (High, Medium, Low).
+New bugs go into a severity table here (High, Medium, Low).
+
+### Medium
+
+| Bug | Add-on | Title |
+|---|---|---|
+| [BUG-035](BUG-035-days-older-than-62-days-show-empty.md) | Ernährungstagebuch | Days older than 62 days show empty in the Tagebuch and the Übersicht, even online |
 
 ## Not a bug?
 
