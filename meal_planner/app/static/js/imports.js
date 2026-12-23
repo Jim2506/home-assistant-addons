@@ -4,7 +4,7 @@
 // (another phone, a link shared to HA) count in the banner too (decision 0030).
 import { api } from './api.js';
 
-const KEY = 'importJobs'; // ids of this device's running imports; survives a reload
+const KEY = 'importJobs'; // ids of this device's running imports; survive a reload and closing the app (0090)
 const POLL_MS = 3000;
 export const importEvents = new EventTarget();
 let running = []; // all running jobs, as last seen
@@ -12,14 +12,14 @@ let timer = null;
 
 const mine = () => {
   try {
-    return JSON.parse(sessionStorage.getItem(KEY)) || [];
+    return JSON.parse(localStorage.getItem(KEY)) || [];
   } catch {
     return [];
   }
 };
 const remember = (ids) => {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify(ids));
+    localStorage.setItem(KEY, JSON.stringify(ids));
   } catch { /* private mode: not kept across a reload */ }
 };
 const emit = (type, job) => importEvents.dispatchEvent(new CustomEvent(type, { detail: job }));
@@ -67,5 +67,5 @@ export function checkImports() {
   if (!timer) poll();
 }
 
-// At start: imports started before a reload are still announced.
+// At start: imports started before a reload or before the app was closed are still announced.
 export const resumeImports = () => { if (mine().length) schedule(); };
