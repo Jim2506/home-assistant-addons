@@ -1610,6 +1610,16 @@ def test_plan_entry_needs_recipe_or_text(client, make_recipe, body, status):
     assert client.post("/api/plan", json={"day": TODAY.isoformat(), **body}).status_code == status
 
 
+def test_plan_entry_without_recipe_cannot_be_a_leftover(client, make_recipe):
+    """A title with leftover_of is refused, not saved without the link (BUG-042)."""
+    rid = make_recipe("Curry", ings=[ONION])
+    days = [TODAY.isoformat(), (TODAY + timedelta(days=1)).isoformat()]
+    cook = client.post("/api/plan", json={"days": days, "recipe_id": rid, "servings": 4, "meal_prep": True}).json()["ids"][0]
+    r = client.post("/api/plan", json={"day": (TODAY + timedelta(days=2)).isoformat(), "title": "Reste", "leftover_of": cook})
+    assert r.status_code == 400 and "ohne Rezept" in r.json()["detail"]
+    assert [p["title"] for p in client.get(f"/api/plan?start={TODAY.isoformat()}&days=3").json()] == ["Curry", "Curry"]
+
+
 def test_plan_entry_without_recipe_is_not_shopped(client, make_recipe):
     pid = client.post("/api/plan", json={"day": TODAY.isoformat(), "title": "Pizza bestellen"}).json()["id"]
     r = client.post("/api/shopping/recipes", json={"plan_id": pid})
