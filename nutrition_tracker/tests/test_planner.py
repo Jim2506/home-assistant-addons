@@ -156,6 +156,25 @@ def test_an_essensplaner_recipe_only_by_portions(client, planner, unit, portion)
     assert r.status_code == 400 and r.json()["detail"] == "Ein Rezept aus dem Essensplaner wird in Portionen eingetragen."
 
 
+def test_an_essensplaner_recipe_deleted_meanwhile_is_saved_with_the_phones_values(client, planner, monkeypatch):
+    """BUG-043: entered offline, deleted in the Essensplaner before the sync: the values the phone showed, without
+    the link. Without them it is refused as before; with the Essensplaner down the change still waits (502)."""
+    lasagne = client.get("/api/planner/recipes/7").json()
+    fallback = {"name": lasagne["name"], "brand": None, "basis": lasagne["basis"]}
+    body = {"day": TODAY, "time": "19:00", "planner_recipe_id": 7, "amount": 1.5, "unit": "portion", "portion": "Portion"}
+    planner.recipes.clear()
+    r = client.put(f"/api/entries/{new_id()}", json=body)
+    assert (r.status_code, r.json()["detail"]) == (404, "Rezept nicht gefunden")
+    e = client.put(f"/api/entries/{new_id()}", json={**body, "fallback": fallback}).json()
+    assert (e["planner_recipe_id"], e["name"], e["kcal"], e["protein"], e["grams"]) == (None, "Lasagne", 975, 48, None)
+    assert e["basis"]["per_portion"] is True
+    def down(*a, **k):
+        raise link.Unavailable()
+    monkeypatch.setattr(planner, "call", down)
+    r = client.put(f"/api/entries/{new_id()}", json={**body, "fallback": fallback})
+    assert (r.status_code, r.json()["detail"]) == (502, "Der Essensplaner ist gerade nicht erreichbar.")
+
+
 # Broken recipes of the Essensplaner (review ARCH-4, TEST-3): left out of the list, refused alone, repaired when usable.
 BROKEN = [None, "x", 5, [], {"title": "ohne id"}, {"id": "9", "title": "id als Text"}, {"id": 10, "title": None},
           {"id": True, "title": "bool"}, {"id": 11, "title": "  "}]

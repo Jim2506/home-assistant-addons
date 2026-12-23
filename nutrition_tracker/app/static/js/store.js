@@ -301,15 +301,15 @@ const serverEntry = (id) => Object.values(get('entries', {})).flat().find((e) =>
 
 // A change of an entry says which state it was made from ("updated" of the server's copy when it is
 // sent), so the server refuses it if the entry was changed on another device meanwhile (decision 0045).
-// An entry of a product or recipe also carries the values the phone shows, which the server keeps if
-// that was deleted before the change arrived (BUG-017).
+// An entry of a product or recipe (own or the Essensplaner's) also carries the values the phone shows, which
+// the server keeps if that was deleted before the change arrived (BUG-017, BUG-043).
 function bodyOf(op) {
   const req = op.req;
   const m = req.method === 'PUT' && /^entries\/([^/]+)$/.exec(req.path);
   if (!m) return req.body;
   const was = serverEntry(m[1]);
   const shown = (op.effects || []).find((x) => x.set?.id === m[1])?.set;
-  const fallback = (req.body.product_id != null || req.body.recipe_id != null) && shown?.basis
+  const fallback = (req.body.product_id != null || req.body.recipe_id != null || req.body.planner_recipe_id != null) && shown?.basis
     ? { name: shown.name, brand: shown.brand ?? null, basis: { ...shown.basis, per_portion: !!shown.basis.per_portion } } : null;
   return { ...req.body, ...(was?.updated && { base: was.updated }), ...(fallback && { fallback }) };
 }
