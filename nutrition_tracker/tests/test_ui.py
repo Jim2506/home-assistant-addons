@@ -120,6 +120,33 @@ def test_portions_in_the_amount_form(page, local):
 
 
 
+def test_a_product_without_kcal_is_not_entered_until_completed(page, local):
+    """BUG-020: the amount form says the kcal are missing and sends nothing; „Produkt bearbeiten“ completes it."""
+    seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None)
+    page.reload()
+    sent = []
+    page.on("request", lambda r: sent.append(r.method) if "/api/entries/" in r.url else None)
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("brot")
+    page.locator("#ar").get_by_role("button", name="Brot").first.click()
+    page.locator("#fa").fill("50")
+    expect(page.locator("#fm")).to_have_text("Für „Brot“ sind keine kcal bekannt. Bitte im Produkt ergänzen.")
+    expect(page.get_by_role("button", name="Eintragen", exact=True)).to_be_disabled()
+    page.locator("#fa").press("Enter")
+    page.wait_for_timeout(300)
+    assert sent == []
+    page.get_by_role("button", name="Produkt bearbeiten").click()
+    page.locator("#pv-kcal").fill("250")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    page.locator("#fa").fill("50")
+    page.locator("#fa").dispatch_event("input")
+    expect(page.locator("#fv")).to_contain_text("125 kcal")
+    expect(page.locator("#fm")).to_have_text("")
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".row.entry")).to_contain_text("Brot")
+    expect(page.locator(".summary")).to_contain_text("125 kcal gegessen")
+
+
 def test_the_add_button_leaves_while_scrolling_down(page, local):
     """It would cover the kcal at the end of a row (review UX-7); scrolling up brings it back."""
     product = seed_product(local)
