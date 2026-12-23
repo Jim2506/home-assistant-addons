@@ -1,6 +1,7 @@
 """Share listener tests: mobile_app.share events → import → HA notification, with a fake WebSocket."""
 import asyncio
 import json
+import time
 from contextlib import asynccontextmanager
 
 import pytest
@@ -215,6 +216,7 @@ def test_listener_starts_only_inside_ha(monkeypatch):
 
     monkeypatch.setattr(share, "ShareListener", FakeListener)
     monkeypatch.setattr(ha_sensors, "PlanSensors", FakeSensors)
+    monkeypatch.setattr(ha_sensors, "remove_once", lambda token: started.append(("removed", token)))
     monkeypatch.setattr(updater, "keep_ytdlp_current", fake_update)
     monkeypatch.setattr(config, "OPTS", {})
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
@@ -230,4 +232,8 @@ def test_listener_starts_only_inside_ha(monkeypatch):
     monkeypatch.setattr(config, "OPTS", {"update_ytdlp": False, "plan_sensors": False})
     with TestClient(main.app):
         pass
-    assert started == [("tok", state.import_jobs.run_shared)]
+    for _ in range(100):  # removed in a thread
+        if len(started) == 2:
+            break
+        time.sleep(0.01)
+    assert started == [("tok", state.import_jobs.run_shared), ("removed", "tok")]  # BUG-003: no stale sensors

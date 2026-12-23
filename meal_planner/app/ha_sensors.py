@@ -12,18 +12,23 @@ decision 0055): renamable, kept across HA's restarts. Without it they are set th
 (POST /api/states/...); such states are not stored by HA across its own restarts, so every CHECK_S the
 loop asks HA whether they are still there and publishes them again if not (decision 0046). Published
 also after every change in the planner, when the day changes and every PUBLISH_S.
+
+With the option plan_sensors off, remove_once() deletes both (an empty retained config removes the MQTT
+entity) once, so automations don't read a stale plan; remembered in settings until the option is on again.
 """
 import contextlib
 import logging
 from datetime import date, timedelta
 
 from app import ha_states
+from app.db import q
 
 PUBLISH_S, CHECK_S = ha_states.PUBLISH_S, ha_states.CHECK_S
 STATE_MAX = 255  # HA limit for a state
 DAYS = (("heute", 0), ("morgen", 1))
 DEVICE = {"identifiers": ["essensplaner"], "name": "Essensplaner", "model": "Home Assistant add-on"}
 log = logging.getLogger("meal_planner.sensors")
+REMOVED_KEY = "plan_sensors_removed"  # settings: the sensors were removed after switching them off
 
 
 def sensor_state(meals):
@@ -64,3 +69,25 @@ class PlanSensors(ha_states.Publisher):
                 self.post(f"sensor.essensplaner_{key}", {"state": state, "attributes": {
                     **attributes, "date": day.isoformat(), "friendly_name": f"Essensplaner {key}",
                     "icon": "mdi:silverware-fork-knife"}, "name": key.capitalize(), "device": DEVICE})
+
+
+def remove_once(token, states=None):
+    """plan_sensors off: removes both sensors from HA, unless already done since they were last on. A failure
+    (HA not reachable) is logged and tried again at the next start. states: ha_states.States (tests)."""
+    if q("SELECT 1 FROM settings WHERE key=?", REMOVED_KEY):
+        return
+    try:
+        states = states or ha_states.States(token, "essensplaner")
+        with states.batch():
+            for key, _ in DAYS:
+                states.delete(f"sensor.essensplaner_{key}")
+    except Exception:
+        log.exception("removing the plan sensors failed")
+        return
+    q("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", REMOVED_KEY, "1")
+    log.info("plan sensors removed (option plan_sensors off)")
+
+
+def switched_on():
+    """The sensors are published again: switching off later removes them again."""
+    q("DELETE FROM settings WHERE key=?", REMOVED_KEY)

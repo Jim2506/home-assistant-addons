@@ -33,6 +33,7 @@ mimetypes.add_type("text/css", ".css")
 async def lifespan(_app):
     """Creates the thumbnail folder and opens (migrates) the database. Inside HA (Supervisor token present)
     also: import links shared to HA from the Companion app, keep yt-dlp current (unless switched off),
+    publish the plan sensors (or remove them when switched off),
     sync with an HA to-do list (if configured) and move the own products to the Ernährungstagebuch."""
     os.makedirs(config.THUMBS, exist_ok=True)
     init_db()
@@ -43,8 +44,11 @@ async def lifespan(_app):
         tasks.append(asyncio.create_task(share.ShareListener(token, state.import_jobs.run_shared, connect).run()))
         threading.Thread(target=tracker_bridge.move_at_startup, daemon=True).start()
         if config.OPTS.get("plan_sensors", True):
+            ha_sensors.switched_on()
             state.sensors = ha_sensors.PlanSensors(token, plan_of_day)
             tasks.append(asyncio.create_task(state.sensors.run()))
+        else:  # no stale plan left in HA (BUG-003)
+            threading.Thread(target=ha_sensors.remove_once, args=(token,), daemon=True).start()
         if config.OPTS.get("update_ytdlp", True):
             tasks.append(asyncio.create_task(updater.keep_ytdlp_current()))
         if entity := (config.OPTS.get("todo_entity") or "").strip():
