@@ -1,6 +1,6 @@
 # 0043: Tracker phase 6: sensors per person, reminder blueprint
 
-- **Status:** accepted
+- **Status:** accepted; the gap after an HA restart superseded by [0046](0046-ha-fit.md) (back within a minute), the daily sums' `state_class` by [0054](0054-log-level-addon-config-statistics.md) (`total` with `last_reset`), the plain states by [0055](0055-sensors-as-mqtt-entities.md) (MQTT entities with Mosquitto)
 - **Date:** 2026-12-20
 - **Context of:** [0031](0031-plan-sensors.md) (the Essensplaner's plan sensors), [0032](0032-timers-to-taste-blueprints.md) (blueprints), phase 6 of [nutrition-tracking.md](../nutrition-tracking.md)
 
