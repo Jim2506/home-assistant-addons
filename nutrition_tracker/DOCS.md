@@ -95,7 +95,7 @@ Das Ernährungstagebuch merkt sich auf dem Handy deine letzten zwei Wochen, die 
 - **Eintragen, ändern, verschieben, kopieren, löschen** funktionieren wie sonst. Oben steht „Offline“ und wie viele Änderungen warten; noch nicht übertragene Einträge haben eine kleine Uhr. Sobald Home Assistant wieder erreichbar ist, wird alles übertragen. Wurde ein Produkt oder Rezept inzwischen auf einem anderen Gerät gelöscht, bleibt der Eintrag mit den Werten vom Handy erhalten, wie bei gelöschten Produkten.
 - **Suche** findet dann nur, was schon auf dem Handy ist (eigene Produkte und Rezepte).
 - **Strichcode:** Ist das Produkt schon bekannt, geht es normal weiter. Sonst merkt sich die App den Strichcode mit der Menge als „Unbekanntes Produkt“ und trägt es mit Verbindung über Open Food Facts ein. Kennt Open Food Facts es nicht, antippen und mit Fotos oder von Hand anlegen.
-- **Gewicht und Maße** lassen sich offline eintragen; der Bericht zeigt sie, sobald sie übertragen sind.
+- **Gewicht und Maße** lassen sich offline eintragen, ändern und löschen; der Bericht zeigt sie gleich, mit einer kleinen Uhr und „Noch nicht übertragen“, bis sie übertragen sind.
 - **Nur mit Verbindung:** Suche im Bundeslebensmittelschlüssel und bei Open Food Facts, Schätzen, Fotos auslesen, Produkte und Rezepte anlegen oder ändern, Teilen, Favoriten und das Profil.
 
 Die App selbst lässt sich nur mit Verbindung zu Home Assistant öffnen; offline weiter geht es, solange sie offen ist. Was noch nicht übertragen ist, bleibt auch nach dem Schließen auf dem Handy und wird beim nächsten Öffnen gesendet.
