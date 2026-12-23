@@ -25,6 +25,9 @@ const valueOn = (day) => (current.latest?.day === day ? current.latest.value : c
 ```
 `current` (`report.js:22`) is `GET api/report?days=…`, whose `values` hold only days since `since` (`routes/body.py:51-58`), plus `latest`. For a day outside the period `valueOn` returns `null`, so `saveMeasure` (`report.js:144`, `const before = valueOn(day);`) stores `null`, and undo calls `restore(kind, day, null)` (`report.js:137`), which sends `DELETE`. The date field (`report.js:169`) allows any past day.
 
+## Decision by the user (2026-12-23)
+`PUT api/measurements/{kind}/{day}` answers the value it replaced (`was`); the undo restores that value. No warning before overwriting. This overrides the options in "Fix idea".
+
 ## Fix idea
 - Know the previous value of any day: either have `PUT api/measurements/{kind}/{day}` return the value it replaced (`{"…", "was": 85}`) and build the undo from the answer, or let the client fetch `GET api/measurements/{kind}/{day}` (new) before saving when the day is outside the period. With the offline queue, the server answer is the reliable source; an "undo" endpoint that restores `was` keeps it working offline-first.
 - Alternatively warn before overwriting an existing value (NT-BODY-011 notes there is no warning).

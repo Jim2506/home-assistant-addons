@@ -19,6 +19,9 @@ The source day can't be the target day (the dialog is titled „von einem andere
 ## Cause
 `nutrition_tracker/app/static/js/views/diary.js:220` — `<input id="cd" type="date" value="${shiftDay(state.day, -1)}" …>` with no restriction; `loadSource` (`diary.js:229-248`) enables `#cgo` for any day with entries, and `copyRun` (`diary.js:251-253`) copies `source.entries` to `state.day`. The server copies whatever it gets (`diary.py` bulk `copy`).
 
+## Decision by the user (2026-12-23)
+Refuse the same day: choosing the shown day as the source shows a short note and keeps „Kopieren“ disabled. This overrides the options in "Fix idea".
+
 ## Fix idea
 - In `loadSource`, if `day === state.day`, show a short note in `#cs` and keep `#cgo` disabled.
 - Tests: `nutrition_tracker/tests/test_ui.py` — choosing the shown day disables „Kopieren“.

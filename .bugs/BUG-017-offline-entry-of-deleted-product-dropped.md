@@ -21,6 +21,9 @@ The entry is stored with the values the phone computed (like an entry whose prod
 - `nutrition_tracker/app/diary.py:89-91` — for a new entry (no `old`), `entry_values` loads the product: `p = get_product(b.product_id)`; `nutrition_tracker/app/catalog.py:52-55` raises `HTTPException(404, "Produkt nicht gefunden")`. For an existing entry, `routes/products.py:182` already set its `product_id` to NULL, so `same` (`diary.py:80`) is false and the product is loaded again → 404.
 - `nutrition_tracker/app/static/js/store.js:324-329` — 404 is in `REFUSED` (`shared/app/static/js/api.js:18`), so `flush()` drops the change: `rejectedFn(op, e)`; the effect (the entry shown on the phone) vanishes.
 
+## Decision by the user (2026-12-23)
+Server fallback values: the entry carries the values the phone has (name, brand, basis); when the product or recipe is gone, the server stores the entry with those values and `product_id = None`, like entries of deleted products today. This overrides the options in "Fix idea".
+
 ## Fix idea
 - Server: let `EntryIn` carry an optional fallback (`name`, `brand`, `basis` as the phone has it; the phone already builds it in `entryOf`, `store.js:258-272`). When the product or recipe is gone, `entry_values` uses the fallback like the "copy of values" path for deleted products (`diary.py:69-71`), with `product_id=None`. Validate the fallback basis (ranges as `BasisIn`/backup models).
 - Or client: on a 404 for `PUT entries/{id}` with a `product_id`, re-queue it once as a quick entry with the values from the effect (`name`, `kcal`, macros), and tell the user „… ohne Produkt gespeichert“.

@@ -25,6 +25,9 @@ send(kind, day, 'PUT', { value });
 ```
 The client only checks `value > 0` (`report.js:187`, `if (!day || !(value > 0)) …`); the range is checked only on the server, `nutrition_tracker/app/routes/body.py:28-31` (`MEASURE_RANGE`, 400 „… muss zwischen … liegen.“). `store.js` `flush()` (`static/js/store.js:306-340`) sends the DELETE (200), then the PUT gets 400, which `refused()` treats as final: the change is dropped and `rejectedFn` runs (`static/js/app.js:44`, `toast(\`Nicht gespeichert: ${e.message}\`, { ms: 8000 })`). `toast()` in `shared/app/static/js/ui.js:155-165` has a single element and replaces the undo toast.
 
+## Decision by the user (2026-12-23)
+Range check on the phone before anything is queued, plus a move endpoint: the move is one server call (PUT on the new day with `from_day`, done in one transaction), so it is all or nothing, also through the offline queue. This overrides the options in "Fix idea".
+
 ## Fix idea
 - Check the range on the phone before queuing anything: move `MEASURE_RANGE` to the client (e.g. as the 4th/5th element of the `kindOf` tuples in `report.js`) and show „Gewicht muss zwischen 20 und 400 kg liegen.“ in `#mm` / `#qm`, for both `saveMeasureDialog` and `saveToday`.
 - Make the move order safe: send the PUT on the new day first and the DELETE of the old day only after (the queue is sent in order, and a refused PUT should drop the following DELETE). Simplest: a server endpoint or body field for a move (`PUT api/measurements/{kind}/{day}` with `from_day`, done in one transaction), so it is all or nothing.

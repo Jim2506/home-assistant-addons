@@ -39,7 +39,7 @@ Some bugs can't be fixed without the user:
 - the "Fix idea" offers options that differ in what the user sees (a new endpoint or only a client check, refuse or allow, a new notice, a change to behaviour fixed by a decision record);
 - the fix would contradict an accepted decision in `.docs/decisions/`.
 
-Ask these **before** starting any agent, with `AskUserQuestion` (at most 4 questions a call, so several calls if needed). Use the bug file's recommended fix as the first, recommended option. A bug the user parks or rejects is skipped; note the answer for the bug file in step 6. Bugs without open questions need no confirmation: the user asked to fix them.
+A bug file with a section `## Decision by the user` is already decided: pass that section on and don't ask again. Ask the rest **before** starting any agent, with `AskUserQuestion` (at most 4 questions a call, so several calls if needed). Use the bug file's recommended fix as the first, recommended option. Write each answer into its bug file as `## Decision by the user (<date>)` before the "Fix idea" and commit the bug files, so a later run doesn't ask again. A bug the user parks or rejects is skipped. Bugs without open questions need no confirmation: the user asked to fix them.
 
 ## 3. Waves
 

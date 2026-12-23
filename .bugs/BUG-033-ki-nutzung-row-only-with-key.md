@@ -23,6 +23,9 @@ ${p.llm ? menuRow({ attrs: html`data-act="tab" data-tab="usage"`, ic: 'usage', l
 
 `p.llm` is `llm.available()` (`nutrition_tracker/app/profiles.py:27`), i.e. false without `anthropic_api_key`. A user who removes the key can no longer open the log of the calls made before. The Essensplaner shows its „KI-Nutzung und Kosten“ row always (`meal_planner/app/static/js/views/collections.js:76`), so the two apps differ here (CLAUDE.md: what both apps do should look and work the same).
 
+## Decision by the user (2026-12-23)
+Show the row „KI-Nutzung und Kosten“ always, as the Essensplaner does, so past costs stay visible after the key is removed. DOCS.md stays as it is. This overrides the options in "Fix idea".
+
 ## Fix idea
 Minimal: change the doc. Proposed sentence:
 

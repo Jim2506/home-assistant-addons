@@ -25,6 +25,9 @@ protein: float | None = Field(None, ge=0, le=2000)
 - `nutrition_tracker/app/static/js/views/profile.js:112-125` sends the numbers as typed (only NaN is checked) and shows the server's message (`e.message`) in `#pm`. The generic validation text comes from `validation.py` with the label „Ziele“ + field.
 - The UI treats a falsy goal as "no goal" (`overview.js:36,52-53`), so a macro 0 is effectively null.
 
+## Decision by the user (2026-12-23)
+0 means "no goal" for every goal (kcal and macros), on the phone and on the server, so sensors and the report agree. This overrides the options in "Fix idea".
+
 ## Fix idea
 - In `saveProfile`, map 0 to `null` for all goals (`value(...) || null`), so 0 = no goal everywhere; or keep `gt=0` and show a hint/placeholder „leer = kein Ziel“. Consider storing macro 0 as null on the server too (`GoalsIn` validator), so sensors and the report see the same.
 - Tests: `nutrition_tracker/tests/test_api.py` (goal 0 handling as decided); `nutrition_tracker/tests/test_ui.py` (kcal 0 saves as no goal, or shows the hint).
