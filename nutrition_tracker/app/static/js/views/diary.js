@@ -7,7 +7,7 @@ import { $, closeDialog, fab, on, openDialog, registerView, render, state, toast
 import { SLOTS, dayLabel, html, int, newId, num, round, slotName } from '../format.js';
 import { icon } from '../icons.js';
 import { change, dayData, enterParked, isOnline, loadWeek, park, parked, profile, unpark, weekData } from '../store.js';
-import { dayNav, shiftDay, weekStrip } from '../week.js';
+import { dayNav, notOnPhone, shiftDay, weekStrip } from '../week.js';
 import { addDialog } from './add.js';
 import { amountText, editEntry } from './entry-form.js';
 import { productThumb, unknownProduct } from './products.js';
@@ -38,7 +38,7 @@ registerView('diary', async () => {
     </div>
     ${dayNav(state.day)}
     ${weekStrip(week, state.day)}
-    ${have ? '' : html`<p class="off">${icon('offline')}<span>Dieser Tag ist nicht auf dem Handy gespeichert. Was schon eingetragen ist, erscheint, sobald Home Assistant erreichbar ist.</span></p>`}
+    ${have ? '' : notOnPhone()}
     <div class="panel summary">
       <div class="kcal-line"><span><b>${int(totals.kcal)}</b> kcal gegessen${goals.kcal ? html` <small>von ${int(goals.kcal)}</small>` : ''}</span>
         ${left == null ? html`<button class="link" data-act="tab" data-tab="profile">Ziel festlegen</button>`
