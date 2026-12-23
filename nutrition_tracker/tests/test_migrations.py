@@ -129,3 +129,69 @@ def test_new_and_corrected_general_foods_reach_an_installation_but_not_what_it_c
     assert (kcal["Banane"], kcal["Birne"], "Kiwi" in kcal, kcal["Testfrucht"]) == (80, 60, False, kcal["Apfel"])
     with db.tx() as c:
         assert catalog.sync_foods(c) == (0, 0)  # nothing new at the next start
+
+
+def a_database_as_0_13_0_left_it(path):
+    """BUG-063: 0.12.0 and 0.13.0 had "products: general foods" (catalog.seed_foods) as step 6: user_version 6,
+    no products.bls_code, no foods_shipped, the general foods of foods.json then as products (source "generic",
+    no EAN; their names and values were today's)."""
+    c = sqlite3.connect(path)
+    for stmt in schema.SCHEMA:
+        if "foods_shipped" not in stmt:
+            c.execute(stmt)
+    for column in ("recipe_id INTEGER", "planner_recipe_id INTEGER", "plan_id INTEGER"):
+        c.execute(f"ALTER TABLE entries ADD COLUMN {column}")
+    schema.one_entry_per_plan(c)
+    db.autoincrement(c, "products")
+    db.autoincrement(c, "recipes")
+    c.execute("ALTER TABLE recipes ADD COLUMN image TEXT")
+    c.execute("INSERT INTO products(name,kcal,source) VALUES('Apfelmus',80,'manual')")  # the household's own
+    for food in json.loads(Path(catalog.FOODS).read_text(encoding="utf-8")):
+        c.execute("INSERT INTO products(name,piece_grams,kcal,protein,carbs,fat,saturated_fat,sugar,fiber,salt,portions,source,created) "
+                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,'generic','2026-12-20')",
+                  (food["name"], food["piece_grams"], *(food[k] for k in ("kcal", "protein", "carbs", "fat", "saturated_fat",
+                                                                          "sugar", "fiber", "salt")),
+                   json.dumps(food["portions"], ensure_ascii=False)))
+    c.execute("UPDATE products SET kcal=128 WHERE name='Kidneybohnen (Dose)'")  # seeded by 0.12.0, before the erratum
+    c.execute("UPDATE products SET kcal=60 WHERE name='Birne'")  # edited by the household
+    c.execute("DELETE FROM products WHERE name='Kiwi'")  # deleted by the household
+    c.execute("UPDATE products SET name='Äpfel' WHERE name='Apfel'")  # renamed by the household
+    c.execute("INSERT INTO entries(id,person_id,day,time,slot,product_id,name,kcal) "
+              "SELECT 'e1','u-anna','2026-12-21','08:00','morning',id,name,52 FROM products WHERE name='Banane'")
+    c.execute("PRAGMA user_version=6")
+    c.commit()
+    c.close()
+
+
+def test_an_installation_of_0_13_0_starts_and_its_general_foods_are_linked(tmp_path, monkeypatch):
+    """BUG-063: the start failed with "no such column: bls_code". Now the column is added, no general food comes
+    twice (nor back after the household deleted or renamed it), and the seeded ones follow corrections of
+    foods.json unless the household edited them."""
+    path = tmp_path / "old.db"
+    monkeypatch.setattr(db, "DB", str(path))
+    a_database_as_0_13_0_left_it(path)
+    schema.init_db()
+    assert db.q("PRAGMA user_version")[0]["user_version"] == len(schema.MIGRATIONS)
+    rows = db.q("SELECT id, name, kcal, bls_code, source FROM products")
+    names = [r["name"] for r in rows]
+    assert len(names) == len(set(names)) == 168  # 168 foods + the own one - Kiwi; Apfel stays Äpfel
+    assert "Kiwi" not in names and "Apfel" not in names
+    product = {r["name"]: r for r in rows}
+    assert (product["Kidneybohnen (Dose)"]["kcal"], product["Birne"]["kcal"]) == (125, 60)
+    assert (product["Banane"]["bls_code"], product["Apfelmus"]["bls_code"]) == ("F503100", None)
+    shipped = {r["key"]: r["product_id"] for r in db.q("SELECT key, product_id FROM foods_shipped")}
+    assert len(shipped) == 168
+    assert (shipped["F503100"], shipped["F110100"]) == (product["Banane"]["id"], None)
+    assert db.q("SELECT product_id FROM entries") == [{"product_id": product["Banane"]["id"]}]
+
+    foods = json.loads(Path(catalog.FOODS).read_text(encoding="utf-8"))
+    for food in foods:
+        if food["name"] in ("Banane", "Birne"):
+            food["kcal"] += 1
+        if food["name"] == "Orange":
+            food["name"] = "Orange/Apfelsine"  # renamed in a later foods.json
+    monkeypatch.setattr(catalog, "FOODS", str(tmp_path / "foods.json"))
+    (tmp_path / "foods.json").write_text(json.dumps(foods, ensure_ascii=False), encoding="utf-8")
+    schema.init_db()
+    kcal = {r["name"]: r["kcal"] for r in db.q("SELECT name, kcal FROM products")}
+    assert (kcal["Banane"], kcal["Birne"], "Orange" in kcal, "Orange/Apfelsine" in kcal, len(kcal)) == (80, 60, False, True, 168)
