@@ -261,7 +261,7 @@ Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for p
 | `GET api/diary?day=` | entries (not deleted) by time, sums per slot and day, goals, slot times |
 | `GET api/entries?from=&to=` | this person's entries (not deleted) of up to 92 days, for the copy on the phone (0041) |
 | `GET api/week?day=` | Monday to Sunday around `day`: sums and entry count per day, week sums, day goals |
-| `PUT api/entries/{id}` | create or change an entry (idempotent); product amount, recipe amount (`recipe_id`, portions or g) or quick entry (`name`, `kcal`, macros); `base`: the `updated` the change was made from, 409 if the entry changed or was deleted since (0045) |
+| `PUT api/entries/{id}` | create or change an entry (idempotent); product amount, recipe amount (`recipe_id`, portions or g) or quick entry (`name`, `kcal`, macros); `base`: the `updated` the change was made from, 409 if the entry changed or was deleted since (0045); `fallback`: `name`, `brand`, `basis` of the product or recipe as the phone has it, used when that was deleted before the change arrived (the entry is then saved without `product_id`/`recipe_id`, like after a delete) |
 | `DELETE api/entries/{id}` | mark deleted |
 | `POST api/entries/bulk` | `move` (day/slot), `copy` (day/slot, `new_ids`), `delete`, `restore` (not for a meal recorded again with "Gegessen?"); answers `{changed, entries}` with the entries as stored |
 | `GET api/recent?slot=` | `entered` (products, recipes (`recipe: true`) and Essensplaner recipes (`planner: true`, from the last entry's copy; 0075) of this slot, latest first, with `last_amount`/`last_unit`/`last_portion`), `searched` |

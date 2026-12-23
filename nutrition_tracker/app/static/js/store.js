@@ -292,10 +292,17 @@ const serverEntry = (id) => Object.values(get('entries', {})).flat().find((e) =>
 
 // A change of an entry says which state it was made from ("updated" of the server's copy when it is
 // sent), so the server refuses it if the entry was changed on another device meanwhile (decision 0045).
-function bodyOf(req) {
+// An entry of a product or recipe also carries the values the phone shows, which the server keeps if
+// that was deleted before the change arrived (BUG-017).
+function bodyOf(op) {
+  const req = op.req;
   const m = req.method === 'PUT' && /^entries\/([^/]+)$/.exec(req.path);
-  const was = m && serverEntry(m[1]);
-  return was?.updated ? { ...req.body, base: was.updated } : req.body;
+  if (!m) return req.body;
+  const was = serverEntry(m[1]);
+  const shown = (op.effects || []).find((x) => x.set?.id === m[1])?.set;
+  const fallback = (req.body.product_id != null || req.body.recipe_id != null) && shown?.basis
+    ? { name: shown.name, brand: shown.brand ?? null, basis: { ...shown.basis, per_portion: !!shown.basis.per_portion } } : null;
+  return { ...req.body, ...(was?.updated && { base: was.updated }), ...(fallback && { fallback }) };
 }
 
 // Two tabs of the app share the queue: where the browser has Web Locks (only over HTTPS) one tab sends at a
@@ -309,7 +316,7 @@ export function flush() {
     let did = false;
     for (let op; (op = queue().find(ownedHere));) {
       try {
-        const answer = await api(op.req.path, op.req.method, bodyOf(op.req));
+        const answer = await api(op.req.path, op.req.method, bodyOf(op));
         reachable();
         settle(op, answer);
       } catch (e) {

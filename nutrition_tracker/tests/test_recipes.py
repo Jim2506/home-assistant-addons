@@ -186,6 +186,15 @@ def test_entries_keep_values_when_the_recipe_changes_unshares_or_is_deleted(clie
     assert entry["recipe_id"] is None and entry["kcal"] == again["kcal"]
 
 
+def test_an_entry_of_a_recipe_deleted_meanwhile_is_saved_with_the_phones_values(client, shake):
+    """BUG-017: an own recipe entered offline and deleted on another device before the sync."""
+    fallback = {"name": shake["name"], "brand": None, "basis": shake["basis"]}
+    client.delete(f"/api/recipes/{shake['id']}")
+    e = enter_recipe(client, shake["id"], amount=2, fallback=fallback)
+    assert (e["recipe_id"], e["name"]) == (None, "Milch mit Proteinpulver")
+    assert e["kcal"] == pytest.approx(2 * (0.64 * 300 + 3.8 * 30), abs=0.5)
+
+
 def test_entry_is_product_or_recipe(client, shake):
     r = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "recipe_id": shake["id"],
                                                      "product_id": shake["items"][0]["product_id"], "amount": 1})

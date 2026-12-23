@@ -83,12 +83,22 @@ def entry_values(b: EntryIn, me, old, planner=None):
     elif b.planner_recipe_id is not None:
         r = planner or planner_recipe(b.planner_recipe_id)
         basis, name, brand, image = r["basis"], r["name"], None, r["image"]
-    elif b.recipe_id is not None:
-        r = get_recipe(b.recipe_id, me)
-        basis, name, brand, image = r["basis"], r["name"], None, r["image"]
     else:
-        p = get_product(b.product_id)
-        basis, name, brand, image = {k: p[k] for k in BASIS_KEYS}, p["name"], p["brand"], p["image"]
+        try:
+            if b.recipe_id is not None:
+                r = get_recipe(b.recipe_id, me)
+                basis, name, brand, image = r["basis"], r["name"], None, r["image"]
+            else:
+                p = get_product(b.product_id)
+                basis, name, brand, image = {k: p[k] for k in BASIS_KEYS}, p["name"], p["brand"], p["image"]
+        except HTTPException as e:
+            # Deleted before this change arrived (entered offline, BUG-017): the values the phone sent, without
+            # the product or recipe, as entries keep them when it is deleted later.
+            if e.status_code != 404 or b.fallback is None:
+                raise
+            f = b.fallback
+            basis, name, brand, image = json.loads(f.basis.stored()), f.name, f.brand, None
+            b = b.model_copy(update={"product_id": None, "recipe_id": None})
     if basis.get("kcal") is None:
         raise HTTPException(400, f"Für „{name}“ sind keine kcal bekannt. Bitte im Produkt ergänzen.")
     if basis.get("per_portion") and b.unit != "portion":  # its "100 g" are a portion (review NT-6)

@@ -544,6 +544,28 @@ def test_offline_entry_is_kept_and_sent_later(page, local):
     assert [e["grams"] for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == [60]
 
 
+def test_an_offline_entry_of_a_product_deleted_meanwhile_is_kept(page, local):
+    """BUG-017: the product is deleted on another device before the phone is back online: the entry is saved
+    with the values the phone has, like an entry whose product was deleted later."""
+    p = seed_product(local)
+    page.reload()
+    go_offline(page)
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+    page.locator("#fa").fill("60")
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    assert local.delete(f"/api/products/{p['id']}").status_code == 200
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".row.entry .pending")).to_have_count(0)
+    expect(page.locator(".row.entry")).to_contain_text("60 g")
+    expect(page.locator("#toast")).not_to_contain_text("Nicht gespeichert")
+    saved = local.get(f"/api/diary?day={TODAY}").json()["entries"]
+    assert [(e["name"], e["grams"], e["kcal"], e["product_id"]) for e in saved] == [("Haferflocken", 60, 222, None)]
+
+
 def test_an_entry_answered_with_a_server_error_is_kept_and_sent_again(page, local):
     """Review 2026-12-22 FE-1: a 500 (a locked database) is not a refusal: the entry waits and goes out later."""
     seed_product(local)
