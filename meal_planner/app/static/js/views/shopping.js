@@ -30,7 +30,12 @@ registerView('shop', async () => {
   return build();
 });
 
+// What is being typed in "Artikel hinzufügen" survives a redraw: a server request can take seconds (BUG-054).
+let typing = null;
+
 function build() {
+  const field = $('#n');
+  typing = field && { value: field.value, start: field.selectionStart, end: field.selectionEnd, focused: document.activeElement === field };
   const { data, sig } = list.current();
   const { items, recipes } = data;
   const pantry = data.pantry || []; // older cached lists have none
@@ -85,7 +90,7 @@ function build() {
     ${frequent.length ? html`<div class="frequent">${icon('history')}${frequent.map((n) => html`
       <button class="chip" data-act="addFrequent" data-name="${n}" aria-label="${n} hinzufügen">${n}</button>`)}</div>` : ''}
     ${recipes.length || items.length ? html`<button class="btn danger block" data-act="clearList">${icon('delete')}Liste leeren</button>` : ''}
-    <div class="bar"><input id="n" placeholder="Artikel hinzufügen …" aria-label="Artikel hinzufügen" autocapitalize="sentences" enterkeyhint="done" data-enter="addItem"><button class="btn round" data-act="addItem" title="Hinzufügen" aria-label="Hinzufügen">${icon('plus')}</button></div>`;
+    <div class="bar"><input id="n" value="${typing?.value || ''}" placeholder="Artikel hinzufügen …" aria-label="Artikel hinzufügen" autocapitalize="sentences" enterkeyhint="done" data-enter="addItem"><button class="btn round" data-act="addItem" title="Hinzufügen" aria-label="Hinzufügen">${icon('plus')}</button></div>`;
 }
 
 // "Liste teilen" (decision 0064): what is still to buy as plain text, by category, for someone without
@@ -193,6 +198,7 @@ addEventListener('pagehide', flushChecks);
 on('addItem', () => {
   const name = $('#n').value.trim();
   if (!name) return;
+  $('#n').value = '';
   change({ k: 'add', name });
   $('#n')?.focus(); // the keyboard stays open for the next item
 });
@@ -255,18 +261,27 @@ on('toggleListRecipes', (el) => { state.recipesOpen = el.open; });
 
 // Removing recipes or emptying the list needs the server (the list is rebuilt there).
 // Resolves with the server's answer, or undefined without a connection.
+// The list is drawn again with the focus and the caret kept in a field being typed in.
+async function redraw() {
+  await render();
+  const field = $('#n');
+  if (field && typing?.focused) {
+    field.focus();
+    field.setSelectionRange(typing.start, typing.end);
+  }
+}
 async function needsServer(request) {
   try {
     await list.flush();
     const answer = await request();
     await list.fetchList();
-    await render();
+    await redraw();
     return answer;
   } catch (e) {
     if (!e.offline) throw e;
     list.markOffline();
     toast('Dafür ist eine Verbindung zu Home Assistant nötig.');
-    await render(); // the status line says offline, the servings stepper shows the saved count again
+    await redraw(); // the status line says offline, the servings stepper shows the saved count again
   }
 }
 // Removed recipes and items come back with undo (the delete answers what it removed).

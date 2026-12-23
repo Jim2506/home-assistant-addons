@@ -393,6 +393,39 @@ def test_list_servings_changed_offline_show_the_saved_count_again(open_page, cli
     assert client.get("/api/shopping").json()["recipes"][0]["servings"] == 4
 
 
+@pytest.mark.parametrize("answer", ["saved", "offline"])
+def test_typing_a_new_item_survives_a_slow_list_request(open_page, client, answer):
+    """BUG-054: the redraw after a server-only action (here the servings) emptied „Artikel hinzufügen“."""
+    rid = seed_recipe(client, "Nudeln", servings=4, ingredients=[
+        {"name": "Schmelzkäse", "amount": 100, "unit": "g", "category": "Milch, Käse & Eier"}])
+    client.post("/api/shopping/recipes", json={"recipe_id": rid})
+    pg = open_page()
+    held = []
+    pg.route("**/api/shopping/recipes/*", lambda route: held.append(route) if route.request.method == "PUT" else route.fallback())
+    pg.click("nav >> text=Einkaufsliste")
+    pg.locator("details summary").click()
+    pg.click("[aria-label='Mehr Portionen']")
+    for _ in range(50):  # the held request arrives (handlers run while Playwright waits)
+        if held:
+            break
+        pg.wait_for_timeout(100)
+    assert held
+    pg.click("#n")
+    pg.keyboard.type("Milch")
+    pg.keyboard.press("ArrowLeft")
+    if answer == "saved":
+        held[0].fallback()
+        expect(row(pg, "Schmelzkäse").locator(".q")).to_have_text("125 g")
+    else:
+        held[0].abort("internetdisconnected")
+        expect(pg.locator("#toast")).to_have_text("Dafür ist eine Verbindung zu Home Assistant nötig.")
+        expect(pg.locator(".stepper b")).to_have_text("4")  # drawn again
+    expect(pg.locator("#n")).to_have_value("Milch")
+    expect(pg.locator("#n")).to_be_focused()
+    pg.keyboard.type("x")  # the caret stayed where it was
+    expect(pg.locator("#n")).to_have_value("Milcxh")
+
+
 def test_same_name_different_units_is_one_row(open_page, client):
     butter = lambda amount, unit: {"name": "Butter", "amount": amount, "unit": unit, "category": "Milch, Käse & Eier"}
     for title, ing in [("Kuchen", butter(50, "g")), ("Pfannkuchen", butter(2, "EL"))]:
