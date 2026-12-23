@@ -1,11 +1,16 @@
 ---
 name: addon-review
-description: Full read-only review of both add-ons (Essensplaner and Ernährungstagebuch) by parallel reviewers - security, backend and architecture, frontend code, UI/UX consistency, HA packaging and tests - with the top findings checked by hand, written to .review/YYYY-MM-DD-review.md for a later fixing session. Use when the user asks for a (full) review of the apps or add-ons, or types /addon-review. Optional args narrow the areas, e.g. "security ux".
+description: Full read-only review of both add-ons (Essensplaner and Ernährungstagebuch) by parallel reviewers - security, backend and architecture, frontend code, UI/UX consistency, HA packaging and tests - with the findings checked by hand and written as bug files into .bugs/ or as proposed feature requests into .features/. Read-only: changes no code, starts nothing. Use when the user asks for a (full) review of the apps or add-ons, or types /addon-review. Optional args narrow the areas, e.g. "security ux".
 ---
 
 # Review of both add-ons
 
-Produces `.review/<today>-review.md`: a list of findings with IDs, status and severity that a later session works through. **This skill changes no code.** The only file it writes is the review file.
+Files every confirmed finding where the later work picks it up:
+
+- a **bug** (something is wrong today) becomes `.bugs/BUG-NNN-slug.md`, indexed in `.bugs/README.md`;
+- an **improvement** (nothing is wrong, but it could be better: new behaviour, a refactoring, a consistency or UX upgrade, a test gap without a bug behind it) becomes a proposed feature `.features/NNNN-slug/request.md`, listed in `.features/README.md`.
+
+There is no review file any more. **This skill is read-only:** it changes no code, creates no branches, commits nothing, and starts no other skill or workflow (no `/bugfix`, no `/feature`). The only files it writes are the new bug files, the new `request.md` files and the two index files. What happens with them later is the user's call.
 
 Args (optional): area keys from the table in step 2 (`security backend frontend ux packaging`). Without args, run all of them.
 
@@ -13,14 +18,15 @@ Args (optional): area keys from the table in step 2 (`security backend frontend 
 
 Run these first:
 
-- `git rev-parse --short HEAD`, `git status --short`. If the tree is dirty, say so in the scope line: the review covers the working tree.
+- `git rev-parse --short HEAD`, `git status --short`. If the tree has changes in `.bugs/` or `.features/`, stop and ask the user. Other changes: say in the reply that the review covers the working tree.
 - The `version:` of `meal_planner/config.yaml` and `nutrition_tracker/config.yaml`.
-- Read the earlier files in `.review/`, newest first. Collect:
-  - findings that are still open (not in a "Resolved" line), with their IDs;
-  - decisions that close a topic on purpose, such as "decided as no change" or "accepted in 00xx".
-
-  Reviewers must not report those again as new findings. An open finding that still holds is carried over: give it the new file's ID and add `(was <old file> <old ID>)`.
-- Check whether `pytest` and `ruff` can run (`python -m pytest --version`, `ruff --version`). If they can, the backend and packaging reviewers run them. If not, the scope line says they were not run. Don't install anything.
+- Collect what is **already known**, so reviewers don't report it again:
+  - every bug in `.bugs/` (read `.bugs/README.md`, and the bug files where the title isn't enough): its ID, title and status (`open`, `not a bug?` with the reason, `fixed in …`);
+  - every feature in `.features/` (the table in `.features/README.md` and each `request.md`): number, title, status; `parked` and `rejected` ones close a topic on purpose;
+  - `.docs/backlog.md`: ideas and "Considered and dropped";
+  - the older review files in `.review/`, if any: findings still open, and decisions that close a topic on purpose ("decided as no change", "accepted in 00xx").
+- The next free numbers: the highest `BUG-NNN` in `.bugs/` plus one, and the highest `NNNN` in `.features/` plus one.
+- Check whether `pytest` and `ruff` can run (`python -m pytest --version`, `ruff --version`). If they can, the backend and packaging reviewers run them. If not, the reply says they were not run. Don't install anything.
 
 ## 2. Reviewers in parallel
 
@@ -32,13 +38,14 @@ Start one `general-purpose` agent per area, **all in one message**, so they run 
 >
 > Read `CLAUDE.md` first, then `.docs/architecture.md` and the decisions in `.docs/decisions/` that your area names. Code that is copied byte-identical between the add-ons is listed under "Shared files" in CLAUDE.md. Review such a file once and say that both copies are affected.
 >
-> Already known, don't report again unless it got worse: `<open IDs with one-line titles, and closed-on-purpose topics, from step 1>`.
+> Already known, don't report again unless it got worse: `<bug IDs, feature numbers and backlog items with one-line titles, and the topics closed on purpose, from step 1>`. A bug marked `fixed in …` that is back counts as new: say which one.
 >
 > Check every finding in the actual code. For each one, give:
+> - kind: **bug** (wrong behaviour, a security gap, data loss, a doc or CHANGELOG claim that isn't true) or **improvement** (it works as intended and documented, but could be better);
 > - file:line;
-> - a concrete failure or exploit scenario;
-> - severity: high (security issue or data loss), medium (wrong behaviour users will hit), low (edge case or robustness gap) or nit;
-> - a concrete fix.
+> - for a bug: a concrete failure or exploit scenario (steps a user or caller would take), expected vs. actual; for an improvement: what is lacking today and who gains from the change;
+> - severity of a bug: high (security issue, data loss or wrong stored data), medium (a feature misbehaves, a message is missing or wrong), low (text, polish, rare cases);
+> - a concrete fix or proposal, and the test that would show it.
 >
 > Leave out theoretical issues you can't tie to code, and style points ruff would catch. List briefly what is done well. Report as a concise list, most severe first. Your final message is the report.
 
@@ -52,66 +59,75 @@ Start one `general-purpose` agent per area, **all in one message**, so they run 
 
 ## 3. Check by hand
 
-After all reports are in, read the code yourself for:
+After all reports are in, read the code yourself. Only checked findings are filed (`open` in `.bugs/` means confirmed in the code):
 
-- every high and medium finding;
-- every finding that contradicts another reviewer or an earlier decision.
+- every high and medium bug, and every finding that contradicts another reviewer or an earlier decision: trace the failure path, for example with `sed -n`/`grep` on the cited lines and the callers;
+- every low bug and every improvement: at least confirm that the cited lines say what the reviewer claims.
 
-For each one, trace the path, for example with `sed -n`/`grep` on the cited lines. Mark it **verified** if it holds. Drop it if it doesn't, and mention that in your reply. A finding you didn't re-check stays **reported**. Merge findings that several reviewers raised into one.
+Drop a finding that doesn't hold, or that step 1 already knows, and mention it in your reply. Merge findings that several reviewers raised into one. Decide the kind yourself, the reviewer's label is a proposal:
 
-## 4. Write `.review/<YYYY-MM-DD>-review.md`
+- **Bug:** the code does something other than what the UI, `DOCS.md`, the CHANGELOG or an accepted decision says, or what a user would reasonably expect; a security gap; data loss. A wrong text is a low bug.
+- **Improvement:** behaviour that is intended (or decided in `.docs/decisions/`) but could be better; refactoring, duplicated code, files to split; making the two apps look and work the same where both work correctly; test gaps for code that works; accessibility upgrades where nothing is broken.
+- **Unsure** (it may be intended): file it as a bug with status `not a bug?` and the reason, as `.bugs/README.md` describes, so the user decides.
 
-If the file exists already, add `-2`. Use the same format as the earlier files in `.review/`:
+## 4. File the bugs in `.bugs/`
+
+One file per bug, `.bugs/BUG-NNN-<english-kebab-slug>.md`, numbered on from step 1, high severity first. Follow the format of the existing bug files exactly:
 
 ```markdown
-# Review of both add-ons, <date>
+# BUG-NNN — <short claim>
 
-Scope: Essensplaner (`meal_planner` <version>) and Ernährungstagebuch (`nutrition_tracker` <version>) at commit `<sha>`.
-Standpoints: <areas run>. Read-only review; no code was changed. <pytest/ruff run or not, with results>
+- **Add-on:** Essensplaner | Ernährungstagebuch | both (shared)
+- **Severity:** high | medium | low
+- **Status:** open | not a bug? (<reason>)
+- **Found:** <YYYY-MM-DD>, in the add-on review (<area>) at commit `<sha>` (Essensplaner <version>, Ernährungstagebuch <version>)
+- **Test cases:** <IDs from `.tests/` that show it, or "none yet">
 
-**Method.** <N> reviewers each read one area in full: ... The top findings were then checked against the code by hand.
+## What happens
+<the failure scenario, in user terms; UI labels in German as in the app>
 
-**Status of each finding:**
-- **verified**: confirmed by reading the code, with the failure path traced.
-- **reported**: found by a reviewer and consistent with the code, but not re-checked by hand.
+## Steps to reproduce
+1. …
 
-**Severity:** high (security issue or data loss), medium (wrong behaviour users will hit), low (edge case or robustness gap), nit (style or polish).
+## Expected
+<what should happen, and which doc or decision says so>
 
-Line numbers refer to `<sha>`. Paths under `static/` are given as `MP` (`meal_planner/app/static/`) and `NT` (`nutrition_tracker/app/static/`).
+## Cause
+<paths with line numbers at the sha, with the relevant code quoted briefly>
 
-When a finding is fixed, remove it here and add a **Resolved** line at the top naming the versions and the decision.
-
-## Summary
-<what is solid; what the open points are, in one paragraph>
-
-### Top findings
-| ID | Severity | Finding |
-
----
-
-## 1. Security        (SEC-n)
-## 2. Backend         (BE-n)
-## 3. Architecture    (ARCH-n)
-## 4. Frontend code   (FE-n)
-## 5. UI/UX           (UX-n; start with what is already consistent)
-## 6. Packaging and tests (HA-n, TEST-n)
-## 7. Tests to add
-## Suggested order
+## Fix idea
+- <the fix; options if they differ in what the user sees, the recommended one first>
+- Tests: <test file and what the test asserts>
+- Release: <patch bump of which add-on(s), CHANGELOG; shared files edited in `shared/` and synced, both add-ons bumped>
 ```
 
-Rules for each finding:
-- Give it a heading `### <ID> <short claim> (<severity>, <verified|reported>)`.
-- Under the heading, write the paths with line numbers, the failure scenario, then `Fix:`.
-- Number IDs from 1 in each file, and order them by severity within each section.
-- Leave out the sections of areas that were not run.
-- Write in English, and keep UI labels in German as they appear in the app (CLAUDE.md language convention).
+Then update `.bugs/README.md`:
 
-## 5. Finish
+- add a row per new bug to the table of its severity (or to "Not a bug?" with the reason), keeping each table ordered by number;
+- extend "Suggested fix batches" with the new bugs: group them by the files they touch so batches can run in parallel, and say when a batch must wait for another (same source file);
+- a bug that comes back after `fixed in …`: a new bug file that links the old one.
 
-- Commit only the review file, on the current branch: `Review of both add-ons, <date>`, with the attribution line. No push.
+## 5. File the improvements in `.features/`
+
+One folder per improvement, `.features/NNNN-<english-kebab-slug>/`, numbered on from step 1. Merge improvements on the same topic into one folder (e.g. "one period navigator for both apps" rather than one folder per screen). Create only `request.md`, from `.claude/skills/feature/templates/request.md`:
+
+- **Status:** `proposed` (from the review, not analysed). **Branch**, **Base commit**, **QA commit**, **Decision record:** "(not yet)".
+- **Requested:** today's date.
+- **Request:** "Proposed by the add-on review on <date> (<area>) at commit `<sha>`." Then what is lacking today, with paths and line numbers, who gains from the change, the reviewer's proposal, and the related decisions. Write it as input for the `feature-analyst`, not as a decision: the acceptance criteria come from the analysis.
+- **Decisions by the user:** "(none yet)".
+- **Log:** "<date>: proposed by the add-on review."
+
+Add a row per folder to the table in `.features/README.md` (status `proposed`, the add-on(s), no decision). Don't create branches and don't start the feature workflow.
+
+Write everything in English, and keep UI labels in German as they appear in the app (CLAUDE.md language convention).
+
+## 6. Finish
+
+- Don't commit. Leave the new and changed files in `.bugs/` and `.features/` in the working tree for the user to look through.
 - Reply with:
-  - the file path;
-  - the counts per severity;
-  - the top findings table;
+  - the scope: areas run, commit, versions, whether pytest/ruff ran and with what result;
+  - what is solid, in two or three sentences;
+  - the new bugs as a table (ID, severity, add-on, title), with links;
+  - the proposed features as a table (number, add-on(s), title), with links;
   - findings you dropped in step 3, with the reason;
-  - the suggested first fixing batch.
+  - the suggested first fixing batch, and the proposed feature that looks most worthwhile, as suggestions only.

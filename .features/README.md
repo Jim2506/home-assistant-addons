@@ -12,7 +12,7 @@ Each folder holds:
 
 When a feature is done, its lasting "why" is the decision record in [.docs/decisions/](../.docs/decisions/), which links back here. Bug fixes, polish and review findings don't get a folder (light track: `/feature verify`).
 
-Status: `analysing` → `analysed` → (user) `approved` → `tests-written` → (user) `implementing` → `verifying` → `done`; or `parked` / `rejected` after the analysis.
+Status: `proposed` (written by the `addon-review` skill: only `request.md`, not analysed, no branch yet) → `analysing` → `analysed` → (user) `approved` → `tests-written` → (user) `implementing` → `verifying` → `done`; or `parked` / `rejected` after the analysis.
 
 | # | Feature | Status | Add-on(s) | Decision |
 |---|---|---|---|---|
