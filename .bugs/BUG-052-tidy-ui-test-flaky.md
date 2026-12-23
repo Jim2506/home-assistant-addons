@@ -16,6 +16,7 @@ The same can happen in real use when a run ends before the answer, e.g. one reci
 Also known flaky UI tests (failing now and then in full runs, not analysed here):
 - `meal_planner/tests/test_ui.py::test_offline_changes_are_queued_and_synced` (MP-SHOP-023, X-UI-011)
 - `nutrition_tracker/tests/test_ui.py::test_fresh_data_doesnt_take_the_filter_away_while_typing` (NT-PROD-002, NT-OFF-025)
+- `nutrition_tracker/tests/test_ui.py::test_a_parked_barcode_waits_while_open_food_facts_is_busy_or_failing`: failed once on 2026-12-23 in a full `-m ui` run while other suites ran in parallel (BUG-043's fixer); passed alone twice and in the next full run.
 
 ## Steps to reproduce
 1. Run `pytest -m ui` in `meal_planner/` a few times, ideally with other load on the machine (e.g. the tracker's UI suite in parallel).
