@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app.db import q
+from app.db import q, tx
 from app.models import Kind, MeasurementIn
 from app.nutrition import bmi
 from app.persons import Person
@@ -23,15 +23,19 @@ def check_day(day: date):
 
 @router.put("/api/measurements/{kind}/{day}")
 def put_measurement(kind: Kind, day: date, b: MeasurementIn, me: Person):
-    """Sets the value of a day (one per kind and day); sending it again changes nothing."""
+    """Sets the value of a day (one per kind and day); sending it again changes nothing. With from_day the
+    value is moved: that day's value is removed in the same transaction, so a refused move changes nothing."""
     check_day(day)
     low, high = MEASURE_RANGE[kind]
     if not low <= b.value <= high:
         unit = "kg" if kind == "weight" else "cm"
         raise HTTPException(400, f"{MEASURE_NAME[kind]} muss zwischen {low} und {high} {unit} liegen.")
-    q("INSERT INTO measurements(person_id, kind, day, value, updated) VALUES(?,?,?,?,?) "
-      "ON CONFLICT(person_id, kind, day) DO UPDATE SET value=excluded.value, updated=excluded.updated",
-      me["id"], kind, day.isoformat(), round(b.value, 2), datetime.now().isoformat(timespec="seconds"))
+    with tx():
+        if b.from_day is not None and b.from_day != day:
+            q("DELETE FROM measurements WHERE person_id=? AND kind=? AND day=?", me["id"], kind, b.from_day.isoformat())
+        q("INSERT INTO measurements(person_id, kind, day, value, updated) VALUES(?,?,?,?,?) "
+          "ON CONFLICT(person_id, kind, day) DO UPDATE SET value=excluded.value, updated=excluded.updated",
+          me["id"], kind, day.isoformat(), round(b.value, 2), datetime.now().isoformat(timespec="seconds"))
     return {"kind": kind, "day": day.isoformat(), "value": round(b.value, 2)}
 
 

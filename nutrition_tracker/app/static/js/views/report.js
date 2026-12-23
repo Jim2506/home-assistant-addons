@@ -6,7 +6,8 @@ import { dayLabel, decimal, html, today } from '../format.js';
 import { icon } from '../icons.js';
 import { cached, change, copyOf, queue, withWaiting } from '../store.js';
 
-const KINDS = [['weight', 'Gewicht', 'kg', 0.1], ['hip', 'Hüfte', 'cm', 0.5], ['waist', 'Taille', 'cm', 0.5]];
+// key, name, unit, step of − / +, the range the server takes (MEASURE_RANGE in routes/body.py)
+const KINDS = [['weight', 'Gewicht', 'kg', 0.1, 20, 400], ['hip', 'Hüfte', 'cm', 0.5, 30, 300], ['waist', 'Taille', 'cm', 0.5, 30, 300]];
 const PERIODS = [[30, '1 Monat'], [90, '3 Monate'], [180, '6 Monate'], [365, '1 Jahr']];
 const view = { kind: 'weight', days: 30 };
 let current = null; // the report as loaded, with the values not sent yet (review FE-7)
@@ -17,9 +18,12 @@ const signed = (v, unit) => (v == null ? '' : `${v > 0 ? '+' : v < 0 ? '−' : '
 const dateText = (isoDay) => new Date(isoDay + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', year: '2-digit' });
 // WHO classes for adults.
 const bmiClass = (b) => (b < 18.5 ? 'Untergewicht' : b < 25 ? 'Normalgewicht' : b < 30 ? 'Übergewicht' : 'Adipositas');
+// The queue with a move (PUT with from_day) as the two steps it makes: the old day removed, the new one set.
+const steps = (ops) => ops.flatMap((op) => (op.req.body?.from_day
+  ? [{ ...op, req: { path: op.req.path.replace(/[^/]+$/, op.req.body.from_day), method: 'DELETE' } }, op] : [op]));
 
 registerView('report', async () => {
-  current = withWaiting(await cached(`report?kind=${view.kind}&days=${view.days}`), queue(), copyOf('profile')?.start_weight ?? null);
+  current = withWaiting(await cached(`report?kind=${view.kind}&days=${view.days}`), steps(queue()), copyOf('profile')?.start_weight ?? null);
   const [kind, label, unit] = kindOf(view.kind);
   return html`
     <div class="hd"><h2>Bericht</h2></div>
@@ -104,7 +108,7 @@ function chart(r, unit) {
 // Values entered offline that are not on the server yet (decision 0041); the card, chart and list show them
 // already, marked as waiting.
 function waitingValues(kind, unit) {
-  const ops = queue().filter((op) => op.req.path.startsWith(`measurements/${kind}/`));
+  const ops = steps(queue()).filter((op) => op.req.path.startsWith(`measurements/${kind}/`));
   if (!ops.length) return '';
   return html`<p class="notice">${icon('pending')}<span>Noch nicht übertragen: ${ops.map((op) => {
     const day = op.req.path.split('/').pop();
@@ -139,18 +143,28 @@ const restore = (kind, day, value) => (value == null ? send(kind, day, 'DELETE')
 const send = (kind, day, method, body) => change({ path: `measurements/${kind}/${day}`, method, body });
 
 // Saves a value (moved from another day: from = {day, value}); undo brings back what was there before.
+// A move is one change (from_day), so a refused value leaves the old day as it was (BUG-015).
 async function saveMeasure(day, value, from = null) {
   const [kind, label] = kindOf(view.kind);
   const before = valueOn(day);
-  if (from && from.day !== day) send(kind, from.day, 'DELETE');
-  send(kind, day, 'PUT', { value });
+  const moved = from && from.day !== day;
+  send(kind, day, 'PUT', moved ? { value, from_day: from.day } : { value });
   closeDialog();
   await render();
   toast(`${label} gespeichert`, { action: 'Rückgängig', run: async () => {
-    await restore(kind, day, before);
-    if (from && from.day !== day) await restore(kind, from.day, from.value);
+    if (moved && before == null) send(kind, from.day, 'PUT', { value: from.value, from_day: day }); // moved back
+    else {
+      await restore(kind, day, before);
+      if (moved) await restore(kind, from.day, from.value);
+    }
     return render();
   } });
+}
+
+// The server's range of the kind, checked before anything is queued: a refused change would only show later.
+function outOfRange(value) {
+  const [, label, unit, , low, high] = kindOf(view.kind);
+  return value < low || value > high ? `${label} muss zwischen ${low} und ${high} ${unit} liegen.` : '';
 }
 
 const valueOn = (day) => (current.latest?.day === day ? current.latest.value : current.values.find((v) => v.day === day)?.value ?? null);
@@ -158,6 +172,7 @@ const valueOn = (day) => (current.latest?.day === day ? current.latest.value : c
 on('saveToday', () => {
   const value = parse($('#mv').value);
   if (!(value > 0)) return ($('#qm').textContent = 'Bitte einen Wert eingeben.');
+  if (outOfRange(value)) return ($('#qm').textContent = outOfRange(value));
   return saveMeasure(today(), value);
 });
 
@@ -185,6 +200,7 @@ on('saveMeasureDialog', async () => {
   const day = $('#md').value;
   const value = parse($('#mx').value);
   if (!day || !(value > 0)) return ($('#mm').textContent = 'Bitte Tag und Wert angeben.');
+  if (outOfRange(value)) return ($('#mm').textContent = outOfRange(value));
   const old = $('#dlg [data-act=saveMeasureDialog]').dataset;
   return saveMeasure(day, value, old.day ? { day: old.day, value: Number(old.value) } : null); // refusals: onRejected
 });
