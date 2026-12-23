@@ -13,6 +13,8 @@ export const household = () => (loading ??= api('household').then(
 export const householdNow = () => known;
 // The servings for a recipe when none were chosen: the recipe's own (decision 0078).
 export const defaultServings = (r) => r.servings;
+// "1 Portion", "2 Portionen".
+export const portions = (n) => `${n} ${n === 1 ? 'Portion' : 'Portionen'}`;
 
 // What cooked portions do over days (the server's household.shares): each day the household eats its fill
 // from what is left; without a household they are shared out evenly.
