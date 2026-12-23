@@ -266,6 +266,7 @@ async function needsServer(request) {
     if (!e.offline) throw e;
     list.markOffline();
     toast('Dafür ist eine Verbindung zu Home Assistant nötig.');
+    await render(); // the status line says offline, the servings stepper shows the saved count again
   }
 }
 // Removed recipes and items come back with undo (the delete answers what it removed).

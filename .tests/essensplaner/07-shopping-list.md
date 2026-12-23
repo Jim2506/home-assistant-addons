@@ -319,9 +319,9 @@
 1. Tap ✕ on a list recipe, **Liste leeren**, a servings **+**, a recipe name („Zutaten auswählen“) and an item quantity.
 **Expected:**
 - Each shows toast „Dafür ist eine Verbindung zu Home Assistant nötig.“ and changes nothing; the status line switches to „Offline …“.
-- The servings number shown may already be incremented locally; after reconnect and next refresh it shows the server value again.
+- After the toast the servings stepper shows the saved count again (not the tapped one), its buttons enabled as before (BUG-038).
 **Note:** DOCS.md („Einkaufen ohne Empfang“) lists only reopening the app, removing recipes and emptying the list as impossible offline; changing servings, „Zutaten auswählen“ and editing an item also need the connection.
-**Automated:** none (manual only)
+**Automated:** `meal_planner/tests/test_ui.py::test_list_servings_changed_offline_show_the_saved_count_again` (the servings stepper; the other actions manual)
 
 ### MP-SHOP-025 — Offline conflict: item cleared on another phone
 **Priority:** P2   **Type:** Edge case
