@@ -1,5 +1,6 @@
 """Static checks of the frontend modules (no browser): served correctly, imports resolve,
 and every action named in markup has a handler registered with on()."""
+import ast
 import re
 from pathlib import Path
 
@@ -72,3 +73,16 @@ def test_colors_and_safe_areas_come_from_the_theme_block():
     base = (STATIC / "css" / "base.css").read_text(encoding="utf-8")
     rules = base.split(":root[data-theme=dark]", 1)[1] + (STATIC / "css" / "app.css").read_text(encoding="utf-8")
     assert not re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|\benv\(", rules)
+
+
+def test_body_ranges_on_the_phone_match_the_server():
+    """report.js checks a body value before queueing it (BUG-015); its ranges and names must be
+    the server's (routes/body.py), else the phone refuses values the server takes or queues
+    values the server then refuses (BUG-044)."""
+    from app.routes.body import MEASURE_NAME, MEASURE_RANGE
+
+    found = re.search(r"^const KINDS = (\[.*\]);$", SOURCES[STATIC / "js" / "views" / "report.js"], re.M)
+    assert found, "KINDS not found in views/report.js - did its form change?"
+    kinds = ast.literal_eval(found.group(1))
+    assert {key: (low, high) for key, _, _, _, low, high in kinds} == MEASURE_RANGE
+    assert {key: name for key, name, *_ in kinds} == MEASURE_NAME
