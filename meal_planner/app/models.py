@@ -1,4 +1,5 @@
 """Request bodies of the API (Pydantic) and the German labels of their fields."""
+import re
 from datetime import date
 from typing import Annotated, Literal
 from urllib.parse import urlparse
@@ -27,9 +28,16 @@ def unique_names(names):
     return result
 
 
+# A link typed without scheme ("www.chefkoch.de/…", "instagram.com/reel/…"): a host name with a dot first.
+HOST_FIRST = re.compile(r"^[\w-]+(\.[\w-]+)+(:\d+)?([/?#]|$)")
+
+
 def http_link(v):
-    """A link to keep and show: http(s) only (a javascript: link must never be stored)."""
+    """A link to keep and show: http(s) only (a javascript: link must never be stored);
+    one without scheme that starts with a host name gets https:// (BUG-009)."""
     v = (v or "").strip() or None
+    if v and HOST_FIRST.match(v):
+        v = "https://" + v
     if v and urlparse(v).scheme not in ("http", "https"):
         raise ValueError("only http(s) links")
     return v
