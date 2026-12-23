@@ -228,6 +228,27 @@ def test_deleting_a_product_keeps_the_diary(client, make_product):
     assert client.get("/api/favorites").json() == []
 
 
+def test_an_entry_of_a_product_deleted_meanwhile_is_saved_with_the_phones_values(client, make_product):
+    """BUG-017: entered offline, the product deleted on another device before the sync: the entry is kept with
+    the values the phone sent (fallback), without the product, like entries of deleted products."""
+    p = make_product(brand="Kölln", portions=[{"name": "Schale", "grams": 40}])
+    fallback = {"name": p["name"], "brand": p["brand"],
+                "basis": {k: p[k] for k in ("kcal", "protein", "carbs", "fat", "portions")}}
+    old = enter(client, p["id"], amount=50, fallback=fallback)
+    assert old["product_id"] == p["id"]  # the product is here: the fallback isn't used
+    client.delete(f"/api/products/{p['id']}")
+    e = enter(client, p["id"], amount=2, unit="portion", portion="Schale", fallback=fallback)
+    assert (e["product_id"], e["name"], e["brand"], e["grams"], e["kcal"], e["basis"]["kcal"]) == (None, "Haferflocken", "Kölln", 80, 296, 370)
+    # An amount change of an entry made before the product was deleted (the phone still has its product).
+    again = enter(client, p["id"], eid=old["id"], amount=100, fallback=fallback, base=old["updated"])
+    assert (again["product_id"], again["kcal"]) == (None, 370)
+    r = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "product_id": p["id"], "amount": 50})
+    assert r.status_code == 404  # without the phone's values it can't be saved
+    r = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "product_id": p["id"], "amount": 50,
+                                                     "fallback": {**fallback, "basis": {"kcal": -1}}})
+    assert r.status_code == 422 and "Werte vom Handy" in r.json()["detail"]
+
+
 # --- Diary --------------------------------------------------------------------------------------
 
 def test_entry_copies_the_values_of_the_amount(client, make_product):

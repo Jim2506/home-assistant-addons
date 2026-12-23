@@ -29,7 +29,7 @@ FIELD_LABELS = {
     "format": "Format", "version": "Version", "profile": "Profil", "favorites": "Favoriten", "recipes": "Rezepte",
     "recipe_favorites": "Lieblingsrezepte", "entries": "Einträge", "measurements": "Messwerte", "id": "Nummer",
     "product": "Produkt", "recipe": "Rezept", "shared_all": "Für alle", "shared_with": "Geteilt mit",
-    "per_portion": "Pro Portion", "from_day": "Bisheriger Tag",
+    "per_portion": "Pro Portion", "from_day": "Bisheriger Tag", "fallback": "Werte vom Handy", "basis": "Nährwerte",
 }
 
 ClockTime = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
@@ -117,6 +117,9 @@ class EntryIn(BaseModel):
     # The entry's "updated" this change was made from (the app sends it, decision 0045): if the entry has
     # changed since, on another device, the change is refused instead of overwriting the newer one.
     base: str | None = Field(None, max_length=40)
+    # The product's or recipe's values as the phone has them: used if it was deleted before the change
+    # arrived (entered offline, BUG-017); the entry then keeps them without the product, like after a delete.
+    fallback: EntryFallbackIn | None = None
 
 
 class BulkIn(BaseModel):
@@ -241,6 +244,16 @@ class BasisIn(BaseModel):
         if not v["per_portion"]:
             del v["per_portion"]
         return json.dumps(v, ensure_ascii=False)
+
+
+class EntryFallbackIn(BaseModel):
+    """EntryIn.fallback: name, brand and values of the product or recipe as the phone has them."""
+    name: RequiredText
+    brand: Text | None = None
+    basis: BasisIn
+
+
+EntryIn.model_rebuild()  # its fallback refers to EntryFallbackIn, defined here after BasisIn
 
 
 class BackupProductIn(ProductIn):
