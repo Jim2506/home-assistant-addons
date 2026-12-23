@@ -2,13 +2,13 @@
 import json
 from datetime import date
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
 from app import backup, guard
 from app.db import tx
 from app.models import BackupIn
-from app.tracker_bridge import in_tracker
+from app.tracker_bridge import in_tracker, setting
 
 router = APIRouter()
 
@@ -26,7 +26,12 @@ def export_backup():
 def import_backup(b: BackupIn):
     """Add what a backup file has and this installation doesn't. A recipe already saved (same title and link)
     is skipped, so importing the same file twice changes nothing. Products go where they live now: here, or in
-    the Ernährungstagebuch after the move (review MP-3); first, so a refusal there changes nothing here."""
+    the Ernährungstagebuch after the move (review MP-3); first, so a refusal there changes nothing here. After
+    the move, a file with products is refused while the Ernährungstagebuch is stopped: here no one would read
+    them (BUG-030, decision 0091)."""
     tracker_ids = backup.products_to_tracker(b.products) if b.products and in_tracker() else None
+    if b.products and tracker_ids is None and setting("products_moved"):
+        raise HTTPException(424, "Das Ernährungstagebuch läuft nicht. Die Produkte des Backups gehören dorthin: "
+                                 "starte es und spiele das Backup dann noch einmal ein.")
     with tx(immediate=True) as c:
         return backup.restore(c, b, tracker_ids)
