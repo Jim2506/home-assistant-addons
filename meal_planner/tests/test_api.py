@@ -920,6 +920,47 @@ def test_deleting_the_cook_day_turns_leftovers_into_meals(client, make_recipe):
     assert (left["id"], left["leftover_of"]) == (ids[1], None)
 
 
+def test_a_meal_becomes_the_leftovers_of_a_cook_day_again(client, make_recipe):
+    """BUG-004: the undo of removing a cook day links its former leftover days again, keeping their ids."""
+    rid = make_recipe()
+    day = [TODAY + timedelta(days=d) for d in range(3)]
+    old_cook, left = client.post("/api/plan", json={"days": [d.isoformat() for d in day[1:3]], "recipe_id": rid,
+                                                    "meal_prep": True}).json()["ids"]
+    assert client.delete(f"/api/plan/{old_cook}").json()["leftovers"] == [left]
+    cook = plan(client, rid, day=day[1])
+    assert client.put(f"/api/plan/{left}", json={"leftover_of": cook}).status_code == 200
+    entry = next(e for e in plan_entries(client) if e["id"] == left)
+    assert (entry["leftover_of"], entry["leftover_day"]) == (cook, day[1].isoformat())
+
+    early = plan(client, rid, day=day[0])
+    r = client.put(f"/api/plan/{early}", json={"leftover_of": cook})
+    assert (r.status_code, r.json()["detail"]) == (409, "Reste können nicht vor ihrem Kochtag liegen.")
+    late = plan(client, rid, day=day[2])
+    for pid, target in ((late, left), (late, 999), (late, late), (cook, late)):  # a leftover day, none, itself; a cook day stays one
+        r = client.put(f"/api/plan/{pid}", json={"leftover_of": target})
+        assert (r.status_code, r.json()["detail"]) == (400, "Kochtag für die Reste nicht gefunden")
+
+    other = plan(client, make_recipe(title="Anderes"), day=day[0])  # another recipe's cook day, an entry without recipe
+    pizza = client.post("/api/plan", json={"day": day[0].isoformat(), "title": "Pizza"}).json()["id"]
+    for target in (other, pizza):
+        r = client.put(f"/api/plan/{late}", json={"leftover_of": target})
+        assert (r.status_code, r.json()["detail"]) == (400, "Kochtag für die Reste nicht gefunden")
+        r = client.post("/api/plan", json={"day": day[2].isoformat(), "recipe_id": rid, "leftover_of": target})
+        assert (r.status_code, r.json()["detail"]) == (400, "Kochtag für die Reste nicht gefunden")
+    assert next(e for e in plan_entries(client) if e["id"] == late)["leftover_of"] is None
+
+
+def test_a_listed_meal_that_becomes_leftovers_leaves_the_list(client, make_recipe):
+    """BUG-004: leftovers aren't bought; a meal on the list that is linked to a cook day again comes off it."""
+    rid = make_recipe(servings=2, ings=[ONION])
+    cook, meal = plan(client, rid), plan(client, rid, day=TODAY + timedelta(days=1))
+    client.post("/api/shopping/recipes/range", json={"start": TODAY.isoformat(), "end": (TODAY + timedelta(days=7)).isoformat()})
+    assert len(client.get("/api/shopping").json()["recipes"]) == 2
+    assert client.put(f"/api/plan/{meal}", json={"leftover_of": cook}).status_code == 200
+    assert [r["plan_id"] for r in client.get("/api/shopping").json()["recipes"]] == [cook]
+    assert next(e for e in plan_entries(client) if e["id"] == meal)["list_id"] is None
+
+
 def test_move_plan_entry(client, make_recipe):
     pid = plan(client, make_recipe())
     tomorrow = (TODAY + timedelta(days=1)).isoformat()

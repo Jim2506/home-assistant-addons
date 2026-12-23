@@ -143,5 +143,5 @@ def cook_more(pid: int, b: PlanMoreIn):
 def del_plan(pid: int):
     """Delete an entry; leftover entries of a deleted cook day become ordinary meals."""
     with tx() as c:
-        plan.delete_entry(c, pid)
-    return {"ok": True}
+        leftovers = plan.delete_entry(c, pid)
+    return {"ok": True, "leftovers": leftovers}  # leftovers: the ids that became ordinary meals (for undo)

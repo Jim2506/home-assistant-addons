@@ -935,6 +935,34 @@ def test_meal_prep_from_the_recipe(open_page, client):
     expect(row(pg, "Kartoffeln")).to_contain_text("750 g")  # 6 of 4 servings
 
 
+def test_undoing_the_removal_of_a_cook_day_relinks_its_leftovers(open_page, client):
+    """BUG-004: "Rückgängig" brings the cook day back with its leftover days, so the week buys the recipe once."""
+    rid = seed_recipe(client, "Chili", servings=4)
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    days = [(monday + timedelta(days=d)).isoformat() for d in range(3)]
+    cook, *left = client.post("/api/plan", json={"days": days, "recipe_id": rid, "servings": 6, "meal_prep": True}).json()["ids"]
+    client.post("/api/shopping/recipes", json={"plan_id": cook})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    meals = pg.locator(".card.meal")
+    pg.locator("[aria-label='Chili ändern oder entfernen']").first.click()
+    pg.click("dialog >> text=Entfernen")
+    expect(meals).to_have_count(2)
+    expect(pg.locator(".leftover")).to_have_count(0)
+    client.post("/api/shopping/recipes", json={"plan_id": left[0]})  # a former leftover day put on the list meanwhile
+
+    pg.click("#toast >> text=Rückgängig")
+    expect(meals).to_have_count(3)
+    expect(meals.nth(0)).to_contain_text("6 Portionen · Meal Prep")
+    expect(pg.locator(".leftover")).to_have_text([re.compile("^Reste vom Mo")] * 2)
+    entries = [e for e in client.get(f"/api/plan?start={days[0]}&days=7").json() if e["leftover_of"]]
+    assert [e["id"] for e in entries] == left  # the leftover days are the same entries
+    pg.click("text=Woche auf die Einkaufsliste")
+    expect(pg.locator("#toast")).to_contain_text("Alle Rezepte der Woche stehen schon auf der Liste.")
+    assert [r["title"] for r in client.get("/api/shopping").json()["recipes"]] == ["Chili"]
+
+
 def test_move_a_meal_and_take_over_last_week(open_page, client):
     rid = seed_recipe(client, "Linsensuppe")
     monday = date.today() - timedelta(days=date.today().weekday())

@@ -152,6 +152,7 @@ class PlanMoveIn(BaseModel):
     thaw: list[IngredientName] | None = Field(None, max_length=50)
     servings: int | None = Field(None, ge=1, le=100)
     meal: Literal[(*MEALS, "")] | None = None  # "" removes the slot, None keeps it
+    leftover_of: int | None = None  # eats the leftovers of this cook day again (undo of removing the cook day)
 
 
 class PlanFillIn(BaseModel):
