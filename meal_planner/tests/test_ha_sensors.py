@@ -222,3 +222,29 @@ def test_without_mosquitto_the_plain_states_are_deleted_and_a_failure_is_tried_a
     rest.fail = False
     ha_sensors.remove_once("tok", states=states)
     assert deleted == ["sensor.essensplaner_heute", "sensor.essensplaner_morgen"]
+
+
+def test_a_supervisor_error_at_removal_is_tried_again_and_reaches_the_mqtt_entities():
+    """BUG-050: an error answer from the Supervisor's MQTT service (e.g. 503 while it starts) says nothing about a
+    broker: the plain states alone are not deleted as if there were none, nothing is remembered, and the next start
+    with a working Supervisor sends the empty retained configs."""
+    deleted, sent = [], []
+
+    class Rest(Gone):
+        def delete(self, entity_id):
+            deleted.append(entity_id)
+
+        def batch(self):
+            return ha_states.RestStates.batch(self)
+
+    def supervisor_starting(token):
+        raise ha_states.requests.HTTPError("503 Server Error")
+    states = ha_states.States("tok", "essensplaner", find_broker=supervisor_starting,
+                              send=lambda messages, info: sent.append(messages), rest=Rest())
+    ha_sensors.remove_once("tok", states=states)  # only logged
+    assert deleted == [] and sent == []
+    states = ha_states.States("tok", "essensplaner", find_broker=lambda token: {"host": "core-mosquitto"},
+                              send=lambda messages, info: sent.append(messages), rest=Rest())
+    ha_sensors.remove_once("tok", states=states)
+    [messages] = sent
+    assert ("homeassistant/sensor/essensplaner/essensplaner_heute/config", "", True) in messages

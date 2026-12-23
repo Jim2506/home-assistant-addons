@@ -70,10 +70,13 @@ class RestStates:
 
 def broker(token):
     """The Mosquitto add-on's connection ({host, port, username, password, ssl}), or None without one
-    (config.yaml: services: mqtt:want)."""
+    (config.yaml: services: mqtt:want; the Supervisor answers 400). Any other error answer (e.g. 503 while
+    it starts) raises requests.HTTPError: it says nothing about a broker (BUG-050)."""
     r = requests.get(f"{SUPERVISOR}/services/mqtt", headers={"Authorization": f"Bearer {token}"}, timeout=10)
-    if r.status_code >= 400:
+    if r.status_code == 400:
         return None
+    if r.status_code >= 400:
+        raise requests.HTTPError(f"services/mqtt: HTTP {r.status_code}")
     data = r.json().get("data") or {}
     return data if data.get("host") else None
 
@@ -158,21 +161,22 @@ class MqttStates:
 
 
 class States:
-    """MQTT when the Supervisor names a broker, else REST. find_broker(token) and send: tests replace them."""
+    """MQTT when the Supervisor names a broker, else REST. find_broker(token) and send: tests replace them.
+    answered: whether the Supervisor answered the last ask (else the way of before is kept, which may be wrong)."""
 
     def __init__(self, token, node, find_broker=None, send=None, rest=None):
         self.token, self.node, self.send = token, node, send
         self.find_broker = find_broker or broker
         self.rest = rest or RestStates(token)
-        self.mqtt, self.checked = None, None
+        self.mqtt, self.checked, self.answered = None, None, False
 
     def current(self):
         if self.checked is None or time.monotonic() - self.checked > BROKER_TTL:
             try:
-                info = self.find_broker(self.token)
+                info, self.answered = self.find_broker(self.token), True
             except (requests.RequestException, ValueError) as e:
                 log.warning("Supervisor not reachable for the MQTT broker: %s", e)
-                info = self.mqtt and self.mqtt.info  # keep the way of before
+                info, self.answered = self.mqtt and self.mqtt.info, False  # keep the way of before
             self.checked = time.monotonic()
             if info and (self.mqtt is None or self.mqtt.info != info):
                 self.mqtt = MqttStates(info, self.node, self.rest, self.send)
