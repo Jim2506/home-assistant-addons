@@ -69,6 +69,19 @@ def test_an_import_link_must_be_http(client):
     assert (r.status_code, r.json()["detail"]) == (422, "Ungültige Eingabe: Link")
 
 
+def test_an_import_link_without_scheme_gets_https(client, monkeypatch, claude_key):
+    """BUG-009: "www.chefkoch.de/…" as typed is completed, not refused; other schemes and non-hosts stay refused."""
+    seen = []
+    monkeypatch.setattr(importer, "import_one", lambda url, *a, **k: seen.append(url) or {**FAKE_RECIPE, "source_url": url})
+    r = client.post("/api/recipes/import", json={"url": " www.example.com/a "})
+    assert r.status_code == 200 and seen == ["https://www.example.com/a"]
+    assert client.post("/api/recipes/import", json={"url": "example.com"}).status_code == 200
+    assert seen[-1] == "https://example.com"
+    for url in ("javascript:alert(1)", "data:text/html,x", "ftp://example.com/a", "rezept", "//example.com/a"):
+        r = client.post("/api/recipes/import", json={"url": url})
+        assert (r.status_code, r.json()["detail"]) == (422, "Ungültige Eingabe: Link"), url
+
+
 def test_an_overlong_import_text_is_refused_before_claude(client, monkeypatch):
     """A whole web page pasted by mistake is not sent to the model uncut (BUG-007)."""
     def never(*a, **k):
@@ -1296,7 +1309,7 @@ def test_refused_claude_requests_dont_count(client, monkeypatch):
             ("/api/imports", {}, 400), ("/api/recipes/import", {}, 400),
             ("/api/imports", {"url": "https://example.com/a"}, 409),
             ("/api/recipes/import", {"url": "https://example.com/a"}, 409),
-            ("/api/imports", {"url": "example.com/b"}, 422),
+            ("/api/imports", {"url": "javascript:alert(1)"}, 422),
             ("/api/recipes/import", {"caption": "x" * (importer.CAPTION_LIMIT + 1)}, 422),
             ("/api/recipes/999/facts", None, 404),
             ("/api/recipes/tidy", {"ingredients": []}, 422),
