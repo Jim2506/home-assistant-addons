@@ -229,8 +229,10 @@
 1. Sammlungen → ⋮ → under „Hinweise“ „4 Rezepte ohne vollständige Zeiten, Nährwerte oder Saison“ → „Ermitteln“.
 2. „Jetzt“.
 3. Repeat later with „Im Batch“ for new recipes.
+4. With exactly one recipe missing values, open the dialog again.
 **Expected:**
 - Dialog „Zeiten, Nährwerte und Saison ermitteln“ with „Für 4 Rezepte … Das sind bis zu 4 Anfragen an Claude …“.
+- Step 4: „Für 1 Rezept … Das ist höchstens eine Anfrage an Claude …“.
 - Step 2: the start page shows „Zeiten, Nährwerte und Saison werden ermittelt … N von 4“; at the end the toast „Zeiten, Nährwerte und Saison für 4 Rezepte ermittelt.“ and the cards show the times. Stops after 3 failures in a row. Values typed into the editor meanwhile are kept.
 - Step 3: batch notice and once-per-phone result as in MP-ING-016.
 **Automated:** `meal_planner/tests/test_ui.py::test_fill_times_and_nutrition_for_all_recipes`; `meal_planner/tests/test_api.py::test_fill_all_missing_facts_in_the_background`; `meal_planner/tests/test_api.py::test_fill_all_stops_after_failures_in_a_row`; `meal_planner/tests/test_ui.py::test_times_and_nutrition_through_the_batch_api`; `meal_planner/tests/test_batches.py::test_values_typed_in_meanwhile_are_kept`

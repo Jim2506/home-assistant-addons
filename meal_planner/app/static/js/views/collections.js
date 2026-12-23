@@ -175,7 +175,7 @@ async function refreshFacts(start = null) {
 }
 on('fillAllFacts', () => {
   const n = facts.missing;
-  chooseRun('Zeiten, Nährwerte und Saison ermitteln', `Für ${recipeCount(n)} Zeiten, Nährwerte und Saison ermitteln? Das sind bis zu ${n === 1 ? 'eine Anfrage' : `${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund.`, 'startFacts');
+  chooseRun('Zeiten, Nährwerte und Saison ermitteln', `Für ${recipeCount(n)} Zeiten, Nährwerte und Saison ermitteln? ${n === 1 ? 'Das ist höchstens eine Anfrage' : `Das sind bis zu ${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund.`, 'startFacts');
 });
 on('startFacts', async (el) => {
   closeDialog();

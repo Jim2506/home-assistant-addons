@@ -1562,6 +1562,7 @@ def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch
     expect(dot).to_be_hidden()
     expect(pg.locator("#dlg .hint")).to_contain_text("2 Rezepte ohne vollständige Zeiten, Nährwerte oder Saison")
     pg.click("#dlg .hint >> text=Ermitteln")
+    expect(pg.locator("#dlg")).to_contain_text("Für 2 Rezepte Zeiten, Nährwerte und Saison ermitteln? Das sind bis zu 2 Anfragen an Claude")
     pg.click("#dlg .actions >> text=Jetzt")
     expect(pg.locator("#toast")).to_contain_text("Zeiten, Nährwerte und Saison für 2 Rezepte ermittelt.", timeout=10000)
     expect(pg.locator("#factsfill")).to_be_empty()
@@ -2249,6 +2250,7 @@ def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatc
     expect(pg.locator("#more-dot")).to_be_visible()  # the hint has arrived
     pg.click("[aria-label=Mehr]")
     pg.click("#dlg .hint >> text=Ermitteln")
+    expect(pg.locator("#dlg")).to_contain_text("Für 1 Rezept Zeiten, Nährwerte und Saison ermitteln? Das ist höchstens eine Anfrage an Claude")
     expect(pg.locator("#dlg")).to_contain_text("Im Batch kostet es die Hälfte.")
     pg.click("#dlg .actions >> text=Im Batch")
     expect(pg.locator("#factsfill")).to_contain_text("Zeiten, Nährwerte und Saison für 1 Rezept im Batch angefragt")
