@@ -181,6 +181,7 @@ def test_publisher_is_due_first_after_the_interval_and_on_a_new_day():
 def test_publisher_wakes_on_a_change_from_any_thread_and_retries_failures(caplog):
     async def scenario():
         p = Counting(fail=1, interval_s=3600, check_s=0.1)
+        p.settle_s = 0  # changes right after a publish: no settle time here
         task = asyncio.create_task(p.run())
         await asyncio.sleep(0.05)
         assert p.rounds == 1  # failed: tried again at the next check, not after the interval
@@ -196,3 +197,22 @@ def test_publisher_wakes_on_a_change_from_any_thread_and_retries_failures(caplog
         return p.rounds
     assert asyncio.run(scenario()) == 3
     assert "publishing sensors failed: HA down" in caplog.text
+
+
+def test_publisher_turns_a_burst_of_changes_into_one_more_publish():
+    async def scenario():
+        p = Counting(interval_s=3600, check_s=10)
+        p.settle_s = 0.2
+        task = asyncio.create_task(p.run())
+        await asyncio.sleep(0.3)
+        assert p.rounds == 1  # at the start
+        for _ in range(10):  # ten taps in quick succession
+            p.changed()
+            await asyncio.sleep(0.01)
+        assert p.rounds == 2  # the first change after a quiet time publishes at once
+        await asyncio.sleep(0.25)
+        assert p.rounds == 3  # the other nine together, settle_s after the last publish
+        await asyncio.sleep(0.3)
+        task.cancel()
+        return p.rounds
+    assert asyncio.run(scenario()) == 3

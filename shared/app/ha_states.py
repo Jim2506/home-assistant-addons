@@ -197,16 +197,19 @@ class States:
 
 PUBLISH_S = 600  # sensors are published again at least this often
 CHECK_S = 60  # how often HA is asked whether the sensors are still there (gone after its restart)
+SETTLE_S = 2  # at least this long between two publishes after changes: a burst of changes becomes one more publish
 
 
 class Publisher:
-    """Publishes sensors while the add-on runs (decisions 0031, 0043, 0046): after every change (changed()),
+    """Publishes sensors while the add-on runs (decisions 0031, 0043, 0046): after a change (changed(); at most
+    once per settle_s, so a burst of changes becomes one more publish),
     when the day changes, every interval_s, and when HA lost the states (REST states are gone after HA's
     restart; due() asks every check_s). A failed publish is tried again at the next check.
 
     Subclasses implement publish() and extend due(published) with their own reasons."""
 
     what = "sensors"  # for the log
+    settle_s = SETTLE_S
 
     def __init__(self, interval_s=PUBLISH_S, check_s=CHECK_S, today=date.today, logger=log):
         self.interval_s, self.check_s, self.today, self.log = interval_s, check_s, today, logger
@@ -230,11 +233,14 @@ class Publisher:
 
     async def run(self):
         self.loop = asyncio.get_running_loop()
-        published, woken = None, False
+        published, woken, last = None, False, None
         while True:
+            if woken and last is not None and (rest := self.settle_s - (time.monotonic() - last)) > 0:
+                await asyncio.sleep(rest)  # changes meanwhile are published together after it
             self.wake.clear()  # before publishing: a change meanwhile wakes the next round
             try:
                 if woken or await asyncio.to_thread(self.due, published):
+                    last = time.monotonic()
                     await asyncio.to_thread(self.publish)
                     published = (time.monotonic(), self.today())
             except Exception as e:  # HA restarting: try again at the next check

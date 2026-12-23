@@ -50,6 +50,7 @@ def test_publishes_again_after_a_change():
     async def scenario():
         published = []
         sensors = PlanSensors("tok", lambda d: [], post=lambda e, b: published.append(e), interval_s=3600)
+        sensors.settle_s = 0  # a change right after the start's publish: no settle time here
         task = asyncio.create_task(sensors.run())
         await asyncio.sleep(0.05)
         sensors.changed()
@@ -170,6 +171,7 @@ def test_a_change_from_a_worker_thread_wakes_the_loop():
     sent = []
     sensors = PlanSensors("tok", lambda d: [], post=lambda e, b: sent.append(e), interval_s=3600,
                           exists=lambda e: True)
+    sensors.settle_s = 0  # a change right after the start's publish: no settle time here
     async def scenario():
         task = asyncio.create_task(sensors.run())
         await asyncio.sleep(0.05)
