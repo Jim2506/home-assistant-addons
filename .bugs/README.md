@@ -69,6 +69,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-059](BUG-059-promised-body-undo-lost-on-reload.md) | Ernährungstagebuch | The promised undo of a body value before the shown period is lost on a reload |
 | [BUG-060](BUG-060-check-off-closes-keyboard-while-typing.md) | Essensplaner | A check-off sent while typing in „Artikel hinzufügen“ closes the keyboard |
 | [BUG-061](BUG-061-background-refresh-error-unhandled.md) | Ernährungstagebuch | A server error in a background refresh ends as an unhandled rejection and a stray toast |
+| [BUG-062](BUG-062-week-texts-say-offline-after-load-error.md) | Ernährungstagebuch | After a load error, the week texts still say the days aren't on the phone |
 
 ## Not a bug?
 
