@@ -257,6 +257,30 @@ def test_a_restore_the_tracker_refuses_changes_nothing(client, tracker, monkeypa
     assert r.status_code == 424 and db.q("SELECT * FROM recipes") == []
 
 
+def test_a_restore_with_products_while_the_tracker_is_stopped_is_refused(client, tracker):
+    """BUG-030: after the move the products belong in the Ernährungstagebuch; while it is stopped a restore
+    with products is refused before anything is written, not put into the old table no one reads."""
+    client.get("/api/products")  # the (empty) move
+    backup = {"format": "essensplaner", "recipes": [{"title": "Suppe", "servings": 2, "ingredients": [], "steps": []}],
+              "products": [{"name": "Quark", "links": ["Quark"]}]}
+    tracker.up = False
+    r = client.post("/api/backup", json=backup)
+    assert r.status_code == 424 and "starte es" in r.json()["detail"]
+    assert db.q("SELECT * FROM recipes") == [] and db.q("SELECT * FROM products") == []
+    assert db.q("SELECT * FROM ingredient_products") == []
+    # Without products the restore doesn't need it.
+    del backup["products"]
+    assert client.post("/api/backup", json=backup).status_code == 200
+
+
+def test_a_restore_before_the_move_keeps_the_products_here(client, tracker):
+    """BUG-030: never moved (the Ernährungstagebuch not started yet): the products stay here and move later."""
+    tracker.up = False
+    backup = {"format": "essensplaner", "recipes": [], "products": [{"name": "Quark", "links": ["Quark"]}]}
+    assert client.post("/api/backup", json=backup).status_code == 200
+    assert [p["name"] for p in db.q("SELECT name FROM products")] == ["Quark"]
+
+
 def test_recipe_nutrition_uses_the_products_there(client, tracker, make_recipe):
     tracker.products[100] = {"id": 100, "name": "Frischkäse light", "brand": None, "kcal": 160, "protein": 7, "carbs": 4, "fat": 12,
                              "piece_grams": None, "package_grams": 200, "image": "thumbs/p100.jpg?v=1", "portions": []}
