@@ -1087,6 +1087,49 @@ def test_a_day_older_than_the_phone_keeps_shows_online(page, local):
     expect(page.locator("#cs")).to_contain_text("Ganzer Tag")
 
 
+def test_a_day_that_fails_to_load_says_so_not_offline(page, local):
+    """BUG-056: a server error while loading a week isn't shown as "nicht auf dem Handy gespeichert" (Home
+    Assistant is reachable), but as a day that couldn't be loaded, with the add-on's message; no unhandled
+    error (the page fixture fails on one)."""
+    old = (date.today() - timedelta(days=40)).isoformat()
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/entries?*", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    pick_day(page, old)
+    expect(page.locator("#app")).to_contain_text("Dieser Tag konnte nicht geladen werden: Kaputt")
+    expect(page.locator("#app")).not_to_contain_text("nicht auf dem Handy gespeichert.")
+    page.get_by_role("button", name="Übersicht").click()
+    expect(page.locator("#app")).to_contain_text("Dieser Tag konnte nicht geladen werden: Kaputt")
+    expect(page.locator("#app")).not_to_contain_text("nicht auf dem Handy gespeichert.")
+    page.get_by_role("button", name="Tagebuch").click()
+    pick_day(page, TODAY)
+    page.get_by_role("button", name="Von einem anderen Tag kopieren").click()
+    page.locator("#cd").fill(old)
+    page.locator("#cd").dispatch_event("change")
+    expect(page.locator("#cs")).to_contain_text("Dieser Tag konnte nicht geladen werden: Kaputt")
+
+
+def test_a_failed_load_at_start_still_sends_the_waiting_changes(page, local):
+    """BUG-056: a server error in the start's loading doesn't skip the sync that sends waiting changes."""
+    seed_product(local)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/**", lambda route: route.abort())  # out of reach without an "online" event that would send it
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+    page.locator("#fa").fill("60")
+    with page.expect_event("requestfailed", predicate=lambda r: r.method == "PUT"):  # its sending failed
+        page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    page.unroute("**/api/**")
+    assert local.get(f"/api/diary?day={TODAY}").json()["entries"] == []
+    page.route("**/api/entries?*", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    page.reload()
+    expect(page.locator(".row.entry")).to_have_count(1)
+    expect(page.locator(".row.entry .pending")).to_have_count(0, timeout=5000)  # not only at the 15 s tick
+    assert [e["grams"] for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == [60]
+
+
 def test_offline_change_of_an_entry_changed_elsewhere_is_refused(page, local):
     p = seed_product(local)
     seed_entry(local, p["id"], amount=50)

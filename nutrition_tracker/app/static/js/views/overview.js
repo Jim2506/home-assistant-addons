@@ -4,7 +4,7 @@
 import { registerView, state } from '../core.js';
 import { html, int, today } from '../format.js';
 import { dayData, loadWeek, profile, weekData } from '../store.js';
-import { dayNav, notOnPhone, unknownDay, weekStrip } from '../week.js';
+import { dayMissing, dayNav, unknownDay, weekStrip } from '../week.js';
 
 const MACROS = [['fat', 'Fett', 9], ['carbs', 'Kohlenhydrate', 4], ['protein', 'Eiweiß', 4]]; // kcal per gram
 const pct = (v, goal) => Math.round((v / goal) * 100);
@@ -20,14 +20,14 @@ registerView('overview', async () => {
     <div class="hd"><h2>Übersicht</h2></div>
     ${dayNav(state.day)}
     ${weekStrip(week, state.day)}
-    ${have ? html`<h4>Dein Tag</h4>
+    ${have === true ? html`<h4>Dein Tag</h4>
     <div class="panel">
       ${gauge(totals.kcal, goals.kcal)}
       ${MACROS.map(([k, label]) => macroBar(label, totals[k], goals[k], k))}
       ${goals.kcal ? '' : html`<p class="mut small-print">Ohne Ziel gibt es nichts zu vergleichen. <button class="link" data-act="tab" data-tab="profile">Ziele festlegen</button></p>`}
     </div>
     <h4>Nährwertverteilung</h4>
-    <div class="panel">${split(totals)}</div>` : notOnPhone()}
+    <div class="panel">${split(totals)}</div>` : dayMissing(have)}
     ${missing && missing === week.days.filter((d) => d.day <= today()).length ? '' : html`<h4>Deine Woche</h4>
     <div class="panel">${weekChart(week, state.day)}${weekTable(week, missing)}</div>`}`;
 });

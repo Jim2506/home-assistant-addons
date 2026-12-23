@@ -202,16 +202,21 @@ const days = (from, to) => {
 };
 export const weekOf = (day) => days(iso(monday(new Date(day + 'T12:00'))), iso(addDays(monday(new Date(day + 'T12:00')), 6)));
 
-// Makes sure the week around day is on the phone; returns whether the day is (false: never loaded, offline).
+// Makes sure the week around day is on the phone; returns true when the day is, false when it was never
+// loaded (offline), or the Error when Home Assistant answered but the week couldn't be loaded (BUG-056).
 export async function loadWeek(day) {
   const week = weekOf(day);
   if (!(await personKnown())) return !!known()[day]; // the copy, as last time
   const have = week.every((d) => known()[d]);
-  const fresh = fetchRange(week[0], week[6]).then((changed) => { if (changed && have) updated(); });
-  fresh.catch(offline);
+  let failed = null;
+  const fresh = fetchRange(week[0], week[6]).then((changed) => { if (changed && have) updated(); }, (e) => {
+    if (e.offline) return offline(e);
+    console.warn(e);
+    failed = e;
+  });
   if (have && !online) return true;
-  await (have ? Promise.race([fresh.catch(() => {}), new Promise((r) => setTimeout(r, FRESH_MS))]) : fresh.catch(() => {}));
-  return !!known()[day];
+  await (have ? Promise.race([fresh, new Promise((r) => setTimeout(r, FRESH_MS))]) : fresh);
+  return known()[day] ? true : failed || false;
 }
 export const hasDay = (day) => !!known()[day];
 
@@ -497,7 +502,7 @@ export async function prefetch() {
   const end = today();
   const start = iso(addDays(new Date(end + 'T12:00'), -13));
   await Promise.all([
-    fetchRange(start, end).catch(offline),
+    fetchRange(start, end).catch((e) => (e.offline ? offline(e) : console.warn(e))), // the sync below still runs
     ...['products', 'recipes', 'planner/recipes', 'favorites', 'recent?slot=morning', 'recent?slot=noon', 'recent?slot=evening'].map((path) => cached(path).catch(() => {})),
   ]);
   await sync();
