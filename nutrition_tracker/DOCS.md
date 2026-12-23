@@ -125,7 +125,7 @@ Die Sensoren ändern sich gleich nach jedem Eintrag, um Mitternacht und sonst al
 
 ## Produkte
 
-Unter **Profil** → **Produkte und Nährwerte** (dieselbe Seite wie im Essensplaner): alle Produkte mit ihren Werten pro 100 g; die allgemeinen Lebensmittel stehen zusammengeklappt unter **Allgemeine Lebensmittel** (der Filter findet sie auch). Ihre Werte stammen aus dem Bundeslebensmittelschlüssel (BLS) 4.0 des Max Rubner-Instituts, der deutschen Nährstoffdatenbank (Lizenz CC BY 4.0); sie lassen sich wie jedes Produkt ändern. **Produkt scannen** oder **Von Hand** legt eins an; antippen zum Ändern (auch Portionsgrößen wie „Scheibe = 40 g“) oder Löschen. Gelöschte Produkte bleiben in bereits eingetragenen Tagebucheinträgen und in Rezepten erhalten. Wird ein Produkt korrigiert, ändern sich die Rezepte damit.
+Unter **Profil** → **Produkte und Nährwerte** (dieselbe Seite wie im Essensplaner): alle Produkte mit ihren Werten pro 100 g; die allgemeinen Lebensmittel stehen zusammengeklappt unter **Allgemeine Lebensmittel** (der Filter findet sie auch). Ihre Werte stammen aus dem Bundeslebensmittelschlüssel (BLS) 4.0 des Max Rubner-Instituts, der deutschen Nährstoffdatenbank (Lizenz CC BY 4.0); sie lassen sich wie jedes Produkt ändern. **Produkt scannen** oder **Von Hand** legt eins an; antippen zum Ändern (auch Portionsgrößen wie „Scheibe = 40 g“) oder Löschen. Gelöschte Produkte bleiben in bereits eingetragenen Tagebucheinträgen und in Rezepten erhalten. Wird ein Produkt korrigiert, ändern sich die Rezepte damit. Ein Produkt, das in Rezepten steckt, behält deshalb seine kcal: Ohne sie ließen sich die Rezepte nicht mehr berechnen.
 
 ## KI-Nutzung und Kosten
 

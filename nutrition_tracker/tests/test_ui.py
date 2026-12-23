@@ -1274,13 +1274,15 @@ def test_enter_a_recipes_ingredients_one_by_one(page, local):
 
 
 def test_an_ingredient_without_kcal_is_not_entered_one_by_one(page, local):
-    """BUG-020: a product changed to no kcal leaves its recipe item without kcal; the list says so and sends
-    nothing until the row is left out, then the other ingredients go through."""
+    """BUG-020: a recipe item without kcal (a product changed to no kcal before BUG-036 refused that); the list
+    says so and sends nothing until the row is left out, then the other ingredients go through."""
     milk = seed_product(local, "Milch", kcal=64)
     bread = seed_product(local, "Brot", kcal=250)
-    local.post("/api/recipes", json={"name": "Frühstück", "servings": 1, "items": [
-        {"product_id": milk["id"], "amount": 200, "unit": "ml"}, {"product_id": bread["id"], "amount": 50}]})
-    local.put(f"/api/products/{bread['id']}", json={**local.get(f"/api/products/{bread['id']}").json(), "kcal": None})
+    rid = local.post("/api/recipes", json={"name": "Frühstück", "servings": 1, "items": [
+        {"product_id": milk["id"], "amount": 200, "unit": "ml"}, {"product_id": bread["id"], "amount": 50}]}).json()["id"]
+    with db.tx() as c:
+        basis = json.loads(db.run(c, "SELECT basis FROM recipe_items WHERE recipe_id=? AND pos=1", rid)[0]["basis"])
+        db.run(c, "UPDATE recipe_items SET basis=? WHERE recipe_id=? AND pos=1", json.dumps({**basis, "kcal": None}), rid)
     sent = []
     page.on("request", lambda r: sent.append(r.method) if "/api/entries/" in r.url else None)
     page.get_by_role("button", name="Rezepte").click()

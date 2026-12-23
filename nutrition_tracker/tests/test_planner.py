@@ -268,6 +268,9 @@ def test_the_essensplaner_uses_the_products_here(client, planner, make_product):
     made = essensplaner.post("/api/link/products", json={"name": "Quark", "kcal": 67}).json()
     assert essensplaner.put(f"/api/link/products/{made['id']}", json={"name": "Magerquark", "kcal": 67}).json()["name"] == "Magerquark"
     assert essensplaner.get(f"/api/link/products/{oats['id']}").json()["name"] == "Haferflocken"
+    client.post("/api/recipes", json={"name": "Müsli", "items": [{"product_id": oats["id"], "amount": 50}]})
+    r = essensplaner.put(f"/api/link/products/{oats['id']}", json={"name": "Haferflocken", "kcal": None})
+    assert r.status_code == 400 and r.json()["detail"].startswith("„Haferflocken“ steckt in Rezepten")  # BUG-036
     assert essensplaner.delete(f"/api/link/products/{made['id']}").status_code == 200
     assert essensplaner.get("/api/link/products/lookup?ean=123").status_code == 400
 

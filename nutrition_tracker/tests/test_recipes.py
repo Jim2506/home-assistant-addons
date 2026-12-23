@@ -82,14 +82,26 @@ def test_recipe_follows_product_changes_and_keeps_deleted_products(client, shake
     assert client.put(f"/api/recipes/{shake['id']}", json={"name": "Shake", "items": [{"item": 1, "amount": 1}]}).status_code == 400
 
 
-def test_a_product_changed_to_no_kcal_leaves_its_recipe_items_without_kcal(client, shake):
-    """BUG-020: recipes follow the product, kcal gone too; entering such an item is refused (the app checks first)."""
+def test_a_product_in_a_recipe_cant_lose_its_kcal(client, ben, shake):
+    """BUG-036: recipes follow the product, so without kcal they would silently count it as 0; refused, naming
+    the recipes this person sees (others' private ones only counted). The recipe keeps its values."""
     milk = shake["items"][0]["product_id"]
+    ben.post("/api/recipes", json={"name": "Bens Kakao", "items": [{"product_id": milk, "amount": 200, "unit": "ml"}]})
     p = client.get(f"/api/products/{milk}").json()
-    assert client.put(f"/api/products/{milk}", json={**p, "kcal": None}).status_code == 200
-    item = client.get(f"/api/recipes/{shake['id']}").json()["items"][0]
-    assert item["product_id"] == milk and item["basis"]["kcal"] is None
-    r = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "product_id": milk, "amount": 300, "unit": "ml"})
+    r = client.put(f"/api/products/{milk}", json={**p, "kcal": None})
+    assert r.status_code == 400
+    assert r.json()["detail"] == ("„Milch“ steckt in Rezepten (Milch mit Proteinpulver, 1 weiteres). "
+                                  "Ohne kcal lassen sie sich nicht mehr berechnen.")
+    assert client.get(f"/api/products/{milk}").json()["kcal"] == 64
+    after = client.get(f"/api/recipes/{shake['id']}").json()
+    assert after["items"][0]["basis"]["kcal"] == 64 and after["totals"] == shake["totals"]
+
+
+def test_a_product_in_no_recipe_can_lose_its_kcal(client, make_product):
+    """BUG-020: such a product may lose its kcal; entering it is refused then (the app checks first)."""
+    milk = make_product("Milch", kcal=64)
+    assert client.put(f"/api/products/{milk['id']}", json={**milk, "kcal": None}).status_code == 200
+    r = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "product_id": milk["id"], "amount": 300, "unit": "ml"})
     assert r.status_code == 400 and "keine kcal" in r.json()["detail"]
 
 

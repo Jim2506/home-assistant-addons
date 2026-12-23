@@ -257,7 +257,7 @@ Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for p
 | `POST api/products/off` `{ean}` | own product with that EAN, else saved from Open Food Facts |
 | `POST api/products/read`, `POST api/products/barcode` | package photos → draft, barcode photo → EAN (Claude) |
 | `POST api/products/estimate` `{name}` | generic food → draft with estimated values (Claude) |
-| `POST/GET/PUT/DELETE api/products/{id}` | products; deleting keeps diary entries (without picture) |
+| `POST/GET/PUT/DELETE api/products/{id}` | products; deleting keeps diary entries (without picture); own recipes follow a changed product, so PUT without `kcal` is refused (400) while recipes use it (BUG-036) |
 | `GET api/diary?day=` | entries (not deleted) by time, sums per slot and day, goals, slot times |
 | `GET api/entries?from=&to=` | this person's entries (not deleted) of up to 92 days, for the copy on the phone (0041) |
 | `GET api/week?day=` | Monday to Sunday around `day`: sums and entry count per day, week sums, day goals |
