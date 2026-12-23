@@ -72,3 +72,10 @@ def test_colors_and_safe_areas_come_from_the_theme_block():
     base = (STATIC / "css" / "base.css").read_text(encoding="utf-8")
     rules = base.split(":root[data-theme=dark]", 1)[1] + (STATIC / "css" / "app.css").read_text(encoding="utf-8")
     assert not re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|\benv\(", rules)
+
+
+def test_the_import_text_field_has_the_servers_limit():
+    """The textarea stops at the length the API accepts (BUG-007), so a long paste is cut while typing."""
+    from app import importer
+    source = SOURCES[STATIC / "js" / "views" / "import.js"]
+    assert re.search(r'<textarea id="c"[^>]*maxlength="(\d+)"', source).group(1) == str(importer.CAPTION_LIMIT)

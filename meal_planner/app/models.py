@@ -39,8 +39,8 @@ def http_link(v):
 
 class ImportIn(BaseModel):
     url: str | None = None
-    caption: str | None = None
-    collection: str = "Unsortiert"
+    caption: Annotated[str, StringConstraints(max_length=importer.CAPTION_LIMIT)] | None = None
+    collection: Text = "Unsortiert"
     force: bool = False  # import even if the link is already saved
     # Photos/screenshots of a recipe as base64 JPEGs (the frontend scales them down).
     images: list[Annotated[str, StringConstraints(max_length=4_000_000)]] | None = Field(None, max_length=importer.MAX_IMAGES)

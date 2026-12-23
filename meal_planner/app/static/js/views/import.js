@@ -27,7 +27,7 @@ async function importDialog(url = '') {
   openDialog(html`
     <h3>Rezept hinzufügen</h3>
     <input id="u" type="url" inputmode="url" aria-label="Link" placeholder="Link (Instagram oder Rezeptseite)" value="${url}">
-    <textarea id="c" rows="4" aria-label="Beschreibungstext" placeholder="Optional: Beschreibungstext einfügen, falls der Link nicht klappt"></textarea>
+    <textarea id="c" rows="4" maxlength="50000" aria-label="Beschreibungstext" placeholder="Optional: Beschreibungstext einfügen, falls der Link nicht klappt"></textarea>
     <div class="photo-import">
       <label class="btn secondary">${icon('camera')}Foto oder Screenshot<input id="ii" type="file" accept="image/*" multiple data-change="importImagesPicked" hidden></label>
       <span id="iin" class="mut">z. B. eine Kochbuchseite</span>

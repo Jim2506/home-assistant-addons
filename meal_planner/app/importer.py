@@ -141,6 +141,7 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 
 MIN_INGREDIENTS = 3  # fewer: imported with a warning
 PAGE_TEXT_LIMIT = 20000  # chars of visible page text sent to the model in the fallback
+CAPTION_LIMIT = 50000  # chars of pasted recipe text the import accepts: a long recipe fits, a whole page pasted by mistake not
 
 
 def is_instagram(url):
