@@ -872,11 +872,18 @@ def test_scale_servings_in_recipe_view(open_page, client):
 
 # --- Check dialog and pantry (decision 0027) ------------------------------------------------
 
-def test_check_dialog_says_1_portion(open_page, client):
+def test_one_serving_reads_1_portion(open_page, client):
+    """Recipe list, recipe page and check dialog: "1 Portion", not "1 Portionen"."""
     seed_recipe(client, "Linsensuppe", servings=1)
     pg = open_page()
     pg.locator(".tile", has_text="Alle Rezepte").click()
+    expect(pg.locator(".card small").first).to_contain_text("1 Portion · 3 Zutaten")
     pg.locator(".card").click()
+    expect(pg.locator("#rs")).to_have_text("1 Portion")
+    pg.click("dialog [aria-label='Mehr Portionen']")
+    expect(pg.locator("#rs")).to_have_text("2 Portionen")
+    pg.click("dialog [aria-label='Weniger Portionen']")
+    expect(pg.locator("#rs")).to_have_text("1 Portion")
     pg.click("dialog button >> text=Einkaufsliste")
     expect(pg.locator("dialog p.mut").first).to_have_text(
         "Linsensuppe · 1 Portion. Was du noch da hast, abwählen: das wird nicht eingekauft.")
