@@ -81,6 +81,9 @@ MIGRATIONS = (
     # themselves are added and kept up to date at every start by catalog.sync_foods (decision 0081). This step
     # seeded them in 0.12.0, which was never released.
     ("products.bls_code", lambda c: ensure_column(c, "products", "bls_code", "bls_code TEXT")),
+    # A goal of 0 is no goal (BUG-022): macro goals of 0 were stored and showed as 0 in the sensors.
+    ("profiles: goal 0 is no goal", lambda c: [c.execute(f"UPDATE profiles SET {k}=NULL WHERE {k}=0")
+                                               for k in ("kcal", "protein", "carbs", "fat")]),
 )
 
 

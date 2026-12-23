@@ -77,6 +77,17 @@ def test_profile_is_saved_per_person(client, ben):
     assert ben.get("/api/profile").json()["goals"]["kcal"] is None
 
 
+def test_a_goal_of_0_is_no_goal(client):
+    """BUG-022: 0 means "no goal" for every goal, kcal as well as the macros; stored as null for the sensors and the report."""
+    body = {"goals": {"kcal": 0, "protein": 0, "carbs": 200, "fat": 0}}
+    r = client.put("/api/profile", json=body)
+    assert r.status_code == 200, r.text
+    assert r.json()["goals"] == {"kcal": None, "protein": None, "carbs": 200, "fat": None}
+    assert db.q("SELECT kcal, protein, carbs, fat FROM profiles") == [{"kcal": None, "protein": None, "carbs": 200, "fat": None}]
+    r = client.put("/api/profile", json={"goals": {"kcal": -5}})
+    assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: Ziele kcal"
+
+
 def test_profile_rejects_slots_in_wrong_order_and_bad_times(client):
     r = client.put("/api/profile", json={"noon_from": "16:00", "evening_from": "15:00"})
     assert r.status_code == 400 and "später" in r.json()["detail"]

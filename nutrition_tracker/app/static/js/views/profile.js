@@ -119,6 +119,7 @@ on('saveProfile', async (el) => {
   if ([...Object.values(body.goals), body.height_cm, body.start_weight, body.target_weight].some((v) => Number.isNaN(v))) {
     return ($('#pm').textContent = 'Ziele, Größe und Gewichte müssen Zahlen sein.');
   }
+  for (const k in body.goals) if (body.goals[k] === 0) body.goals[k] = null; // 0 = no goal, like an empty field (BUG-022)
   el.disabled = true;
   try {
     await api('profile', 'PUT', body);

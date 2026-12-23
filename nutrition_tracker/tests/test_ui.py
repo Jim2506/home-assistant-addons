@@ -249,6 +249,18 @@ def test_goals_in_the_profile_show_in_the_diary(page, local):
     expect(page.locator(".macros")).to_contain_text("noch 107 g")  # 120 - 13.5 Eiweiß
 
 
+def test_a_kcal_goal_of_0_saves_as_no_goal(page):
+    """BUG-022: 0 is "no goal" for kcal as for the macros, not a refused input."""
+    page.get_by_role("button", name="Profil").click()
+    page.locator("#g-kcal").fill("0")
+    page.locator("#g-fat").fill("0")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast")).to_contain_text("Profil gespeichert")
+    expect(page.locator("#pm")).to_have_text("")
+    expect(page.locator("#week")).to_have_text("Das Wochenziel ist 7 × das Tagesziel.")
+    assert db.q("SELECT kcal, fat FROM profiles") == [{"kcal": None, "fat": None}]
+
+
 def test_backup_and_restore(page, local, tmp_path):
     """Decision 0065: the file is downloaded from the profile; a restore brings the entries back into the diary."""
     p = seed_product(local)
