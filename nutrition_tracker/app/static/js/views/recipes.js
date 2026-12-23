@@ -73,8 +73,8 @@ export function recipeDialog(r) {
     ${sheetHeader({ title: r.name, lead: productThumb(r), actions: html`${favoriteButton('recipeFavorite', r.favorite)}${r.mine
       ? html`<button class="icon-btn" data-act="editRecipe" title="Bearbeiten" aria-label="Bearbeiten">${icon('edit')}</button>` : ''}` })}
     <small class="mut">${shareNote(r)}</small>
-    <div class="values"><b>${int(v.kcal)} kcal</b><small>pro Portion (${num(r.portion_grams)} g) · Fett ${num(v.fat)} · KH ${num(v.carbs)} · Eiweiß ${num(v.protein)} g</small></div>
-    <p class="mut small-print">${num(r.servings)} ${r.servings === 1 ? 'Portion' : 'Portionen'}, zusammen ${num(r.grams)} g${r.total_grams ? ' (fertig gewogen)' : ''} und ${int(r.totals.kcal)} kcal.</p>
+    <div class="values"><b>${int(v.kcal)} kcal</b><small>pro Portion${r.portion_grams ? ` (${num(r.portion_grams)} g)` : ''} · Fett ${num(v.fat)} · KH ${num(v.carbs)} · Eiweiß ${num(v.protein)} g</small></div>
+    <p class="mut small-print">${num(r.servings)} ${r.servings === 1 ? 'Portion' : 'Portionen'}, zusammen ${r.grams ? `${num(r.grams)} g${r.total_grams ? ' (fertig gewogen)' : ''} und ` : ''}${int(r.totals.kcal)} kcal.</p>
     <h4>Zutaten</h4>
     <div class="list">${r.items.map((i) => html`<div class="row entry">${productThumb(i)}
       <span>${productLabel(i)}<small class="note">${i.quick ? `${num(i.amount)} × · ohne Produkt` : amountText(i)}${i.product_id == null && !i.quick ? ' · Produkt gelöscht' : ''}</small></span>
