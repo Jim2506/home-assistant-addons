@@ -150,6 +150,7 @@ def test_a_change_publishes_soon_and_failures_are_retried(caplog):
     async def scenario():
         rounds = []
         sensors = PersonSensors(FakeHa(), lambda: rounds.append(1) or [], lambda pid: None, interval_s=3600)
+        sensors.settle_s = 0  # a change right after the start's publish: no settle time here
         task = asyncio.create_task(sensors.run())
         await asyncio.sleep(0.05)
         sensors.changed()
@@ -231,6 +232,7 @@ def test_a_change_from_a_worker_thread_wakes_the_loop():
     import threading
     rounds = []
     sensors = PersonSensors(FakeHa(), lambda: rounds.append(1) or [], lambda pid: None, interval_s=3600)
+    sensors.settle_s = 0  # a change right after the start's publish: no settle time here
     async def scenario():
         task = asyncio.create_task(sensors.run())
         await asyncio.sleep(0.05)
