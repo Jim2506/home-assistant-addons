@@ -145,6 +145,20 @@ def test_edit_an_item_category_everywhere_and_its_quantity(client, model, make_r
     assert client.put("/api/shopping/item", json={"name": "Salz", "category": "Quatsch"}).status_code == 422
 
 
+def test_a_waiting_item_still_waits_after_its_quantity_changed(client, model):
+    calls, answer = model
+    answer.update({"Grillanzünder": "Konserven & Vorräte", "Kerzen": "Konserven & Vorräte"})
+    client.post("/api/shopping", json={"name": "Grillanzünder"})
+    client.post("/api/shopping", json={"name": "Kerzen"})
+    client.put("/api/shopping/item", json={"name": "Grillanzünder", "amount": 1, "unit": "Packung"})
+    client.put("/api/shopping/item", json={"name": "Kerzen", "amount": 2, "unit": None, "category": "Sonstiges"})
+    assert items(client) == {"Grillanzünder": ("Sonstiges", True), "Kerzen": ("Sonstiges", False)}
+    assert categories.sort_in_list(later(3)) == 1
+    assert calls == [["Grillanzünder"]]  # a chosen category is not asked again
+    rows = {i["name"]: (i["category"], i["amount"], i["unit"]) for i in client.get("/api/shopping").json()["items"]}
+    assert rows == {"Grillanzünder": ("Konserven & Vorräte", 1, "Packung"), "Kerzen": ("Sonstiges", 2, None)}
+
+
 def test_learned_categories_are_in_the_backup(client, model):
     client.post("/api/shopping", json={"name": "Kerzen"})
     client.put("/api/shopping/item", json={"name": "Kerzen", "category": "Konserven & Vorräte"})
