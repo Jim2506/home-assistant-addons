@@ -1333,6 +1333,36 @@ def test_frequent_items_and_store_order(open_page, client):
 
 # --- Batch 3: timers survive a reload, "n.B." next to an amount ------------------------------------
 
+def test_an_import_that_ends_while_the_app_is_closed_is_announced_on_return(open_page, client, monkeypatch, claude_key):
+    """Closing the Companion app ends the session: the job id must outlive it (BUG-008)."""
+    from app import importer
+    closed = threading.Event()
+
+    def fail_later(*a, **k):
+        closed.wait(10)
+        raise RuntimeError("Das Rezept steht nur in den Kommentaren")
+    monkeypatch.setattr(importer, "import_one", fail_later)
+    context = open_page.new_context()
+    pg = open_page(context)
+    pg.click("[aria-label='Rezept hinzufügen']")
+    pg.fill("#u", "https://www.instagram.com/p/late/")
+    pg.click("#ib")
+    expect(pg.locator("#imports")).to_contain_text("Ein Rezept wird importiert")
+    pg.close()  # the app is closed while the import runs
+    closed.set()
+    deadline = time.time() + 10
+    while client.get("/api/imports").json()[0]["status"] == "running" and time.time() < deadline:
+        time.sleep(0.1)
+    pg = open_page(context)  # reopened later: a new session on the same device
+    expect(pg.locator("#toast")).to_contain_text("Import fehlgeschlagen: Das Rezept steht nur in den Kommentaren", timeout=10000)
+    expect(pg.locator("#toast")).to_contain_text("Nochmal")
+    for _ in range(50):
+        if client.get("/api/imports").json() == []:
+            break
+        time.sleep(0.1)
+    assert client.get("/api/imports").json() == []  # dismissed, so it is announced once
+
+
 def test_timer_survives_a_reload(open_page, client):
     client.post("/api/recipes", json={"title": "Reis", "servings": 2, "steps": ["Reis 20 Minuten quellen lassen", "Servieren"],
                                       "ingredients": [{"name": "Reis", "amount": 200, "unit": "g"}]})

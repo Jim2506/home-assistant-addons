@@ -22,7 +22,7 @@ followHaTheme(); // inside HA: use its colors and light/dark mode (decision 0019
 document.querySelectorAll('nav [data-icon]').forEach((el) => { el.innerHTML = String(icon(el.dataset.icon)); });
 installActions();
 startSync();
-resumeImports(); // imports started before a reload are still announced
+resumeImports(); // imports started before a reload or before the app was closed are still announced (decision 0090)
 household().finally(render); // the default servings (decision 0074) before the first recipe is shown
 setTimeout(announceBatches, 1500); // what a batch brought while the app was closed (decision 0075)
 // A page left open over the weekend (the Companion app keeps it): on Monday the planner moves on to the new
