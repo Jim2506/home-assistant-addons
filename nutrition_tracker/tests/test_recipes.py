@@ -82,6 +82,17 @@ def test_recipe_follows_product_changes_and_keeps_deleted_products(client, shake
     assert client.put(f"/api/recipes/{shake['id']}", json={"name": "Shake", "items": [{"item": 1, "amount": 1}]}).status_code == 400
 
 
+def test_a_product_changed_to_no_kcal_leaves_its_recipe_items_without_kcal(client, shake):
+    """BUG-020: recipes follow the product, kcal gone too; entering such an item is refused (the app checks first)."""
+    milk = shake["items"][0]["product_id"]
+    p = client.get(f"/api/products/{milk}").json()
+    assert client.put(f"/api/products/{milk}", json={**p, "kcal": None}).status_code == 200
+    item = client.get(f"/api/recipes/{shake['id']}").json()["items"][0]
+    assert item["product_id"] == milk and item["basis"]["kcal"] is None
+    r = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "product_id": milk, "amount": 300, "unit": "ml"})
+    assert r.status_code == 400 and "keine kcal" in r.json()["detail"]
+
+
 def test_recipe_items_follow_the_weight_of_a_portion(client, shake):
     """Review NT-7: a changed portion weighs the item anew; a removed one leaves its grams as g."""
     powder = shake["items"][1]["product_id"]

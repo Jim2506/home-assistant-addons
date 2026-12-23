@@ -107,7 +107,9 @@ function readItems() {
 
 function showItems() {
   const rows = readItems();
-  for (const { row, values } of rows) row.querySelector('.note').textContent = values ? `${int(values.kcal)} kcal` : 'Bitte eine Menge eingeben.';
+  for (const { row, values } of rows) {
+    row.querySelector('.note').textContent = !values ? 'Bitte eine Menge eingeben.' : values.kcal == null ? 'ohne kcal' : `${int(values.kcal)} kcal`;
+  }
   const sum = Object.fromEntries(['kcal', 'protein', 'carbs', 'fat'].map((k) => [k, rows.reduce((s, r) => s + (r.values?.[k] || 0), 0)]));
   $('#iv').innerHTML = String(rows.length ? html`<b>${round(sum.kcal)} kcal</b><small>${macroLine(sum)} g</small>` : html`<span class="mut">Keine Zutat mehr übrig.</span>`);
 }
@@ -121,6 +123,9 @@ on('saveItems', async () => {
   const rows = readItems();
   if (!rows.length) return ($('#fm').textContent = 'Keine Zutat mehr übrig.');
   if (rows.some((r) => !r.values)) return ($('#fm').textContent = 'Bitte bei jeder Zutat eine Menge eingeben.');
+  // A product changed to no kcal leaves its recipe items without (BUG-020); the server would refuse them.
+  const noKcal = rows.find((r) => r.values.kcal == null);
+  if (noKcal) return ($('#fm').textContent = `Für „${noKcal.i.name}“ sind keine kcal bekannt. Bitte im Produkt ergänzen.`);
   const time = $('#ft').value;
   if (!time) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
   const when = { day: ctx.day, time, slot: $('#fs').value };
@@ -215,7 +220,9 @@ on('amountChanged', showValues);
 // The product form, then back to the amount form with the completed product (or as it was, on Abbrechen).
 on('fixProduct', async () => {
   const { product } = form;
-  productForm(await api('products/' + product.id), { onSaved: (saved) => amountForm({ product: saved }), onCancel: () => amountForm({ product }) });
+  // Offline the product as it was chosen (saving it then says it needs a connection).
+  const current = await api('products/' + product.id).catch((e) => { if (e.offline) return product; throw e; });
+  productForm(current, { onSaved: (saved) => amountForm({ product: saved }), onCancel: () => amountForm({ product }) });
 });
 
 // The heart changes once the server has it, so a failure leaves it as it was (review FE-10).

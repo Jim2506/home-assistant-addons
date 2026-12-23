@@ -1162,6 +1162,35 @@ def test_enter_a_recipes_ingredients_one_by_one(page, local):
     assert [i["amount"] for i in local.get("/api/recipes").json()[0]["items"]] == [300, 1, 1]  # the recipe stays
 
 
+def test_an_ingredient_without_kcal_is_not_entered_one_by_one(page, local):
+    """BUG-020: a product changed to no kcal leaves its recipe item without kcal; the list says so and sends
+    nothing until the row is left out, then the other ingredients go through."""
+    milk = seed_product(local, "Milch", kcal=64)
+    bread = seed_product(local, "Brot", kcal=250)
+    local.post("/api/recipes", json={"name": "Frühstück", "servings": 1, "items": [
+        {"product_id": milk["id"], "amount": 200, "unit": "ml"}, {"product_id": bread["id"], "amount": 50}]})
+    local.put(f"/api/products/{bread['id']}", json={**local.get(f"/api/products/{bread['id']}").json(), "kcal": None})
+    sent = []
+    page.on("request", lambda r: sent.append(r.method) if "/api/entries/" in r.url else None)
+    page.get_by_role("button", name="Rezepte").click()
+    page.locator("#rl").get_by_role("button", name=re.compile("Frühstück")).click()
+    page.get_by_role("button", name="Zutaten einzeln eintragen").click()
+    rows = page.locator("#ii .row.ingredient")
+    expect(rows.nth(1)).to_contain_text("ohne kcal")
+    expect(page.locator("#iv")).to_contain_text("128 kcal")
+    page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator("#fm")).to_have_text("Für „Brot“ sind keine kcal bekannt. Bitte im Produkt ergänzen.")
+    page.wait_for_timeout(300)
+    assert sent == []
+    rows.nth(1).get_by_role("button", name="Brot entfernen").click()
+    page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator("#toast")).to_contain_text("1 Zutat eingetragen")
+    page.wait_for_timeout(300)
+    assert sent == ["PUT"]
+    entries = local.get(f"/api/diary?day={TODAY}").json()["entries"]
+    assert [(e["name"], round(e["kcal"])) for e in entries] == [("Milch", 128)]
+
+
 def test_scanner_says_why_the_camera_is_missing(browser, base_url):
     """A camera another app holds (or one that isn't allowed) shows the reason, not just no picture."""
     context = browser.new_context(viewport=PHONE, locale="de-DE")
