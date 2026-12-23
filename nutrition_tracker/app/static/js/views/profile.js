@@ -72,7 +72,7 @@ const RESTORE_TIMEOUT_MS = 120000;
 on('backupDialog', () => openDialog(html`
   <h3>Sichern und wiederherstellen</h3>
   <p>Dein Tagebuch mit Profil, Zielen, Messwerten, eigenen Rezepten und Favoriten, dazu alle Produkte mit Fotos, als eine Datei, z. B. zum Umzug oder als zusätzliche Sicherung. Home-Assistant-Backups enthalten das alles schon.</p>
-  <p class="mut">Beim Wiederherstellen kommt nur dazu, was es noch nicht gibt, und zwar zu dir; nichts wird überschrieben.</p>
+  <p class="mut">Beim Wiederherstellen kommt nur dazu, was es noch nicht gibt, und zwar zu dir; nichts wird überschrieben. Einträge, die es hier schon gibt, auch bei einer anderen Person, kommen nicht noch einmal dazu.</p>
   <div class="actions">
     <a class="btn secondary" href="api/backup" download>${icon('download')}Datei sichern</a>
     <label class="btn">${icon('upload')}Aus Datei wiederherstellen<input type="file" accept="application/json,.json" data-change="restoreBackup" hidden></label>
