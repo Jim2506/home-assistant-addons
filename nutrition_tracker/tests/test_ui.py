@@ -573,6 +573,29 @@ def test_undo_of_a_move_puts_the_value_back(page, local):
     assert [(v["day"], v["value"]) for v in local.get("/api/report?kind=weight").json()["values"]] == [(day_a, 86)]
 
 
+@pytest.mark.xfail(strict=True, reason="BUG-016: the undo needs the PUT's answer (was), which store.js change() doesn't pass on yet")
+def test_undo_of_a_move_onto_a_day_outside_the_period_puts_its_value_back(page, local):
+    """BUG-016: a value moved onto a day before the shown period overwrites that day's value; undo puts both
+    back (the server's answer has the replaced value), it doesn't delete the older day's value."""
+    day_a, day_b = (date.today() - timedelta(days=5)).isoformat(), (date.today() - timedelta(days=60)).isoformat()
+    local.put(f"/api/measurements/weight/{day_b}", json={"value": 85})
+    local.put(f"/api/measurements/weight/{day_a}", json={"value": 86})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_have_count(1)  # "1 Monat": day B isn't shown
+    page.locator(".row.measure").click()
+    page.locator("#md").fill(day_b)
+    page.locator("#mx").fill("86")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(300)
+    values = local.get("/api/report?kind=weight&days=90").json()["values"]
+    assert [(v["day"], v["value"]) for v in values] == [(day_b, 85), (day_a, 86)]
+
+
 # --- Phase 4: offline (decision 0041) ---------------------------------------------------------------
 
 def pick_day(page, day):
