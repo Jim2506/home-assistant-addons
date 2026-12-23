@@ -230,14 +230,15 @@ export function dayData(day, p = copyOf('profile')) {
   };
 }
 
-// The week around day as /api/week gives it.
+// The week around day as /api/week gives it; known: whether the day is on the phone (offline, a past day
+// that isn't is shown as unknown, not as a day with nothing eaten).
 export function weekData(day, p = copyOf('profile')) {
   const all = [...allEntries().values()];
   const week = weekOf(day);
   const list = week.map((d) => all.filter((e) => e.day === d));
   return {
     start: week[0],
-    days: week.map((d, i) => ({ day: d, count: list[i].length, ...sum(list[i]) })),
+    days: week.map((d, i) => ({ day: d, known: hasDay(d), count: list[i].length, ...sum(list[i]) })),
     totals: sum(list.flat()),
     goals: p?.goals || { kcal: null },
   };
