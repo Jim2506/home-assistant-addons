@@ -181,9 +181,11 @@ async function fetchRange(from, to) {
     entries[d] = list.filter((e) => e.day === d);
     fetched[d] = true;
   }
+  // Older days are dropped to keep the copy small, but not the ones just asked for (BUG-035): they stay
+  // until another range is loaded.
   const oldest = iso(addDays(new Date(today() + 'T12:00'), -KEEP_DAYS));
   for (const d of Object.keys(entries)) {
-    if (d < oldest) {
+    if (d < oldest && (d < from || d > to)) {
       delete entries[d];
       delete fetched[d];
     }
