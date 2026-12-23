@@ -1,0 +1,32 @@
+# BUG-055 — Three UI tests fail now and then in full runs
+
+- **Add-on:** both (tests)
+- **Severity:** low
+- **Status:** open (failures seen; causes not analysed)
+- **Found:** 2026-12-23, during `/bugfix` (listed under "Also" in BUG-052, whose fix covers only the tidy test)
+- **Test cases:** MP-SHOP-023, X-UI-011; NT-PROD-002, NT-OFF-025; NT-OFF (parked barcodes)
+
+## What happens
+These browser tests fail now and then in a full `pytest -m ui` run and pass when run alone or in the next run. They make a red run look like a regression and cost a rerun each time:
+
+- `meal_planner/tests/test_ui.py::test_offline_changes_are_queued_and_synced`: failed in about half of the runs on 2026-12-22/23 (3 of 6 before and after the first `/bugfix` waves), also in the release run of 0.42.5; passed in the last several full runs.
+- `nutrition_tracker/tests/test_ui.py::test_fresh_data_doesnt_take_the_filter_away_while_typing`: failed in several full runs on 2026-12-23 (e.g. after wave 4 of the first `/bugfix`), passed in most.
+- `nutrition_tracker/tests/test_ui.py::test_a_parked_barcode_waits_while_open_food_facts_is_busy_or_failing`: failed once in a full run while other suites ran in parallel (BUG-043's fixer), passed alone twice and in the following full runs.
+
+The failing step of each was not captured.
+
+## Steps to reproduce
+1. Run `python -m pytest -q -m ui` in `meal_planner/` and in `nutrition_tracker/` several times, ideally with load on the machine (both suites in parallel).
+2. Note which assertion fails (`-x --tb=long`, or `--count` with pytest-repeat if available).
+
+## Expected
+Each test passes in every run, or fails only for a real bug.
+
+## Cause
+Not analysed. All three involve timing: the offline queue and its sync, a background refresh racing typed input (the poll/`updated()` redraw), and the parked-barcode retry around Open Food Facts answers (429/5xx since BUG-018). The likely pattern is the one BUG-052 found for the tidy test: an assertion with a short timeout that races a background step, or a state the app reaches before the test expects it.
+
+## Fix idea
+- Capture the failure: run each test in a loop (`for i in $(seq 20); do pytest -q -m ui -x tests/test_ui.py::<name> || break; done`, under load) with `--tb=long`, and keep a Playwright trace (`context.tracing`) of a failing run.
+- Fix the race in the app if it is one a user can meet (as BUG-052 did); otherwise make the test wait for the state it needs instead of a fixed timeout.
+- One file per test once a cause is known is fine; then mark this one fixed or split.
+- Release: none for test-only changes; a patch bump of the add-on if app code changes.

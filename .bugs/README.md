@@ -62,6 +62,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-052](BUG-052-tidy-ui-test-flaky.md) | Essensplaner | UI test `test_older_recipes_are_tidied_from_the_ingredients_page` is flaky |
 | [BUG-053](BUG-053-missing-tests-after-fixes.md) | both | Missing tests for four fixed bugs (BUG-009, BUG-021, BUG-025, BUG-015/016) |
 | [BUG-054](BUG-054-typed-item-lost-after-server-action.md) | Essensplaner | Text typed into „Artikel hinzufügen“ is lost when a server-only list action finishes |
+| [BUG-055](BUG-055-three-flaky-ui-tests.md) | both | Three UI tests fail now and then in full runs |
 
 ## Not a bug?
 
