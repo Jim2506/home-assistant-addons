@@ -17,4 +17,4 @@ Decision 0026 kept the ids of the imports a device started in `sessionStorage`, 
 ## Consequences
 
 - An import ends up announced on the device that started it, however long the app was closed.
-- Two tabs of the same browser now share the list: whichever polls first announces a finished job.
+- Two tabs of the same browser now share the list: a finished job is announced by the tab that polls first, or by both when they poll at the same moment.

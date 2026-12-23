@@ -1,6 +1,6 @@
 # 0026: Import in the background, with duplicate check and warnings
 
-- **Status:** accepted
+- **Status:** accepted; where the frontend keeps its job ids superseded by [0090](0090-import-ids-outlive-the-app-session.md)
 - **Date:** 2026-12-18
 - **Extends:** [0004](0004-import-pipeline.md), [0008](0008-web-page-import.md)
 
