@@ -268,7 +268,8 @@ def edit_item(c, name, category=None, quantity=None):
     quantity; what the recipes ask for is hidden like a cleared item and comes back only if they ask for more later."""
     from app import categories
     key = name_key(name)
-    rows = [r for r in run(c, "SELECT id,name,amount,unit,category,note,checked,manual FROM shopping WHERE cleared=0")
+    rows = [r for r in run(c, "SELECT id,name,amount,unit,category,note,checked,manual,category_pending "
+                              "FROM shopping WHERE cleared=0")
             if name_key(r["name"]) == key]
     if not rows:
         raise HTTPException(404, "Artikel ist nicht auf der Einkaufsliste")
@@ -282,8 +283,11 @@ def edit_item(c, name, category=None, quantity=None):
                 run(c, "DELETE FROM shopping WHERE id=?", r["id"])
             else:
                 run(c, "UPDATE shopping SET cleared=1 WHERE id=?", r["id"])
-        run(c, "INSERT INTO shopping(name,amount,unit,category,note,checked,manual) VALUES(?,?,?,?,?,?,1)",
-            lead["name"], *quantity, category or lead["category"], notes, int(all(r["checked"] for r in rows)))
+        # still waiting to be sorted in unless a category was chosen; the earliest wait keeps it short
+        pending = None if category else min((r["category_pending"] for r in rows if r["category_pending"]), default=None)
+        run(c, "INSERT INTO shopping(name,amount,unit,category,note,checked,manual,category_pending) "
+               "VALUES(?,?,?,?,?,?,1,?)",
+            lead["name"], *quantity, category or lead["category"], notes, int(all(r["checked"] for r in rows)), pending)
 
 
 def clear_checked(c):
