@@ -42,6 +42,7 @@ export const defaultTime = (slot) => ({ morning: '08:00', noon: '12:30', evening
 
 // --- Amount form --------------------------------------------------------------------------------
 // New entry: { product } or { recipe }. Existing entry: { entry } (values from its copy, entry.basis).
+// keep: what was typed before „Produkt bearbeiten“ ({ amount, unit, slot, time }), shown again on the way back.
 let form = null; // { id, basis, entry, productId, recipeId, favorite }
 
 // [key, label, grams per unit]; recipes have g and their portion, no ml; an Essensplaner recipe only portions.
@@ -146,7 +147,7 @@ on('saveItems', async () => {
   });
 });
 
-export function amountForm({ product = null, recipe = null, entry = null }) {
+export function amountForm({ product = null, recipe = null, entry = null, keep = null }) {
   const item = product || recipe;
   const basis = entry ? entry.basis : recipe ? recipe.basis : product;
   const isRecipe = entry ? !!entry.recipe_id : !!recipe;
@@ -154,8 +155,8 @@ export function amountForm({ product = null, recipe = null, entry = null }) {
   const last = item && item.last_amount != null ? { amount: item.last_amount, unit: item.last_unit, portion: item.last_portion } : null;
   const current = entry || last || (basis.source === 'generic' && basis.piece_grams ? { amount: 1, unit: 'piece' } // "1 Apfel"
     : { amount: basis.portions?.length ? 1 : 100, unit: basis.portions?.length ? 'portion' : 'g', portion: basis.portions?.[0]?.name });
-  const unitKey = current.unit === 'portion' ? `portion:${current.portion}` : current.unit;
-  const time = entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot);
+  const unitKey = keep ? keep.unit : current.unit === 'portion' ? `portion:${current.portion}` : current.unit;
+  const time = keep ? keep.time : entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot);
   form = {
     id: entry ? entry.id : newId(), basis, entry, isRecipe, favorite: !!item?.favorite,
     productId: entry ? entry.product_id : product?.id ?? null, recipeId: entry ? entry.recipe_id : recipe && !recipe.planner ? recipe.id : null,
@@ -176,11 +177,11 @@ export function amountForm({ product = null, recipe = null, entry = null }) {
     <small class="mut">${about}</small>
     ${isNew && ctx.day !== today() ? html`<p class="mut small-print">Für ${dayLabel(ctx.day)}</p>` : ''}
     <div class="two amount">
-      <label>Menge<input enterkeyhint="done" id="fa" inputmode="decimal" autocomplete="off" value="${num(current.amount)}" data-input="amountChanged" data-enter="saveEntry"></label>
+      <label>Menge<input enterkeyhint="done" id="fa" inputmode="decimal" autocomplete="off" value="${keep ? keep.amount : num(current.amount)}" data-input="amountChanged" data-enter="saveEntry"></label>
       <label>Einheit<select id="fu" data-change="amountChanged">${unitOptions(basis, isRecipe).map(([k, label]) => html`<option value="${k}" ${k === unitKey ? html`selected` : ''}>${label}</option>`)}</select></label>
     </div>
     <div class="values" id="fv"></div>
-    ${whenFields(entry ? entry.slot : ctx.slot, time)}
+    ${whenFields(keep ? keep.slot : entry ? entry.slot : ctx.slot, time)}
     <p class="err" id="fm" role="status">${form.refused || ''}</p>
     <div class="actions sticky">
       ${entry ? html`<button class="btn danger" data-act="deleteEntry" data-id="${entry.id}">${icon('delete')}Löschen</button>` : ''}
@@ -217,13 +218,24 @@ function showValues() {
 }
 on('amountChanged', showValues);
 
-// The product form, then back to the amount form with the completed product (or as it was, on Abbrechen).
-on('fixProduct', async () => {
+// The product form, then back to the amount form with the completed product (or as it was, on Abbrechen),
+// with what was typed. A product deleted meanwhile can't be completed: the form says so (BUG-047).
+on('fixProduct', (el) => once(el, async () => {
   const { product } = form;
+  const keep = { amount: $('#fa').value, unit: $('#fu').value, slot: $('#fs').value, time: $('#ft').value };
   // Offline the product as it was chosen (saving it then says it needs a connection).
-  const current = await api('products/' + product.id).catch((e) => { if (e.offline) return product; throw e; });
-  productForm(current, { onSaved: (saved) => amountForm({ product: saved }), onCancel: () => amountForm({ product }) });
-});
+  const current = await api('products/' + product.id).catch((e) => {
+    if (e.offline) return product;
+    if (e.status === 404) return null;
+    throw e;
+  });
+  if (!current) {
+    form.refused = `„${product.name}“ gibt es nicht mehr. Bitte ein anderes Lebensmittel wählen.`;
+    $('#fm').textContent = form.refused;
+    return el.remove();
+  }
+  productForm(current, { onSaved: (saved) => amountForm({ product: saved, keep }), onCancel: () => amountForm({ product, keep }) });
+}));
 
 // The heart changes once the server has it, so a failure leaves it as it was (review FE-10).
 on('toggleFavorite', (el) => once(el, async () => {
