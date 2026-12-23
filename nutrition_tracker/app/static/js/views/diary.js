@@ -235,6 +235,12 @@ async function loadSource() {
     $('#cgo').disabled = true;
     return;
   }
+  if (day === state.day) { // copying a day into itself would double it (BUG-024)
+    source = null;
+    $('#cs').innerHTML = String(html`<p class="empty">Das ist der Tag, in den kopiert wird.</p>`);
+    $('#cgo').disabled = true;
+    return;
+  }
   const have = await loadWeek(day);
   if ($('#cd')?.value !== day) return; // another day was picked meanwhile; its answer shows (review FE-5)
   source = dayData(day);
