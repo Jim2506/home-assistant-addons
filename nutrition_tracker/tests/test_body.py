@@ -104,3 +104,19 @@ def test_put_answers_the_value_it_replaced(client):
     r = client.put(f"/api/measurements/weight/{ago(60)}", json={"value": 86, "from_day": ago(5)})
     assert r.json() == {"kind": "weight", "day": ago(60), "value": 86, "was": 84.5}
     assert measure(client, "waist", ago(60), 90)["was"] is None  # per kind
+
+
+def test_a_change_sent_again_answers_the_value_before_it(client):
+    """BUG-045: the phone sends a change again when its answer was lost; the repeat (the same change id)
+    answers what the day had before the first, so the undo puts back the day's real value."""
+    measure(client, "weight", ago(5), 86)
+    move = {"value": 85, "from_day": ago(5), "change": "c1"}
+    assert client.put(f"/api/measurements/weight/{ago(3)}", json=move).json()["was"] is None
+    assert client.put(f"/api/measurements/weight/{ago(3)}", json=move).json()["was"] is None  # the repeat
+    assert db.q("SELECT day, value FROM measurements") == [{"day": ago(3), "value": 85}]
+    save = {"value": 70, "change": "c2"}
+    assert client.put(f"/api/measurements/weight/{ago(1)}", json=save).json()["was"] is None
+    assert client.put(f"/api/measurements/weight/{ago(1)}", json=save).json()["was"] is None
+    # Another change of the same value is a change of its own: it answers the value it replaced.
+    assert client.put(f"/api/measurements/weight/{ago(1)}", json={"value": 70, "change": "c3"}).json()["was"] == 70
+    assert measure(client, "weight", ago(1), 70)["was"] == 70  # without an id as before

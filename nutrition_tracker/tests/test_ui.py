@@ -699,6 +699,8 @@ def test_undo_of_a_move_made_offline_waits_for_the_answer(page, local):
     page.locator("#dlg").get_by_role("button", name="Speichern").click()
     expect(page.locator(".row.measure")).to_have_count(0)
     page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    # BUG-045: day B is outside the shown period, so the phone doesn't know its value: the undo says it waits.
+    expect(page.locator("#toast")).to_contain_text("Wird rückgängig gemacht, sobald Home Assistant erreichbar ist.")
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
     expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
@@ -706,6 +708,38 @@ def test_undo_of_a_move_made_offline_waits_for_the_answer(page, local):
     page.wait_for_load_state("networkidle")
     values = local.get("/api/report?kind=weight&days=90").json()["values"]
     assert [(v["day"], v["value"]) for v in values] == [(day_b, 85), (day_a, 86)]
+
+
+def test_undo_of_a_move_offline_is_queued_at_once_and_kept_over_a_reload(page, local):
+    """BUG-045: offline, the undo of a move within the shown period is queued at once (the phone knows both
+    days), shows at once, and is still sent after a reload."""
+    day_a, day_b = (date.today() - timedelta(days=5)).isoformat(), (date.today() - timedelta(days=3)).isoformat()
+    local.put(f"/api/measurements/weight/{day_a}", json={"value": 86})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/**", lambda route: route.abort())  # Home Assistant out of reach, the page still loads
+    page.locator(".row.measure").click()
+    page.locator("#md").fill(day_b)
+    page.locator("#mx").fill("85")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
+    page.reload()
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
+    bodies = []
+    page.on("request", lambda r: bodies.append(r.post_data_json) if r.method == "PUT" and "/api/measurements/" in r.url else None)
+    page.unroute("**/api/**")
+    page.evaluate("window.dispatchEvent(new Event('online'))")  # the first contact asks whose phone it is
+    page.wait_for_load_state("networkidle")
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".row.measure .pending")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
+    assert [(v["day"], v["value"]) for v in local.get("/api/report?kind=weight").json()["values"]] == [(day_a, 86)]
+    # Each change carries its id, so one sent again answers the same earlier value (part 2).
+    assert [b["value"] for b in bodies] == [85, 86] and len({b["change"] for b in bodies}) == 2
 
 
 # --- Phase 4: offline (decision 0041) ---------------------------------------------------------------
