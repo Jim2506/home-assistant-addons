@@ -26,7 +26,7 @@ Gut zu wissen: Wer Home Assistant verwaltet, kann die Datenbank des Add-ons (und
 
 ## Ziele
 
-**Profil** → Ziele pro Tag für kcal, Fett, Kohlenhydrate und Eiweiß eintragen, **Speichern**. Das Wochenziel ist 7 × das Tagesziel. Größe, Start- und Zielgewicht braucht der **Bericht** (BMI und Fortschritt).
+**Profil** → Ziele pro Tag für kcal, Fett, Kohlenhydrate und Eiweiß eintragen, **Speichern**. Ein leeres Feld oder 0 heißt: kein Ziel. Das Wochenziel ist 7 × das Tagesziel. Größe, Start- und Zielgewicht braucht der **Bericht** (BMI und Fortschritt).
 
 Unter **Mahlzeiten** stehen die Uhrzeiten, ab denen ein Eintrag zu Mittag bzw. Abend gehört (Standard 11 und 15 Uhr; Frühstück beginnt um 0 Uhr). Die Mahlzeiten heißen wie im Essensplaner: Frühstück, Mittag, Abend.
 

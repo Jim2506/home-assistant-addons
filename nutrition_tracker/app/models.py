@@ -41,11 +41,16 @@ Slot = Literal[SLOTS]
 # --- Profile and goals --------------------------------------------------------------------------
 
 class GoalsIn(BaseModel):
-    """Per day; None = no goal."""
+    """Per day; None = no goal, and so is 0 (BUG-022: the same for every goal, on the phone, in sensors and report)."""
     kcal: float | None = Field(None, gt=0, le=20000)
-    protein: float | None = Field(None, ge=0, le=2000)
-    carbs: float | None = Field(None, ge=0, le=2000)
-    fat: float | None = Field(None, ge=0, le=2000)
+    protein: float | None = Field(None, gt=0, le=2000)
+    carbs: float | None = Field(None, gt=0, le=2000)
+    fat: float | None = Field(None, gt=0, le=2000)
+
+    @field_validator("kcal", "protein", "carbs", "fat", mode="before")
+    @classmethod
+    def zero_is_no_goal(cls, v):
+        return None if isinstance(v, (int, float)) and not isinstance(v, bool) and v == 0 else v
 
 
 class ProfileIn(BaseModel):

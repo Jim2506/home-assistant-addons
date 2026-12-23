@@ -54,6 +54,20 @@ def test_migration_adds_the_planner_columns(tmp_path, monkeypatch):
     assert db.q("SELECT name, planner_recipe_id, plan_id FROM entries") == [{"name": "Apfel", "planner_recipe_id": None, "plan_id": None}]
 
 
+def test_migration_turns_goals_of_0_into_no_goal(tmp_path, monkeypatch):
+    """BUG-022: a goal of 0 was stored for the macros and meant "no goal" on the phone, but the sensors showed 0."""
+    path = tmp_path / "old.db"
+    monkeypatch.setattr(db, "DB", str(path))
+    schema.init_db()
+    c = sqlite3.connect(path)
+    c.execute("INSERT INTO profiles(person_id,kcal,protein,carbs,fat) VALUES('u-anna',2000,0,0,70)")
+    c.execute(f"PRAGMA user_version={[n for n, _ in schema.MIGRATIONS].index('profiles: goal 0 is no goal')}")
+    c.commit()
+    c.close()
+    schema.init_db()
+    assert db.q("SELECT kcal, protein, carbs, fat FROM profiles") == [{"kcal": 2000, "protein": None, "carbs": None, "fat": 70}]
+
+
 def test_the_general_foods_come_once_and_leave_own_products_alone(tmp_path, monkeypatch):
     """Decision 0079: an installation gets the general foods; an own product of the same name stays as it is,
     and one deleted later doesn't come back."""
