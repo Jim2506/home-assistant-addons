@@ -726,6 +726,31 @@ def test_undo_of_a_move_onto_a_day_outside_the_period_puts_its_value_back(page, 
     assert [(v["day"], v["value"]) for v in values] == [(day_b, 85), (day_a, 86)]
 
 
+def test_undo_of_a_move_onto_a_day_with_a_value_puts_both_back(page, local):
+    """BUG-015/016, NT-BODY-011: a value moved onto a day of the shown period that has a value replaces it (two
+    rows become one); undo puts both days back as they were (since BUG-045 from the phone's copy, at once)."""
+    day_a, day_b = (date.today() - timedelta(days=5)).isoformat(), (date.today() - timedelta(days=3)).isoformat()
+    local.put(f"/api/measurements/weight/{day_a}", json={"value": 86})
+    local.put(f"/api/measurements/weight/{day_b}", json={"value": 85})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_have_count(2)
+    page.locator(f'.row.measure[data-day="{day_a}"]').click()
+    page.locator("#md").fill(day_b)
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_have_count(1)
+    expect(page.locator(f'.row.measure[data-day="{day_b}"]')).to_contain_text("86,0 kg")
+    page.wait_for_load_state("networkidle")
+    assert [(v["day"], v["value"]) for v in local.get("/api/report?kind=weight").json()["values"]] == [(day_b, 86)]
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(".row.measure")).to_have_count(2)
+    expect(page.locator(f'.row.measure[data-day="{day_a}"]')).to_contain_text("86,0 kg")
+    expect(page.locator(f'.row.measure[data-day="{day_b}"]')).to_contain_text("85,0 kg")
+    expect(page.locator(".row.measure .pending")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
+    values = local.get("/api/report?kind=weight").json()["values"]
+    assert [(v["day"], v["value"]) for v in values] == [(day_a, 86), (day_b, 85)]
+
+
 def test_undo_of_a_move_made_offline_waits_for_the_answer(page, local):
     """BUG-016: offline the undo waits for the server's answer of the move, then puts both days back."""
     day_a, day_b = (date.today() - timedelta(days=5)).isoformat(), (date.today() - timedelta(days=60)).isoformat()
@@ -1397,6 +1422,23 @@ def test_a_recipe_of_only_items_without_product_shows_no_grams(page, local):
     page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator("#dlg")).to_contain_text("150 kcal pro Portion")
     expect(page.locator("#dlg")).not_to_contain_text("( g)")
+
+
+def test_a_recipe_sheet_shows_the_portion_and_total_weight(page, local):
+    """BUG-021: with a weight the sheet names the grams of a portion and the whole, and says when it was weighed."""
+    pasta = seed_product(local, "Nudeln", kcal=350, protein=12, carbs=70, fat=1.5)
+    local.post("/api/recipes", json={"name": "Auflauf", "servings": 5, "total_grams": 1500, "items": [
+        {"product_id": pasta["id"], "amount": 500}]})
+    local.post("/api/recipes", json={"name": "Pasta", "servings": 2, "items": [{"product_id": pasta["id"], "amount": 400}]})
+    page.get_by_role("button", name="Rezepte").click()
+    page.locator("#rl").get_by_role("button", name=re.compile("Auflauf")).click()
+    expect(page.locator("#dlg .values small")).to_have_text(re.compile(r"^pro Portion \(300 g\) · Fett"))
+    expect(page.locator("#dlg")).to_contain_text("5 Portionen, zusammen 1500 g (fertig gewogen) und 1.750 kcal.")
+    page.locator("#dlg").get_by_text("Schließen", exact=True).click()
+    page.locator("#rl").get_by_role("button", name=re.compile("Pasta")).click()
+    expect(page.locator("#dlg .values small")).to_have_text(re.compile(r"^pro Portion \(200 g\) · Fett"))
+    expect(page.locator("#dlg")).to_contain_text("2 Portionen, zusammen 400 g und 1.400 kcal.")
+    expect(page.locator("#dlg")).not_to_contain_text("fertig gewogen")
 
 
 def test_enter_a_recipes_ingredients_one_by_one(page, local):

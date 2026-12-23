@@ -474,6 +474,15 @@ def test_update_unknown_recipe(client):
     assert client.put("/api/recipes/999", json=MANUAL).status_code == 404
 
 
+def test_a_source_without_scheme_is_saved_as_https_link(client):
+    r = client.post("/api/recipes", json={**MANUAL, "source_url": " www.example.com/a "})
+    assert r.status_code == 200 and r.json()["source_url"] == "https://www.example.com/a"
+    rid = r.json()["id"]
+    r = client.put(f"/api/recipes/{rid}", json={**MANUAL, "source_url": "www.example.com/b"})
+    assert r.status_code == 200 and r.json()["source_url"] == "https://www.example.com/b"
+    assert client.get(f"/api/recipes/{rid}").json()["source_url"] == "https://www.example.com/b"
+
+
 @pytest.mark.parametrize("change,label", [
     ({"title": "   "}, "Titel"),
     ({"servings": 0}, "Portionen"),
