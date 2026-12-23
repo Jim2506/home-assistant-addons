@@ -921,6 +921,27 @@ def test_offline_overview_week_sums_only_when_the_whole_week_is_on_the_phone(pag
     expect(page.locator(".week-sum")).not_to_contain_text("0 Tage")
 
 
+def test_a_day_older_than_the_phone_keeps_shows_online(page, local):
+    """BUG-035: online, a day more than 62 days ago shows its entries in Tagebuch, Übersicht and the copy dialog."""
+    old = (date.today() - timedelta(days=70)).isoformat()
+    p = seed_product(local)
+    seed_entry(local, p["id"], day=old)
+    page.reload()
+    pick_day(page, old)
+    expect(page.locator(".row.entry")).to_have_count(1)
+    expect(page.locator("#app p.off")).to_have_count(0)
+    page.get_by_role("button", name="Übersicht").click()
+    expect(page.locator(".gauge")).to_have_count(1)
+    expect(page.locator(".week-sum")).to_contain_text("185 kcal")
+    expect(page.locator("#app p.off")).to_have_count(0)
+    page.get_by_role("button", name="Tagebuch").click()
+    pick_day(page, TODAY)
+    page.get_by_role("button", name="Von einem anderen Tag kopieren").click()
+    page.locator("#cd").fill(old)
+    page.locator("#cd").dispatch_event("change")
+    expect(page.locator("#cs")).to_contain_text("Ganzer Tag")
+
+
 def test_offline_change_of_an_entry_changed_elsewhere_is_refused(page, local):
     p = seed_product(local)
     seed_entry(local, p["id"], amount=50)
