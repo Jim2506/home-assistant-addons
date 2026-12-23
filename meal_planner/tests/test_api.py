@@ -292,6 +292,15 @@ def test_standalone_recipe_and_validation(client, make_recipe):
     assert client.post("/api/shopping/recipes", json={"recipe_id": 999}).status_code == 404
 
 
+def test_list_recipe_servings_stop_at_100_like_every_other_servings_field(client, make_recipe):
+    rid = make_recipe(servings=2, ings=[ONION])
+    r = client.post("/api/shopping/recipes", json={"recipe_id": rid, "servings": 101})
+    assert (r.status_code, r.json()["detail"]) == (422, "Ungültige Eingabe: Portionen")
+    assert client.get("/api/shopping").json()["recipes"] == []
+    assert client.post("/api/shopping/recipes", json={"recipe_id": rid, "servings": 100}).status_code == 200
+    assert items(client)["Zwiebel"] == (50, "Stk.", 0)
+
+
 def test_deleting_plan_entry_takes_it_off_the_list(client, make_recipe):
     pid = plan(client, make_recipe(ings=[ONION]))
     client.post("/api/shopping/recipes", json={"plan_id": pid})

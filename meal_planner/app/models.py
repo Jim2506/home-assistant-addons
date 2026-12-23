@@ -202,7 +202,7 @@ class ListRecipeIn(BaseModel):
     excluded: ingredient names left off the list; None = the pantry staples."""
     plan_id: int | None = None
     recipe_id: int | None = None
-    servings: int | None = Field(None, ge=1)
+    servings: int | None = Field(None, ge=1, le=100)
     excluded: list[IngredientName] | None = Field(None, max_length=200)
 
 
