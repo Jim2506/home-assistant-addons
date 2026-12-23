@@ -109,6 +109,20 @@ def test_saving_the_tidied_ingredients_takes_links_and_marks_along(client, make_
     assert pid
 
 
+def test_a_tidied_recipe_saved_in_the_background_wakes_the_plan_sensors(client, make_recipe, monkeypatch):
+    """The bulk run and a batch's answers save through tidy.save, outside any request (BUG-005)."""
+    rid = make_recipe("Nudeln", ings=(GARLIC,))
+    woken = []
+    monkeypatch.setattr(state, "sensors", type("Sensors", (), {"changed": lambda self: woken.append(1)})())
+    assert tidy.save(rid, [{"name": "Knoblauch", "amount": 2, "unit": "Stk.", "category": "Obst & Gemüse"}])
+    assert woken
+    woken.clear()
+    assert not tidy.save(rid + 1000, [])  # gone meanwhile: nothing changed
+    assert not woken
+    monkeypatch.setattr(state, "sensors", None)  # plan sensors switched off
+    assert tidy.save(rid, [{"name": "Knoblauch", "amount": 3, "unit": "Stk.", "category": "Obst & Gemüse"}])
+
+
 def test_an_edit_without_tidying_keeps_the_mark_and_moves_nothing(client, make_recipe):
     rid = make_recipe("Nudeln", ings=(GARLIC,))
     client.put("/api/pantry", json={"name": "Knoblauchzehen", "have": True})

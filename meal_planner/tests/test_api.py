@@ -1527,6 +1527,36 @@ def test_the_sensors_read_the_ingredients_without_nutrition(client, make_recipe,
     assert (meal["title"], meal["meat_fish"], meal["frozen"]) == ("Gulasch", ["Rindfleisch"], ["Erbsen"])
 
 
+class FakeSensors:
+    def __init__(self):
+        self.calls = 0
+
+    def changed(self):
+        self.calls += 1
+
+
+def test_every_change_wakes_the_plan_sensors(client, make_recipe, monkeypatch):
+    """Not only api/plan and api/recipes: merging names, a category on the list and a backup change what the
+    sensors show too (BUG-005)."""
+    rid = make_recipe("Hähnchenpfanne", ings=[("Hähnchen", 500, "g", "Fleisch & Fisch"), ("Knoblauchzehen", 2, "Stk.", "Obst & Gemüse")])
+    client.post("/api/shopping/recipes", json={"recipe_id": rid})
+    backup = client.get("/api/backup").json()
+    sensors = FakeSensors()
+    monkeypatch.setattr(state, "sensors", sensors)
+    for name, call in [
+        ("merge", lambda: client.post("/api/ingredients/merge", json={"names": ["Knoblauchzehen"], "target": "Knoblauch"})),
+        ("category", lambda: client.put("/api/shopping/item", json={"name": "Hähnchen", "category": "Sonstiges"})),
+        ("backup", lambda: client.post("/api/backup", json=backup)),
+    ]:
+        before = sensors.calls
+        assert call().status_code == 200, name
+        assert sensors.calls > before, name
+    before = sensors.calls
+    assert client.get(f"/api/plan?start={TODAY.isoformat()}&days=1").status_code == 200
+    assert client.put("/api/shopping/item", json={"name": "Gibtsnicht", "category": "Sonstiges"}).status_code == 404
+    assert sensors.calls == before  # reading or a refused change: nothing to publish
+
+
 # --- Ingredients in the freezer for one plan entry (decision 0036) -------------------------------
 
 MINCE = ("Hackfleisch", 500, "g", "Fleisch & Fisch")
