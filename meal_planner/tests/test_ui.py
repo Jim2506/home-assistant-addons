@@ -2161,6 +2161,7 @@ def test_older_recipes_are_tidied_from_the_ingredients_page(open_page, client, m
     more(pg, "Zutaten und Vorrat")
     expect(pg.locator("#tidy")).to_contain_text("2 Rezepte stammen von früher.")
     pg.click("#tidy button")
+    expect(pg.locator("#dlg")).to_contain_text("Die Zutaten von 2 Rezepten aufräumen? Das sind 2 Anfragen")  # dative after "von"
     pg.click("#dlg .actions >> text=Jetzt")
     expect(pg.locator("#toast")).to_contain_text("2 Rezepte aufgeräumt, 2 Zutaten geändert.", timeout=10000)
     expect(pg.locator("#tidy")).to_be_empty()
@@ -2178,6 +2179,7 @@ def test_a_refused_tidy_start_shows_the_reason(open_page, client, monkeypatch, c
     pg.click("nav >> text=Sammlungen")
     more(pg, "Zutaten und Vorrat")
     pg.click("#tidy button")
+    expect(pg.locator("#dlg")).to_contain_text("Die Zutaten von 1 Rezept aufräumen? Das ist eine Anfrage")
     pg.click("#dlg .actions >> text=Jetzt")
     expect(pg.locator("#toast")).to_contain_text("Für heute sind die 1 Anfragen an Claude aufgebraucht")
     expect(pg.locator("#tidy")).to_contain_text("1 Rezept stammt von früher.")
