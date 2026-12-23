@@ -69,6 +69,26 @@ def test_an_import_link_must_be_http(client):
     assert (r.status_code, r.json()["detail"]) == (422, "Ungültige Eingabe: Link")
 
 
+def test_an_overlong_import_text_is_refused_before_claude(client, monkeypatch):
+    """A whole web page pasted by mistake is not sent to the model uncut (BUG-007)."""
+    def never(*a, **k):
+        raise AssertionError("import_one must not run")
+    monkeypatch.setattr(importer, "import_one", never)
+    for endpoint in ("/api/recipes/import", "/api/imports"):
+        r = client.post(endpoint, json={"caption": "x" * (importer.CAPTION_LIMIT + 1)})
+        assert (r.status_code, r.json()["detail"]) == (422, "Ungültige Eingabe: Text")
+        r = client.post(endpoint, json={"caption": "Pfannkuchen", "collection": "x" * 201})
+        assert (r.status_code, r.json()["detail"]) == (422, "Ungültige Eingabe: Sammlung")
+
+
+def test_a_long_recipe_text_is_imported(client, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(importer, "import_one", lambda url, caption, *a, **k: seen.update(caption=caption) or dict(FAKE_RECIPE))
+    text = "x" * importer.CAPTION_LIMIT
+    assert client.post("/api/recipes/import", json={"caption": text}).status_code == 200
+    assert seen["caption"] == text
+
+
 def test_import_error_is_returned_as_german_detail(client, monkeypatch):
     def fail(*a, **k):
         raise RuntimeError("kein Rezept im Text: Rezept in den Kommentaren")
