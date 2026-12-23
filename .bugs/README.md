@@ -30,9 +30,7 @@ New bugs go into a severity table here (High, Medium, Low).
 
 ### High
 
-| Bug | Add-on | Title |
-|---|---|---|
-| [BUG-063](BUG-063-start-fails-after-0-13-0-no-bls-code.md) | Ernährungstagebuch | The add-on doesn't start on an installation that ran 0.12.0 or 0.13.0: „no such column: bls_code“ |
+None.
 
 ### Medium
 
@@ -116,3 +114,4 @@ Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-onl
 | [BUG-053](BUG-053-missing-tests-after-fixes.md) | both | Missing tests for four fixed bugs (BUG-009, BUG-021, BUG-025, BUG-015/016) | (tests) |
 | [BUG-054](BUG-054-typed-item-lost-after-server-action.md) | Essensplaner | Text typed into „Artikel hinzufügen“ is lost when a server-only list action finishes | Essensplaner 0.42.6 |
 | [BUG-056](BUG-056-load-error-shown-as-not-on-phone.md) | Ernährungstagebuch | A server error while loading a week shows the offline notice „nicht auf dem Handy gespeichert“ | Ernährungstagebuch 0.15.6 |
+| [BUG-063](BUG-063-start-fails-after-0-13-0-no-bls-code.md) | Ernährungstagebuch | The add-on doesn't start on an installation that ran 0.12.0 or 0.13.0: „no such column: bls_code“ | Ernährungstagebuch 0.15.7 |

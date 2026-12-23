@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** high
-- **Status:** open (confirmed in code, reproduced)
+- **Status:** fixed in Ernährungstagebuch 0.15.7 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, in the log of a real installation (the add-on restarts in a loop, every start ends with „Application startup failed“)
 - **Test cases:** none yet (closest: tests/test_migrations.py)
 
@@ -19,7 +19,7 @@ ERROR:    Application startup failed. Exiting.
 The data is intact; only the start fails.
 
 ## Steps to reproduce
-1. Start Ernährungstagebuch 0.12.0 or 0.13.0 (commit abc9cee) on an empty data folder: the database is at `user_version` 6, with the general foods seeded and no `products.bls_code`.
+1. Start Ernährungstagebuch 0.12.0 or 0.13.0 (published as c8884aa and a3f7530; abc9cee is also marked 0.13.0) on an empty data folder: the database is at `user_version` 6, with the general foods seeded and no `products.bls_code`.
 2. Start today's version on that folder: `no such column: bls_code` (reproduced on 2026-12-23 with a 0.13.0 database: v6, 168 products).
 
 ## Expected

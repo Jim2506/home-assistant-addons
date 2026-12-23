@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.7
+
+- The Ernährungstagebuch starts again after updating from 0.12.0 or 0.13.0, instead of stopping at every start with „no such column: bls_code“; the general foods those versions added now get corrected values too, unless you changed them.
+
 ## 0.15.6
 
 - Removing the kcal from a product that own recipes use is now refused with a message naming the recipes, instead of silently lowering their kcal.
