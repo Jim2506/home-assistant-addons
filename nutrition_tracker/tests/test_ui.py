@@ -1013,6 +1013,30 @@ def test_a_parked_barcode_open_food_facts_does_not_know_is_marked_not_found(page
     expect(page.locator(".row.parked")).to_contain_text("Nicht gefunden: antippen zum Anlegen")
 
 
+def test_a_parked_barcode_with_unusable_data_is_marked_not_found_and_the_next_is_entered(page, local, monkeypatch):
+    """BUG-037: Open Food Facts data that can't be stored is final for that barcode: it is marked unknown and
+    the next parked barcode is still looked up and entered."""
+    good = {"ean": "4006040000013", "name": "Vollmilch", "brand": None, "quantity": None, "package_grams": None,
+            "piece_grams": None, "portions": [], "image_url": None, "thumb_url": None, "source": "openfoodfacts",
+            **products.nutrients_of({"kcal": 64, "protein": 3.4, "carbs": 4.8, "fat": 3.5})}
+    monkeypatch.setattr(products, "lookup_off",
+                        lambda ean: {**good, "ean": ean, "name": "Kaputt", "kcal": 1100} if ean == "40084060" else dict(good))
+    park_barcode(page, "40084060")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_role("button", name="Strichcode scannen").click()
+    page.locator("#se").fill("4006040000013")
+    page.locator("#dlg").get_by_role("button", name="Suchen").click()
+    page.locator("#pa").fill("250")
+    page.locator("#fs").select_option("morning")
+    page.get_by_role("button", name="Merken").click()
+    expect(page.locator(".row.parked")).to_have_count(2)
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".row.entry:not(.parked)")).to_contain_text("Vollmilch")
+    expect(page.locator(".row.parked")).to_have_count(1)
+    expect(page.locator(".row.parked")).to_contain_text("Nicht gefunden: antippen zum Anlegen")
+
+
 # --- Phase 6: sensors in Home Assistant (decision 0043) ---------------------------------------------
 
 def test_sensors_switched_on_and_off_in_the_profile(browser, base_url, monkeypatch):

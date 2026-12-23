@@ -87,8 +87,8 @@ def save_off_product(b: OffPickIn, me: Person):
     draft.pop("thumb_url", None)
     try:
         product = ProductIn(**draft)
-    except ValidationError as e:
-        raise HTTPException(502, "Open Food Facts liefert für dieses Produkt unbrauchbare Daten.") from e
+    except ValidationError as e:  # final for this EAN, not a service that may work later: the app stops waiting (BUG-037)
+        raise HTTPException(422, "Open Food Facts liefert für dieses Produkt unbrauchbare Daten.") from e
     return get_product(insert_product(product), me)
 
 
