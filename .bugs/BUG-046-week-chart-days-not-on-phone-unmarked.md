@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Ernährungstagebuch 0.15.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while checking the fix of BUG-019)
 - **Test cases:** none yet (closest: NT-OVW-025 in .tests/ernaehrungstagebuch/07-overview.md; also NT-OVW-011, NT-OVW-016)
 

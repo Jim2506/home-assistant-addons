@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.15.6
+
+- Removing the kcal from a product that own recipes use is now refused with a message naming the recipes, instead of silently lowering their kcal.
+- An entry of an Essensplaner recipe made offline is no longer lost when the recipe is deleted in the Essensplaner before the phone syncs; it is kept with the values the phone showed.
+- Online, days more than 62 days ago show their entries again in the Tagebuch, the Übersicht and „Von einem anderen Tag kopieren“, instead of an empty day with the notice „nicht auf dem Handy gespeichert“.
+- A barcode scanned offline whose Open Food Facts data can't be used is now marked „Nicht gefunden: antippen zum Anlegen“ instead of waiting forever, and the barcodes parked after it are entered again.
+- Undoing a body value (Bericht → Gewicht, Hüfte, Taille) offline now takes effect at once and survives a reload; for a day before the shown period a notice says the undo waits for Home Assistant. Undo now restores the right earlier value even when the change had to be sent twice.
+- „Produkt bearbeiten“ in the amount form: what you typed (Menge, Einheit, Mahlzeit, Uhrzeit) is kept when you come back, a double tap no longer opens the product twice, and a product deleted in the meantime now says so instead of asking to complete it.
+- Offline, days not on the phone now show a dashed ring and bar in the week strip and the „Deine Woche“ chart, labelled „nicht auf dem Handy gespeichert“, instead of looking like days with nothing eaten.
+- A server error while loading a day no longer shows „Dieser Tag ist nicht auf dem Handy gespeichert“: Tagebuch, Übersicht and „Von einem anderen Tag kopieren“ now say the day couldn't be loaded and why, and changes waiting at start are still sent right away.
+- The Home Assistant sensors now publish at most once every 2 seconds after changes, so a burst of taps no longer sends an update per change.
+- A temporary error from the Supervisor no longer switches the sensors from MQTT to plain states.
+- The „Sichern und wiederherstellen“ dialog now says that a restore doesn't add entries that already exist here, including another person's entries.
+- „Von einem anderen Tag kopieren“ now reads „1 Eintrag“ for a day with one entry, instead of „1 Einträge“.
+
 ## 0.15.5
 
 - Moving a value in the Bericht to another day no longer deletes the original when the new value is refused: the value is checked on the phone first („Gewicht muss zwischen 20 und 400 kg liegen.“), and the move is saved as one change.

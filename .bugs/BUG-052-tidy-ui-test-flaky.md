@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner (test; with a small code cause)
 - **Severity:** low
-- **Status:** open (confirmed in code; the failing step was not captured)
+- **Status:** fixed in Essensplaner 0.42.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (full `pytest -m ui` runs while checking fixes)
 - **Test cases:** MP-ING-013 in .tests/essensplaner/05-ingredients-and-cleanup.md
 

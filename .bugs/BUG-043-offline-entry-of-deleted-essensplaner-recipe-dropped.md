@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch (with the Essensplaner)
 - **Severity:** high
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Ernährungstagebuch 0.15.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while checking the fix of BUG-017, which covers own recipes and products only)
 - **Test cases:** none yet (closest: NT-OFF-020 in .tests/ernaehrungstagebuch/09-offline.md, the product case fixed by BUG-017; NT-OFF-028, an Essensplaner recipe entered offline while the Essensplaner is down)
 

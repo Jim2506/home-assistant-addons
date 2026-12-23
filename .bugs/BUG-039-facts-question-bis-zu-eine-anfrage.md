@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Essensplaner 0.42.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while checking the fix of BUG-012, which fixed the same wording in the tidy question)
 - **Test cases:** MP-ING-019 (in .tests/essensplaner/05-ingredients-and-cleanup.md) covers the dialog with 4 recipes only
 

@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Ernährungstagebuch 0.15.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while fixing BUG-034, which fixed only DOCS.md)
 - **Test cases:** X-BAK-010 (in .tests/cross-cutting/05-backup-and-restore.md)
 

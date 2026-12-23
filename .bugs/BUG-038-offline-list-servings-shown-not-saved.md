@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** medium
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Essensplaner 0.42.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while reviewing the offline paths of the shopping list)
 - **Test cases:** MP-SHOP-024 (in .tests/essensplaner/07-shopping-list.md), which accepts the stale number ("may already be incremented locally") and expects the status line to switch to „Offline …“; MP-SHOP-010 for the online stepper
 

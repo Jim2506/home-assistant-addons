@@ -2,7 +2,7 @@
 
 - **Add-on:** both (Essensplaner: a; Ernährungstagebuch: b, c, d)
 - **Severity:** low
-- **Status:** open (confirmed in code: the tests don't exist)
+- **Status:** fixed (tests) (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (checking the fixes before the 0.42.5 / 0.15.5 release)
 - **Test cases:** (a) MP-IMP-011 (.tests/essensplaner/01-import.md), MP-REC-011 (.tests/essensplaner/02-recipes.md); (b) NT-REC-001, NT-REC-002 (.tests/ernaehrungstagebuch/06-recipes.md); (c) NT-PER-006 (.tests/ernaehrungstagebuch/01-persons-and-privacy.md), X-SEC-014 (.tests/cross-cutting/03-security.md); (d) NT-BODY-011 (.tests/ernaehrungstagebuch/08-body-and-report.md)
 

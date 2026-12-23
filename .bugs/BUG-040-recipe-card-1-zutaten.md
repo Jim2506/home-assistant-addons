@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner (see "Also" for one case in the Ernährungstagebuch)
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed in both Essensplaner 0.42.6 / Ernährungstagebuch 0.15.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while checking the singular fixes of BUG-012 and BUG-013)
 - **Test cases:** MP-REC-001 (in .tests/essensplaner/02-recipes.md) checks the card line „4 Portionen · 8 Zutaten · <Gesamtzeit>“ with several ingredients only
 

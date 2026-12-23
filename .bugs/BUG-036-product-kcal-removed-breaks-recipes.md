@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** high
-- **Status:** open (product decision)
+- **Status:** fixed in Ernährungstagebuch 0.15.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while checking the fix of BUG-020, which refuses entries without kcal)
 - **Test cases:** none yet (closest: NT-REC-019 in .tests/ernaehrungstagebuch/06-recipes.md, recipe follows product changes; NT-REC-007, a product without kcal can't be added to a recipe)
 

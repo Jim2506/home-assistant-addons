@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** medium
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Ernährungstagebuch 0.15.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while checking the fix of BUG-018)
 - **Test cases:** none yet (closest: NT-OFF-013 in .tests/ernaehrungstagebuch/09-offline.md, a 502 when Open Food Facts is down; NT-PROD-020 in .tests/ernaehrungstagebuch/05-products-and-bls.md, bad data from Open Food Facts)
 

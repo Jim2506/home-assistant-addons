@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner (internal)
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Essensplaner 0.42.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while checking the fix of BUG-012)
 - **Test cases:** none yet
 

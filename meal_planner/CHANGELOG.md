@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.42.6
+
+- Offline, tapping the servings + or − of a recipe on the Einkaufsliste no longer leaves a count that wasn't saved: after the note the stepper shows the saved servings again and the status line shows „Offline“.
+- Text typed into „Artikel hinzufügen“ is no longer lost (and the keyboard stays open) when a list change that needs the server, such as the servings of a recipe, finishes or fails offline.
+- Switching off „Plan als Sensoren“ now removes the MQTT sensors even if the Supervisor answered with an error at that start; the removal is tried again at the next start.
+- The Home Assistant sensors now publish at most once every 2 seconds after changes, so a burst of taps or a bulk tidy run no longer sends an update per change.
+- After „Aufräumen“ of older recipes, the result message and the updated ingredient list now also show when the run ends right away (e.g. a failing Claude call).
+- Pasting a text longer than 50 000 characters into „Rezept hinzufügen“ now shows a note that it was cut, instead of importing the cut text without a word.
+- Planning an entry without recipe as the leftovers of a cook day is now refused instead of silently saved without the link.
+- The question for „Zeiten, Nährwerte und Saison ermitteln“ now reads „Das ist höchstens eine Anfrage“ for a single recipe instead of „Das sind bis zu eine Anfrage“.
+- A recipe card with one ingredient now reads „1 Zutat“ instead of „1 Zutaten“.
+- Internal: the ingredients page uses the shared recipe count text.
+
 ## 0.42.5
 
 - Restoring a backup that has products while the Ernährungstagebuch is stopped is now refused with a message, instead of putting the products where the app no longer reads them.

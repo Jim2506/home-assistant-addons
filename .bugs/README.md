@@ -30,40 +30,17 @@ New bugs go into a severity table here (High, Medium, Low).
 
 ### High
 
-| Bug | Add-on | Title |
-|---|---|---|
-| [BUG-036](BUG-036-product-kcal-removed-breaks-recipes.md) | Ernährungstagebuch | Removing a product's kcal silently lowers the kcal of the own recipes that use it |
-| [BUG-043](BUG-043-offline-entry-of-deleted-essensplaner-recipe-dropped.md) | Ernährungstagebuch | Offline entry of an Essensplaner recipe is dropped when that recipe was deleted before the sync |
+None.
 
 ### Medium
 
-| Bug | Add-on | Title |
-|---|---|---|
-| [BUG-035](BUG-035-days-older-than-62-days-show-empty.md) | Ernährungstagebuch | Days older than 62 days show empty in the Tagebuch and the Übersicht, even online |
-| [BUG-037](BUG-037-parked-barcode-unusable-off-data-waits-forever.md) | Ernährungstagebuch | A parked barcode whose Open Food Facts data is unusable waits forever and blocks the ones after it |
-| [BUG-038](BUG-038-offline-list-servings-shown-not-saved.md) | Essensplaner | Offline, the servings stepper on the shopping list keeps showing a count that was not saved |
+None.
 
 ### Low
 
 | Bug | Add-on | Title |
 |---|---|---|
-| [BUG-039](BUG-039-facts-question-bis-zu-eine-anfrage.md) | Essensplaner | „Das sind bis zu eine Anfrage“ in the question of „Zeiten, Nährwerte und Saison ermitteln“ for one recipe |
-| [BUG-040](BUG-040-recipe-card-1-zutaten.md) | both | A recipe card with one ingredient reads „1 Zutaten“ |
-| [BUG-041](BUG-041-restore-dialog-other-persons-file.md) | Ernährungstagebuch | The restore dialog doesn't say that another person's file adds no entries on the same installation |
-| [BUG-042](BUG-042-plan-title-ignores-leftover-of.md) | Essensplaner | `POST api/plan` with a `title` silently ignores `leftover_of` (and `servings`, `meal_prep`) |
-| [BUG-044](BUG-044-body-ranges-written-twice.md) | Ernährungstagebuch | The ranges of body measurements are written twice, on the phone and on the server, with no test that they match |
-| [BUG-045](BUG-045-body-move-undo-offline-and-retried.md) | Ernährungstagebuch | Undo of a body value offline gives no feedback; after a retried move it puts back the wrong value |
-| [BUG-046](BUG-046-week-chart-days-not-on-phone-unmarked.md) | Ernährungstagebuch | Offline, the week chart and week strip show days that aren't on the phone like days with 0 kcal |
-| [BUG-047](BUG-047-fix-product-from-entry-form-loose-ends.md) | Ernährungstagebuch | „Produkt bearbeiten“ in the amount form: typed amount lost, no double-tap guard, text wrong for a deleted product |
-| [BUG-048](BUG-048-pasted-text-cut-without-hint.md) | Essensplaner | Pasted recipe text over 50 000 characters is cut without a hint |
-| [BUG-049](BUG-049-plan-sensors-publish-per-change.md) | Essensplaner | The plan sensors publish once per change, back to back during a bulk run |
-| [BUG-050](BUG-050-sensors-off-mqtt-left-when-supervisor-errs.md) | Essensplaner | Switching the plan sensors off leaves the MQTT entities when the Supervisor's MQTT service errs at start |
-| [BUG-051](BUG-051-ingredients-own-recipe-count.md) | Essensplaner | The ingredients page keeps its own `recipeCount` beside the shared one |
-| [BUG-052](BUG-052-tidy-ui-test-flaky.md) | Essensplaner | UI test `test_older_recipes_are_tidied_from_the_ingredients_page` is flaky |
-| [BUG-053](BUG-053-missing-tests-after-fixes.md) | both | Missing tests for four fixed bugs (BUG-009, BUG-021, BUG-025, BUG-015/016) |
-| [BUG-054](BUG-054-typed-item-lost-after-server-action.md) | Essensplaner | Text typed into „Artikel hinzufügen“ is lost when a server-only list action finishes |
 | [BUG-055](BUG-055-three-flaky-ui-tests.md) | both | Three UI tests fail now and then in full runs |
-| [BUG-056](BUG-056-load-error-shown-as-not-on-phone.md) | Ernährungstagebuch | A server error while loading a week shows the offline notice „nicht auf dem Handy gespeichert“ |
 | [BUG-057](BUG-057-queue-sent-late-after-offline-reload.md) | Ernährungstagebuch | After a reload without connection, waiting changes go out up to 15 s late |
 | [BUG-058](BUG-058-kept-portion-unit-deleted-becomes-grams.md) | Ernährungstagebuch | A kept portion that was deleted in „Produkt bearbeiten“ turns the amount into grams |
 | [BUG-059](BUG-059-promised-body-undo-lost-on-reload.md) | Ernährungstagebuch | The promised undo of a body value before the shown period is lost on a reload |
@@ -81,7 +58,7 @@ New bugs go into a severity table here (High, Medium, Low).
 
 ## Fixed
 
-Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-only fixes without), merged into `main`, released as Essensplaner 0.42.5 and Ernährungstagebuch 0.15.5.
+Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-only fixes without), merged into `main`, released as Essensplaner 0.42.5 and Ernährungstagebuch 0.15.5. The second run the same day released Essensplaner 0.42.6 and Ernährungstagebuch 0.15.6 (BUG-035 to BUG-054 and BUG-056; BUG-044 and BUG-053 are tests only).
 
 | Bug | Add-on | Title | Version |
 |---|---|---|---|
@@ -116,3 +93,24 @@ Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-onl
 | [BUG-032](BUG-032-decision-0043-sensor-details-outdated.md) | Ernährungstagebuch | Decision 0043 still states `measurement` and a 10-minute return (superseded by 0046/0054; needs a pointer) | (docs) |
 | [BUG-033](BUG-033-ki-nutzung-row-only-with-key.md) | Ernährungstagebuch | DOCS.md: „KI-Nutzung und Kosten“ in Profil only appears with an API key | Ernährungstagebuch 0.15.5 |
 | [BUG-034](BUG-034-restore-other-persons-file-adds-no-entries.md) | Ernährungstagebuch | DOCS.md: restoring another person's diary file on the same installation adds no entries (intended; the doc must say so) | Ernährungstagebuch 0.15.5 |
+| [BUG-035](BUG-035-days-older-than-62-days-show-empty.md) | Ernährungstagebuch | Days older than 62 days show empty in the Tagebuch and the Übersicht, even online | Ernährungstagebuch 0.15.6 |
+| [BUG-036](BUG-036-product-kcal-removed-breaks-recipes.md) | Ernährungstagebuch | Removing a product's kcal silently lowers the kcal of the own recipes that use it | Ernährungstagebuch 0.15.6 |
+| [BUG-037](BUG-037-parked-barcode-unusable-off-data-waits-forever.md) | Ernährungstagebuch | A parked barcode whose Open Food Facts data is unusable waits forever and blocks the ones after it | Ernährungstagebuch 0.15.6 |
+| [BUG-038](BUG-038-offline-list-servings-shown-not-saved.md) | Essensplaner | Offline, the servings stepper on the shopping list keeps showing a count that was not saved | Essensplaner 0.42.6 |
+| [BUG-039](BUG-039-facts-question-bis-zu-eine-anfrage.md) | Essensplaner | „Das sind bis zu eine Anfrage“ in the question of „Zeiten, Nährwerte und Saison ermitteln“ for one recipe | Essensplaner 0.42.6 |
+| [BUG-040](BUG-040-recipe-card-1-zutaten.md) | both | A recipe card with one ingredient reads „1 Zutaten“ | both Essensplaner 0.42.6 / Ernährungstagebuch 0.15.6 |
+| [BUG-041](BUG-041-restore-dialog-other-persons-file.md) | Ernährungstagebuch | The restore dialog doesn't say that another person's file adds no entries on the same installation | Ernährungstagebuch 0.15.6 |
+| [BUG-042](BUG-042-plan-title-ignores-leftover-of.md) | Essensplaner | `POST api/plan` with a `title` silently ignores `leftover_of` (and `servings`, `meal_prep`) | Essensplaner 0.42.6 |
+| [BUG-043](BUG-043-offline-entry-of-deleted-essensplaner-recipe-dropped.md) | Ernährungstagebuch | Offline entry of an Essensplaner recipe is dropped when that recipe was deleted before the sync | Ernährungstagebuch 0.15.6 |
+| [BUG-044](BUG-044-body-ranges-written-twice.md) | Ernährungstagebuch | The ranges of body measurements are written twice, on the phone and on the server, with no test that they match | (tests) |
+| [BUG-045](BUG-045-body-move-undo-offline-and-retried.md) | Ernährungstagebuch | Undo of a body value offline gives no feedback; after a retried move it puts back the wrong value | Ernährungstagebuch 0.15.6 |
+| [BUG-046](BUG-046-week-chart-days-not-on-phone-unmarked.md) | Ernährungstagebuch | Offline, the week chart and week strip show days that aren't on the phone like days with 0 kcal | Ernährungstagebuch 0.15.6 |
+| [BUG-047](BUG-047-fix-product-from-entry-form-loose-ends.md) | Ernährungstagebuch | „Produkt bearbeiten“ in the amount form: typed amount lost, no double-tap guard, text wrong for a deleted product | Ernährungstagebuch 0.15.6 |
+| [BUG-048](BUG-048-pasted-text-cut-without-hint.md) | Essensplaner | Pasted recipe text over 50 000 characters is cut without a hint | Essensplaner 0.42.6 |
+| [BUG-049](BUG-049-plan-sensors-publish-per-change.md) | Essensplaner | The plan sensors publish once per change, back to back during a bulk run | both Essensplaner 0.42.6 / Ernährungstagebuch 0.15.6 |
+| [BUG-050](BUG-050-sensors-off-mqtt-left-when-supervisor-errs.md) | Essensplaner | Switching the plan sensors off leaves the MQTT entities when the Supervisor's MQTT service errs at start | both Essensplaner 0.42.6 / Ernährungstagebuch 0.15.6 |
+| [BUG-051](BUG-051-ingredients-own-recipe-count.md) | Essensplaner | The ingredients page keeps its own `recipeCount` beside the shared one | Essensplaner 0.42.6 |
+| [BUG-052](BUG-052-tidy-ui-test-flaky.md) | Essensplaner | UI test `test_older_recipes_are_tidied_from_the_ingredients_page` is flaky | Essensplaner 0.42.6 |
+| [BUG-053](BUG-053-missing-tests-after-fixes.md) | both | Missing tests for four fixed bugs (BUG-009, BUG-021, BUG-025, BUG-015/016) | (tests) |
+| [BUG-054](BUG-054-typed-item-lost-after-server-action.md) | Essensplaner | Text typed into „Artikel hinzufügen“ is lost when a server-only list action finishes | Essensplaner 0.42.6 |
+| [BUG-056](BUG-056-load-error-shown-as-not-on-phone.md) | Ernährungstagebuch | A server error while loading a week shows the offline notice „nicht auf dem Handy gespeichert“ | Ernährungstagebuch 0.15.6 |

@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (confirmed in code); only a hand-made request can send the combination, the app never does
+- **Status:** fixed in Essensplaner 0.42.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while checking the fix of BUG-004, the undo of removing a cook day)
 - **Test cases:** none yet (closest: MP-PLAN-005 and MP-PLAN-030 in .tests/essensplaner/06-planner.md)
 

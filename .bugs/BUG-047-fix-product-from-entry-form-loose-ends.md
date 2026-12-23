@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Ernährungstagebuch 0.15.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while checking the fix of BUG-020, which added the button)
 - **Test cases:** NT-ADD-005 in .tests/ernaehrungstagebuch/04-adding-food.md (its Expected and Note still describe the behaviour before BUG-020)
 

@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed (tests) (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while checking the fix of BUG-015, which added the check on the phone)
 - **Test cases:** none yet (closest: NT-BODY-006 in .tests/ernaehrungstagebuch/08-body-and-report.md, which covers the server's refusal)
 

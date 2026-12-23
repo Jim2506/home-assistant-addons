@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code; part 2 by reading the code, not reproduced)
+- **Status:** fixed in Ernährungstagebuch 0.15.6 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-23, during `/bugfix` (noticed while checking the fixes of BUG-015 and BUG-016)
 - **Test cases:** none yet (closest: NT-BODY-002 and NT-BODY-010 in .tests/ernaehrungstagebuch/08-body-and-report.md, both online)
 
