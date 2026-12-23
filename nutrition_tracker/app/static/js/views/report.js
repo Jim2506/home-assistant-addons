@@ -143,19 +143,22 @@ const restore = (kind, day, value) => (value == null ? send(kind, day, 'DELETE')
 const send = (kind, day, method, body) => change({ path: `measurements/${kind}/${day}`, method, body });
 
 // Saves a value (moved from another day: from = {day, value}); undo brings back what was there before.
-// A move is one change (from_day), so a refused value leaves the old day as it was (BUG-015).
+// A move is one change (from_day), so a refused value leaves the old day as it was (BUG-015). What the day
+// had before comes from the server's answer (was): the phone knows only the shown period's values
+// (BUG-016). Offline the undo waits for that answer, so it is queued after the change.
 async function saveMeasure(day, value, from = null) {
   const [kind, label] = kindOf(view.kind);
-  const before = valueOn(day);
   const moved = from && from.day !== day;
-  send(kind, day, 'PUT', moved ? { value, from_day: from.day } : { value });
+  const answer = send(kind, day, 'PUT', moved ? { value, from_day: from.day } : { value });
   closeDialog();
   await render();
   toast(`${label} gespeichert`, { action: 'Rückgängig', run: async () => {
-    if (moved && before == null) send(kind, from.day, 'PUT', { value: from.value, from_day: day }); // moved back
+    const sent = await answer;
+    if (!sent) return render(); // refused: nothing changed
+    if (moved && sent.was == null) send(kind, from.day, 'PUT', { value: from.value, from_day: day }); // moved back
     else {
-      await restore(kind, day, before);
-      if (moved) await restore(kind, from.day, from.value);
+      restore(kind, day, sent.was);
+      if (moved) restore(kind, from.day, from.value);
     }
     return render();
   } });
@@ -166,8 +169,6 @@ function outOfRange(value) {
   const [, label, unit, , low, high] = kindOf(view.kind);
   return value < low || value > high ? `${label} muss zwischen ${low} und ${high} ${unit} liegen.` : '';
 }
-
-const valueOn = (day) => (current.latest?.day === day ? current.latest.value : current.values.find((v) => v.day === day)?.value ?? null);
 
 on('saveToday', () => {
   const value = parse($('#mv').value);
