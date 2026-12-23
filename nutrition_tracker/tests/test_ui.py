@@ -773,6 +773,20 @@ def test_offline_delete_with_undo_and_unknown_day(page, local):
     assert len(local.get(f"/api/diary?day={TODAY}").json()["entries"]) == 1
 
 
+def test_offline_overview_of_a_day_not_on_the_phone_says_so(page, local):
+    """BUG-019: offline, the Übersicht of a day the phone never loaded shows the Tagebuch's notice, not 0 kcal."""
+    p = seed_product(local)
+    seed_entry(local, p["id"], day=(date.today() - timedelta(days=40)).isoformat())
+    page.reload()
+    go_offline(page)
+    page.get_by_role("button", name="Übersicht").click()
+    expect(page.locator(".gauge")).to_have_count(1)  # today is on the phone
+    pick_day(page, (date.today() - timedelta(days=40)).isoformat())
+    expect(page.locator("#app p.off")).to_contain_text("Dieser Tag ist nicht auf dem Handy gespeichert")
+    expect(page.locator(".gauge")).to_have_count(0)
+    expect(page.locator("table.split")).to_have_count(0)
+
+
 def test_offline_change_of_an_entry_changed_elsewhere_is_refused(page, local):
     p = seed_product(local)
     seed_entry(local, p["id"], amount=50)

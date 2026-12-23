@@ -2,6 +2,7 @@
 // shared by Übersicht and Tagebuch. Both views show state.day.
 import { on, periodNav, render, state } from './core.js';
 import { addDays, dayLabel, html, int, iso, today } from './format.js';
+import { icon } from './icons.js';
 
 export const shiftDay = (isoDay, n) => iso(addDays(new Date(isoDay + 'T12:00'), n));
 const longDate = (isoDay) => new Date(isoDay + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -20,6 +21,9 @@ export function dayWords(isoDay) {
 export const dayNav = (day) => periodNav({ ...dayWords(day), value: day, pick: 'pickDay',
   prev: { act: 'shiftDay', n: -1, label: 'Tag davor' }, next: { act: 'shiftDay', n: 1, label: 'Tag danach' },
   home: day === today() ? null : { act: 'toToday', label: 'Zu heute' } });
+
+// Offline, for a day the phone never loaded (loadWeek() said no): the same notice in Übersicht and Tagebuch.
+export const notOnPhone = () => html`<p class="off">${icon('offline')}<span>Dieser Tag ist nicht auf dem Handy gespeichert. Was schon eingetragen ist, erscheint, sobald Home Assistant erreichbar ist.</span></p>`;
 
 // Ring: the share of the day goal; full and red when over. Without a goal, full in a quiet color on days
 // with entries.
