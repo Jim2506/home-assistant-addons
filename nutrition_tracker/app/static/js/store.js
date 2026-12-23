@@ -304,9 +304,11 @@ const serverEntry = (id) => Object.values(get('entries', {})).flat().find((e) =>
 // A change of an entry says which state it was made from ("updated" of the server's copy when it is
 // sent), so the server refuses it if the entry was changed on another device meanwhile (decision 0045).
 // An entry of a product or recipe (own or the Essensplaner's) also carries the values the phone shows, which
-// the server keeps if that was deleted before the change arrived (BUG-017, BUG-043).
+// the server keeps if that was deleted before the change arrived (BUG-017, BUG-043). A measurement carries
+// the change's id, so a change sent again (its answer was lost) answers the same earlier value (BUG-045).
 function bodyOf(op) {
   const req = op.req;
+  if (req.method === 'PUT' && req.path.startsWith('measurements/') && op.id) return { ...req.body, change: op.id };
   const m = req.method === 'PUT' && /^entries\/([^/]+)$/.exec(req.path);
   if (!m) return req.body;
   const was = serverEntry(m[1]);

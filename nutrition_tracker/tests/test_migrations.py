@@ -54,6 +54,24 @@ def test_migration_adds_the_planner_columns(tmp_path, monkeypatch):
     assert db.q("SELECT name, planner_recipe_id, plan_id FROM entries") == [{"name": "Apfel", "planner_recipe_id": None, "plan_id": None}]
 
 
+def test_migration_adds_the_last_change_to_measurements(tmp_path, monkeypatch):
+    """BUG-045: measurements.change and was (the last change of the day and the value before it), NULL for
+    the values there are."""
+    path = tmp_path / "old.db"
+    monkeypatch.setattr(db, "DB", str(path))
+    schema.init_db()
+    c = sqlite3.connect(path)
+    c.execute("ALTER TABLE measurements DROP COLUMN change")
+    c.execute("ALTER TABLE measurements DROP COLUMN was")
+    c.execute("INSERT INTO persons(id,name) VALUES('u-anna','Anna')")
+    c.execute("INSERT INTO measurements(person_id,kind,day,value,updated) VALUES('u-anna','weight','2026-12-21',80,'2026-12-21T08:00:00')")
+    c.execute(f"PRAGMA user_version={[n for n, _ in schema.MIGRATIONS].index('measurements.change, measurements.was')}")
+    c.commit()
+    c.close()
+    schema.init_db()
+    assert db.q("SELECT value, change, was FROM measurements") == [{"value": 80, "change": None, "was": None}]
+
+
 def test_migration_turns_goals_of_0_into_no_goal(tmp_path, monkeypatch):
     """BUG-022: a goal of 0 was stored for the macros and meant "no goal" on the phone, but the sensors showed 0."""
     path = tmp_path / "old.db"

@@ -84,6 +84,11 @@ MIGRATIONS = (
     # A goal of 0 is no goal (BUG-022): macro goals of 0 were stored and showed as 0 in the sensors.
     ("profiles: goal 0 is no goal", lambda c: [c.execute(f"UPDATE profiles SET {k}=NULL WHERE {k}=0")
                                                for k in ("kcal", "protein", "carbs", "fat")]),
+    # The last change of a measurement (the phone's change id) and the day's value before it (BUG-045): a
+    # change sent again (its answer was lost) answers the same earlier value.
+    ("measurements.change, measurements.was", lambda c: (
+        ensure_column(c, "measurements", "change", "change TEXT"),
+        ensure_column(c, "measurements", "was", "was REAL"))),
 )
 
 

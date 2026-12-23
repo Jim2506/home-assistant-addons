@@ -144,22 +144,34 @@ const send = (kind, day, method, body) => change({ path: `measurements/${kind}/$
 
 // Saves a value (moved from another day: from = {day, value}); undo brings back what was there before.
 // A move is one change (from_day), so a refused value leaves the old day as it was (BUG-015). What the day
-// had before comes from the server's answer (was): the phone knows only the shown period's values
-// (BUG-016). Offline the undo waits for that answer, so it is queued after the change.
+// had before: within the shown period the phone knows it (with the changes still waiting), so the undo is
+// queued at once and kept over a reload (BUG-045); before the period it comes from the server's answer
+// (was, BUG-016), and offline the undo says it waits for that answer.
 async function saveMeasure(day, value, from = null) {
   const [kind, label] = kindOf(view.kind);
   const moved = from && from.day !== day;
-  const answer = send(kind, day, 'PUT', moved ? { value, from_day: from.day } : { value });
+  const known = day >= current.since;
+  const before = known ? (current.values.find((v) => v.day === day)?.value ?? null) : undefined;
+  let sent;
+  const answer = send(kind, day, 'PUT', moved ? { value, from_day: from.day } : { value }).then((a) => (sent = a));
   closeDialog();
   await render();
-  toast(`${label} gespeichert`, { action: 'Rückgängig', run: async () => {
-    const sent = await answer;
-    if (!sent) return render(); // refused: nothing changed
-    if (moved && sent.was == null) send(kind, from.day, 'PUT', { value: from.value, from_day: day }); // moved back
+  const undo = (was) => {
+    if (moved && was == null) send(kind, from.day, 'PUT', { value: from.value, from_day: day }); // moved back
     else {
-      restore(kind, day, sent.was);
+      restore(kind, day, was);
       if (moved) restore(kind, from.day, from.value);
     }
+  };
+  toast(`${label} gespeichert`, { action: 'Rückgängig', run: async () => {
+    if (known) {
+      undo(before);
+      return render();
+    }
+    if (sent === undefined) toast('Wird rückgängig gemacht, sobald Home Assistant erreichbar ist.');
+    await answer;
+    if (!sent) return render(); // refused: nothing changed
+    undo(sent.was);
     return render();
   } });
 }
