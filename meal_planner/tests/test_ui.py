@@ -364,6 +364,35 @@ def test_change_servings_on_list_and_see_notes(open_page, client):
     expect(row(pg, "Schmelzkäse").locator(".q")).to_have_text("50 g")
 
 
+def test_list_servings_changed_offline_show_the_saved_count_again(open_page, client):
+    """BUG-038: offline the stepper went back neither to the saved count nor did the status line say offline."""
+    seed_recipe(client, "Nudeln", servings=4, ingredients=[
+        {"name": "Schmelzkäse", "amount": 100, "unit": "g", "category": "Milch, Käse & Eier"}])
+    rid = client.get("/api/recipes").json()[0]["id"]
+    client.post("/api/shopping/recipes", json={"recipe_id": rid})
+    ctx = open_page.new_context()
+    pg = open_page(ctx)
+    pg.click("nav >> text=Einkaufsliste")
+    pg.locator("details summary").click()
+    expect(pg.locator(".stepper b")).to_have_text("4")
+    expect(pg.locator(".off")).to_have_count(0)
+    ctx.set_offline(True)
+    pg.click("[aria-label='Mehr Portionen']")
+    expect(pg.locator("#toast")).to_have_text("Dafür ist eine Verbindung zu Home Assistant nötig.")
+    # at once, not only when the next poll (every 5 s) notices the lost connection
+    expect(pg.locator(".off")).to_contain_text("Offline", timeout=1500)
+    expect(pg.locator(".stepper b")).to_have_text("4", timeout=1500)
+    # already shown offline, the poll doesn't redraw: the stepper must go back by itself
+    pg.click("[aria-label='Mehr Portionen']")
+    pg.click("[aria-label='Mehr Portionen']")
+    expect(pg.locator("#toast")).to_have_text("Dafür ist eine Verbindung zu Home Assistant nötig.")
+    expect(pg.locator(".stepper b")).to_have_text("4")
+    expect(pg.locator("[aria-label='Mehr Portionen']")).to_be_enabled()
+    expect(row(pg, "Schmelzkäse").locator(".q")).to_have_text("100 g")
+    ctx.set_offline(False)
+    assert client.get("/api/shopping").json()["recipes"][0]["servings"] == 4
+
+
 def test_same_name_different_units_is_one_row(open_page, client):
     butter = lambda amount, unit: {"name": "Butter", "amount": amount, "unit": unit, "category": "Milch, Käse & Eier"}
     for title, ing in [("Kuchen", butter(50, "g")), ("Pfannkuchen", butter(2, "EL"))]:
