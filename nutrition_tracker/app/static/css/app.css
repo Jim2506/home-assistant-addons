@@ -60,6 +60,7 @@ dialog .slot-pick label.row.toggle { gap: 12px; padding: 8px 0 0; }
 .ring .fill { stroke: var(--primary-color); stroke-linecap: round; }
 .ring.over .fill { stroke: var(--error-color); }
 .ring.nogoal .fill { stroke: var(--disabled-text-color); }
+.ring.missing .track { stroke: var(--disabled-text-color); stroke-dasharray: 3 3; }
 
 /* Übersicht: panels, gauge, macro bars, kcal split, week chart and table */
 .gauge { position: relative; max-width: 240px; margin: 0 auto; }
@@ -93,6 +94,7 @@ table.days tr.mut td { color: var(--secondary-text-color); }
 .chart .bar { width: 60%; min-height: 2px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--primary-color) 55%, transparent); }
 .chart .col.on .bar { background: var(--primary-color); }
 .chart .bar.over, .chart .col.on .bar.over { background: var(--error-color); }
+.chart .col.missing .bar { height: 100%; background: none; border: 2px dashed var(--disabled-text-color); border-bottom: 0; opacity: .6; }
 .chart .col small { position: absolute; bottom: -20px; font-size: 12px; }
 .chart .goal-line { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--secondary-text-color); opacity: .6; z-index: 1; }
 .week-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 12px; font-size: 13px; color: var(--secondary-text-color); }

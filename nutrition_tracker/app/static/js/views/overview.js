@@ -3,8 +3,8 @@
 // table per day and the week's sums. The week goal is 7 x the day goal.
 import { registerView, state } from '../core.js';
 import { html, int, today } from '../format.js';
-import { dayData, hasDay, loadWeek, profile, weekData } from '../store.js';
-import { dayNav, notOnPhone, weekStrip } from '../week.js';
+import { dayData, loadWeek, profile, weekData } from '../store.js';
+import { dayNav, notOnPhone, unknownDay, weekStrip } from '../week.js';
 
 const MACROS = [['fat', 'Fett', 9], ['carbs', 'Kohlenhydrate', 4], ['protein', 'Eiweiß', 4]]; // kcal per gram
 const pct = (v, goal) => Math.round((v / goal) * 100);
@@ -15,7 +15,7 @@ registerView('overview', async () => {
   const day = dayData(state.day);
   const week = weekData(state.day);
   const { totals, goals } = day;
-  const missing = week.days.filter((d) => d.day <= today() && !hasDay(d.day)).length; // offline, not loaded
+  const missing = week.days.filter(unknownDay).length; // offline, not loaded
   return html`
     <div class="hd"><h2>Übersicht</h2></div>
     ${dayNav(state.day)}
@@ -68,15 +68,16 @@ function split(totals) {
     </table>`;
 }
 
-// A bar per day; the line is the day goal. Days to come stay empty.
+// A bar per day; the line is the day goal. Days to come stay empty; offline, a day not on the phone gets
+// a dashed outline instead of a bar (like '–' in the table).
 function weekChart(week, day) {
   const goal = week.goals.kcal;
   const top = Math.max(goal ? goal * 1.25 : 0, ...week.days.map((d) => d.kcal)) || 1;
   return html`
     <div class="chart" role="img" aria-label="kcal pro Tag">
       ${goal ? html`<span class="goal-line" style="bottom: calc(20px + (100% - 20px) * ${(goal / top).toFixed(3)})"></span>` : ''}
-      ${week.days.map((d) => html`<div class="col ${d.day === day ? 'on' : ''}">
-        <span class="bar ${goal && d.kcal > goal ? 'over' : ''}" style="height: ${((d.kcal / top) * 100).toFixed(1)}%"></span>
+      ${week.days.map((d) => html`<div class="col ${d.day === day ? 'on' : ''} ${unknownDay(d) ? 'missing' : ''}">
+        ${unknownDay(d) ? html`<span class="bar"></span>` : html`<span class="bar ${goal && d.kcal > goal ? 'over' : ''}" style="height: ${((d.kcal / top) * 100).toFixed(1)}%"></span>`}
         <small>${new Date(d.day + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')}</small></div>`)}
     </div>`;
 }
@@ -91,7 +92,7 @@ function weekTable(week, missing) {
   const average = eaten.length ? week.totals.kcal / eaten.length : null;
   const rows = week.days.map((d) => {
     const future = d.day > now;
-    if (!future && !hasDay(d.day)) return html`<tr class="mut"><td>${dayCell(d.day)}</td><td>–</td><td></td><td></td></tr>`;
+    if (unknownDay(d)) return html`<tr class="mut"><td>${dayCell(d.day)}</td><td>–</td><td></td><td></td></tr>`;
     const diff = goal && !future ? Math.round(d.kcal - goal) : null;
     return html`<tr class="${future ? 'mut' : ''}">
       <td>${dayCell(d.day)}</td>

@@ -1007,6 +1007,17 @@ def test_offline_overview_of_a_day_not_on_the_phone_says_so(page, local):
     expect(page.locator("#app")).not_to_contain_text("Deine Woche")
 
 
+def forget_day(page, day):
+    """Takes a day out of the phone's copy, as if it had never been loaded."""
+    page.evaluate("""(d) => {
+        for (const k of ['fetched', 'entries']) {
+            const all = JSON.parse(localStorage['nutrition_tracker.local.' + k] || '{}');
+            delete all[d];
+            localStorage['nutrition_tracker.local.' + k] = JSON.stringify(all);
+        }
+    }""", day.isoformat())
+
+
 def test_offline_overview_week_sums_only_when_the_whole_week_is_on_the_phone(page, local):
     """BUG-019: offline, a week only partly on the phone gives no sums as if complete; online all as before."""
     old = date.today() - timedelta(days=40)
@@ -1017,17 +1028,42 @@ def test_offline_overview_week_sums_only_when_the_whole_week_is_on_the_phone(pag
     page.get_by_role("button", name="Übersicht").click()
     expect(page.locator(".week-sum")).to_contain_text("Gegessen")  # this week is on the phone
     first = date.today() - timedelta(days=13)  # the oldest day loaded at start
-    if first.weekday():  # its week begins with days the phone never loaded
-        pick_day(page, first.isoformat())
-        expect(page.locator(".gauge")).to_have_count(1)
-        expect(page.locator(".week-sum")).to_have_count(0)
-        expect(page.locator("table.days")).to_contain_text("–")
-        expect(page.locator("#app")).to_contain_text("Nicht alle Tage dieser Woche sind auf dem Handy gespeichert")
+    if not first.weekday():  # a Monday: its week is all on the phone, so one of its days is taken out (BUG-046)
+        forget_day(page, first + timedelta(days=1))
+    pick_day(page, first.isoformat())  # its week begins with days the phone never loaded
+    expect(page.locator(".gauge")).to_have_count(1)
+    expect(page.locator(".week-sum")).to_have_count(0)
+    expect(page.locator("table.days")).to_contain_text("–")
+    expect(page.locator("#app")).to_contain_text("Nicht alle Tage dieser Woche sind auf dem Handy gespeichert")
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
     pick_day(page, old.isoformat())
     expect(page.locator(".week-sum")).to_contain_text("Gegessen")  # online: loaded on the spot
     expect(page.locator(".week-sum")).not_to_contain_text("0 Tage")
+
+
+def test_offline_days_not_on_the_phone_are_marked_in_the_chart_and_the_strip(page, local):
+    """BUG-046: offline, a day of the week that isn't on the phone isn't drawn as a day with nothing eaten."""
+    target = date.today() - timedelta(days=7)  # its whole week was loaded at start
+    gone = target - timedelta(days=target.weekday()) + timedelta(days=0 if target.weekday() else 1)
+    p = seed_product(local)
+    for d in (target - timedelta(days=target.weekday()) + timedelta(days=i) for i in range(7)):
+        seed_entry(local, p["id"], day=d.isoformat())
+    page.reload()
+    go_offline(page)
+    forget_day(page, gone)
+    page.get_by_role("button", name="Übersicht").click()
+    pick_day(page, target.isoformat())
+    expect(page.locator(".chart .col.missing")).to_have_count(1)
+    expect(page.locator(".chart .col").nth(gone.weekday())).to_have_class(re.compile(r"\bmissing\b"))
+    expect(page.locator(".wday .ring.missing")).to_have_count(1)
+    strip = page.locator(".wday").nth(gone.weekday())
+    expect(strip).to_have_attribute("aria-label", re.compile(r": nicht auf dem Handy gespeichert$"))
+    expect(page.locator(".wday").nth(target.weekday())).to_have_attribute("aria-label", re.compile(r": 185 kcal$"))
+    expect(page.locator('.wday[aria-label$="nichts eingetragen"]')).to_have_count(0)
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator(".wday .ring.missing")).to_have_count(1)
+    expect(page.locator(".wday").nth(gone.weekday())).to_have_attribute("aria-label", re.compile(r": nicht auf dem Handy gespeichert$"))
 
 
 def test_a_day_older_than_the_phone_keeps_shows_online(page, local):
