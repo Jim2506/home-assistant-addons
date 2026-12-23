@@ -76,8 +76,9 @@ async function refreshTidy(start = null) {
   const was = tidying;
   try {
     tidying = await api('tidy', start ? 'POST' : 'GET', start || undefined);
-  } catch {
-    return; // offline: the section stays as it was
+  } catch (e) {
+    if (start) throw e; // a refused start (e.g. the daily limit) is reported like any other action
+    return; // polling offline: the section stays as it was
   }
   const box = $('#tidy');
   if (box) box.innerHTML = String(tidySection());
