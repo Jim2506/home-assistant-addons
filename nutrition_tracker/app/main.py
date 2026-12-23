@@ -12,13 +12,14 @@ import mimetypes
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from app import config, guard, ha_sensors, sensor_feed, state
 from app.models import FIELD_LABELS
+from app.persons import person
 from app.routes import backup, body, diary, favorites, link, planner, products, profile, recipes, sensors, usage
 from app.schema import init_db
 from app.validation import german_validation_errors
@@ -80,8 +81,14 @@ async def revalidate_static(request: Request, call_next):
 german_validation_errors(app, FIELD_LABELS)
 
 
-for router in (profile.router, products.router, favorites.router, diary.router, recipes.router, planner.router, backup.router,
-               link.router, sensors.router, body.router, usage.router):
+# Every browser route asks who is asking, so inside HA a request without user headers gets 403 (decision 0081),
+# also where the answer is not private (products, the Essensplaner's recipes, KI-Nutzung). Not here: profile
+# (api/health is for the watchdog; its other routes take the person themselves) and link (the Essensplaner's
+# calls, only_planner; they take the person where they need one).
+for router in (products.router, favorites.router, diary.router, recipes.router, planner.router, backup.router,
+               sensors.router, body.router, usage.router):
+    app.include_router(router, dependencies=[Depends(person)])
+for router in (profile.router, link.router):
     app.include_router(router)
 
 # The picture folder is made at startup (lifespan), so it may not exist yet here.

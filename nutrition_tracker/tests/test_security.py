@@ -1,5 +1,7 @@
 """Boundaries (decision 0044): only ingress inside HA, the Essensplaner only for links and pictures (product
 pictures only from Open Food Facts: tests/test_product_data.py)."""
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -54,3 +56,30 @@ def test_without_home_assistant_everything_is_answered(monkeypatch):
     assert TestClient(main.app, client=("192.168.1.20", 50000)).get("/api/profile").status_code == 200
 
 
+
+
+def test_inside_home_assistant_a_request_without_user_is_refused_everywhere(client, in_ha):
+    """Decision 0081: no HA user headers, no answer, also for the shared products (BUG-025)."""
+    pid = client.post("/api/products", json={"name": "Haferflocken", "kcal": 370}).json()["id"]
+    nobody = TestClient(main.app, client=(link.INGRESS_IP, 50000))
+    for method, path in (("GET", "/api/products/off?text=Hafer"), ("GET", "/api/products/bls?text=Hafer"),
+                         ("DELETE", f"/api/products/{pid}"), ("GET", "/api/planner/recipes"),
+                         ("GET", "/api/planner/recipes/1"), ("GET", "/api/claude/usage")):
+        r = nobody.request(method, path)
+        assert r.status_code == 403 and "kein Tagebuch" in r.json()["detail"], (method, path)
+    assert client.get(f"/api/products/{pid}").status_code == 200  # not deleted
+
+
+def test_every_browser_route_asks_who_is_asking(in_ha):
+    """Every api/ route the browser calls runs the person check first; the allow-list is the health check
+    (the watchdog) and api/link/... (the Essensplaner's calls, checked by only_planner)."""
+    nobody = TestClient(main.app, client=(link.INGRESS_IP, 50000), raise_server_exceptions=False)
+    answered = []
+    for path, methods in main.app.openapi()["paths"].items():
+        if not path.startswith("/api/") or path == "/api/health" or path.startswith("/api/link/"):
+            continue
+        for method in methods:
+            r = nobody.request(method.upper(), re.sub(r"\{[^}]+\}", "1", path))
+            if r.status_code != 403:
+                answered.append(f"{method.upper()} {path}: {r.status_code}")
+    assert answered == []
