@@ -68,16 +68,27 @@ def insert_plan(c, day, recipe_id, servings, leftover_of=None, meal=None, title=
                day.isoformat() if isinstance(day, date) else day, recipe_id, servings, leftover_of, meal, title)
 
 
+NO_COOK_DAY = "Kochtag für die Reste nicht gefunden"
+
+
+def check_cook_day(c, cook_id, recipe_id, day):
+    """A day can eat the leftovers of cook_id: a cook day (no leftover itself) of the same recipe, on or before day."""
+    cook = run(c, "SELECT day FROM plan WHERE id=? AND leftover_of IS NULL AND recipe_id IS ?", cook_id, recipe_id)
+    if recipe_id is None or not cook:
+        raise HTTPException(400, NO_COOK_DAY)
+    if day < cook[0]["day"]:
+        raise HTTPException(409, LEFTOVER_BEFORE_COOK)
+
+
 def plan_recipe(c, days, recipe_id, servings, meal=None, meal_prep=False, leftover_of=None):
     """Plans a recipe on the days (sorted), servings each. With meal_prep, servings are cooked once on the first
     day; the household eats from them, and the other days are leftover entries with what is left (not shopped
     for; decision 0078). A day with nothing left is refused. leftover_of: one day eating that cook day's
     leftovers. → the new ids."""
     if leftover_of is not None:
-        if len(days) > 1 or not (cook := run(c, "SELECT day FROM plan WHERE id=? AND leftover_of IS NULL", leftover_of)):
-            raise HTTPException(400, "Kochtag für die Reste nicht gefunden")
-        if days[0].isoformat() < cook[0]["day"]:
-            raise HTTPException(409, LEFTOVER_BEFORE_COOK)
+        if len(days) > 1:
+            raise HTTPException(400, NO_COOK_DAY)
+        check_cook_day(c, leftover_of, recipe_id, days[0].isoformat())
         return [insert_plan(c, days[0], recipe_id, servings, leftover_of, meal)]
     if not meal_prep or len(days) == 1:
         return [insert_plan(c, d, recipe_id, servings, meal=meal) for d in days]
@@ -116,13 +127,13 @@ def change_entry(c, pid, b):
         if run(c, "SELECT 1 FROM plan WHERE leftover_of=? AND day<?", pid, day):
             raise HTTPException(409, COOK_AFTER_LEFTOVERS)
     if b.leftover_of is not None:  # an ordinary meal links to a cook day again: on or after it, not itself one
-        day = b.day.isoformat() if b.day else row[0]["day"]
-        if (row[0]["recipe_id"] is None or b.leftover_of == pid or run(c, "SELECT 1 FROM plan WHERE leftover_of=?", pid)
-                or not (cook := run(c, "SELECT day FROM plan WHERE id=? AND leftover_of IS NULL", b.leftover_of))):
-            raise HTTPException(400, "Kochtag für die Reste nicht gefunden")
-        if day < cook[0]["day"]:
-            raise HTTPException(409, LEFTOVER_BEFORE_COOK)
+        if b.leftover_of == pid or run(c, "SELECT 1 FROM plan WHERE leftover_of=?", pid):
+            raise HTTPException(400, NO_COOK_DAY)
+        check_cook_day(c, b.leftover_of, row[0]["recipe_id"], b.day.isoformat() if b.day else row[0]["day"])
         run(c, "UPDATE plan SET leftover_of=? WHERE id=?", b.leftover_of, pid)
+        if run(c, "SELECT 1 FROM shopping_recipes WHERE plan_id=?", pid):  # leftovers aren't bought (decision 0078)
+            run(c, "DELETE FROM shopping_recipes WHERE plan_id=?", pid)
+            rebuild_list(c)
     if b.thaw is not None and row[0]["recipe_id"] is not None:
         set_thaw(c, pid, unique_names(b.thaw), json.loads(row[0]["thaw"] or "[]"))
     if b.title and row[0]["recipe_id"] is None:

@@ -950,6 +950,7 @@ def test_undoing_the_removal_of_a_cook_day_relinks_its_leftovers(open_page, clie
     pg.click("dialog >> text=Entfernen")
     expect(meals).to_have_count(2)
     expect(pg.locator(".leftover")).to_have_count(0)
+    client.post("/api/shopping/recipes", json={"plan_id": left[0]})  # a former leftover day put on the list meanwhile
 
     pg.click("#toast >> text=Rückgängig")
     expect(meals).to_have_count(3)
