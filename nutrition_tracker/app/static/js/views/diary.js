@@ -151,6 +151,7 @@ on('bulkDialog', (el) => {
   openDialog(html`
     <h3>${n} ${n === 1 ? 'Eintrag' : 'Einträge'} ${move ? 'verschieben' : 'kopieren'}</h3>
     ${targetFields(move ? state.day : shiftDay(state.day, 1), 'wie bisher')}
+    <p class="err" id="bm" role="status"></p>
     <div class="actions">
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="bulkRun" data-action="${el.dataset.action}">${move ? 'Verschieben' : 'Kopieren'}</button>
@@ -160,7 +161,7 @@ on('bulkDialog', (el) => {
 on('bulkRun', async (el) => {
   const day = $('#bd').value;
   const slot = $('#bs').value || null;
-  if (!day) return;
+  if (!day) return ($('#bm').textContent = 'Bitte einen Tag wählen.');
   const before = current.entries.filter((e) => state.selected.has(e.id));
   const ids = before.map((e) => e.id);
   if (el.dataset.action === 'move') {
@@ -228,7 +229,12 @@ on('copyFromDay', () => {
 
 async function loadSource() {
   const day = $('#cd').value;
-  if (!day) return;
+  if (!day) {
+    source = null;
+    $('#cs').innerHTML = '';
+    $('#cgo').disabled = true;
+    return;
+  }
   const have = await loadWeek(day);
   if ($('#cd')?.value !== day) return; // another day was picked meanwhile; its answer shows (review FE-5)
   source = dayData(day);

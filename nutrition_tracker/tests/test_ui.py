@@ -234,6 +234,36 @@ def test_copy_a_slot_from_yesterday(page, local):
     expect(page.locator(".row.entry")).to_have_count(2)
 
 
+def test_bulk_move_without_a_day_says_so(page, local):
+    """BUG-023: a cleared „Tag“ showed nothing and sent nothing."""
+    p = seed_product(local)
+    seed_entry(local, p["id"], time_="08:00")
+    page.reload()
+    page.get_by_role("button", name="Auswählen").click()
+    page.locator(".row.entry").locator("input").check()
+    page.locator(".select-bar").get_by_role("button", name="Verschieben").click()
+    page.locator("#bd").fill("")
+    page.locator("#dlg").get_by_role("button", name="Verschieben").click()
+    expect(page.locator("#bm")).to_have_text("Bitte einen Tag wählen.")
+    expect(page.locator("#dlg")).to_be_visible()
+    page.locator("#dlg").get_by_role("button", name="Abbrechen").click()
+    expect(page.locator(".row.entry")).to_have_count(1)
+
+
+def test_copy_from_a_cleared_day_disables_copying(page, local):
+    """BUG-023: clearing „Von“ kept the day shown before and its enabled „Kopieren“."""
+    p = seed_product(local)
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    seed_entry(local, p["id"], day=yesterday, time_="08:00")
+    page.reload()
+    page.get_by_role("button", name="Von einem anderen Tag kopieren").click()
+    expect(page.locator("#cs")).to_contain_text("Frühstück")
+    page.locator("#cd").fill("")
+    page.locator("#cd").dispatch_event("change")
+    expect(page.locator("#cgo")).to_be_disabled()
+    expect(page.locator("#cs")).not_to_contain_text("Frühstück")
+
+
 def test_goals_in_the_profile_show_in_the_diary(page, local):
     p = seed_product(local)
     seed_entry(local, p["id"], amount=100)
