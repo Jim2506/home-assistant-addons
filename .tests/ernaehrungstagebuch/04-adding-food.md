@@ -61,11 +61,14 @@
 **Priority:** P2   **Type:** Negative
 **Preconditions:** „Brot“ without kcal.
 **Steps:**
-1. Search „Brot“ (row shows „ohne kcal“); pick it; Menge 50; **Eintragen**.
+1. Search „Brot“ (row shows „ohne kcal“); pick it; Menge 50, Einheit ml, another Uhrzeit and Mahlzeit; **Eintragen** (or Enter in Menge).
+2. Double-tap **Produkt bearbeiten**; enter kcal 250; **Speichern**; **Eintragen**.
+3. Pick a product without kcal again; delete it on another device; tap **Produkt bearbeiten**.
 **Expected:**
-- The values show „– kcal“; after sending, toast „Nicht gespeichert: Für „Brot“ sind keine kcal bekannt. Bitte im Produkt ergänzen.“; no entry remains.
-**Automated:** `nutrition_tracker/tests/test_api.py::test_product_without_kcal_cannot_be_entered`
-**Note:** The form lets the user tap **Eintragen** and only the server refuses; consider blocking in the form.
+- Step 1: the form says „Für „Brot“ sind keine kcal bekannt. Bitte im Produkt ergänzen.“; **Eintragen** is disabled; nothing is sent.
+- Step 2: the product form opens once; back in the amount form Menge, Einheit, Uhrzeit and Mahlzeit are as typed, the values show 125 kcal; the entry is saved.
+- Step 3: the form says „„Brot“ gibt es nicht mehr. Bitte ein anderes Lebensmittel wählen.“; **Produkt bearbeiten** is gone.
+**Automated:** `nutrition_tracker/tests/test_api.py::test_product_without_kcal_cannot_be_entered`, `nutrition_tracker/tests/test_ui.py::test_a_product_without_kcal_is_not_entered_until_completed`, `test_produkt_bearbeiten_twice_loads_the_product_once`, `test_produkt_bearbeiten_for_a_deleted_product_says_it_is_gone`
 
 ### NT-ADD-006 — Invalid amounts in the amount form
 **Priority:** P2   **Type:** Negative

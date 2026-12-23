@@ -135,16 +135,55 @@ def test_a_product_without_kcal_is_not_entered_until_completed(page, local):
     page.locator("#fa").press("Enter")
     page.wait_for_timeout(300)
     assert sent == []
+    page.locator("#fu").select_option("ml")
+    page.locator("#ft").fill("09:15")
+    page.locator("#fs").select_option("noon")
     page.get_by_role("button", name="Produkt bearbeiten").click()
     page.locator("#pv-kcal").fill("250")
     page.locator("#dlg").get_by_role("button", name="Speichern").click()
-    page.locator("#fa").fill("50")
-    page.locator("#fa").dispatch_event("input")
+    # What was typed is still there (BUG-047).
+    expect(page.locator("#fa")).to_have_value("50")
+    expect(page.locator("#fu")).to_have_value("ml")
+    expect(page.locator("#ft")).to_have_value("09:15")
+    expect(page.locator("#fs")).to_have_value("noon")
     expect(page.locator("#fv")).to_contain_text("125 kcal")
     expect(page.locator("#fm")).to_have_text("")
     page.get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator(".row.entry")).to_contain_text("Brot")
     expect(page.locator(".summary")).to_contain_text("125 kcal gegessen")
+    expect(page.locator(".slot", has_text="Mittag").locator(".row.entry")).to_contain_text("Brot")
+
+
+def _brot_without_kcal(page, local):
+    p = seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None)
+    page.reload()
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("brot")
+    page.locator("#ar").get_by_role("button", name="Brot").first.click()
+    expect(page.locator("#fm")).to_contain_text("keine kcal bekannt")
+    return p
+
+
+def test_produkt_bearbeiten_twice_loads_the_product_once(page, local):
+    """BUG-047: a double tap on „Produkt bearbeiten“ loaded the product twice and drew the form twice."""
+    p = _brot_without_kcal(page, local)
+    loads = []
+    page.on("request", lambda r: loads.append(r.url) if r.method == "GET" and r.url.endswith(f"/api/products/{p['id']}") else None)
+    page.route(f"**/api/products/{p['id']}", lambda route: (time.sleep(0.3), route.continue_()))
+    page.get_by_role("button", name="Produkt bearbeiten").dblclick()
+    expect(page.locator("#pv-kcal")).to_be_visible()
+    page.wait_for_timeout(500)
+    assert len(loads) == 1
+
+
+def test_produkt_bearbeiten_for_a_deleted_product_says_it_is_gone(page, local):
+    """BUG-047: deleted on another device, the form kept asking to complete it and offering the button."""
+    p = _brot_without_kcal(page, local)
+    assert local.delete(f"/api/products/{p['id']}").status_code == 200
+    page.get_by_role("button", name="Produkt bearbeiten").click()
+    expect(page.locator("#fm")).to_have_text("„Brot“ gibt es nicht mehr. Bitte ein anderes Lebensmittel wählen.")
+    expect(page.get_by_role("button", name="Produkt bearbeiten")).to_have_count(0)
+    expect(page.get_by_role("button", name="Eintragen", exact=True)).to_be_disabled()
 
 
 def test_the_add_button_leaves_while_scrolling_down(page, local):
