@@ -30,7 +30,9 @@ New bugs go into a severity table here (High, Medium, Low).
 
 ### High
 
-None.
+| Bug | Add-on | Title |
+|---|---|---|
+| [BUG-063](BUG-063-start-fails-after-0-13-0-no-bls-code.md) | Ernährungstagebuch | The add-on doesn't start on an installation that ran 0.12.0 or 0.13.0: „no such column: bls_code“ |
 
 ### Medium
 
