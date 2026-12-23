@@ -81,7 +81,7 @@ MIGRATIONS = (
     # The BLS code of a general food or a food picked in the BLS search (decisions 0079, 0080); the foods
     # themselves are added and kept up to date at every start by catalog.sync_foods (decision 0081). In 0.12.0
     # and 0.13.0 this step was "products: general foods" (it seeded them, without bls_code); their databases
-    # get the column from step 10 (BUG-063).
+    # get the column from step 9 (BUG-063).
     ("products.bls_code", lambda c: ensure_column(c, "products", "bls_code", "bls_code TEXT")),
     # A goal of 0 is no goal (BUG-022): macro goals of 0 were stored and showed as 0 in the sensors.
     ("profiles: goal 0 is no goal", lambda c: [c.execute(f"UPDATE profiles SET {k}=NULL WHERE {k}=0")
@@ -96,7 +96,7 @@ MIGRATIONS = (
     ("products.bls_code after 0.13.0", lambda c: link_seeded_foods(c)),
 )
 
-# What 0.12.0 and 0.13.0 seeded per general food (frozen, for step 10): today's key, the BLS code and the records
+# What 0.12.0 and 0.13.0 seeded per general food (frozen, for step 9): today's key, the BLS code and the records
 # (catalog.food_record) of 0.13.0 and, where the BLS erratum changed it, of 0.12.0.
 SEEDED_FOODS = os.path.join(os.path.dirname(__file__), "foods_seeded.json")
 
