@@ -79,3 +79,13 @@ def test_the_import_text_field_has_the_servers_limit():
     from app import importer
     source = SOURCES[STATIC / "js" / "views" / "import.js"]
     assert re.search(r'<textarea id="c"[^>]*maxlength="(\d+)"', source).group(1) == str(importer.CAPTION_LIMIT)
+
+
+def test_the_recipe_count_text_has_one_place():
+    # "1 Rezept" / "5 Rezepte" comes from format.js only, so a change of wording is made once (BUG-051).
+    fmt = STATIC / "js" / "format.js"
+    assert re.search(r"export const recipeCount\b", SOURCES[fmt])
+    for path in JS:
+        if path != fmt:
+            assert not re.search(r"^\s*(?:const|let|function)\s+recipeCount\b", SOURCES[path], re.M), \
+                f"{path.name} defines its own recipeCount; import it from format.js"

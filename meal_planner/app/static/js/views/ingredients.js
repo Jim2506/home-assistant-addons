@@ -3,7 +3,7 @@
 // Opened from the collections overview.
 import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
-import { html } from '../format.js';
+import { html, recipeCount } from '../format.js';
 import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
 import { icon } from '../icons.js';
 
@@ -17,7 +17,8 @@ let tidyPoll = null;
 const TIDY_POLL_MS = 3000;
 
 const byName = (a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });
-const recipesText = (n) => (n === 1 ? 'in 1 Rezept' : `in ${n} Rezepten`);
+const recipesDative = (n) => (n === 1 ? '1 Rezept' : `${n} Rezepten`); // after "von", "in"
+const recipesText = (n) => `in ${recipesDative(n)}`;
 
 registerView('ing', async () => {
   let all;
@@ -54,8 +55,6 @@ registerView('ing', async () => {
 }, 'rec');
 
 // Older recipes with today's rules (decision 0068): names, variants, preparation and categories.
-const recipeCount = (n) => (n === 1 ? '1 Rezept' : `${n} Rezepte`);
-const recipesDative = (n) => (n === 1 ? '1 Rezept' : `${n} Rezepten`); // after "von"
 function tidySection() {
   if (tidying.batch) {
     return html`<h4>Ältere Rezepte aufräumen</h4>
