@@ -119,8 +119,8 @@ async def revalidate_static(request: Request, call_next):
     if request.method != "GET" and response.status_code < 400:
         if state.todo:
             state.todo.changed()  # any change may touch the shopping list: sync it to HA now, not in 15 s
-        if state.sensors and request.url.path.startswith(("/api/plan", "/api/recipes")):
-            state.sensors.changed()
+        if state.sensors:
+            state.sensors.changed()  # so may the plan sensors (backup, merged names, categories); wakes coalesce
     return response
 
 

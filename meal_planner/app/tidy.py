@@ -79,6 +79,8 @@ def save(rid, ingredients):
         carry_over(c, rid, renames(json.loads(rows[0]["ingredients"]), ingredients))
         run(c, "UPDATE recipes SET ingredients=?, tidied=1 WHERE id=?", json.dumps(ingredients, ensure_ascii=False), rid)
         rebuild_list(c)
+    if state.sensors:  # the bulk run and batch answers save outside a request (BUG-005)
+        state.sensors.changed()
     return True
 
 

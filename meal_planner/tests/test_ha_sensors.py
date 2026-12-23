@@ -93,12 +93,13 @@ def test_what_to_thaw_for_a_day(client, make_recipe):
     assert attributes["frozen"] == ["Erbsen"] and attributes["meat_fish"] == ["Lachsfilet"]  # leftovers need no thawing
 
 
-def test_plan_changes_wake_the_sensors(client, make_recipe, monkeypatch):
+def test_changes_wake_the_sensors(client, make_recipe, monkeypatch):
     woken = []
     monkeypatch.setattr(state, "sensors", type("S", (), {"changed": lambda self: woken.append(1)})())
     client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": make_recipe()})
-    client.post("/api/shopping", json={"name": "Kaffee"})  # not the plan
-    assert woken == [1]
+    client.post("/api/shopping", json={"name": "Kaffee"})  # any change may touch them; wakes coalesce (BUG-005)
+    client.get("/api/shopping")  # reading changes nothing
+    assert woken == [1, 1]
     assert ha_sensors.DAYS == (("heute", 0), ("morgen", 1))
 
 
