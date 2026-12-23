@@ -276,10 +276,19 @@ export const entry = (id) => allEntries().get(id) || null;
 // req: { path, method, body } as for api(); effects: what it does to the entries on the phone.
 // Shown at once; sent in order in the background.
 // Each change has an id (two tabs remove what they sent by id, review FE-12) and its owner.
+// Returns a promise of the server's answer once the change is sent (null when it is refused); offline it
+// waits. It lives in this page only: a change sent after a reload or by another tab leaves it open (BUG-016).
+const answers = new Map(); // change id -> resolve of the promise change() returned
+const answered = (op, answer) => { answers.get(op.id)?.(answer); answers.delete(op.id); };
 export function change(req, effects = []) {
   const who = confirmed ? { owner: person } : { page: PAGE };
-  put('queue', [...queue(), { id: newId(), req, effects, ...who }]);
-  flush();
+  const id = newId();
+  const answer = new Promise((resolve) => answers.set(id, resolve));
+  put('queue', [...queue(), { id, req, effects, ...who }]);
+  // A flush that is ending may be past the queue already (a change made when an answer came): send after it.
+  if (flushing) flushing.then(flush, flush);
+  else flush();
+  return answer;
 }
 
 // Sends the queue in order; stops at the first connection problem. A change the server refuses is
@@ -319,6 +328,7 @@ export function flush() {
         const answer = await api(op.req.path, op.req.method, bodyOf(op));
         reachable();
         settle(op, answer);
+        answered(op, answer);
       } catch (e) {
         if (e.offline) {
           offline(e);
@@ -334,6 +344,7 @@ export function flush() {
           break;
         }
         rejectedFn(op, e);
+        answered(op, null);
         if (e.status === 409) refetchFor(op); // show the newer state from the other device
       } finally {
         sent++; // after the answer: a fetch answered before it may miss it (review FE-11)

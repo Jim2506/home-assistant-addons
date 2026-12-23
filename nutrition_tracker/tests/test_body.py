@@ -93,3 +93,14 @@ def test_a_refused_move_keeps_the_old_day(client):
     future = (date.today() + timedelta(days=1)).isoformat()
     assert client.put(f"/api/measurements/weight/{future}", json={"value": 85, "from_day": ago(5)}).status_code == 400
     assert db.q("SELECT day, value FROM measurements") == [{"day": ago(5), "value": 86}]
+
+
+def test_put_answers_the_value_it_replaced(client):
+    """BUG-016: the answer has the day's value before the change (was), also for a day outside any shown
+    period, so the undo can put it back."""
+    assert measure(client, "weight", ago(60), 85)["was"] is None
+    assert measure(client, "weight", ago(60), 84.5)["was"] == 85
+    measure(client, "weight", ago(5), 86)
+    r = client.put(f"/api/measurements/weight/{ago(60)}", json={"value": 86, "from_day": ago(5)})
+    assert r.json() == {"kind": "weight", "day": ago(60), "value": 86, "was": 84.5}
+    assert measure(client, "waist", ago(60), 90)["was"] is None  # per kind
