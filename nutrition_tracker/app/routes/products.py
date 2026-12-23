@@ -164,12 +164,29 @@ def product(pid: int, me: Person):
     return get_product(pid, me)
 
 
+def refuse_kcal_gone(c, pid, me):
+    """Recipes follow their products and would count an item without kcal as 0 (BUG-036): a product own
+    recipes use keeps its kcal. Names the recipes this person sees; others' private ones only counted."""
+    rows = run(c, "SELECT r.name, r.owner_id, r.shared_all, EXISTS(SELECT 1 FROM recipe_shares s WHERE s.recipe_id=r.id "
+                  "AND s.person_id=?) shared FROM recipes r WHERE r.id IN (SELECT recipe_id FROM recipe_items WHERE product_id=?) "
+                  "ORDER BY r.name COLLATE NOCASE", me["id"], pid)
+    if not rows:
+        return
+    names = [r["name"] for r in rows if r["owner_id"] == me["id"] or r["shared_all"] or r["shared"]]
+    if hidden := len(rows) - len(names):
+        names.append("1 weiteres" if hidden == 1 else f"{hidden} weitere")
+    name = run(c, "SELECT name FROM products WHERE id=?", pid)[0]["name"]
+    raise HTTPException(400, f"„{name}“ steckt in Rezepten ({', '.join(names)}). Ohne kcal lassen sie sich nicht mehr berechnen.")
+
+
 @router.put("/api/products/{pid}")
 def update_product(pid: int, b: ProductIn, me: Person):
     """Changes the product; diary entries keep the values they were entered with."""
-    get_product(pid)
+    old = get_product(pid)
     data = jpeg_of(b)
     with tx() as c:
+        if b.kcal is None and old["kcal"] is not None:  # removing them; one without kcal from before may change
+            refuse_kcal_gone(c, pid, me)
         write_product(c, b, data, pid)
         recipes_follow(c, pid)
     return get_product(pid, me)
