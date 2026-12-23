@@ -25,6 +25,8 @@ Each test passes in every run, or fails only for a real bug.
 ## Cause
 Not analysed. All three involve timing: the offline queue and its sync, a background refresh racing typed input (the poll/`updated()` redraw), and the parked-barcode retry around Open Food Facts answers (429/5xx since BUG-018). The likely pattern is the one BUG-052 found for the tidy test: an assertion with a short timeout that races a background step, or a state the app reaches before the test expects it.
 
+A likely test-side cause (found 2026-12-23 by the fixer of BUG-056): with Playwright's sync API, route handlers only run while Python is inside a Playwright call. A test that does `page.route(..., abort)`, acts, then `page.unroute()` right after a check that passes at once (e.g. an optimistic `.pending` row) can release the blocked request instead of aborting it, so it reaches the server. Waiting for the abort (`page.expect_event("requestfailed", ...)`) before `unroute` avoids it; check the three tests for this pattern first.
+
 ## Fix idea
 - Capture the failure: run each test in a loop (`for i in $(seq 20); do pytest -q -m ui -x tests/test_ui.py::<name> || break; done`, under load) with `--tb=long`, and keep a Playwright trace (`context.tracing`) of a failing run.
 - Fix the race in the app if it is one a user can meet (as BUG-052 did); otherwise make the test wait for the state it needs instead of a fixed timeout.

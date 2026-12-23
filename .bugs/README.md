@@ -68,6 +68,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-058](BUG-058-kept-portion-unit-deleted-becomes-grams.md) | Ernährungstagebuch | A kept portion that was deleted in „Produkt bearbeiten“ turns the amount into grams |
 | [BUG-059](BUG-059-promised-body-undo-lost-on-reload.md) | Ernährungstagebuch | The promised undo of a body value before the shown period is lost on a reload |
 | [BUG-060](BUG-060-check-off-closes-keyboard-while-typing.md) | Essensplaner | A check-off sent while typing in „Artikel hinzufügen“ closes the keyboard |
+| [BUG-061](BUG-061-background-refresh-error-unhandled.md) | Ernährungstagebuch | A server error in a background refresh ends as an unhandled rejection and a stray toast |
 
 ## Not a bug?
 
