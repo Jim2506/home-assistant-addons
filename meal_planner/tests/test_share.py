@@ -217,6 +217,7 @@ def test_listener_starts_only_inside_ha(monkeypatch):
     monkeypatch.setattr(share, "ShareListener", FakeListener)
     monkeypatch.setattr(ha_sensors, "PlanSensors", FakeSensors)
     monkeypatch.setattr(ha_sensors, "remove_once", lambda token: started.append(("removed", token)))
+    monkeypatch.setattr(ha_sensors, "switched_on", lambda: started.append("switched on"))
     monkeypatch.setattr(updater, "keep_ytdlp_current", fake_update)
     monkeypatch.setattr(config, "OPTS", {})
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
@@ -226,7 +227,7 @@ def test_listener_starts_only_inside_ha(monkeypatch):
     monkeypatch.setenv("SUPERVISOR_TOKEN", "tok")
     with TestClient(main.app):
         pass
-    assert started == [("tok", state.import_jobs.run_shared), "sensors", "update"]
+    assert started == [("tok", state.import_jobs.run_shared), "switched on", "sensors", "update"]  # off later removes again
 
     started.clear()
     monkeypatch.setattr(config, "OPTS", {"update_ytdlp": False, "plan_sensors": False})

@@ -73,14 +73,18 @@ class PlanSensors(ha_states.Publisher):
 
 def remove_once(token, states=None):
     """plan_sensors off: removes both sensors from HA, unless already done since they were last on. A failure
-    (HA not reachable) is logged and tried again at the next start. states: ha_states.States (tests)."""
+    (HA not reachable, or the Supervisor not saying whether there is an MQTT broker: BUG-050) is logged and tried
+    again at the next start. states: ha_states.States (tests)."""
     if q("SELECT 1 FROM settings WHERE key=?", REMOVED_KEY):
         return
     try:
         states = states or ha_states.States(token, "essensplaner")
-        with states.batch():
+        way = states.current()
+        if not states.answered:
+            raise RuntimeError("the Supervisor did not say whether there is an MQTT broker")
+        with way.batch():
             for key, _ in DAYS:
-                states.delete(f"sensor.essensplaner_{key}")
+                way.delete(f"sensor.essensplaner_{key}")
     except Exception:
         log.exception("removing the plan sensors failed")
         return

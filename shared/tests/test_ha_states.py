@@ -133,6 +133,9 @@ def test_the_broker_comes_from_the_supervisor(monkeypatch):
     assert asked == [("http://supervisor/services/mqtt", {"Authorization": "Bearer tok"})]
     monkeypatch.setattr(ha_states.requests, "get", lambda *a, **k: Reply(400))  # no Mosquitto add-on
     assert ha_states.broker("tok") is None
+    monkeypatch.setattr(ha_states.requests, "get", lambda *a, **k: Reply(503))  # BUG-050: not "no broker"
+    with pytest.raises(ha_states.requests.HTTPError):
+        ha_states.broker("tok")
 
 
 def test_messages_go_out_with_qos_1_and_the_brokers_login(monkeypatch):
