@@ -918,6 +918,15 @@ def test_one_serving_reads_1_portion(open_page, client):
         "Linsensuppe · 1 Portion. Was du noch da hast, abwählen: das wird nicht eingekauft.")
 
 
+def test_one_ingredient_reads_1_zutat(open_page, client):
+    """BUG-040: a recipe card with one ingredient read „1 Zutaten“."""
+    seed_recipe(client, "Reis", ingredients=[{"name": "Reis", "amount": 200, "unit": "g"}])
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    expect(pg.locator(".card small").first).to_contain_text("2 Portionen · 1 Zutat")
+    expect(pg.locator(".card small").first).not_to_contain_text("Zutaten")
+
+
 def test_untick_ingredients_and_mark_pantry_staples(open_page, client):
     seed_recipe(client, "Linsensuppe")  # Kartoffeln, Salz, Sahne
     pg = open_page()
