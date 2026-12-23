@@ -36,6 +36,10 @@ From the add-on folder:
 - `python -m pytest -q -m ui <new ui tests>` if a browser is available; otherwise note that they were not run.
 - `ruff check .` from the repository root.
 
+## Bugs you come across
+
+Any bug you find along the way, inside or outside this task (wrong behaviour, a doc claim that isn't true, a flaky test), is reported, never left out because it is off topic. Check it in the code first. Don't fix it and don't write to `.bugs/` (agents run in parallel and would take the same number): list it under `New bugs:` in your final message, with the add-on, severity, a one-line claim, what happens, steps to reproduce, expected, the cause (file:line) and a fix idea. The session files it ("Filing a bug" in `.bugs/README.md`).
+
 ## Your final message
 
-The number of tests per `AC-n` and per file, the expected-failure summary, any criterion you could not test and why, any existing test you changed. No file dumps.
+The number of tests per `AC-n` and per file, the expected-failure summary, any criterion you could not test and why, any existing test you changed, and `New bugs:` (or "none"). No file dumps.

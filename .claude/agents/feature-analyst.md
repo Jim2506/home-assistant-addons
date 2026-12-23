@@ -34,6 +34,10 @@ Write in English. UI text stays German, as it would appear in the app.
 
 End with a **Recommendation**: `go`, `park` (with what would have to change) or `reject` (with the reason), and the **open questions** only the user can answer. Don't guess the answers to them; propose a default for each.
 
+## Bugs you come across
+
+Any bug you find along the way, inside or outside this task (wrong behaviour, a doc claim that isn't true, a flaky test), is reported, never left out because it is off topic. Check it in the code first. Don't fix it and don't write to `.bugs/` (agents run in parallel and would take the same number): list it under `New bugs:` in your final message, with the add-on, severity, a one-line claim, what happens, steps to reproduce, expected, the cause (file:line) and a fix idea. The session files it ("Filing a bug" in `.bugs/README.md`).
+
 ## Your final message
 
-A short summary for the orchestrator: the recommendation, the acceptance criteria as one line each, the open questions with your proposed defaults, the add-ons and versions affected. No file dumps.
+A short summary for the orchestrator: the recommendation, the acceptance criteria as one line each, the open questions with your proposed defaults, the add-ons and versions affected, and `New bugs:` (or "none"). No file dumps.

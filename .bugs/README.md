@@ -5,6 +5,23 @@ Open bugs of both add-ons, one file per bug. Each file gives the add-on, severit
 **Severity:** high = data loss, wrong stored data, privacy or security; medium = a feature misbehaves, or a message is missing or wrong; low = text, polish, rare cases.
 **Status:** `open` = confirmed in the code; `not a bug?` = the code shows it is intended or no user sees it. Read the reason before closing or fixing it.
 
+## Filing a bug
+
+**Every bug that is discovered is filed here**, whoever finds it and whatever they were doing: a review, a feature, a fix, a test run, a question from the user. That includes bugs outside the current task, doc claims that aren't true, and flaky tests. Nothing found stays only in a chat or an agent's report. An improvement where nothing is wrong today is not a bug: it becomes a proposed feature in `.features/` (see `/feature`).
+
+- **Who writes the file:** the session that runs the task (the main conversation or the skill). A subagent (`bug-fixer`, `feature-analyst`, `feature-qa`, `feature-verifier`, a reviewer) does not write to `.bugs/`, because agents run in parallel and in worktrees and would take the same number. It reports each bug under `New bugs:` in its final message, with everything the file needs, and the session files it as soon as the report arrives.
+- **Check first:** confirm it in the code (`open` means confirmed), and make sure it isn't already in this index. A bug marked `fixed in …` that is back gets a new file that links the old one. When unsure whether it is intended, file it as `not a bug?` with the reason.
+- **Number:** the highest `BUG-NNN` in this folder plus one.
+- **File:** `.bugs/BUG-NNN-<english-kebab-slug>.md`, in English, with German UI text quoted as it appears, in this format (see [BUG-035](BUG-035-days-older-than-62-days-show-empty.md)):
+  - `# BUG-NNN — <short claim>`
+  - `- **Add-on:**`, `- **Severity:**`, `- **Status:**` (`open (confirmed in code)`, `open (product decision)`, `not a bug?` with the reason), `- **Found:**` (date and how), `- **Test cases:**` (a case in `.tests/`, or "none yet")
+  - sections `## What happens`, `## Steps to reproduce`, `## Expected`, `## Cause` (file:line and a short quote), `## Fix idea` (with the tests to add and the release: which add-on gets a patch bump)
+- **Index:** a row in the table of its severity under "Open" (or under "Not a bug?" with the reason), ordered by number.
+- **Commit** the bug file and the index row on `main` on their own (`Bug: <title> (BUG-NNN)`), unless the task's own commit on `main` takes them; on a feature branch, commit them there with the feature. `/addon-review` is the exception: it leaves its new files uncommitted for the user to look through. Don't fix it on the side: it is fixed with `/bugfix`, or, if it blocks the current task, fixed in that task with its own test and then marked `fixed in …`.
+- **Tell the user** the new bug numbers and titles in the reply.
+
+## Fixing
+
 Fix them with the `/bugfix` skill (`.claude/skills/bugfix/SKILL.md`): one branch `fix/BUG-NNN-slug` and worktree per bug, a test that fails first, merged into `main`, one patch release at the end. When a bug is fixed, its status becomes `fixed in <version>` and its row moves to a "Fixed" section of this index. A fix follows the usual release rules: a patch bump with a CHANGELOG entry for each changed add-on, and both add-ons when a shipped file in `shared/` changes.
 
 ## Open

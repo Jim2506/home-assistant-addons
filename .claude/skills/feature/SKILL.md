@@ -20,6 +20,8 @@ The status is the `**Status:**` line in `request.md`, mirrored in the table of `
 
 **Not every change is a feature.** A bug fix, polish or an internal change that adds no new behaviour for users (a patch bump), and fixes of findings from `.review/`, take the **light track**: no folder, a test with the fix as CLAUDE.md requires, then `/feature verify`. If unsure, ask the user which track.
 
+**Bugs found along the way are filed.** Every bug under `New bugs:` in an agent's final message (analyst, QA, verifier), and every bug this session runs into while implementing, is filed in `.bugs/` as soon as it turns up, as "Filing a bug" in `.bugs/README.md` says: checked in the code, the next free number, the index row, committed with the feature on its branch. It is not fixed inside the feature unless it blocks it (then with its own test, and its status set to `fixed in …`). Name the filed bugs in the reply at each gate and at the end.
+
 ## Arguments
 
 - `"<idea>"`: start a new feature (step 0).
@@ -86,8 +88,8 @@ Start the `feature-verifier` agent with: the repository root, the feature folder
 
 ## 5. Finish
 
-Reply to the user with: the branch, the versions, the decision record, the verification table, and the manual checks from `test-plan.md` still to do on a real install. **Never push or merge**: the user merges the branch.
+Reply to the user with: the branch, the versions, the decision record, the verification table, the bugs filed along the way, and the manual checks from `test-plan.md` still to do on a real install. **Never push or merge**: the user merges the branch.
 
 ## Light track: `/feature verify`
 
-For a fix on the current branch: find the base (`git merge-base HEAD main`), then start the `feature-verifier` agent with the repository root, the base commit, no feature folder and no QA commit, and the task "light track: check the release checklist, the tests and the diff; there are no acceptance criteria, check that the fix comes with a test that covers the fixed behaviour". Relay its report. Nothing is written to `.features/`.
+For a fix on the current branch: find the base (`git merge-base HEAD main`), then start the `feature-verifier` agent with the repository root, the base commit, no feature folder and no QA commit, and the task "light track: check the release checklist, the tests and the diff; there are no acceptance criteria, check that the fix comes with a test that covers the fixed behaviour". Relay its report, and file the bugs under its `New bugs:` in `.bugs/`. Nothing is written to `.features/`.

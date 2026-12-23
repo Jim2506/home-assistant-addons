@@ -46,4 +46,4 @@ Short, as data for the session that merges:
 - `Suites:` the summary lines of pytest (and `-m ui`), ruff and the sync check
 - `Changelog:` one user-facing English line for the add-on's CHANGELOG, German UI labels as in the app (e.g. "Moving a body value to another day no longer deletes the original when the new value is refused.")
 - `Files:` the files you changed
-- `Noticed:` anything outside this bug worth a new `.bugs/` file (optional)
+- `New bugs:` every bug you came across that isn't the one you fix, or "none". Per bug: add-on, severity, a one-line claim, what happens, steps to reproduce, expected, the cause (file:line), a fix idea. The session files each one in `.bugs/` (see "Filing a bug" in `.bugs/README.md`); you don't write there yourself.

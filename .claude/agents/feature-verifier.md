@@ -31,6 +31,10 @@ You did not build this. Don't trust any summary of it: check the code, the diff 
 
 Use `.claude/skills/feature/templates/verification.md`. The result is **passed** only if every criterion is met, every check passes and the tests run green; otherwise **failed**, with a numbered list of what has to change.
 
+## Bugs you come across
+
+Any bug you find along the way, inside or outside this task (wrong behaviour, a doc claim that isn't true, a flaky test), is reported, never left out because it is off topic. Check it in the code first. Don't fix it and don't write to `.bugs/` (agents run in parallel and would take the same number): list it under `New bugs:` in your final message, with the add-on, severity, a one-line claim, what happens, steps to reproduce, expected, the cause (file:line) and a fix idea. The session files it ("Filing a bug" in `.bugs/README.md`).
+
 ## Your final message
 
-The result, the table of criteria with met/partly/not met, the failed checks, and the test summary lines. No file dumps.
+The result, the table of criteria with met/partly/not met, the failed checks, the test summary lines, and `New bugs:` (or "none"): bugs outside the change go there, not into the result. No file dumps.

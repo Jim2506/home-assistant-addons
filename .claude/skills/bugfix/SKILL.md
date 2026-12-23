@@ -66,7 +66,7 @@ Don't pass your own idea of the fix beyond what the bug file and the user say. W
 
 ## 5. Check and merge
 
-When an agent ends, read its report. Then, per branch:
+When an agent ends, read its report. **New bugs first:** every bug under `New bugs:` in a fixer's or a verifier's report, and every bug you notice yourself while checking (a flaky test, a gap the verifier names, a wrong doc), is filed at once on `main` as "Filing a bug" in `.bugs/README.md` says: checked in the code, not already in the index, the next free number, its own commit. Don't wait for the release and don't ask first. A new bug that a running fix touches goes to that fixer only if it blocks the fix; otherwise it waits for the next `/bugfix`. Then, per branch:
 
 1. **Result.** `already fixed`: note it for step 6, remove the worktree, no merge. `needs a decision`: ask the user (`AskUserQuestion`), then continue the agent with `SendMessage` with the answer, or skip the bug. `blocked`: note why, skip it.
 2. **Look at the branch yourself.** `git log --oneline main..fix/BUG-NNN-slug` and `git diff main...fix/BUG-NNN-slug --stat`:
@@ -91,7 +91,7 @@ After the last wave, if at least one fix was merged:
 
 1. **Versions:** a patch bump in `config.yaml` for each add-on whose shipped files changed (`app/`, `config.yaml`, `DOCS.md`, `translations/`). A change under `shared/app/` bumps both. Changes only to tests, `.docs/` or the root bump nothing.
 2. **CHANGELOG:** one new section `## <version>` at the top of each bumped add-on's `CHANGELOG.md`, with the agents' `Changelog:` lines as a list, most severe first, in the style of the sections below.
-3. **`.bugs/`:** in each fixed bug file set the status line to `fixed in <add-on> <version>` (`fixed in both <x> / <y>` when both changed; `fixed (docs)` when nothing was bumped); `already fixed` ones get `fixed before <version>, found by /bugfix`. In `.bugs/README.md` move their rows from the severity tables to a section `## Fixed` (bug, add-on, title, version), and drop them from "Suggested fix batches". Write the user's answers for parked or rejected bugs into those bug files. New bugs from the agents' `Noticed:` lines: show them to the user, don't add them by yourself.
+3. **`.bugs/`:** in each fixed bug file set the status line to `fixed in <add-on> <version>` (`fixed in both <x> / <y>` when both changed; `fixed (docs)` when nothing was bumped); `already fixed` ones get `fixed before <version>, found by /bugfix`. In `.bugs/README.md` move their rows from the severity tables to a section `## Fixed` (bug, add-on, title, version), and drop them from "Suggested fix batches". Write the user's answers for parked or rejected bugs into those bug files. Bugs found during the run are already filed (step 5); add any that are still missing.
 4. Run `python -m pytest -q` in both add-ons (`test_addon.py` checks version and CHANGELOG), `ruff check .`, `python tools/sync_shared.py --check`.
 5. Commit on `main`: `Release fixes: Essensplaner <x>, Ernährungstagebuch <y>`, a body that lists the bug numbers, and the attribution line. **Don't push.**
 
@@ -101,7 +101,7 @@ Reply to the user, short:
 
 - a table: bug, title, result (merged / already fixed / skipped / blocked / not merged), branch, test;
 - the new versions, and the suite summary lines on `main` after the release;
-- the bugs still open and why, the branches that remain, and the new bugs the agents noticed;
+- the bugs still open and why, the branches that remain, and the bugs filed during this run (number, severity, title);
 - the manual checks worth doing on a real install (from the bug files' "Steps to reproduce" of the merged high-severity fixes).
 
 Pushing is up to the user.

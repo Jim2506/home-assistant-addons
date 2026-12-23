@@ -72,7 +72,7 @@ Drop a finding that doesn't hold, or that step 1 already knows, and mention it i
 
 ## 4. File the bugs in `.bugs/`
 
-One file per bug, `.bugs/BUG-NNN-<english-kebab-slug>.md`, numbered on from step 1, high severity first. Follow the format of the existing bug files exactly:
+One file per bug, `.bugs/BUG-NNN-<english-kebab-slug>.md`, numbered on from step 1, high severity first, by the rules of "Filing a bug" in `.bugs/README.md` (except that this skill doesn't commit). Bugs a reviewer mentions only in passing, outside its area, are filed too once checked. Follow the format of the existing bug files exactly:
 
 ```markdown
 # BUG-NNN — <short claim>
