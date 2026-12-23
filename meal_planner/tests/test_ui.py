@@ -1526,6 +1526,9 @@ def test_scan_a_product_and_link_it(open_page, client, monkeypatch):
     pg.fill("#se", "4006040000005")
     pg.click("dialog >> text=Suchen")
     expect(pg.locator("#sm")).to_contain_text("Die Nummer stimmt nicht")
+    pg.fill("#se", "036000291453")  # UPC-A with a wrong check digit: the hint names every accepted length
+    pg.click("dialog >> text=Suchen")
+    expect(pg.locator("#sm")).to_contain_text("(8, 12, 13 oder 14 Stellen)")
     pg.fill("#se", EAN)
     pg.press("#se", "Enter")
     expect(pg.locator("dialog .notice")).to_contain_text("Von Open Food Facts")
