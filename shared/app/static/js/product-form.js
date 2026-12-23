@@ -177,7 +177,7 @@ on('barcodePhoto', async (el) => {
 
 on('eanEntered', () => {
   const ean = $('#se').value.replace(/\s/g, '');
-  if (!validEan(ean)) return scanMessage('Die Nummer stimmt nicht. Bitte die Ziffern unter dem Strichcode prüfen (8 oder 13 Stellen).');
+  if (!validEan(ean)) return scanMessage('Die Nummer stimmt nicht. Bitte die Ziffern unter dem Strichcode prüfen (8, 12, 13 oder 14 Stellen).');
   return found(ean);
 });
 
