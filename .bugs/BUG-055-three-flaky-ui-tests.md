@@ -9,7 +9,7 @@
 ## What happens
 These browser tests fail now and then in a full `pytest -m ui` run and pass when run alone or in the next run. They make a red run look like a regression and cost a rerun each time:
 
-- `meal_planner/tests/test_ui.py::test_offline_changes_are_queued_and_synced`: failed in about half of the runs on 2026-12-22/23 (3 of 6 before and after the first `/bugfix` waves), also in the release run of 0.42.5; passed in the last several full runs.
+- `meal_planner/tests/test_ui.py::test_offline_changes_are_queued_and_synced`: failed in about half of the runs on 2026-12-22/23 (3 of 6 before and after the first `/bugfix` waves), also in the release run of 0.42.5; passed in the last several full runs. On 2026-12-23 (after wave 3 of the second `/bugfix`) it failed in the full UI run and once more when run alone, then passed 3 times alone: it is not only a matter of load.
 - `nutrition_tracker/tests/test_ui.py::test_fresh_data_doesnt_take_the_filter_away_while_typing`: failed in several full runs on 2026-12-23 (e.g. after wave 4 of the first `/bugfix`), passed in most.
 - `nutrition_tracker/tests/test_ui.py::test_a_parked_barcode_waits_while_open_food_facts_is_busy_or_failing`: failed once in a full run while other suites ran in parallel (BUG-043's fixer), passed alone twice and in the following full runs.
 
