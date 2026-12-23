@@ -264,6 +264,18 @@ def test_copy_from_a_cleared_day_disables_copying(page, local):
     expect(page.locator("#cs")).not_to_contain_text("Frühstück")
 
 
+def test_copy_from_the_shown_day_is_refused(page, local):
+    """BUG-024: picking the shown day as „Von“ offered to copy the day into itself."""
+    p = seed_product(local)
+    seed_entry(local, p["id"], time_="08:00")
+    page.reload()
+    page.get_by_role("button", name="Von einem anderen Tag kopieren").click()
+    page.locator("#cd").fill(date.today().isoformat())
+    page.locator("#cd").dispatch_event("change")
+    expect(page.locator("#cs")).to_have_text("Das ist der Tag, in den kopiert wird.")
+    expect(page.locator("#cgo")).to_be_disabled()
+
+
 def test_goals_in_the_profile_show_in_the_diary(page, local):
     p = seed_product(local)
     seed_entry(local, p["id"], amount=100)
