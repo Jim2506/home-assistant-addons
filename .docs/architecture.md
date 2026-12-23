@@ -254,7 +254,7 @@ Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for p
 | `GET api/products/bls?text=` | foods of the Bundeslebensmittelschlüssel by name (drafts with `bls_code`; `app/bls.py` over `app/bls.json.gz`, written by `tools/bls.py`): without the general foods and names already products, cooked variants only when typed, at most 10 ([0080](decisions/0080-bls-search.md)) |
 | `POST api/products/bls` `{code}` | the product of that BLS food (same `bls_code`, or same name without EAN), else saved with source `generic` and its `bls_code` |
 | `GET api/products/off?text=&auto=` | Open Food Facts search by name (drafts); 429 beyond 10 searches a minute, or 6 with `auto=1` (the search the app starts after a pause in typing when fewer than 5 own products and BLS foods match, 0079, 0080) |
-| `POST api/products/off` `{ean}` | own product with that EAN, else saved from Open Food Facts |
+| `POST api/products/off` `{ean}` | own product with that EAN, else saved from Open Food Facts; 404 when Open Food Facts doesn't know it, 422 when its data can't be stored (final for that EAN), 429/502 when Open Food Facts is busy or down (try later) |
 | `POST api/products/read`, `POST api/products/barcode` | package photos → draft, barcode photo → EAN (Claude) |
 | `POST api/products/estimate` `{name}` | generic food → draft with estimated values (Claude) |
 | `POST/GET/PUT/DELETE api/products/{id}` | products; deleting keeps diary entries (without picture); own recipes follow a changed product, so PUT without `kcal` is refused (400) while recipes use it (BUG-036) |

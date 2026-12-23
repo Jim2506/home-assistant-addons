@@ -183,6 +183,17 @@ def test_picking_an_open_food_facts_result_saves_it_once(client, monkeypatch):
     assert calls == ["40084060"]
 
 
+def test_unusable_open_food_facts_data_is_refused_not_a_failure(client, monkeypatch):
+    """BUG-037: data that can't be stored as a product is a final answer for this EAN (422), not an outside
+    service failure (502) the app would wait out forever."""
+    monkeypatch.setattr(products, "lookup_off", lambda ean: {
+        "ean": ean, "name": "Kaputt", "brand": None, "quantity": None, "package_grams": None, "piece_grams": None,
+        "portions": [], "image_url": None, "thumb_url": None, "source": "openfoodfacts", "kcal": 1100})
+    r = client.post("/api/products/off", json={"ean": "40084060"})
+    assert (r.status_code, r.json()["detail"]) == (422, "Open Food Facts liefert für dieses Produkt unbrauchbare Daten.")
+    assert client.get("/api/products", params={"q": "Kaputt"}).json() == []
+
+
 def test_estimated_generic_food(client, monkeypatch, claude_key):
     monkeypatch.setattr(llm, "estimate_food", lambda name: {
         "known": True, "name": "Kartoffeln, gekocht", "kcal": 72, "protein": 2, "carbs": 15, "fat": 0.1,
