@@ -66,8 +66,9 @@ def facts_status():
 def fill_all_facts(request: Request, b: BulkIn | None = None):
     """Start the fill, now or (batch) through the Batch API at half the price (decision 0069)."""
     status = state.facts_filler.status()
-    if not (status["running"] or status["batch"]):
-        claude.spend_or_429(person_of(request))  # one action for the whole run; it asked before (decision 0050)
+    if not (status["running"] or status["batch"]) and status["missing"]:
+        # one action for the whole run; it asked before (decision 0050); nothing to do costs nothing (BUG-001)
+        claude.spend_or_429(person_of(request))
     state.facts_filler.start(batch=bool(b and b.batch))
     return state.facts_filler.status()
 

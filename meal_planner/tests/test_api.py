@@ -8,7 +8,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from app import claude, config, db, importer, jobs, nutrition, schema, state
+from app import claude, config, db, importer, jobs, nutrition, schema, share, state
 from app.plan import plan_of_day
 
 ONION = ("Zwiebel", 1, "Stk.", "Obst & Gemüse")
@@ -1212,7 +1212,7 @@ def test_jobs_survive_a_restart(client, monkeypatch, claude_key):
     assert jobs[stuck]["status"] == "failed" and "neu gestartet" in jobs[stuck]["error"]
 
 
-def test_shared_links_run_as_jobs(client, monkeypatch):
+def test_shared_links_run_as_jobs(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))
     assert state.import_jobs.run_shared("https://example.com/geteilt")["title"] == "Suppe"
     [job] = client.get("/api/imports").json()
@@ -1225,7 +1225,7 @@ def test_shared_links_run_as_jobs(client, monkeypatch):
         state.import_jobs.run_shared("https://example.com/x")
 
 
-def test_a_shared_link_that_is_saved_already_is_not_imported_again(client, monkeypatch):
+def test_a_shared_link_that_is_saved_already_is_not_imported_again(client, monkeypatch, claude_key):
     """Review MP-9: sharing the same reel twice gives one recipe."""
     calls = []
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: calls.append(1) or {**FAKE_RECIPE, "source_url": a[0]})
@@ -1307,6 +1307,15 @@ def test_refused_claude_requests_dont_count(client, monkeypatch):
     assert claude.used_today("anna") == 1
 
 
+def test_bulk_runs_with_nothing_to_do_dont_count(client, monkeypatch, claude_key):
+    """BUG-001: starting the tidy or the facts fill over no recipes asks Claude nothing, so it costs nothing."""
+    monkeypatch.setattr(claude, "DAILY_LIMIT", 1)
+    for path in ("/api/tidy", "/api/facts"):
+        r = client.post(path)
+        assert r.status_code == 200 and r.json()["missing"] == 0 and not r.json()["running"], path
+    assert claude.used_today("local") == 0
+
+
 def test_without_api_key_claude_requests_dont_count(client, monkeypatch):
     """BUG-001: without a key the add-on can't ask Claude; it says so and counts nothing."""
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
@@ -1320,7 +1329,7 @@ def test_without_api_key_claude_requests_dont_count(client, monkeypatch):
     assert calls == [] and claude.used_today("local") == 0
 
 
-def test_shared_links_count_as_their_own_person(client, monkeypatch):
+def test_shared_links_count_as_their_own_person(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))
     monkeypatch.setattr(claude, "DAILY_LIMIT", 1)
     state.import_jobs.run_shared("https://example.com/a")
@@ -1328,6 +1337,20 @@ def test_shared_links_count_as_their_own_person(client, monkeypatch):
         state.import_jobs.run_shared("https://example.com/b")
     failed = next(j for j in client.get("/api/imports").json() if j["url"] == "https://example.com/b")
     assert failed["status"] == "failed" and "aufgebraucht" in failed["error"]
+
+
+def test_a_shared_link_without_api_key_counts_nothing(client, monkeypatch):
+    """BUG-001: the share listener runs without a key too; the link fails with the key message (the HA
+    notification shows it) and costs "share" no action."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    calls = []
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: calls.append(1) or dict(FAKE_RECIPE))
+    with pytest.raises(jobs.RecipeImportError) as e:
+        state.import_jobs.run_shared("https://example.com/geteilt")
+    assert str(e.value) == claude.NO_KEY and calls == [] and claude.used_today("share") == 0
+    [job] = client.get("/api/imports").json()
+    assert (job["status"], job["error"]) == ("failed", claude.NO_KEY)
+    assert claude.NO_KEY in share.result_message("https://example.com/geteilt", error=e.value)
 
 
 def test_only_the_last_finished_jobs_are_kept(client, monkeypatch):
