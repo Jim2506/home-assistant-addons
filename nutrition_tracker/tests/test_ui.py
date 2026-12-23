@@ -1170,6 +1170,23 @@ def test_new_recipe_without_a_stand_in_picture_and_an_ingredient_by_barcode(page
     expect(page.locator("#rv")).to_contain_text("63 kcal")  # 100 g
 
 
+def test_a_recipe_of_only_items_without_product_shows_no_grams(page, local):
+    """BUG-021: without any weight the sheet and the entry form show no „( g)“ and no „zusammen 0 g“."""
+    local.post("/api/recipes", json={"name": "Süßes", "servings": 2, "items": [
+        {"quick": {"name": "Honig", "kcal": 40, "carbs": 10}, "amount": 1},
+        {"quick": {"name": "Kuchen", "kcal": 260}, "amount": 1}]})
+    page.get_by_role("button", name="Rezepte").click()
+    page.locator("#rl").get_by_role("button", name=re.compile("Süßes")).click()
+    expect(page.locator("#dlg .values")).to_contain_text("150 kcal")
+    expect(page.locator("#dlg .values small")).to_have_text(re.compile(r"^pro Portion · Fett"))
+    expect(page.locator("#dlg")).to_contain_text("2 Portionen, zusammen 300 kcal.")
+    expect(page.locator("#dlg")).not_to_contain_text("( g)")
+    expect(page.locator("#dlg")).not_to_contain_text("zusammen 0 g")
+    page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator("#dlg")).to_contain_text("150 kcal pro Portion")
+    expect(page.locator("#dlg")).not_to_contain_text("( g)")
+
+
 def test_enter_a_recipes_ingredients_one_by_one(page, local):
     """Decision 0076: the amounts of one portion, changed as eaten this time; each its own entry, the recipe stays."""
     milk = seed_product(local, "Milch", kcal=64, protein=3.4, carbs=4.8, fat=3.5)
