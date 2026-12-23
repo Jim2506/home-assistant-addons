@@ -3,7 +3,7 @@
 - **Add-on:** Ernährungstagebuch
 - **Kind:** docs (the doc is wrong)
 - **Severity:** low
-- **Status:** open (confirmed)
+- **Status:** fixed in Ernährungstagebuch 0.15.5 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** X-INST-009 (in .tests/cross-cutting/01-installation-and-config.md)
 

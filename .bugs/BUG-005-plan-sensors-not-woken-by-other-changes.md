@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Essensplaner 0.42.5 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** MP-HA-004 (in .tests/essensplaner/10-ha-sensors-and-blueprints.md)
 

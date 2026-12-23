@@ -3,7 +3,7 @@
 - **Add-on:** both (Essensplaner restore, products living in the Ernährungstagebuch)
 - **Kind:** code (the code is wrong)
 - **Severity:** medium
-- **Status:** open (confirmed)
+- **Status:** fixed in Essensplaner 0.42.5 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** X-BAK-012 (in .tests/cross-cutting/05-backup-and-restore.md)
 

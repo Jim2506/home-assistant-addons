@@ -66,7 +66,7 @@
 1. Type the invalid-check-digit EAN → **Suchen**; type „123“; type a valid 12-digit UPC-A; type with spaces „4000 4001 30423“.
 2. API: `GET api/products/lookup?ean=123`.
 **Expected:**
-- Wrong numbers: „Die Nummer stimmt nicht. Bitte die Ziffern unter dem Strichcode prüfen (8 oder 13 Stellen).“
+- Wrong numbers: „Die Nummer stimmt nicht. Bitte die Ziffern unter dem Strichcode prüfen (8, 12, 13 oder 14 Stellen).“
 - Valid 12- and 14-digit codes are accepted too (the hint only mentions 8 or 13); spaces are removed.
 - API: 400 „Ungültige EAN-Nummer. Bitte die Ziffern unter dem Strichcode prüfen.“
 **Automated:** `meal_planner/tests/test_products.py::test_valid_ean`

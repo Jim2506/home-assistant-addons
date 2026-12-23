@@ -228,16 +228,16 @@
 - Phone B shows the running count in its banner (polled about every 3 s while imports run) but no „importiert“ snackbar; the new recipes appear after its next render.
 **Automated:** partial: `meal_planner/tests/test_api.py::test_background_import_job`
 
-### MP-IMP-019 — Import announced after a reload, lost after closing the app
+### MP-IMP-019 — Import announced after a reload and after closing the app
 **Priority:** P3   **Type:** Edge case
 **Preconditions:** A slow import running (e.g. photos).
 **Steps:**
 1. Start the import, then reload the page (pull to refresh / HA reload).
 2. Start another import, then fully close the Companion app and reopen the Essensplaner after it finished.
 **Expected:**
-- Step 1: after the reload the snackbar „„…“ importiert.“ still appears (job ids are kept in `sessionStorage`).
-- Step 2: the recipe is saved; since the session ended, no snackbar is expected — check the recipe is in its collection. Record whether the finished job stays in `GET api/imports` (it is kept until dismissed, at most 20 finished jobs).
-**Automated:** none (manual only)
+- Step 1: after the reload the snackbar „„…“ importiert.“ still appears (job ids are kept in `localStorage`, decision 0090).
+- Step 2: the recipe is saved and, on reopening, the snackbar „„…“ importiert.“ appears once (BUG-008); the job is then dismissed from `GET api/imports`.
+**Automated:** partial: `meal_planner/tests/test_ui.py::test_an_import_that_ends_while_the_app_is_closed_is_announced_on_return`
 
 ### MP-IMP-020 — Add-on restarted during an import
 **Priority:** P2   **Type:** Edge case

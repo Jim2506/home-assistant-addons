@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code; whether copying within the day is wanted is a product decision)
+- **Status:** fixed in Ernährungstagebuch 0.15.5 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** NT-DIA-019 (in .tests/ernaehrungstagebuch/03-diary.md)
 

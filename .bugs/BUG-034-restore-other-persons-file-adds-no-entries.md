@@ -3,7 +3,7 @@
 - **Add-on:** Ernährungstagebuch
 - **Kind:** docs (the doc is wrong)
 - **Severity:** medium
-- **Status:** open (confirmed; the behaviour itself is intended, decision 0065)
+- **Status:** fixed in Ernährungstagebuch 0.15.5 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** X-BAK-010 (in .tests/cross-cutting/05-backup-and-restore.md)
 

@@ -3,7 +3,7 @@
 - **Add-on:** Essensplaner
 - **Kind:** docs (the doc is wrong)
 - **Severity:** low
-- **Status:** open (confirmed)
+- **Status:** fixed in Essensplaner 0.42.5 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** MP-ING-022 (in .tests/essensplaner/05-ingredients-and-cleanup.md)
 

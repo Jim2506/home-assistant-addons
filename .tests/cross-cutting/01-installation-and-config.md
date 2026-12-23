@@ -110,7 +110,7 @@
 - Observe (likely minor bug): each failed attempt still counts one action towards `claude_daily_limit`, because `claude.spend_or_429()` runs before the key check (`meal_planner/app/routes/imports.py:14`). With `claude_daily_limit: 2`, the third attempt answers the daily-limit message instead of the missing-key one.
 **Automated:** partial: `meal_planner/tests/test_claude.py::test_without_key_nothing_is_called`
 
-### X-INST-009 — Ernährungstagebuch without API key: AI parts hidden, diary works
+### X-INST-009 — Ernährungstagebuch without API key: AI calls refused, diary works
 **Priority:** P1   **Type:** Functional
 **Applies to:** Ernährungstagebuch
 **Preconditions:** `anthropic_api_key` empty; add-on restarted.
@@ -120,7 +120,7 @@
 3. Try to estimate a general food or read a package photo (if offered).
 **Expected:**
 - Scanning, Open Food Facts and diary work.
-- Profil does not show the „KI-Nutzung und Kosten“ row (it is shown only when a key is set, `p.llm`).
+- Profil still shows the „KI-Nutzung und Kosten“ row, so past calls and costs stay visible (BUG-033).
 - No Claude call is made; any AI action that is reachable answers with „Kein Anthropic-API-Key in der Add-on-Konfiguration eingetragen“.
 **Automated:** partial: `nutrition_tracker/tests/test_api.py::test_without_api_key_the_model_is_not_called`
 **Note:** DOCS.md („KI-Nutzung und Kosten“: „Unter Profil → KI-Nutzung und Kosten …“) doesn't say the row is hidden without a key.

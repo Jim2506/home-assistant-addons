@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** medium
-- **Status:** open (confirmed in code; a limit of decision 0026's choice of `sessionStorage`)
+- **Status:** fixed in Essensplaner 0.42.5 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** MP-IMP-019 (in .tests/essensplaner/01-import.md)
 

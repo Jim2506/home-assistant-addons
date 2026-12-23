@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** medium
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Ernährungstagebuch 0.15.5 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** NT-OFF-013 (in .tests/ernaehrungstagebuch/09-offline.md)
 

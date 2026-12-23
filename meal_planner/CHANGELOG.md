@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.42.5
+
+- Restoring a backup that has products while the Ernährungstagebuch is stopped is now refused with a message, instead of putting the products where the app no longer reads them.
+- Undoing the removal of a meal-prep cook day („Rückgängig“) now turns its leftover days back into „Reste vom …“ and takes them off the shopping list, so the recipe is bought only once.
+- An item added by hand that is still waiting under „Noch nicht einsortiert“ is now still sorted into its category after you change its quantity.
+- Requests to Claude that the add-on refuses itself (empty or already saved import, invalid input, unknown recipe, „Jetzt aufräumen“ or filling times and nutrition with nothing to do, links shared from the phone without an API key) no longer count towards the daily Claude limit. Without an API key, these requests now answer „Kein Anthropic-API-Key …“ before anything else.
+- An import that finishes after the app was closed is now announced when the Essensplaner is opened again („… importiert.“ or „Import fehlgeschlagen: …“ with „Nochmal“).
+- Switching off the option `plan_sensors` now removes `sensor.essensplaner_heute` and `sensor.essensplaner_morgen` from Home Assistant at the next start, instead of leaving them with a stale plan.
+- Starting „Ältere Rezepte aufräumen“ now shows why it was refused (e.g. the daily Claude limit is used up) instead of silently closing the dialog.
+- Pasted recipe text in „Rezept hinzufügen“ is now limited to 50 000 characters, so a whole page pasted by mistake no longer goes to Claude as one huge, expensive call.
+- The sensors `sensor.essensplaner_heute`/`_morgen` now update within seconds after any change (restoring a backup, merging ingredients, changing a category on the Einkaufsliste, tidying recipes), not up to 10 minutes later.
+- A link pasted without „https://“ (e.g. `www.chefkoch.de/…`) is now completed instead of refused with „Ungültige Eingabe: Link“; the same goes for a recipe's „Quelle“.
+- Putting a recipe on the shopping list now refuses more than 100 servings, like everywhere else, instead of accepting any number.
+- One serving now reads „1 Portion“ instead of „1 Portionen“ in the „Was brauchst du?“ dialog, the recipe list, the recipe page, the cooking view and the planner.
+- The question before tidying older recipes now reads „Die Zutaten von 5 Rezepten aufräumen? Das sind 5 Anfragen …“, and for one recipe „… von 1 Rezept aufräumen? Das ist eine Anfrage …“.
+- The hint for a mistyped barcode now names every accepted length (8, 12, 13 oder 14 Stellen) instead of only 8 or 13.
+- Documentation: the option `claude_daily_limit` now lists everything that counts against it (tidying ingredients, sorting new ingredients into categories when saving a recipe, sorting in items added to the list by hand), and „Einkaufen ohne Empfang“ names the actions that need a connection (servings or chosen ingredients of a recipe on the list, an item's quantity or category).
+
 ## 0.42.4
 
 - When Claude, Open Food Facts or the Ernährungstagebuch can't be reached, the app shows the add-on's message (e.g. "Das Ernährungstagebuch hat unlesbar geantwortet.") instead of "Keine Verbindung". A change to the shopping list that meets such an error waits and goes out later instead of being given up.

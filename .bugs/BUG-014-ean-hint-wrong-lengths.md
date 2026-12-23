@@ -2,7 +2,7 @@
 
 - **Add-on:** both
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed in both Essensplaner 0.42.5 / Ernährungstagebuch 0.15.5 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** MP-PROD-005 (in .tests/essensplaner/09-products-and-nutrition.md), NT-ADD-019 (in .tests/ernaehrungstagebuch/04-adding-food.md)
 

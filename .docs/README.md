@@ -92,6 +92,9 @@
   - [0086: Review frontend fixes: the person checked before the offline copy, measurements offline, safer queues](decisions/0086-review-frontend-fixes.md)
   - [0087: One source folder for the shared files, copied by a sync tool](decisions/0087-shared-source-folder.md)
   - [0088: A fixed workflow for new features: analysis, tests first, implementation, verification](decisions/0088-feature-workflow.md)
+  - [0089: The add-on's own 502, 503 and 504 are errors, not "offline"](decisions/0089-add-on-errors-are-not-offline.md)
+  - [0090: A device's import ids outlive the app session](decisions/0090-import-ids-outlive-the-app-session.md)
+  - [0091: After the move, a restore with products needs the Ernährungstagebuch](decisions/0091-restore-needs-the-tracker-after-the-move.md)
 
 ## Origin
 

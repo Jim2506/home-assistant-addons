@@ -3,7 +3,7 @@
 - **Add-on:** Ernährungstagebuch
 - **Kind:** decision record outdated
 - **Severity:** low
-- **Status:** open (confirmed); the content is already superseded by 0046 and 0054, only the pointer in 0043 is missing
+- **Status:** fixed (docs) (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** NT-HA-004, NT-HA-019 (in .tests/ernaehrungstagebuch/11-ha-sensors-and-blueprints.md)
 

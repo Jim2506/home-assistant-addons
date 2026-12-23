@@ -223,7 +223,7 @@
 **Expected:**
 - 1: amount form for Skyr opens directly.
 - 2: „Neues Produkt“ form with notice „Von Open Food Facts. Bitte prüfen und mit der Packung vergleichen.“; **Speichern und weiter** saves and opens the amount form.
-- 3: „Die Nummer stimmt nicht. Bitte die Ziffern unter dem Strichcode prüfen (8 oder 13 Stellen).“ (API: 400 „Ungültige EAN-Nummer. Bitte die Ziffern unter dem Strichcode prüfen.“)
+- 3: „Die Nummer stimmt nicht. Bitte die Ziffern unter dem Strichcode prüfen (8, 12, 13 oder 14 Stellen).“ (API: 400 „Ungültige EAN-Nummer. Bitte die Ziffern unter dem Strichcode prüfen.“)
 **Automated:** `nutrition_tracker/tests/test_api.py::test_lookup_prefers_own_product_then_open_food_facts`, `test_invalid_ean_is_refused_in_german`
 
 ### NT-ADD-020 — Live barcode scan (camera)

@@ -95,7 +95,7 @@ Many more cases are only partly automated (`partial:`), for example because an A
 
 ## Findings from writing the cases
 
-These are now tracked one file per bug, checked against the code, in [.bugs/](../.bugs/README.md); the numbers below are not the bug ids. The list stays as the record of what writing the cases found.
+These are now tracked one file per bug, checked against the code, in [.bugs/](../.bugs/README.md); the numbers below are not the bug ids. The list stays as the record of what writing the cases found. All of them were fixed in Essensplaner 0.42.5 / Ernährungstagebuch 0.15.5, apart from #19 (umlauts in the recipe search), the „10 Suchen pro Minute“ text and the 5-second undo after ticking, which [.bugs/](../.bugs/README.md) lists as „not a bug?“.
 
 While reading the code for these cases, the authors noted the following. Items marked *verified* were checked by hand in the code; the others are still unconfirmed. Each points to the case that shows it.
 

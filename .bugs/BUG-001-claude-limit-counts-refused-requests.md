@@ -2,7 +2,7 @@
 
 - **Add-on:** both (mainly Essensplaner)
 - **Severity:** medium
-- **Status:** open (confirmed in code)
+- **Status:** fixed in both Essensplaner 0.42.5 / Ernährungstagebuch 0.15.5 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** MP-IMP-032 (in .tests/essensplaner/01-import.md), X-INST-008 (in .tests/cross-cutting/01-installation-and-config.md)
 

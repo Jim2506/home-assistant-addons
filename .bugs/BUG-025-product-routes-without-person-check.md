@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code, partly: `PUT api/products/{pid}` does use `Person`; defence in depth only, no data of a person is exposed)
+- **Status:** fixed in Ernährungstagebuch 0.15.5 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** NT-PER-006 (in .tests/ernaehrungstagebuch/01-persons-and-privacy.md)
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.15.5
+
+- Moving a value in the Bericht to another day no longer deletes the original when the new value is refused: the value is checked on the phone first („Gewicht muss zwischen 20 und 400 kg liegen.“), and the move is saved as one change.
+- „Rückgängig“ after moving or entering a body value onto a day outside the shown period now puts back that day's earlier value instead of deleting it, also offline.
+- An entry made offline, or an amount changed offline, is no longer lost when its product or own recipe was deleted on another device before the sync: it is saved with the values the phone had, like entries of deleted products.
+- Barcodes saved offline are no longer marked „Nicht gefunden“ when Open Food Facts is busy (too many lookups in a minute) or the add-on has an error; they are looked up again at the next sync.
+- Offline, the Übersicht of a day that isn't stored on the phone now says so, as the Tagebuch does, and „Deine Woche“ no longer shows sums that count unloaded days as 0 kcal.
+- A product without kcal can no longer be entered: the form says the kcal are missing and offers „Produkt bearbeiten“, and „Zutaten einzeln eintragen“ marks such an ingredient „ohne kcal“ instead of the entry being accepted and then disappearing.
+- Invalid photo, barcode or estimate requests and attempts without an API key no longer count towards the daily Claude limit.
+- Inside Home Assistant, a request without a signed-in user is now refused everywhere, also for the product search, deleting a product, the Essensplaner's recipes and KI-Nutzung.
+- In Profil → „Ziele pro Tag“, 0 now means no goal for kcal as well as Fett, Kohlenhydrate and Eiweiß, instead of the unclear „Ungültige Eingabe: Ziele kcal“; goals of 0 saved before are turned into no goal, and the HA sensors no longer show a goal of 0.
+- „Von einem anderen Tag kopieren“ no longer accepts the day being shown as the source: it says „Das ist der Tag, in den kopiert wird.“ and „Kopieren“ stays disabled, so a day can't be doubled by mistake.
+- Moving or copying entries with the „Tag“ field cleared now says „Bitte einen Tag wählen.“ instead of doing nothing, and clearing „Von“ in „Von einem anderen Tag kopieren“ now disables „Kopieren“ instead of copying the day shown before.
+- A recipe made only of items without a product no longer shows „pro Portion ( g)“ and „zusammen 0 g“; it shows the kcal only.
+- Profil now always shows „KI-Nutzung und Kosten“, so past Claude calls and costs stay visible after the API key is removed.
+- The hint for a mistyped barcode now names every accepted length (8, 12, 13 oder 14 Stellen) instead of only 8 or 13.
+- Documentation: body values entered offline show in the Bericht at once, marked „Noch nicht übertragen“ until they are sent; restoring another person's backup on the same installation adds none of their diary entries, only measurements, own recipes and the profile.
+
 ## 0.15.4
 
 - When Claude, Open Food Facts or the Essensplaner can't be reached, the app shows the add-on's message (e.g. "Der Essensplaner ist gerade nicht erreichbar.") instead of "Offline". Entries waiting to be sent keep waiting without the app going offline, and barcodes scanned offline are no longer marked "Nicht gefunden" when Open Food Facts is down.

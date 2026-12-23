@@ -3,7 +3,7 @@
 - **Add-on:** Essensplaner
 - **Kind:** docs (the doc is wrong)
 - **Severity:** low
-- **Status:** open (confirmed)
+- **Status:** fixed in Essensplaner 0.42.5 (/bugfix, 2026-12-23)
 - **Found:** 2026-12-22, while writing the manual test cases
 - **Test cases:** MP-SHOP-024 (in .tests/essensplaner/07-shopping-list.md)
 
