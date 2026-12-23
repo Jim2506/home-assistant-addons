@@ -6,7 +6,7 @@ import { $, closeDialog, on, once, openDialog, render, sheetHeader, state, toast
 import { SLOTS, dayLabel, html, int, newId, num, nowTime, round, slotAt, today } from '../format.js';
 import { icon } from '../icons.js';
 import { basisOf, change, copyOf, entry as entryNow, entryOf, profile } from '../store.js';
-import { SOURCE_NOTE, kcalText, productLabel, productThumb } from './products.js';
+import { SOURCE_NOTE, kcalText, productForm, productLabel, productThumb } from './products.js';
 import { decimal, ingredientRow, rowField } from '../recipe-form.js';
 
 const MACRO_LABELS = [['fat', 'Fett'], ['carbs', 'KH'], ['protein', 'Eiweiß']];
@@ -107,7 +107,9 @@ function readItems() {
 
 function showItems() {
   const rows = readItems();
-  for (const { row, values } of rows) row.querySelector('.note').textContent = values ? `${int(values.kcal)} kcal` : 'Bitte eine Menge eingeben.';
+  for (const { row, values } of rows) {
+    row.querySelector('.note').textContent = !values ? 'Bitte eine Menge eingeben.' : values.kcal == null ? 'ohne kcal' : `${int(values.kcal)} kcal`;
+  }
   const sum = Object.fromEntries(['kcal', 'protein', 'carbs', 'fat'].map((k) => [k, rows.reduce((s, r) => s + (r.values?.[k] || 0), 0)]));
   $('#iv').innerHTML = String(rows.length ? html`<b>${round(sum.kcal)} kcal</b><small>${macroLine(sum)} g</small>` : html`<span class="mut">Keine Zutat mehr übrig.</span>`);
 }
@@ -121,6 +123,9 @@ on('saveItems', async () => {
   const rows = readItems();
   if (!rows.length) return ($('#fm').textContent = 'Keine Zutat mehr übrig.');
   if (rows.some((r) => !r.values)) return ($('#fm').textContent = 'Bitte bei jeder Zutat eine Menge eingeben.');
+  // A product changed to no kcal leaves its recipe items without (BUG-020); the server would refuse them.
+  const noKcal = rows.find((r) => r.values.kcal == null);
+  if (noKcal) return ($('#fm').textContent = `Für „${noKcal.i.name}“ sind keine kcal bekannt. Bitte im Produkt ergänzen.`);
   const time = $('#ft').value;
   if (!time) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
   const when = { day: ctx.day, time, slot: $('#fs').value };
@@ -160,6 +165,9 @@ export function amountForm({ product = null, recipe = null, entry = null }) {
   form.name = p.name;
   form.from = { name: p.name, brand: p.brand, image: p.image, basis: basisOf(basis) };
   const favId = form.productId ?? form.recipeId;
+  // Without kcal the server refuses the entry (BUG-020): said here, and nothing is sent.
+  form.refused = basis.kcal == null ? `Für „${p.name}“ sind keine kcal bekannt. Bitte im Produkt ergänzen.` : null;
+  const fixProduct = form.refused && isNew && product?.id != null;
   const about = recipe?.planner ? `${int(recipe.per_portion.kcal)} kcal pro Portion · aus dem Essensplaner${recipe.estimated ? ' (geschätzt)' : ''}`
     : recipe ? html`${int(recipe.per_portion.kcal)} kcal pro Portion${recipe.portion_grams ? ` (${num(recipe.portion_grams)} g)` : ''}${recipe.mine ? '' : ` · von ${recipe.owner.name}`}`
     : form.plannerId != null || basis.per_portion ? 'Aus dem Essensplaner' : isRecipe ? 'Eigenes Rezept' : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
@@ -173,12 +181,14 @@ export function amountForm({ product = null, recipe = null, entry = null }) {
     </div>
     <div class="values" id="fv"></div>
     ${whenFields(entry ? entry.slot : ctx.slot, time)}
-    <p class="err" id="fm" role="status"></p>
+    <p class="err" id="fm" role="status">${form.refused || ''}</p>
     <div class="actions sticky">
       ${entry ? html`<button class="btn danger" data-act="deleteEntry" data-id="${entry.id}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
-      <button class="btn" data-act="saveEntry">${isNew ? 'Eintragen' : 'Speichern'}</button>
+      ${fixProduct ? html`<button class="btn secondary" data-act="fixProduct">Produkt bearbeiten</button>` : ''}
+      <button class="btn" data-act="saveEntry" ${form.refused ? html`disabled` : ''}>${isNew ? 'Eintragen' : 'Speichern'}</button>
     </div>`);
+  form.product = product;
   showValues();
   if (isNew) $('#fa').select();
 }
@@ -207,6 +217,14 @@ function showValues() {
 }
 on('amountChanged', showValues);
 
+// The product form, then back to the amount form with the completed product (or as it was, on Abbrechen).
+on('fixProduct', async () => {
+  const { product } = form;
+  // Offline the product as it was chosen (saving it then says it needs a connection).
+  const current = await api('products/' + product.id).catch((e) => { if (e.offline) return product; throw e; });
+  productForm(current, { onSaved: (saved) => amountForm({ product: saved }), onCancel: () => amountForm({ product }) });
+});
+
 // The heart changes once the server has it, so a failure leaves it as it was (review FE-10).
 on('toggleFavorite', (el) => once(el, async () => {
   const favorite = !form.favorite;
@@ -217,6 +235,7 @@ on('toggleFavorite', (el) => once(el, async () => {
 }));
 
 on('saveEntry', async () => {
+  if (form.refused) return ($('#fm').textContent = form.refused);
   const { amount, unit, portion, grams } = readAmount();
   if (!(amount > 0) || grams == null) return ($('#fm').textContent = 'Bitte eine Menge eingeben.');
   const time = $('#ft').value;
