@@ -182,10 +182,10 @@ def refuse_kcal_gone(c, pid, me):
 @router.put("/api/products/{pid}")
 def update_product(pid: int, b: ProductIn, me: Person):
     """Changes the product; diary entries keep the values they were entered with."""
-    get_product(pid)
+    old = get_product(pid)
     data = jpeg_of(b)
     with tx() as c:
-        if b.kcal is None:
+        if b.kcal is None and old["kcal"] is not None:  # removing them; one without kcal from before may change
             refuse_kcal_gone(c, pid, me)
         write_product(c, b, data, pid)
         recipes_follow(c, pid)

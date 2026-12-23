@@ -5,7 +5,7 @@ import uuid
 
 import pytest
 
-from app import config
+from app import config, db
 
 DAY = "2026-12-21"  # a Monday
 
@@ -95,6 +95,29 @@ def test_a_product_in_a_recipe_cant_lose_its_kcal(client, ben, shake):
     assert client.get(f"/api/products/{milk}").json()["kcal"] == 64
     after = client.get(f"/api/recipes/{shake['id']}").json()
     assert after["items"][0]["basis"]["kcal"] == 64 and after["totals"] == shake["totals"]
+
+
+def test_a_product_in_a_recipe_already_without_kcal_can_still_be_changed(client, shake):
+    """BUG-036: only removing kcal is refused; a product without kcal from before (installs older than the fix)
+    can still be renamed while a recipe uses it."""
+    milk = shake["items"][0]["product_id"]
+    with db.tx() as c:
+        db.run(c, "UPDATE products SET kcal=NULL WHERE id=?", milk)
+    p = client.get(f"/api/products/{milk}").json()
+    r = client.put(f"/api/products/{milk}", json={**p, "name": "Hafermilch"})
+    assert r.status_code == 200 and r.json()["name"] == "Hafermilch"
+
+
+def test_recipes_shared_with_the_person_are_named(client, ben, make_product):
+    """BUG-036: recipes shared with everyone or with this person are named, not just counted."""
+    milk = make_product("Milch", kcal=64)
+    client.get("/api/profile")  # Anna known, so Ben can share with her
+    for name, sharing in (("Kakao", {"all": True}), ("Latte", {"persons": ["u-anna"]}), ("Bens Tee", None)):
+        rid = ben.post("/api/recipes", json={"name": name, "items": [{"product_id": milk["id"], "amount": 200, "unit": "ml"}]}).json()["id"]
+        if sharing:
+            assert ben.put(f"/api/recipes/{rid}/sharing", json=sharing).status_code == 200
+    r = client.put(f"/api/products/{milk['id']}", json={**milk, "kcal": None})
+    assert r.status_code == 400 and "(Kakao, Latte, 1 weiteres)" in r.json()["detail"]
 
 
 def test_a_product_in_no_recipe_can_lose_its_kcal(client, make_product):
