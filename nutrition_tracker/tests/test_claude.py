@@ -103,11 +103,21 @@ def test_errors_reach_the_user_short_and_german(caplog, monkeypatch):
 
 
 def test_a_route_answers_429(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     monkeypatch.setattr(claude, "DAILY_LIMIT", 1)
     claude.spend_or_429("anna")
     with pytest.raises(HTTPException) as e:
         claude.spend_or_429("anna")
     assert e.value.status_code == 429 and "aufgebraucht" in e.value.detail
+
+
+def test_a_route_without_key_is_refused_before_counting(monkeypatch):
+    """BUG-001: without a key nothing can be asked, so nothing is counted (decision 0050: a refused one isn't)."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(HTTPException) as e:
+        claude.spend_or_429("anna")
+    assert e.value.status_code == 503 and e.value.detail == "Kein Anthropic-API-Key in der Add-on-Konfiguration eingetragen"
+    assert claude.used_today("anna") == 0
 
 
 def fake_anthropic(monkeypatch, stop_reason="tool_use", blocks=None, create=None):

@@ -84,6 +84,13 @@ def isolated(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def claude_key(monkeypatch):
+    """A configured API key: the Claude routes refuse without one before counting (BUG-001). llm.call_tool
+    stays blocked; tests stub the llm functions they need."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+
+
+@pytest.fixture
 def client():
     """Requests as Anna (an HA user, via ingress: the Supervisor's address and its headers)."""
     return TestClient(main.app, headers=ANNA, client=(link.INGRESS_IP, 50000))

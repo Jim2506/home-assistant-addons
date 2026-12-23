@@ -1,7 +1,7 @@
 """Products (decision 0034): the own ones, or the Ernährungstagebuch's once they live there (decision 0042)."""
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 
 from app import claude, config, importer, products, state
 from app.db import q, run, tx
@@ -69,9 +69,10 @@ def lookup_product(ean: str, request: Request):
     return {"draft": draft}
 
 
-@router.post("/api/products/read", dependencies=[Depends(claude_action)])
-def read_product_photos(b: ProductPhotosIn):
+@router.post("/api/products/read")
+def read_product_photos(b: ProductPhotosIn, request: Request):
     """Photos of the front and the nutrition table -> a draft (not saved); takes a few seconds."""
+    claude_action(request)
     try:
         d = importer.read_product(b.images)
     except Exception as e:
@@ -81,9 +82,10 @@ def read_product_photos(b: ProductPhotosIn):
     return {"draft": draft}
 
 
-@router.post("/api/products/barcode", dependencies=[Depends(claude_action)])
-def read_barcode_photo(b: BarcodePhotoIn):
+@router.post("/api/products/barcode")
+def read_barcode_photo(b: BarcodePhotoIn, request: Request):
     """Digits of a barcode on a photo, for phones whose browser can't decode barcodes itself."""
+    claude_action(request)
     try:
         code = importer.read_barcode(b.image)
     except Exception as e:

@@ -1,6 +1,6 @@
 """Older recipes with today's rules and possible duplicates (decision 0068). Included before the recipe
 routes: GET api/recipes/duplicates would otherwise be taken for a recipe id."""
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 
 from app import claude, duplicates, state, tidy
 from app.models import BulkIn, NotDuplicateIn, TidyIn
@@ -9,9 +9,10 @@ from app.routes.imports import claude_action, person_of
 router = APIRouter()
 
 
-@router.post("/api/recipes/tidy", dependencies=[Depends(claude_action)])
-def tidy_proposal(b: TidyIn):
+@router.post("/api/recipes/tidy")
+def tidy_proposal(b: TidyIn, request: Request):
     """The editor's ingredients as the model tidies them; nothing is saved (the editor shows them to check)."""
+    claude_action(request)
     try:
         ingredients, changed = tidy.propose([i.model_dump() for i in b.ingredients])
     except Exception as e:

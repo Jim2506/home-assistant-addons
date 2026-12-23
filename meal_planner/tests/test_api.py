@@ -38,7 +38,7 @@ FAKE_RECIPE = {"recipe_found": True, "title": "Suppe", "servings": None, "steps"
                "thumbnail": None}
 
 
-def test_import_stores_recipe_with_default_servings(client, monkeypatch):
+def test_import_stores_recipe_with_default_servings(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))
     r = client.post("/api/recipes/import", json={"caption": "Text", "collection": "Mittag"})
     assert r.status_code == 200
@@ -47,7 +47,7 @@ def test_import_stores_recipe_with_default_servings(client, monkeypatch):
     assert rec["servings_guessed"] == 1  # the text didn't say
 
 
-def test_guessed_servings_flag(client, monkeypatch):
+def test_guessed_servings_flag(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: {**FAKE_RECIPE, "servings": 4})
     rid = client.post("/api/recipes/import", json={"caption": "Text"}).json()["id"]
     assert client.get(f"/api/recipes/{rid}").json()["servings_guessed"] == 0
@@ -81,7 +81,7 @@ def test_an_overlong_import_text_is_refused_before_claude(client, monkeypatch):
         assert (r.status_code, r.json()["detail"]) == (422, "Ungültige Eingabe: Sammlung")
 
 
-def test_a_long_recipe_text_is_imported(client, monkeypatch):
+def test_a_long_recipe_text_is_imported(client, monkeypatch, claude_key):
     seen = {}
     monkeypatch.setattr(importer, "import_one", lambda url, caption, *a, **k: seen.update(caption=caption) or dict(FAKE_RECIPE))
     text = "x" * importer.CAPTION_LIMIT
@@ -89,7 +89,7 @@ def test_a_long_recipe_text_is_imported(client, monkeypatch):
     assert seen["caption"] == text
 
 
-def test_import_error_is_returned_as_german_detail(client, monkeypatch):
+def test_import_error_is_returned_as_german_detail(client, monkeypatch, claude_key):
     def fail(*a, **k):
         raise RuntimeError("kein Rezept im Text: Rezept in den Kommentaren")
     monkeypatch.setattr(importer, "import_one", fail)
@@ -112,40 +112,40 @@ def login_seen(client, monkeypatch):
     return post
 
 
-def test_import_without_login_options(login_seen):
+def test_import_without_login_options(login_seen, claude_key):
     assert login_seen() == (None, None)
 
 
-def test_import_passes_existing_cookie_file(login_seen, tmp_path):
+def test_import_passes_existing_cookie_file(login_seen, tmp_path, claude_key):
     (tmp_path / "cookies.txt").write_text("# Netscape")
     assert login_seen(instagram_cookies=str(tmp_path / "cookies.txt")) == (str(tmp_path / "cookies.txt"), None)
 
 
-def test_import_names_missing_cookie_file(login_seen, tmp_path):
+def test_import_names_missing_cookie_file(login_seen, tmp_path, claude_key):
     cookies, note = login_seen(instagram_cookies=str(tmp_path / "missing.txt"))
     assert cookies is None
     assert note == f"Cookie-Datei {tmp_path / 'missing.txt'} nicht gefunden"
 
 
-def test_session_id_becomes_cookie_file_and_wins(login_seen, tmp_path):
+def test_session_id_becomes_cookie_file_and_wins(login_seen, tmp_path, claude_key):
     (tmp_path / "cookies.txt").write_text("# Netscape")
     cookies, note = login_seen(instagram_sessionid=" 123%3Aabc ", instagram_cookies=str(tmp_path / "cookies.txt"))
     assert (cookies, note) == (config.SESSION_COOKIES, None)
     assert "\tsessionid\t123%3Aabc\n" in Path(cookies).read_text(encoding="utf-8")
 
 
-def test_invalid_session_id_is_named(login_seen):
+def test_invalid_session_id_is_named(login_seen, claude_key):
     assert login_seen(instagram_sessionid="abc def") == (None, "Instagram-Session-ID ungültig")
 
 
-def test_cleared_session_id_removes_cookie_file(login_seen):
+def test_cleared_session_id_removes_cookie_file(login_seen, claude_key):
     login_seen(instagram_sessionid="123")
     assert os.path.exists(config.SESSION_COOKIES)
     login_seen()
     assert not os.path.exists(config.SESSION_COOKIES)
 
 
-def test_import_passes_known_ingredient_names(client, monkeypatch, make_recipe):
+def test_import_passes_known_ingredient_names(client, monkeypatch, make_recipe, claude_key):
     make_recipe("A", ings=[("Knoblauch", 1, "Stk.", "Obst & Gemüse"), ONION, ("Schmelzkäse", 100, "g", "Milch, Käse & Eier")])
     make_recipe("B", ings=[("knoblauch", 2, "Stk.", "Obst & Gemüse"), ("Knoblauch ", 1, "TL", "Obst & Gemüse"), ONION])
     make_recipe("C", ings=[("Zwiebel", 2, "Stk.", "Obst & Gemüse")])
@@ -157,7 +157,7 @@ def test_import_passes_known_ingredient_names(client, monkeypatch, make_recipe):
     assert seen["names"] == ["Zwiebel", "Knoblauch", "Schmelzkäse"]
 
 
-def test_no_known_names_without_recipes(client, monkeypatch):
+def test_no_known_names_without_recipes(client, monkeypatch, claude_key):
     seen = {}
     monkeypatch.setattr(importer, "import_one", lambda *a, known_names=(), **k: seen.update(names=known_names) or dict(FAKE_RECIPE))
     client.post("/api/recipes/import", json={"caption": "Text"})
@@ -563,7 +563,7 @@ def test_default_collection_is_protected(client):
     assert client.delete("/api/collections/999").status_code == 404
 
 
-def test_import_registers_collection(client, monkeypatch):
+def test_import_registers_collection(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))
     client.post("/api/recipes/import", json={"caption": "x", "collection": "Neu"})
     assert colls(client) == {"Neu": 1}
@@ -794,7 +794,7 @@ def test_ingredient_suggestions(client, make_recipe):
 
 # --- Background import, duplicates, warnings (decision 0026) ----------------------
 
-def test_background_import_job(client, monkeypatch):
+def test_background_import_job(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: {**FAKE_RECIPE, "warnings": ["Nur 2 Zutaten erkannt, bitte prüfen."]})
     job = client.post("/api/imports", json={"url": "https://example.com/suppe", "collection": "Mittag"}).json()
     assert job["status"] == "running" and job["url"] == "https://example.com/suppe"
@@ -806,7 +806,7 @@ def test_background_import_job(client, monkeypatch):
     assert all(j["id"] != job["id"] for j in client.get("/api/imports").json())
 
 
-def test_failed_background_import_keeps_the_message(client, monkeypatch):
+def test_failed_background_import_keeps_the_message(client, monkeypatch, claude_key):
     def fail(*a, **k):
         raise RuntimeError("Seite nicht abrufbar: 404")
     monkeypatch.setattr(importer, "import_one", fail)
@@ -816,7 +816,7 @@ def test_failed_background_import_keeps_the_message(client, monkeypatch):
     assert (failed["status"], failed["error"], failed["recipe_id"]) == ("failed", "Seite nicht abrufbar: 404", None)
 
 
-def test_a_technical_import_error_is_shown_short_and_logged(client, monkeypatch, caplog):
+def test_a_technical_import_error_is_shown_short_and_logged(client, monkeypatch, caplog, claude_key):
     """Review SEC-10: text that isn't the app's own German message (a library's, English, naming internals)
     stays in the log; the job and the synchronous import show a short German note."""
     def fail(*a, **k):
@@ -835,7 +835,7 @@ def test_import_needs_link_or_text(client):
     assert client.post("/api/imports", json={}).status_code == 400
 
 
-def test_duplicate_link_is_reported(client, monkeypatch):
+def test_duplicate_link_is_reported(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda url, *a, **k: {**FAKE_RECIPE, "source_url": url})
     client.post("/api/recipes/import", json={"url": "https://www.instagram.com/reel/ABC123/?igsh=x"})
     for endpoint in ("/api/imports", "/api/recipes/import"):
@@ -846,7 +846,7 @@ def test_duplicate_link_is_reported(client, monkeypatch):
     assert client.post("/api/recipes/import", json={"url": "https://instagram.com/p/OTHER/"}).status_code == 200
 
 
-def test_import_returns_warnings_and_keeps_the_redirect_target(client, monkeypatch):
+def test_import_returns_warnings_and_keeps_the_redirect_target(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: {
         **FAKE_RECIPE, "source_url": "https://example.com/neu", "warnings": ["Der Link wurde weitergeleitet"]})
     r = client.post("/api/recipes/import", json={"url": "https://example.com/alt"}).json()
@@ -1191,7 +1191,7 @@ def test_backup_rejects_other_files(client):
 
 # --- Batch 2: images, persistent jobs, meal slots, suggestions, notes, frequent items (0030) ---
 
-def test_import_from_images(client, monkeypatch):
+def test_import_from_images(client, monkeypatch, claude_key):
     seen = {}
     monkeypatch.setattr(importer, "import_one", lambda url, caption, cookies, cookie_note=None, known_names=(), images=():
                         seen.update(url=url, images=images) or dict(FAKE_RECIPE))
@@ -1201,7 +1201,7 @@ def test_import_from_images(client, monkeypatch):
     assert client.post("/api/recipes/import", json={}).json()["detail"] == "Link, Beschreibungstext oder Foto nötig"
 
 
-def test_jobs_survive_a_restart(client, monkeypatch):
+def test_jobs_survive_a_restart(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))
     done = client.post("/api/imports", json={"caption": "Text"}).json()
     state.import_jobs.join()
@@ -1235,7 +1235,7 @@ def test_a_shared_link_that_is_saved_already_is_not_imported_again(client, monke
     assert len(calls) == 1 and len(client.get("/api/recipes").json()) == 1
 
 
-def test_only_running_import_threads_are_kept(client, monkeypatch):
+def test_only_running_import_threads_are_kept(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))
     for _ in range(3):
         client.post("/api/imports", json={"caption": "Text"})
@@ -1257,7 +1257,7 @@ def test_broken_options_are_logged(tmp_path, caplog):
 
 # --- Claude budget (decision 0050) -------------------------------------------------
 
-def test_claude_actions_are_capped_per_person(client, monkeypatch):
+def test_claude_actions_are_capped_per_person(client, monkeypatch, claude_key):
     calls = []
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: calls.append(1) or dict(FAKE_RECIPE))
     monkeypatch.setattr(importer, "read_barcode", lambda image: calls.append(1) or "4006040000006")
@@ -1275,13 +1275,49 @@ def test_claude_actions_are_capped_per_person(client, monkeypatch):
     assert claude.used_today("anna") == 2 and claude.used_today("ben") == 1
 
 
-def test_claude_actions_per_minute(client, monkeypatch):
+def test_claude_actions_per_minute(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(FAKE_RECIPE))
     for _ in range(claude.PER_MINUTE):
         assert client.post("/api/recipes/import", json={"caption": "Text"}).status_code == 200
     r = client.post("/api/recipes/import", json={"caption": "Text"})
     assert r.status_code == 429 and "Minute" in r.json()["detail"]
     assert claude.used_today("local") == claude.PER_MINUTE  # without ingress header: one person "local"
+
+
+def test_refused_claude_requests_dont_count(client, monkeypatch):
+    """BUG-001, decision 0050: a request the add-on refuses itself (empty, already saved, invalid, unknown
+    recipe) costs no action; the next real one still works."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(importer, "import_one", lambda url, *a, **k: {**FAKE_RECIPE, "source_url": url})
+    monkeypatch.setattr(claude, "DAILY_LIMIT", 1)
+    anna = {"x-remote-user-id": "anna"}
+    client.post("/api/recipes/import", json={"url": "https://example.com/a"})  # saved by someone else
+    for path, body, status in (
+            ("/api/imports", {}, 400), ("/api/recipes/import", {}, 400),
+            ("/api/imports", {"url": "https://example.com/a"}, 409),
+            ("/api/recipes/import", {"url": "https://example.com/a"}, 409),
+            ("/api/imports", {"url": "example.com/b"}, 422),
+            ("/api/recipes/import", {"caption": "x" * (importer.CAPTION_LIMIT + 1)}, 422),
+            ("/api/recipes/999/facts", None, 404),
+            ("/api/recipes/tidy", {"ingredients": []}, 422),
+            ("/api/products/read", {"images": []}, 422), ("/api/products/barcode", {}, 422)):
+        assert client.post(path, json=body, headers=anna).status_code == status, (path, body)
+    assert claude.used_today("anna") == 0
+    assert client.post("/api/recipes/import", json={"caption": "Text"}, headers=anna).status_code == 200
+    assert claude.used_today("anna") == 1
+
+
+def test_without_api_key_claude_requests_dont_count(client, monkeypatch):
+    """BUG-001: without a key the add-on can't ask Claude; it says so and counts nothing."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    calls = []
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: calls.append(1) or dict(FAKE_RECIPE))
+    rid = new_recipe(client, "Mittag")["id"]
+    for path, body in (("/api/imports", {"caption": "Text"}), ("/api/recipes/import", {"caption": "Text"}),
+                       (f"/api/recipes/{rid}/facts", None), ("/api/products/barcode", {"image": "eA=="})):
+        r = client.post(path, json=body)
+        assert (r.status_code, r.json()["detail"]) == (503, claude.NO_KEY), path
+    assert calls == [] and claude.used_today("local") == 0
 
 
 def test_shared_links_count_as_their_own_person(client, monkeypatch):
@@ -1412,7 +1448,7 @@ def fake_estimates(items):
                                    "unit_grams": {u: 100 for u in i["units"]}} for i in items}
 
 
-def test_import_stores_times_and_nutrition(client, monkeypatch):
+def test_import_stores_times_and_nutrition(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: dict(
         FAKE_RECIPE, prep_minutes=20, cook_minutes=25, times_from_text=True,
         nutrition={"kcal": 480, "protein": 22, "carbs": 55, "fat": 14}, nutrition_from_text=False))
@@ -1437,7 +1473,7 @@ def test_editor_sets_keeps_and_clears_times_and_nutrition(client):
     assert r.status_code == 422 and "Arbeitszeit" in r.json()["detail"]
 
 
-def test_fill_facts_of_one_recipe_with_the_source_page(client, monkeypatch):
+def test_fill_facts_of_one_recipe_with_the_source_page(client, monkeypatch, claude_key):
     seen = {}
     monkeypatch.setattr(importer, "fetch_web", lambda url: seen.update(url=url) or {"method": "schema.org", "caption": "Arbeitszeit: 20 Min."})
     monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: seen.update(title=r["title"], page=page) or {
@@ -1449,7 +1485,7 @@ def test_fill_facts_of_one_recipe_with_the_source_page(client, monkeypatch):
     assert client.get(f"/api/recipes/{rid}").json()["facts"] == FACTS
 
 
-def test_fill_facts_doesnt_fetch_instagram_and_reports_failures(client, monkeypatch):
+def test_fill_facts_doesnt_fetch_instagram_and_reports_failures(client, monkeypatch, claude_key):
     pages = []
     monkeypatch.setattr(importer, "fetch_web", lambda url: pages.append(url))
     monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {})
@@ -1463,7 +1499,7 @@ def test_fill_facts_doesnt_fetch_instagram_and_reports_failures(client, monkeypa
 NO_BATCH = {"batch": None, "batch_result": None}  # no run through the Batch API (decision 0069)
 
 
-def test_fill_all_missing_facts_in_the_background(client, monkeypatch):
+def test_fill_all_missing_facts_in_the_background(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {"prep_minutes": len(r["title"]), "seasons": ["Winter"]})
     monkeypatch.setattr(importer, "estimate_ingredients", fake_estimates)
     ids = [client.post("/api/recipes", json=manual(title=t)).json()["id"] for t in ("A", "Bb")]
@@ -1478,7 +1514,7 @@ def test_fill_all_missing_facts_in_the_background(client, monkeypatch):
     assert [(r["facts"]["prep_minutes"], r["seasons"]) for r in got] == [(1, []), (2, ["Winter"])]  # chosen ones stay
 
 
-def test_fill_all_stops_after_failures_in_a_row(client, monkeypatch):
+def test_fill_all_stops_after_failures_in_a_row(client, monkeypatch, claude_key):
     calls = []
 
     def fail(r, page=None):
