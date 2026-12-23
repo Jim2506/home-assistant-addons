@@ -30,6 +30,8 @@ def add_plan(b: PlanIn):
     if (b.recipe_id is None) == (b.title is None):
         raise HTTPException(400, "Rezept oder Text nötig")
     if b.title is not None:  # a reminder without recipe: no servings, nothing to shop or to prep
+        if b.leftover_of is not None:
+            raise HTTPException(400, "Ein Eintrag ohne Rezept kann keine Reste eines Kochtags sein")
         with tx() as c:
             ids = [plan.insert_plan(c, d, None, None, meal=b.meal, title=b.title) for d in days]
         return {"id": ids[0], "ids": ids}
