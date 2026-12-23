@@ -18,7 +18,7 @@ registerView('profile', async () => {
         ? html`<p class="mut">${icon('account')}<span>Angemeldet als <b>${p.person.name}</b>. Tagebuch, Ziele und Favoriten sieht nur diese Person; die Produkte teilen sich alle.</span></p>`
         : html`<p class="notice">${icon('idea')}<span>Kein Home-Assistant-Benutzer erkannt (Aufruf außerhalb von Home Assistant). Alles wird unter „${p.person.name}“ gespeichert.</span></p>`}
       <div class="list menu">${menuRow({ attrs: html`data-act="tab" data-tab="prod"`, ic: 'product', label: 'Produkte und Nährwerte', note: 'Alle Produkte mit Nährwerten ansehen, scannen, ändern' })}
-        ${p.llm ? menuRow({ attrs: html`data-act="tab" data-tab="usage"`, ic: 'usage', label: 'KI-Nutzung und Kosten', note: 'Aufrufe von Claude mit Tokens und Kosten' }) : ''}
+        ${menuRow({ attrs: html`data-act="tab" data-tab="usage"`, ic: 'usage', label: 'KI-Nutzung und Kosten', note: 'Aufrufe von Claude mit Tokens und Kosten' })}
         ${menuRow({ attrs: html`data-act="backupDialog"`, ic: 'download', label: 'Sichern und wiederherstellen', note: 'Deine Einträge, Ziele, Messwerte und Rezepte als Datei' })}</div>
       ${p.planner ? html`<p class="mut small-print">${icon('planner')}<span>Verbunden mit dem Essensplaner: seine Rezepte stehen unter Rezepte, „Gegessen?“ im Planer trägt hier ein, und er nutzt diese Produkte.</span></p>` : ''}
       <h4>Ziele pro Tag</h4>
