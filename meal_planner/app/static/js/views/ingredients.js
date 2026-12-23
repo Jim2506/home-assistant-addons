@@ -92,7 +92,7 @@ async function refreshTidy(start = null) {
 }
 on('tidyAll', () => {
   const n = tidying.missing;
-  chooseRun('Ältere Rezepte aufräumen', `Die Zutaten von ${recipesDative(n)} aufräumen? Das sind ${n === 1 ? 'eine Anfrage' : `${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund und speichert direkt. Vorher wird eine Kopie der Datenbank angelegt.`, 'startTidy');
+  chooseRun('Ältere Rezepte aufräumen', `Die Zutaten von ${recipesDative(n)} aufräumen? ${n === 1 ? 'Das ist eine Anfrage' : `Das sind ${n} Anfragen`} an Claude mit dem API-Key des Add-ons; es läuft im Hintergrund und speichert direkt. Vorher wird eine Kopie der Datenbank angelegt.`, 'startTidy');
 });
 on('startTidy', async (el) => {
   closeDialog();

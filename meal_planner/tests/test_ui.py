@@ -2162,7 +2162,7 @@ def test_a_refused_tidy_start_shows_the_reason(open_page, client, monkeypatch, c
     pg.click("nav >> text=Sammlungen")
     more(pg, "Zutaten und Vorrat")
     pg.click("#tidy button")
-    expect(pg.locator("#dlg")).to_contain_text("Die Zutaten von 1 Rezept aufräumen? Das sind eine Anfrage")
+    expect(pg.locator("#dlg")).to_contain_text("Die Zutaten von 1 Rezept aufräumen? Das ist eine Anfrage")
     pg.click("#dlg .actions >> text=Jetzt")
     expect(pg.locator("#toast")).to_contain_text("Für heute sind die 1 Anfragen an Claude aufgebraucht")
     expect(pg.locator("#tidy")).to_contain_text("1 Rezept stammt von früher.")
