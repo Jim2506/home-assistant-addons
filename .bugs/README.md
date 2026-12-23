@@ -66,6 +66,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-056](BUG-056-load-error-shown-as-not-on-phone.md) | Ernährungstagebuch | A server error while loading a week shows the offline notice „nicht auf dem Handy gespeichert“ |
 | [BUG-057](BUG-057-queue-sent-late-after-offline-reload.md) | Ernährungstagebuch | After a reload without connection, waiting changes go out up to 15 s late |
 | [BUG-058](BUG-058-kept-portion-unit-deleted-becomes-grams.md) | Ernährungstagebuch | A kept portion that was deleted in „Produkt bearbeiten“ turns the amount into grams |
+| [BUG-059](BUG-059-promised-body-undo-lost-on-reload.md) | Ernährungstagebuch | The promised undo of a body value before the shown period is lost on a reload |
 
 ## Not a bug?
 
