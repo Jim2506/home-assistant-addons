@@ -1,4 +1,5 @@
 """Database schema and versioned migrations (decisions 0025, 0045); init_db runs them at startup."""
+import json
 import logging
 import os
 from datetime import datetime
@@ -78,8 +79,9 @@ MIGRATIONS = (
     # A picture of an own recipe (decision 0075): thumbs/r<id>.jpg?v=..., NULL without.
     ("recipes.image", lambda c: ensure_column(c, "recipes", "image", "image TEXT")),
     # The BLS code of a general food or a food picked in the BLS search (decisions 0079, 0080); the foods
-    # themselves are added and kept up to date at every start by catalog.sync_foods (decision 0081). This step
-    # seeded them in 0.12.0, which was never released.
+    # themselves are added and kept up to date at every start by catalog.sync_foods (decision 0081). In 0.12.0
+    # and 0.13.0 this step was "products: general foods" (it seeded them, without bls_code); their databases
+    # get the column from step 10 (BUG-063).
     ("products.bls_code", lambda c: ensure_column(c, "products", "bls_code", "bls_code TEXT")),
     # A goal of 0 is no goal (BUG-022): macro goals of 0 were stored and showed as 0 in the sensors.
     ("profiles: goal 0 is no goal", lambda c: [c.execute(f"UPDATE profiles SET {k}=NULL WHERE {k}=0")
@@ -89,7 +91,14 @@ MIGRATIONS = (
     ("measurements.change, measurements.was", lambda c: (
         ensure_column(c, "measurements", "change", "change TEXT"),
         ensure_column(c, "measurements", "was", "was REAL"))),
+    # BUG-063: a database of 0.12.0 or 0.13.0 is at v6 without products.bls_code (their step 6 seeded the general
+    # foods); the column, and the foods seeded then linked to their food. A no-op for every other database.
+    ("products.bls_code after 0.13.0", lambda c: link_seeded_foods(c)),
 )
+
+# What 0.12.0 and 0.13.0 seeded per general food (frozen, for step 10): today's key, the BLS code and the records
+# (catalog.food_record) of 0.13.0 and, where the BLS erratum changed it, of 0.12.0.
+SEEDED_FOODS = os.path.join(os.path.dirname(__file__), "foods_seeded.json")
 
 
 def one_entry_per_plan(c):
@@ -100,6 +109,31 @@ def one_entry_per_plan(c):
         c.execute("UPDATE entries SET deleted=1, updated=? WHERE person_id=? AND plan_id=? AND deleted=0 AND rowid<>?",
                   (now, *d))  # person_id, plan_id, keep
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS entries_plan ON entries(person_id, plan_id) WHERE deleted=0 AND plan_id IS NOT NULL")
+
+
+def link_seeded_foods(c):
+    """Adds products.bls_code to a database of 0.12.0 or 0.13.0 and records each food they seeded in
+    foods_shipped, so catalog.sync_foods() doesn't add it again: with its product (the general product of its
+    name then; it gets the BLS code) and the record it was seeded with, so corrections reach it unless the
+    household edited it; without (product_id NULL) if the household renamed or deleted it."""
+    if "bls_code" in {r[1] for r in c.execute("PRAGMA table_info(products)")}:
+        return  # added by step 6 of 0.13.1 and later; the foods are linked by sync_foods
+    c.execute("ALTER TABLE products ADD COLUMN bls_code TEXT")
+    with open(SEEDED_FOODS, encoding="utf-8") as f:
+        seeded = json.load(f)
+    shipped = {r[0] for r in c.execute("SELECT key FROM foods_shipped")}
+    for food in seeded:
+        if food["key"] in shipped:
+            continue
+        records, pid = food["seeded"], None
+        record = records[0]
+        if row := run(c, "SELECT * FROM products WHERE name=? AND source='generic' AND ean IS NULL AND bls_code IS NULL "
+                         "ORDER BY id LIMIT 1", record["name"]):
+            pid, now = row[0]["id"], catalog.food_record(row[0])
+            record = next((r for r in records if r == now), record)
+            run(c, "UPDATE products SET bls_code=? WHERE id=?", food["bls_code"], pid)
+        run(c, "INSERT INTO foods_shipped(key, product_id, record) VALUES(?,?,?)",
+            food["key"], pid, json.dumps(record, ensure_ascii=False))
 
 
 # References between tables (table, column, parent table whose id it holds), kept by the delete
