@@ -1,0 +1,107 @@
+---
+name: bugfix
+description: Works through the known bugs in .bugs/ - one bug-fixer agent per bug, each in its own worktree and branch fix/BUG-NNN-slug, bugs on different files in parallel - and merges every fix that comes with a test into main, then releases one patch version per changed add-on. Use when the user asks to fix the known bugs, the bugs in .bugs/, or types /bugfix. Args, none = all open bugs; "BUG-015 BUG-016" = those; "high"/"medium"/"low" = by severity; "plan" = show the waves only, change nothing.
+---
+
+# Fixing the known bugs
+
+The bugs are in `.bugs/`, one file per bug, indexed in `.bugs/README.md` by severity. This skill fixes them on the **light track** of CLAUDE.md: for each bug, a test that fails first and then the fix. Each bug gets its **own branch `fix/BUG-NNN-slug` in its own worktree**. Bugs that touch different files run **in parallel**. Every branch that is fixed, tested and green is **merged into `main`** by this session. At the end there is **one release**: a patch bump and one CHANGELOG section per changed add-on, and the `.bugs/` index is updated. **Never push.**
+
+| Step | Who | Result |
+|---|---|---|
+| 1. Select and check | this session | the bug list, the baseline |
+| 2. Decisions | **the user** | answers for bugs that need one |
+| 3. Waves | this session | groups of bugs that don't share files |
+| 4. Fix | one `bug-fixer` agent per bug, in a worktree | branch `fix/BUG-NNN-slug`, test + fix |
+| 5. Check and merge | this session (+ `feature-verifier`, light track) | the branch merged into `main`, the suites green |
+| 6. Release | this session | version bump, CHANGELOG, `.bugs/` updated |
+
+## Arguments
+
+- none: every bug with status `open`.
+- `BUG-NNN …` (or just the numbers): those bugs, whatever their status.
+- `high` / `medium` / `low`: the open bugs of that severity.
+- `plan`: steps 1 to 3 only. Show the waves and the questions, change nothing.
+
+## 1. Select and check
+
+1. `git branch --show-current` must be `main` and `git status --short` empty. If not, stop and ask the user what to do with the changes.
+2. Read `.bugs/README.md` and every selected bug file. Skip bugs whose status is `not a bug?` or `fixed …`, unless the user named them. List skipped bugs in the final report, with the reason.
+3. For each bug, note: the add-on, the severity, and **the files it will touch**, from "Cause" and "Fix idea" (code, its test file, `shared/` paths, `DOCS.md`, decision records).
+4. Note the `version:` of `meal_planner/config.yaml` and `nutrition_tracker/config.yaml`.
+5. **Baseline:** in both add-on folders run `python -m pytest -q`, and from the root `ruff check .` and `python tools/sync_shared.py --check`. Tests that already fail on `main` are written down and passed to the agents, so nobody blames a fix for them. If the baseline is badly broken, stop and show the user.
+
+## 2. Decisions by the user
+
+Some bugs can't be fixed without the user:
+
+- the status or the file says *product decision*, *intended*, or *whether … is wanted*;
+- the "Fix idea" offers options that differ in what the user sees (a new endpoint or only a client check, refuse or allow, a new notice, a change to behaviour fixed by a decision record);
+- the fix would contradict an accepted decision in `.docs/decisions/`.
+
+Ask these **before** starting any agent, with `AskUserQuestion` (at most 4 questions a call, so several calls if needed). Use the bug file's recommended fix as the first, recommended option. A bug the user parks or rejects is skipped; note the answer for the bug file in step 6. Bugs without open questions need no confirmation: the user asked to fix them.
+
+## 3. Waves
+
+Group the bugs into waves:
+
+- Within a wave, **no two bugs touch the same file**. Test files count too: two fixes that add tests to the same `tests/test_ui.py` merge cleanly in most cases, so that overlap is allowed, but two changes to the same source file are not. `shared/app/...` counts as the file in both add-ons.
+- Put the high-severity bugs in the first wave. Keep the bugs that `.bugs/README.md` says depend on each other in order (e.g. "merge batch 2 first").
+- At most **5 agents a wave**. More bugs go into the next wave.
+- Decide now whether a fix needs a decision record (a changed decided behaviour). Hand out the numbers up front: the next free number in `.docs/decisions/`, counting up, so parallel agents don't collide.
+
+Show the user the waves as a table (wave, bug, severity, add-on, files) in one short message, then go on. With `plan`, stop here.
+
+## 4. Fix: one agent per bug
+
+For each wave, start one agent per bug **in one message**, so they run in parallel: Agent tool with `subagent_type: "bug-fixer"` and `isolation: "worktree"`. The prompt holds:
+
+- the repository root and the bug file path;
+- the branch name `fix/BUG-NNN-slug` (the bug file's name without `.md`);
+- the user's decisions for this bug, word for word, and a decision record number if it gets one;
+- the tests that already failed in the baseline;
+- the files the other bugs of this wave touch, with "don't change these".
+
+Don't pass your own idea of the fix beyond what the bug file and the user say. Wait for the notifications. Don't fix a bug of a running agent yourself.
+
+## 5. Check and merge
+
+When an agent ends, read its report. Then, per branch:
+
+1. **Result.** `already fixed`: note it for step 6, remove the worktree, no merge. `needs a decision`: ask the user (`AskUserQuestion`), then continue the agent with `SendMessage` with the answer, or skip the bug. `blocked`: note why, skip it.
+2. **Look at the branch yourself.** `git log --oneline main..fix/BUG-NNN-slug` and `git diff main...fix/BUG-NNN-slug --stat`:
+   - a test was added or changed for the bug (except a docs-only bug the agent named as such);
+   - no `version` change, no `CHANGELOG.md`, nothing in `.bugs/`, no file outside the bug's scope that another bug of this wave owns;
+   - shared files changed in `shared/` and in both add-ons alike.
+
+   Send what's wrong back to the agent with `SendMessage`.
+3. **The test catches the bug.** In the branch's worktree (`git worktree list` shows its path), check out `main`'s version of the changed **non-test** files (`git -C <worktree> checkout main -- <files>`), run the new test and see it fail. Then `git -C <worktree> checkout HEAD -- <files>` to restore them. Skip this for docs-only fixes.
+4. **Independent check.** Start the `feature-verifier` agent on the light track (see `/feature verify`) for the branch: the repository root, the worktree path, the base `git merge-base main fix/BUG-NNN-slug`, no feature folder, no QA commit. Tell it that **the version bump and the CHANGELOG are made later for all fixes together, so that check is skipped**, and give it the bug file as what the fix must do. Run the verifiers of one wave in parallel. A failed verification goes back to the bug-fixer agent with the numbered points. After two failed rounds, skip the bug and report it.
+5. **Merge** into `main`, one branch after the other: `git merge --no-ff fix/BUG-NNN-slug -m "Merge fix BUG-NNN: <title>"` with the attribution line. On a conflict:
+   - in test files, or adjacent additions: resolve it yourself, keep both sides;
+   - in code: `git merge --abort`, and have the agent rebase its branch on the current `main` (`SendMessage`), run its suites again, then merge.
+6. **After the wave:** in each changed add-on, `python -m pytest -q` (and `-m ui` if a frontend file changed), and from the root `ruff check .` and `python tools/sync_shared.py --check`. If something fails that the baseline didn't: find the merge that caused it. Fix it in a commit on `main` if it is small. Otherwise `git revert -m 1 <merge>` and send the bug back to its agent. **No `reset --hard` on `main`.**
+7. **Clean up** the merged branches' worktrees and branches: `git worktree remove <path>`, `git branch -d fix/BUG-NNN-slug` (only `-d`, which refuses unmerged branches). Branches that weren't merged stay, and the report names them.
+
+Then start the next wave from the updated `main`.
+
+## 6. Release
+
+After the last wave, if at least one fix was merged:
+
+1. **Versions:** a patch bump in `config.yaml` for each add-on whose shipped files changed (`app/`, `config.yaml`, `DOCS.md`, `translations/`). A change under `shared/app/` bumps both. Changes only to tests, `.docs/` or the root bump nothing.
+2. **CHANGELOG:** one new section `## <version>` at the top of each bumped add-on's `CHANGELOG.md`, with the agents' `Changelog:` lines as a list, most severe first, in the style of the sections below.
+3. **`.bugs/`:** in each fixed bug file set the status line to `fixed in <add-on> <version>` (`fixed in both <x> / <y>` when both changed; `fixed (docs)` when nothing was bumped); `already fixed` ones get `fixed before <version>, found by /bugfix`. In `.bugs/README.md` move their rows from the severity tables to a section `## Fixed` (bug, add-on, title, version), and drop them from "Suggested fix batches". Write the user's answers for parked or rejected bugs into those bug files. New bugs from the agents' `Noticed:` lines: show them to the user, don't add them by yourself.
+4. Run `python -m pytest -q` in both add-ons (`test_addon.py` checks version and CHANGELOG), `ruff check .`, `python tools/sync_shared.py --check`.
+5. Commit on `main`: `Release fixes: Essensplaner <x>, Ernährungstagebuch <y>`, a body that lists the bug numbers, and the attribution line. **Don't push.**
+
+## 7. Report
+
+Reply to the user, short:
+
+- a table: bug, title, result (merged / already fixed / skipped / blocked / not merged), branch, test;
+- the new versions, and the suite summary lines on `main` after the release;
+- the bugs still open and why, the branches that remain, and the new bugs the agents noticed;
+- the manual checks worth doing on a real install (from the bug files' "Steps to reproduce" of the merged high-severity fixes).
+
+Pushing is up to the user.

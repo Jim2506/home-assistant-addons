@@ -5,7 +5,7 @@ Open bugs of both add-ons, one file per bug. Each file gives the add-on, severit
 **Severity:** high = data loss, wrong stored data, privacy or security; medium = a feature misbehaves, or a message is missing or wrong; low = text, polish, rare cases.
 **Status:** `open` = confirmed in the code; `not a bug?` = the code shows it is intended or no user sees it. Read the reason before closing or fixing it.
 
-When a bug is fixed, delete its file in the fixing commit, or mark it `fixed in <version>`, and update this index. A fix follows the usual release rules: a patch bump with a CHANGELOG entry for each changed add-on, and both add-ons when a shipped file in `shared/` changes.
+Fix them with the `/bugfix` skill (`.claude/skills/bugfix/SKILL.md`): one branch `fix/BUG-NNN-slug` and worktree per bug, a test that fails first, merged into `main`, one patch release at the end. When a bug is fixed, its status becomes `fixed in <version>` and its row moves to a "Fixed" section of this index. A fix follows the usual release rules: a patch bump with a CHANGELOG entry for each changed add-on, and both add-ons when a shipped file in `shared/` changes.
 
 ## High
 

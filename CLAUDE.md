@@ -11,7 +11,7 @@ Architecture, data model and API: [.docs/architecture.md](.docs/architecture.md)
 
 ## Workflow for new features
 
-Every new idea, feature request or change of behaviour goes through the `/feature` skill ([0088](.docs/decisions/0088-feature-workflow.md)), never straight into code: **analysis** (`feature-analyst` agent, acceptance criteria) → **the user approves** → **failing tests first** (`feature-qa` agent) → **the user approves** → **implementation** → **verification** (`feature-verifier` agent). Each feature has a folder `.features/NNNN-slug/` with its status in `request.md` and its own branch `feature/NNNN-slug`; continue one with `/feature NNNN`. The QA tests are the target: don't change them to make code pass without recording why in `implementation.md`. Bug fixes, polish, internal changes and review findings take the light track: a test with the fix, then `/feature verify`. When unsure which track, ask.
+Every new idea, feature request or change of behaviour goes through the `/feature` skill ([0088](.docs/decisions/0088-feature-workflow.md)), never straight into code: **analysis** (`feature-analyst` agent, acceptance criteria) → **the user approves** → **failing tests first** (`feature-qa` agent) → **the user approves** → **implementation** → **verification** (`feature-verifier` agent). Each feature has a folder `.features/NNNN-slug/` with its status in `request.md` and its own branch `feature/NNNN-slug`; continue one with `/feature NNNN`. The QA tests are the target: don't change them to make code pass without recording why in `implementation.md`. Bug fixes, polish, internal changes and review findings take the light track: a test with the fix, then `/feature verify`. When unsure which track, ask. The known bugs in `.bugs/` are worked through with the `/bugfix` skill: one `bug-fixer` agent per bug in its own worktree and branch `fix/BUG-NNN-slug`, bugs on different files in parallel; each fix with a failing-first test is merged into `main`, then one patch release per changed add-on (never pushed).
 
 ## Language convention
 
@@ -32,7 +32,8 @@ tools/                     lock-requirements.sh: regenerates the lock files of b
                            sync_shared.py: copies shared/ into both add-ons, --check in CI (0087)
 shared/                    the one source of the files both add-ons share, paths as in an add-on folder (app/..., tests/...; 0087)
 .features/                 one folder per feature: request, analysis, test plan, implementation, verification (0088)
-.claude/                   agents/ (feature-analyst, feature-qa, feature-verifier), skills/ (feature, addon-review)
+.bugs/                     known bugs, one file per bug, index in README.md; fixed with /bugfix
+.claude/                   agents/ (feature-analyst, feature-qa, feature-verifier, bug-fixer), skills/ (feature, bugfix, addon-review)
 blueprints/                HA automation blueprints using the sensors (essensplaner/, ernaehrungstagebuch/; imported by URL from GitHub)
 screenshots/               README screenshots (sample data, 390 px phone viewport at 2x), written by `pytest -m screenshots` (0061)
 meal_planner/
