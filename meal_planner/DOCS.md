@@ -208,7 +208,7 @@ Ist das Ernährungstagebuch nicht installiert oder gestoppt, gibt es kein „Geg
 
 Ist die Einkaufsliste einmal geöffnet, funktioniert sie auch in Funklöchern weiter. Abhaken, Artikel hinzufügen und Erledigtes wegräumen (auch dessen **Rückgängig**) werden sofort angezeigt und automatisch übertragen, sobald wieder Verbindung besteht. Oben steht dann „Offline“ und wie viele Änderungen noch warten, wie im Ernährungstagebuch; offline hinzugefügte Artikel sind mit einer Uhr markiert. Die wartenden Änderungen bleiben auch erhalten, wenn die App zwischendurch geschlossen wird.
 
-Ohne Verbindung nicht möglich: die App neu öffnen (sie läuft über Home Assistant), Rezepte von der Liste nehmen und die ganze Liste leeren.
+Ohne Verbindung nicht möglich: die App neu öffnen (sie läuft über Home Assistant), Rezepte von der Liste nehmen, ihre Portionen ändern oder ihre Zutaten auswählen, Menge oder Kategorie eines Artikels ändern und die ganze Liste leeren. Die App sagt dann „Dafür ist eine Verbindung zu Home Assistant nötig.“
 
 ## Aussehen
 
