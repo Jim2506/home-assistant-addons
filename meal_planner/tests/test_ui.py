@@ -2229,6 +2229,29 @@ def test_older_recipes_are_tidied_from_the_ingredients_page(open_page, client, m
     expect(pg.locator("#il")).not_to_contain_text("Knoblauchzehen")
 
 
+def test_a_tidy_run_that_ends_before_its_start_is_answered_still_shows_the_result(open_page, client, monkeypatch, claude_key):
+    # BUG-052: a quick run (here: forced) is over when POST api/tidy answers; the result toast still shows
+    from app import importer, tidy
+    monkeypatch.setattr(importer, "tidy_ingredients", lambda ings, known=(): [TIDY_ANSWER.get(i["name"]) for i in ings])
+    start = tidy.Tidier.start
+
+    def start_and_finish(self, batch=False):
+        start(self, batch)
+        self.join()
+    monkeypatch.setattr(tidy.Tidier, "start", start_and_finish)
+    for title in ("Pesto", "Aioli"):
+        seed_recipe(client, title, ingredients=[{"name": "Knoblauchzehen", "amount": 2, "unit": "Stk."}])
+    db.q("UPDATE recipes SET tidied=0")
+    pg = open_page()
+    pg.click("nav >> text=Sammlungen")
+    more(pg, "Zutaten und Vorrat")
+    pg.click("#tidy button")
+    pg.click("#dlg .actions >> text=Jetzt")
+    expect(pg.locator("#toast")).to_contain_text("2 Rezepte aufgeräumt, 2 Zutaten geändert.")
+    expect(pg.locator("#tidy")).to_be_empty()
+    expect(pg.locator("#il")).not_to_contain_text("Knoblauchzehen")
+
+
 def test_a_refused_tidy_start_shows_the_reason(open_page, client, monkeypatch, claude_key):
     from app import claude
     seed_recipe(client, "Pesto", ingredients=[{"name": "Knoblauchzehen", "amount": 2, "unit": "Stk."}])

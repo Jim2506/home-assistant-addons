@@ -84,7 +84,8 @@ async function refreshTidy(start = null) {
   const box = $('#tidy');
   if (box) box.innerHTML = String(tidySection());
   if (tidying.running || tidying.batch) tidyPoll = setTimeout(refreshTidy, pollAfter(tidying, TIDY_POLL_MS));
-  else if (was.running || was.batch) {
+  // a run that ended before its start was answered (quick, or failing at once) is over too (BUG-052)
+  else if (was.running || was.batch || (start && !start.batch && tidying.done + tidying.failed > 0)) {
     const r = was.batch ? unseenBatch('tidy', tidying.batch_result) : tidying; // a batch's: once per phone (0075)
     if (r) toast(resultText('tidy', r), { ms: r.failed ? 15000 : 5000 });
     if (box) await render(); // new names in the list
