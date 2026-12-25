@@ -12,9 +12,9 @@ annotated-types==0.8.0 \
     --hash=sha256:13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7 \
     --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
     # via pydantic
-anthropic==2.22.0 \
-    --hash=sha256:0c32bd48c16284937c6965780c13ae0a4116e87c68edb91fe95aad726135d062 \
-    --hash=sha256:333df25d6a10e8aae62fd132ebe2571b2eba141cd13d451c588e2743d60031c4
+anthropic==2.24.0 \
+    --hash=sha256:41f9a0a83715a6eb117717a4050ea7f81e20a9699413bc57de7787f68101425e \
+    --hash=sha256:bb6f35e449a472d7ae2997c4228e4e6b61b88260e0a4f92ac7b1e0e5f63d2c4b
     # via -r requirements.in
 anyio==4.16.0 \
     --hash=sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb \
@@ -220,9 +220,9 @@ extruct==0.18.0 \
     --hash=sha256:1e739985da705c3348c7614dc169e7780caf20908338fa5f4c6e48576df6f000 \
     --hash=sha256:b5b48d459003b27c05ee91527b14a5a31735231aaf85d2b1f331d4db879318dd
     # via recipe-scrapers
-fastapi==0.168.3 \
-    --hash=sha256:8e53f25ff06f116f30b2478938bce798b8456b2c0ae0d3ef91939ae423226fcb \
-    --hash=sha256:cf94ae7ed632d1aefcd67c57367eef87550e553be913298775648f731fcc6c02
+fastapi==0.168.4 \
+    --hash=sha256:20f79c987662b83fffef28c71b4893335f5019638e05ab99d9da7c836bed107a \
+    --hash=sha256:93a769d406576581ac037d6f4b6a16f065b6a010f4749175a11a20506cafaf66
     # via -r requirements.in
 frostwork==0.2.2 \
     --hash=sha256:0e4d32156f366b20c7ffafc0f8d4413ddab9a952f6d990b7429810d9f518532b \
