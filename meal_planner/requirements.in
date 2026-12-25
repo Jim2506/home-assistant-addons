@@ -1,10 +1,10 @@
 # Direct dependencies of the image, pinned (decision 0024). requirements.txt is generated from this
 # file with every indirect dependency pinned and hashed (decision 0047): edit here, then run
 # tools/lock-requirements.sh. yt-dlp is not here: the Dockerfile installs it unpinned.
-fastapi==0.168.3
+fastapi==0.168.4
 uvicorn==0.58.0
 requests==2.34.2
-anthropic==2.22.0
+anthropic==2.24.0
 instaloader==4.16.1
 recipe-scrapers==15.14.0
 websockets==17.4
