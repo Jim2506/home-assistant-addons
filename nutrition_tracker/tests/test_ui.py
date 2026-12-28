@@ -1111,6 +1111,27 @@ def test_a_day_that_fails_to_load_says_so_not_offline(page, local):
     expect(page.locator("#cs")).to_contain_text("Dieser Tag konnte nicht geladen werden: Kaputt")
 
 
+def test_a_week_that_fails_to_load_isnt_called_not_on_the_phone(page, local):
+    """BUG-062: online, the days of a partly loaded week that failed to load with a server error aren't
+    called "nicht auf dem Handy gespeichert" in the week table's note and the strip's labels."""
+    page.wait_for_load_state("networkidle")
+    first = date.today() - timedelta(days=13)  # the oldest day loaded at start
+    if not first.weekday():  # a Monday: its week is all on the phone, so one of its days is taken out
+        forget_day(page, first + timedelta(days=1))
+    page.route("**/api/entries?*", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    page.get_by_role("button", name="Übersicht").click()
+    pick_day(page, first.isoformat())  # its week has days the phone never loaded
+    expect(page.locator(".gauge")).to_have_count(1)
+    expect(page.locator("table.days")).to_contain_text("–")
+    expect(page.locator("#app")).to_contain_text("Nicht alle Tage dieser Woche konnten geladen werden.")
+    expect(page.locator("#app")).not_to_contain_text("auf dem Handy gespeichert")
+    expect(page.locator('.wday[aria-label$=": konnte nicht geladen werden"]').first).to_be_visible()
+    expect(page.locator('.wday[aria-label$="nicht auf dem Handy gespeichert"]')).to_have_count(0)
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator('.wday[aria-label$=": konnte nicht geladen werden"]').first).to_be_visible()
+    expect(page.locator('.wday[aria-label$="nicht auf dem Handy gespeichert"]')).to_have_count(0)
+
+
 def test_a_failed_load_at_start_still_sends_the_waiting_changes(page, local):
     """BUG-056: a server error in the start's loading doesn't skip the sync that sends waiting changes."""
     seed_product(local)
