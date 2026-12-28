@@ -1,10 +1,10 @@
 # 0005: Changing „Mittag ab“ / „Abend ab“ moves the existing entries to the matching meal
 
-- **Status:** proposed
+- **Status:** analysed
 - **Kind:** improvement
 - **Requested:** 2026-12-28
-- **Branch:** (not yet)
-- **Base commit:** (not yet)
+- **Branch:** `feature/0005-reslot-entries-on-slot-times` (worktree `../home-assistant-addon-meal-0005`)
+- **Base commit:** `e8f1e54`
 - **QA commit:** (not yet)
 - **Decision record:** (not yet)
 
@@ -22,7 +22,7 @@ Clarified by the user the same day:
 
 > I played around a bit with the evening time: it was 15:00 by default, I changed it to 17:00, went back to the entry and could have an evening entry at 15:00. It should be updated vice versa.
 
-**What the app does today.** In the entry form, changing the time sets the meal by the person's slot times (`timeChanged`, `nutrition_tracker/app/static/js/views/entry-form.js:204`, `slotAt` in `format.js:94`); the meal can still be chosen by hand after that. The slot is stored with each entry when it is saved. Changing „Mittag ab“ / „Abend ab“ in the Profil (`views/profile.js:117`, `PUT api/profile`) changes only the rule for later changes: existing entries keep their slot. So an entry saved at 15:00 as Abend (border 15:00) stays in Abend after the border moves to 17:00, although the rule now says Mittag. The user expects the slot times to work both ways: a time change moves the entry, and a change of the slot times moves the entries too.
+**What the app does today.** In the entry form, changing the time sets the meal by the person's slot times (`timeChanged`, `nutrition_tracker/app/static/js/views/entry-form.js:206`, `slotAt` in `format.js:94`); the meal can still be chosen by hand after that. The slot is stored with each entry when it is saved. Changing „Mittag ab“ / „Abend ab“ in the Profil (`views/profile.js:117`, `PUT api/profile`) changes only the rule for later changes: existing entries keep their slot. So an entry saved at 15:00 as Abend (border 15:00) stays in Abend after the border moves to 17:00, although the rule now says Mittag. The user expects the slot times to work both ways: a time change moves the entry, and a change of the slot times moves the entries too.
 
 **Who gains:** anyone adjusting the slot times to their day: the diary, the per-meal sums, the report and the HA sensors (0043) match the new times without re-editing entries.
 
@@ -35,3 +35,5 @@ Clarified by the user the same day:
 ## Log
 
 - 2026-12-28: proposed from user feedback.
+- 2026-12-28: branch created from `main` at `e8f1e54`; analysis started.
+- 2026-12-28: analysed (recommendation: go); BUG-073 filed from the analysis.

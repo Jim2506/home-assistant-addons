@@ -57,6 +57,7 @@ None.
 | [BUG-070](BUG-070-parallel-off-save-same-ean-500.md) | Ernährungstagebuch | Two saves of the same Open Food Facts product at once end in a server error |
 | [BUG-071](BUG-071-success-toast-covers-refusal.md) | Ernährungstagebuch | A quickly refused change in the Ernährungstagebuch is covered by a success toast |
 | [BUG-072](BUG-072-two-flaky-ui-tests-not-reproduced.md) | both (tests) | Two UI tests failed now and then, but couldn't be reproduced |
+| [BUG-073](BUG-073-default-time-outside-meal.md) | Ernährungstagebuch | An entry for another day gets a fixed time that can fall outside its meal |
 | [BUG-069](BUG-069-fill-times-ui-test-flaky.md) | Essensplaner | The UI test of filling times and nutrition for all recipes failed once |
 
 ## Not a bug?
