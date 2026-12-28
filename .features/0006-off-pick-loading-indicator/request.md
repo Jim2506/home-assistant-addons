@@ -1,11 +1,11 @@
 # 0006: A visible „lädt“ state while an Open Food Facts product is added
 
-- **Status:** approved
+- **Status:** tests-written
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** feature/0006-off-pick-loading-indicator
 - **Base commit:** `f18aeff`
-- **QA commit:** (not yet)
+- **QA commit:** `f0ba603`
 - **Decision record:** (not yet)
 
 ## Request
@@ -67,3 +67,4 @@ The analysis decides whether the indicator covers all of these in one go, e.g. i
 - 2026-12-28: analysis started on branch feature/0006-off-pick-loading-indicator (worktree ../home-assistant-addon-meal-0006), base `f18aeff` (Essensplaner 0.43.0, Ernährungstagebuch 0.16.0).
 - 2026-12-28: analysed (analysis.md); BUG-073 filed from the analysis.
 - 2026-12-28: approved with AC-9 added (spinner for the existing waiting texts).
+- 2026-12-28: tests written (QA commit `f0ba603`): 26 cases, all failing for the planned reasons, the rest of both suites green.
