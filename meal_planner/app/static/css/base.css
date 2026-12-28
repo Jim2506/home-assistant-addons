@@ -354,15 +354,12 @@ dialog :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; } /* a dialog start
 dialog .list > .row.ingredient { padding: 10px 12px; }
 .ing-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
-/* Floating button for the main "create" of a page (ui.js fab). Scrolling down moves it out of the way, so it
-   covers no row's values; scrolling up brings it back. The page gets room for it at the end. */
+/* Floating button for the main "create" of a page (ui.js fab). It stays in place while the page scrolls
+   (decision 0092); the page gets room for it at the end, so it never covers the last row. */
 .fab {
   position: fixed; right: 16px; bottom: calc(var(--nav-h) + var(--safe-bottom) + 16px); z-index: 4;
   display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 16px; cursor: pointer;
   background: var(--primary-color); color: var(--text-primary-color); box-shadow: 0 3px 8px var(--shadow-color);
-  transition: transform .2s, opacity .2s;
 }
 .fab .i { width: 26px; height: 26px; }
-.fab.away { transform: translateY(calc(100% + 32px)); opacity: 0; pointer-events: none; }
-.fab.away:focus-visible { transform: none; opacity: 1; pointer-events: auto; }
 #app:has(.fab) { padding-bottom: 72px; }

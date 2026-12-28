@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.7
+
+- The round „+“ button („Rezept hinzufügen“) now stays visible while scrolling instead of moving out of the way.
+
 ## 0.42.6
 
 - Offline, tapping the servings + or − of a recipe on the Einkaufsliste no longer leaves a count that wasn't saved: after the note the stepper shows the saved servings again and the status line shows „Offline“.

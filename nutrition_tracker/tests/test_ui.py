@@ -186,8 +186,8 @@ def test_produkt_bearbeiten_for_a_deleted_product_says_it_is_gone(page, local):
     expect(page.get_by_role("button", name="Eintragen", exact=True)).to_be_disabled()
 
 
-def test_the_add_button_leaves_while_scrolling_down(page, local):
-    """It would cover the kcal at the end of a row (review UX-7); scrolling up brings it back."""
+def test_the_add_button_stays_while_scrolling(page, local):
+    """It stays in place in both directions (decision 0092); the page has room for it below the last row."""
     product = seed_product(local)
     for n in range(12):
         seed_entry(local, product["id"], time_=f"{7 + n:02d}:00")
@@ -196,9 +196,12 @@ def test_the_add_button_leaves_while_scrolling_down(page, local):
     fab = page.get_by_role("button", name="Mahlzeit eintragen")
     expect(fab).to_be_visible()
     page.mouse.wheel(0, 600)
-    expect(fab).to_have_class(re.compile(r"\baway\b"))
-    page.mouse.wheel(0, -300)
+    page.wait_for_timeout(400)  # the old button left with a 0.2 s transition
+    assert page.evaluate("scrollY") > 0
     expect(fab).not_to_have_class(re.compile(r"\baway\b"))
+    expect(fab).to_be_in_viewport()
+    page.mouse.wheel(0, -300)
+    expect(fab).to_be_in_viewport()
     fab.click()
     expect(page.locator("#dlg[open] h3")).to_contain_text("eintragen")
 
