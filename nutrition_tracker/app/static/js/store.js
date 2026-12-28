@@ -139,7 +139,7 @@ export async function cached(path, { wait = FRESH_MS } = {}) {
     return v;
   });
   if (copy === undefined) return fresh.catch((e) => { offline(e); throw e; });
-  fresh.catch(offline);
+  fresh.catch((e) => (e.offline ? offline(e) : console.warn(e))); // the copy stays (BUG-061)
   if (!online) return copy;
   return Promise.race([fresh.catch(() => copy), new Promise((r) => setTimeout(() => r(copy), wait))]);
 }
@@ -394,7 +394,8 @@ function refetchFor(op) {
     const was = serverEntry(id);
     if (was) days.add(was.day);
   }
-  for (const d of days) fetchRange(d, d).then((changed) => { if (changed) updated(); }).catch(offline);
+  for (const d of days) fetchRange(d, d).then((changed) => { if (changed) updated(); })
+    .catch((e) => (e.offline ? offline(e) : console.warn(e))); // BUG-061
 }
 
 // --- Measurements -------------------------------------------------------------------------------
