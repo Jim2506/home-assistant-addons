@@ -1,6 +1,6 @@
 # 0004: „Eintragen“ shows what was entered recently in any meal, not only recent searches
 
-- **Status:** analysed
+- **Status:** approved
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** `feature/0004-recently-entered-all-meals`
@@ -24,10 +24,16 @@ German original: „eintragen nicht nur zuletzt gesucht, sondern auch zuletzt ei
 
 ## Decisions by the user
 
-(none yet)
+2026-12-28, all as the analysis proposed (AC-1 to AC-6 unchanged):
+
+1. Two sections: the meal's own „Kürzlich eingetragen · <Mahlzeit>“ first, then „Kürzlich eingetragen · andere Mahlzeiten“.
+2. The other-meals section shows at most 10 rows; the meal's own list stays at 20.
+3. When picking an ingredient, recently entered products (both lists) show, without „+“ (AC-5 kept).
+4. „+“ on an item from another meal enters it in the dialog's meal, now, with the same amount.
 
 ## Log
 
 - 2026-12-28: proposed from user feedback.
 - 2026-12-28: analysis started on branch `feature/0004-recently-entered-all-meals` from `main` at `e8f1e54`.
 - 2026-12-28: analysed (feature-analyst): go, two sections, 6 acceptance criteria.
+- 2026-12-28: approved by the user with the proposed defaults.
