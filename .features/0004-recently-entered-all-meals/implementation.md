@@ -3,7 +3,7 @@
 ## Commits
 
 - `2f62766` Merge branch 'main' into feature/0004-recently-entered-all-meals (feature 0003 had been merged into `main` at Ernährungstagebuch 0.16.0 with decision 0094; conflicts only in `.features/README.md` and the case counts of `.tests/README.md`)
-- the implementation commit: „Feature 0004: implement …“ (Ernährungstagebuch 0.17.0)
+- `4d92e1f` Feature 0004: implement „Eintragen“ shows what was entered recently in any meal (Ernährungstagebuch 0.17.0)
 
 ## Deviations from the analysis
 

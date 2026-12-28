@@ -1,12 +1,12 @@
 # 0004: „Eintragen“ shows what was entered recently in any meal, not only recent searches
 
-- **Status:** tests-written
+- **Status:** verifying
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** `feature/0004-recently-entered-all-meals`
 - **Base commit:** `e8f1e54`
 - **QA commit:** `4591271`
-- **Decision record:** (not yet)
+- **Decision record:** [0095](../../.docs/decisions/0095-recent-from-other-meals.md)
 
 ## Request
 
@@ -38,3 +38,5 @@ German original: „eintragen nicht nur zuletzt gesucht, sondern auch zuletzt ei
 - 2026-12-28: analysed (feature-analyst): go, two sections, 6 acceptance criteria.
 - 2026-12-28: approved by the user with the proposed defaults.
 - 2026-12-28: tests written (feature-qa), QA commit `4591271`: 11 of 12 new tests fail as planned (the AC-6 old-copy test guards today's behaviour).
+- 2026-12-28: tests approved by the user; implementing.
+- 2026-12-28: implemented (`4d92e1f`, Ernährungstagebuch 0.17.0 after merging `main` with feature 0003 at 0.16.0); decision 0095; one QA test corrected (see implementation.md).
