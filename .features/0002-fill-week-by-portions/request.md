@@ -1,11 +1,11 @@
 # 0002: „Woche füllen“ plans by portions, not one recipe per day
 
-- **Status:** approved
+- **Status:** tests-written
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** feature/0002-fill-week-by-portions
 - **Base commit:** 99ff296
-- **QA commit:** (not yet)
+- **QA commit:** f6209da
 - **Decision record:** (not yet)
 
 ## Request
