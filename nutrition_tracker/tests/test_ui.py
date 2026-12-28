@@ -292,14 +292,16 @@ def test_select_bar_names_the_count_on_one_line(page, local):
     page.get_by_role("button", name="Auswählen").click()
     label = page.locator(".select-bar span")
     expect(label).to_have_text("Einträge antippen")
-    one_line = "el => el.scrollHeight <= parseFloat(getComputedStyle(el).lineHeight) * 1.5 && el.scrollWidth <= el.clientWidth"
-    assert label.evaluate(one_line)
+    # Waits for the state instead of measuring once: right after a redraw the bar may still be laying out (BUG-068).
+    one_line = ("() => { const el = document.querySelector('.select-bar span');"
+                " return el && el.scrollHeight <= parseFloat(getComputedStyle(el).lineHeight) * 1.5 && el.scrollWidth <= el.clientWidth; }")
+    page.wait_for_function(one_line, timeout=2000)
     page.locator(".row.entry").first.locator("input").check()
     expect(label).to_have_text("1 Eintrag")
     for row in page.locator(".row.entry").all():
         row.locator("input").check()
     expect(label).to_have_text("3 Einträge")
-    assert label.evaluate(one_line)
+    page.wait_for_function(one_line, timeout=2000)
 
 
 def test_copy_a_slot_from_yesterday(page, local):
