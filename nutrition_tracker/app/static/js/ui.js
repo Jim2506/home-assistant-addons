@@ -344,17 +344,7 @@ export const sheetHeader = ({ title, lead = '', actions = '', close = true }) =>
   <div class="dlg-hd">${lead}<h3>${title}</h3>${actions}${close
     ? html`<button class="icon-btn" data-act="closeDialog" title="Schließen" aria-label="Schließen">${icon('close')}</button>` : ''}</div>`;
 
-// Floating button for the main "create" of a page (Rezept hinzufügen, Mahlzeit eintragen). It leaves while
-// the page scrolls down, so it covers no row's values, and comes back on the way up; small jitters are
-// ignored. The state is kept across re-renders, which replace the button.
-let lastY = 0;
-let fabAway = false;
-addEventListener('scroll', () => {
-  const y = scrollY;
-  if (Math.abs(y - lastY) < 8) return;
-  fabAway = y > lastY && y > 0;
-  document.querySelector('.fab')?.classList.toggle('away', fabAway);
-  lastY = y;
-}, { passive: true });
-export const fab = ({ act, label }) => html`<button class="fab${fabAway && scrollY > 0 ? ' away' : ''}" data-act="${act}"
+// Floating button for the main "create" of a page (Rezept hinzufügen, Mahlzeit eintragen). It always stays
+// in place, also while the page scrolls (decision 0092); the page gets room for it at the end.
+export const fab = ({ act, label }) => html`<button class="fab" data-act="${act}"
   title="${label}" aria-label="${label}">${icon('plus')}</button>`;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.8
+
+- The round „+“ button („Mahlzeit eintragen“) in the Tagebuch now stays visible while scrolling down instead of disappearing.
+
 ## 0.15.7
 
 - The Ernährungstagebuch starts again after updating from 0.12.0 or 0.13.0, instead of stopping at every start with „no such column: bls_code“; the general foods those versions added now get corrected values too, unless you changed them.

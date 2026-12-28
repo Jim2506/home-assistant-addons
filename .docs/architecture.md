@@ -172,7 +172,7 @@ media/awake.mp4            muted one-pixel loop that keeps the screen on in cook
 js/app.js                  entry: follows the HA theme, imports the views, installs actions, starts shopping sync, renders
 js/core.js                 the app's state; passes what differs to ui.js's createRenderer() (render()/registerView()) and re-exports ui.js (0083)
 js/ui.js                   shared: openDialog()/closeDialog(), ask(), toast(), on() + action dispatcher, the page renderer, and the page parts both apps
-                           use: periodNav, segmented, menuRow, sheetHeader, statusLine, offlineNotice, fab (0076, 0083)
+                           use: periodNav, segmented, menuRow, sheetHeader, statusLine, offlineNotice, fab (0076, 0083, 0092)
 js/api.js                  fetch wrapper: relative URLs, 8 s timeout, e.offline for connection problems; an expired session (401) offers "Neu laden" (0086);
                            the add-on's own 502/503/504 (X-Addon-Version set) are errors with e.unavailable, not offline (0089)
 js/format.js               esc(), html`` (auto-escaping), raw(), dates, amounts, decimal() and parseAmount() ("1.500" = 1500, 0084), thumb()/placeholder(), SLOTS, nameKey() (shared, 0076, 0083)
