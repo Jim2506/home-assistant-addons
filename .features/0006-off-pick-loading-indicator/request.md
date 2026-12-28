@@ -1,12 +1,12 @@
 # 0006: A visible „lädt“ state while an Open Food Facts product is added
 
-- **Status:** tests-written
+- **Status:** verifying
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** feature/0006-off-pick-loading-indicator
 - **Base commit:** `f18aeff`
 - **QA commit:** `f0ba603`
-- **Decision record:** (not yet)
+- **Decision record:** [0095](../../.docs/decisions/0095-busy-state-on-slow-actions.md)
 
 ## Request
 
@@ -68,3 +68,5 @@ The analysis decides whether the indicator covers all of these in one go, e.g. i
 - 2026-12-28: analysed (analysis.md); BUG-073 filed from the analysis.
 - 2026-12-28: approved with AC-9 added (spinner for the existing waiting texts).
 - 2026-12-28: tests written (QA commit `f0ba603`): 26 cases, all failing for the planned reasons, the rest of both suites green.
+- 2026-12-28: tests approved; implementing.
+- 2026-12-28: implemented (`e9eba37`), BUG-074 filed; verifying.
