@@ -158,3 +158,18 @@ def test_a_product_already_here_is_used_and_missing_ones_are_left_out(client, ma
 def test_backup_rejects_other_files(client):
     r = client.post("/api/backup", json={"format": "essensplaner", "recipes": []})
     assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: Format"
+
+
+def test_a_backup_keeps_the_meals_moved_by_new_slot_times_and_a_restore_moves_nothing(client, ben):
+    """Feature 0005: entries re-slotted by a change of „Abend ab“ are saved with their new meal; restoring the file,
+    also by a person with other slot times, inserts them as they are and re-slots nothing."""
+    tea = new_id()
+    client.put(f"/api/entries/{tea}", json={"day": DAY, "time": "15:00", "name": "Kuchen", "kcal": 420})
+    assert client.put("/api/profile", json={"noon_from": "11:00", "evening_from": "17:00"}).json()["moved"][0]["id"] == tea
+    backup = client.get("/api/backup").json()
+    assert [(e["time"], e["slot"]) for e in backup["entries"]] == [("15:00", "noon")]
+    wipe()
+    ben.put("/api/profile", json={"noon_from": "11:00", "evening_from": "15:00"})  # kept: a restore adds no profile over it
+    assert ben.post("/api/backup", json=backup).json()["entries"] == 1
+    assert ben.get("/api/profile").json()["evening_from"] == "15:00"
+    assert [(e["time"], e["slot"]) for e in ben.get(f"/api/entries?from={DAY}&to={DAY}").json()] == [("15:00", "noon")]

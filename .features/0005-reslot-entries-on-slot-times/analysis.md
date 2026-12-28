@@ -67,7 +67,7 @@ Left out on purpose: no setting to switch the behaviour off (undo covers it); de
 ## Acceptance criteria
 
 - **AC-1** With slot times 11:00 / 15:00 and an entry at 15:00 with no slot given (stored `evening`), `PUT api/profile` with `noon_from` "11:00", `evening_from` "17:00" answers 200 with `moved` = `[{id, day, from: "evening", to: "noon"}]`. After that, `GET api/diary` shows the entry with slot `noon` and counts its kcal in `slots.noon`.
-- **AC-2** An entry whose stored slot differs from what its time gave under the old times (e.g. 10:30 saved with `slot: "noon"`, and 16:00 saved with `slot: "noon"`) keeps its slot on any change of the slot times and is not in `moved`.
+- **AC-2** An entry whose stored slot differs from what its time gave under the old times (e.g. 10:30 saved with `slot: "noon"`, and 16:00 saved with `slot: "noon"`) keeps its slot and is not in `moved`. Each change is judged by the times before it: once new times happen to agree with the hand-chosen meal (16:00 as Mittag after „Abend ab“ 17:00), the entry counts as following them and moves with a later change (user decision 2; corrected at the QA step).
 - **AC-3** Only the saving person's entries move: Ben's entry at 15:00 (Abend under his own times) is unchanged when Anna changes her times. Deleted entries (`deleted=1`) are not changed and not in `moved`.
 - **AC-4** `PUT api/profile` with unchanged slot times (goals or body data changed only) changes no entry and answers `moved: []`.
 - **AC-5** A re-slotted entry keeps its `updated` value: a later `PUT api/entries/{id}` with `base` = the `updated` from before the change of times is accepted (200), not refused with 409.
