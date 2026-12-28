@@ -81,10 +81,14 @@ function checkPerson() {
   return checking;
 }
 // Whether the person is known; waits for Home Assistant while it is reachable, else asks in the background.
+// Once that background answer names the person, what waits is sent at once (after a flush still running
+// returns), not at the next sync (BUG-057).
 async function personKnown() {
   if (confirmed) return true;
   if (online) return checkPerson();
-  checkPerson();
+  checkPerson().then((ok) => {
+    if (ok && waiting()) Promise.resolve(flushing).then(sync).catch(() => {});
+  });
   return false;
 }
 

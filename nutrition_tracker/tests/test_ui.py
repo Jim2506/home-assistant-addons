@@ -843,10 +843,10 @@ def test_undo_of_a_move_offline_is_queued_at_once_and_kept_over_a_reload(page, l
     bodies = []
     page.on("request", lambda r: bodies.append(r.post_data_json) if r.method == "PUT" and "/api/measurements/" in r.url else None)
     page.unroute("**/api/**")
-    page.evaluate("window.dispatchEvent(new Event('online'))")  # the first contact asks whose phone it is
-    page.wait_for_load_state("networkidle")
+    # BUG-057: the first contact asks whose phone it is; once Home Assistant named the person, the queue goes
+    # out at once, not at the next sync 15 s later.
     page.evaluate("window.dispatchEvent(new Event('online'))")
-    expect(page.locator(".row.measure .pending")).to_have_count(0)
+    expect(page.locator(".row.measure .pending")).to_have_count(0, timeout=5000)
     page.wait_for_load_state("networkidle")
     assert [(v["day"], v["value"]) for v in local.get("/api/report?kind=weight").json()["values"]] == [(day_a, 86)]
     # Each change carries its id, so one sent again answers the same earlier value (part 2).
