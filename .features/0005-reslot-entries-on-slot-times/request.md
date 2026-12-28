@@ -4,7 +4,7 @@
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** `feature/0005-reslot-entries-on-slot-times` (worktree `../home-assistant-addon-meal-0005`)
-- **Base commit:** `e8f1e54`
+- **Base commit:** `7a0d394` (rebased; first `e8f1e54`)
 - **QA commit:** `6cd160a`
 - **Decision record:** [0096](../../.docs/decisions/0096-slot-times-move-entries.md)
 
