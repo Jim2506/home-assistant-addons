@@ -1,11 +1,11 @@
 # 0005: Changing „Mittag ab“ / „Abend ab“ moves the existing entries to the matching meal
 
-- **Status:** approved
+- **Status:** tests-written
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** `feature/0005-reslot-entries-on-slot-times` (worktree `../home-assistant-addon-meal-0005`)
 - **Base commit:** `e8f1e54`
-- **QA commit:** (not yet)
+- **QA commit:** `61a7d49`
 - **Decision record:** (not yet)
 
 ## Request
@@ -43,3 +43,4 @@ Clarified by the user the same day:
 - 2026-12-28: branch created from `main` at `e8f1e54`; analysis started.
 - 2026-12-28: analysed (recommendation: go); BUG-073 filed from the analysis.
 - 2026-12-28: approved by the user with the proposed defaults.
+- 2026-12-28: tests written (`61a7d49`): 10 offline and 4 UI tests, all failing as planned; BUG-074 filed.
