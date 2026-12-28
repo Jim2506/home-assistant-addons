@@ -81,10 +81,20 @@ function checkPerson() {
   return checking;
 }
 // Whether the person is known; waits for Home Assistant while it is reachable, else asks in the background.
+// Once that background answer names the person, the person's queue is sent at once (after a flush still
+// running returns), not at the next sync (BUG-057): one follow-up per check, and only for queued changes
+// (with an empty queue sync() asks for the profile itself).
+let followed = null;
 async function personKnown() {
   if (confirmed) return true;
   if (online) return checkPerson();
-  checkPerson();
+  const check = checkPerson();
+  if (followed !== check) {
+    followed = check;
+    check.then((ok) => {
+      if (ok && queue().some(ownedHere)) Promise.resolve(flushing).then(sync).catch(() => {});
+    });
+  }
   return false;
 }
 
@@ -451,7 +461,10 @@ export const park = (item) => { put('parked', [...parked(), { ...item, ...(confi
 export const unpark = (id) => { put('parked', parked().filter((x) => x.id !== id)); updated(); };
 
 // Enters parked barcodes: the product from Open Food Facts (saved for everyone), then the entry.
-async function resolveParked() {
+// One lookup at a time: two syncs at once would look up a barcode twice and could enter it twice.
+let resolving = null;
+const resolveParked = () => (resolving ||= lookUpParked().finally(() => { resolving = null; }));
+async function lookUpParked() {
   if (!confirmed) return;
   for (const x of parked().filter((p) => !p.unknown && ownedHere(p))) {
     let product;
