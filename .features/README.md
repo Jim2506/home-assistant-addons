@@ -12,8 +12,12 @@ Each folder holds:
 
 When a feature is done, its lasting "why" is the decision record in [.docs/decisions/](../.docs/decisions/), which links back here. Bug fixes, polish and review findings don't get a folder (light track: `/feature verify`).
 
-Status: `proposed` (written by the `addon-review` skill: only `request.md`, not analysed, no branch yet) → `analysing` → `analysed` → (user) `approved` → `tests-written` → (user) `implementing` → `verifying` → `done`; or `parked` / `rejected` after the analysis.
+Status: `proposed` (written by the `addon-review` or `feedback` skill: only `request.md`, not analysed, no branch yet) → `analysing` → `analysed` → (user) `approved` → `tests-written` → (user) `implementing` → `verifying` → `done`; or `parked` / `rejected` after the analysis.
 
 | # | Feature | Status | Add-on(s) | Decision |
 |---|---|---|---|---|
 | [0001](0001-year-in-review/) | Year in review | parked | both | |
+| [0002](0002-fill-week-by-portions/) | „Woche füllen“ plans by portions, not one recipe per day | proposed | Essensplaner | |
+| [0003](0003-swipe-to-delete-entry/) | Swipe left on a diary entry to delete it | proposed | Ernährungstagebuch | |
+| [0004](0004-recently-entered-all-meals/) | „Eintragen“ shows what was entered recently in any meal | proposed | Ernährungstagebuch | |
+| [0005](0005-reslot-entries-on-slot-times/) | Changing „Mittag ab“ / „Abend ab“ moves the existing entries | proposed | Ernährungstagebuch | |

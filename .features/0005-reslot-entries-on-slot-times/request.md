@@ -1,0 +1,37 @@
+# 0005: Changing „Mittag ab“ / „Abend ab“ moves the existing entries to the matching meal
+
+- **Status:** proposed
+- **Kind:** improvement
+- **Requested:** 2026-12-28
+- **Branch:** (not yet)
+- **Base commit:** (not yet)
+- **QA commit:** (not yet)
+- **Decision record:** (not yet)
+
+## Request
+
+From user feedback on 2026-12-28 at commit `5d430ac` (Essensplaner 0.42.6, Ernährungstagebuch 0.15.7).
+
+First report:
+
+> Entering: choosing Mittag in the dropdown and setting the time manually to evening doesn't change the meal assignment
+
+German original: „eintragen, Auswahl von mittags im dropdown und Uhrzeit manuell auf abends gesetzt, ändert nicht die Mahlzeitordnung“
+
+Clarified by the user the same day:
+
+> I played around a bit with the evening time: it was 15:00 by default, I changed it to 17:00, went back to the entry and could have an evening entry at 15:00. It should be updated vice versa.
+
+**What the app does today.** In the entry form, changing the time sets the meal by the person's slot times (`timeChanged`, `nutrition_tracker/app/static/js/views/entry-form.js:204`, `slotAt` in `format.js:94`); the meal can still be chosen by hand after that. The slot is stored with each entry when it is saved. Changing „Mittag ab“ / „Abend ab“ in the Profil (`views/profile.js:117`, `PUT api/profile`) changes only the rule for later changes: existing entries keep their slot. So an entry saved at 15:00 as Abend (border 15:00) stays in Abend after the border moves to 17:00, although the rule now says Mittag. The user expects the slot times to work both ways: a time change moves the entry, and a change of the slot times moves the entries too.
+
+**Who gains:** anyone adjusting the slot times to their day: the diary, the per-meal sums, the report and the HA sensors (0043) match the new times without re-editing entries.
+
+**Related:** 0038 (diary, slots), 0040 (report), 0041 (offline copy and queue: entries changed on the server must reach the phone's copy), 0043 (sensors per slot). Open points for the analysis: which entries move (all, only from a date on, only today and later), how to keep a slot that was chosen by hand on purpose (it isn't stored today), whether to ask on „Speichern“ in the Profil („N Einträge neu zuordnen?“) or offer undo, and what happens to entries waiting in the offline queue.
+
+## Decisions by the user
+
+- 2026-12-28: existing entries should follow a change of the slot times ("It should be updated vice versa"); the details are open.
+
+## Log
+
+- 2026-12-28: proposed from user feedback.

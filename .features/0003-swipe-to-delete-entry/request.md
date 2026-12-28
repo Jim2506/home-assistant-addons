@@ -1,0 +1,31 @@
+# 0003: Swipe left on a diary entry to delete it
+
+- **Status:** proposed
+- **Kind:** feature
+- **Requested:** 2026-12-28
+- **Branch:** (not yet)
+- **Base commit:** (not yet)
+- **QA commit:** (not yet)
+- **Decision record:** (not yet)
+
+## Request
+
+From user feedback on 2026-12-28 at commit `5d430ac` (Essensplaner 0.42.6, Ernährungstagebuch 0.15.7).
+
+> Swipe-left gesture on a product to delete it quickly
+
+German original: „geste nach links wischen auf Produkt um schnell zu löschen“
+
+**What the app does today.** In the Tagebuch an entry (`.row.entry`, `nutrition_tracker/app/static/js/views/diary.js`) opens the entry form on a tap (`openEntry`, `diary.js:124`), which has „Löschen“ with undo (`deleteEntry`, `views/entry-form.js:307`). Several entries can be deleted through „Auswählen“ and the selection bar (`selectBar`, `diary.js:115`). Neither app has a swipe gesture on a row; the only swipe is the step swipe in the Essensplaner's Kochmodus (`meal_planner/app/static/js/views/cook.js:326`).
+
+**Who gains:** anyone fixing a wrong entry: one gesture instead of open, „Löschen“.
+
+**Related:** 0020 (undo via `toast(…, {action: 'Rückgängig'})` instead of asking), 0058 (back gesture and accessibility: the gesture needs a tap or keyboard equivalent), 0076/0083 (what both apps do should look and work the same: whether the Essensplaner's rows, e.g. the Einkaufsliste, should get the same gesture; a shared helper in `ui.js`), 0041 (offline: the delete goes through the queue as today). Open points for the analysis: which rows (entries only, also waiting „Gegessen?“ rows, products, favourites), what the row shows while swiping, the conflict with the page's vertical scroll and the browser's edge back gesture.
+
+## Decisions by the user
+
+(none yet)
+
+## Log
+
+- 2026-12-28: proposed from user feedback.
