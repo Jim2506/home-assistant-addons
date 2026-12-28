@@ -24,7 +24,10 @@
 .row.product .pick { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; padding: 0; }
 .row.product .pick > span { flex: 1; min-width: 0; }
 .row.product .icon-btn { color: var(--primary-color); }
-.select-bar span { flex: 1; font-weight: 500; }
+/* Bar and hint on one line at 390 px; the ellipsis only on narrower screens (BUG-065) */
+.bar.select-bar { gap: 4px; }
+.select-bar .btn { padding: 8px 16px; }
+.select-bar span { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .section-hd input[type=checkbox] { margin-right: 4px; }
 .row.entry input[type=checkbox] { margin-right: 0; }
 
