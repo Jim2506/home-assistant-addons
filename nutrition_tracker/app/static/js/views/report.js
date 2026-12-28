@@ -156,6 +156,7 @@ async function saveMeasure(day, value, from = null) {
   const answer = send(kind, day, 'PUT', moved ? { value, from_day: from.day } : { value }).then((a) => (sent = a));
   closeDialog();
   await render();
+  if (sent === null) return; // refused while the page was drawn: its "Nicht gespeichert" toast stays (BUG-055)
   const undo = (was) => {
     if (moved && was == null) send(kind, from.day, 'PUT', { value: from.value, from_day: day }); // moved back
     else {

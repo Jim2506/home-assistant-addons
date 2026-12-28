@@ -86,3 +86,20 @@ def test_body_ranges_on_the_phone_match_the_server():
     kinds = ast.literal_eval(found.group(1))
     assert {key: (low, high) for key, _, _, _, low, high in kinds} == MEASURE_RANGE
     assert {key: name for key, name, *_ in kinds} == MEASURE_NAME
+
+
+def test_diary_entries_swipe_with_a_registered_action():
+    """Feature 0003 AC-1/AC-5: the entry rows of the Tagebuch carry data-swipe with an action registered via on();
+    the waiting offline-barcode rows (parkedRow) and other lists don't."""
+    diary = SOURCES[STATIC / "js" / "views" / "diary.js"]
+    used = set()
+    for path, text in SOURCES.items():
+        found = set(re.findall(r'data-swipe="(\w+)"', text))
+        assert not found or path.name == "diary.js", f"{path.name}: only diary entries swipe"
+        used |= found
+    assert used, "no data-swipe on the diary's entry rows"
+    registered = set(re.findall(r"""\bon\('([\w]+)'""", "\n".join(SOURCES[p] for p in JS)))
+    assert used <= registered, f"swipe actions without handler: {sorted(used - registered)}"
+    parked_row = re.search(r"const parkedRow = .*?</button>`;", diary, re.S).group(0)
+    assert "data-swipe" not in parked_row
+    assert (STATIC / "js" / "swipe.js").is_file(), "swipe.js (the gesture) is missing"
