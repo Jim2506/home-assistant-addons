@@ -2,7 +2,7 @@
 
 ## Commits
 
-- see `git log 6cd160a..feature/0005-reslot-entries-on-slot-times` (the implementation commit follows the QA commit; listed in request.md's log)
+- `8f6670d` Feature 0005: changing „Mittag ab“ / „Abend ab“ moves the entries that followed them (Ernährungstagebuch 0.18.0)
 
 ## Deviations from the analysis
 
