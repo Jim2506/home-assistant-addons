@@ -427,3 +427,24 @@
 - Fill `days` 1–14, copy `days` 1–31; outside → 422 with German messages.
 - `more` servings 1–100, household 1–20 (or `null`); outside → 422.
 **Automated:** partial: `meal_planner/tests/test_household.py::test_the_household_size_is_stored_and_checked` (other limits: none)
+
+### MP-PLAN-031 — „Woche füllen“ with Reste-Tage (feature 0002)
+**Priority:** P1   **Type:** Functional
+**Preconditions:** Household 3 (Sammlungen → ⋮ → **Haushalt**). ≥ 7 recipes of 4 servings with different main ingredients, one recipe of 6 servings. Next week empty. For step 5 the Ernährungstagebuch is installed and linked; for step 6 the HA sensors are on. Phone, 390 px.
+**Steps:**
+1. Planer → **Nächste Woche** → **Woche füllen**: read the sheet text. → **Füllen**.
+2. Look at Thursday and at the cook days; scroll the whole week on the phone.
+3. Tap **Woche auf die Einkaufsliste**; then **Rückgängig** on the list toast or remove the recipes again.
+4. Fill again, then tap **Rückgängig** in the fill toast.
+5. On the day of a Reste-Tag (or move one to today): answer **Gegessen?** on a leftover card.
+6. With a Reste-Tag today or tomorrow: check the sensors „Heute“ / „Morgen“ in HA.
+7. Remove the household size, open **Woche füllen** again.
+**Expected:**
+- 1: The sheet says „Was ein Rezept mehr ergibt, als 3 Personen essen, kommt als Reste-Tag in den nächsten Tagen dran.“ Toast „6 Gerichte eingeplant · 1 Reste-Tag“ with **Rückgängig** (with the 6-serving recipe ranked first: a direct leftover day after it, plain meal prep).
+- 2: Thursday holds three cards with „Reste vom Mo.“, „Reste vom Di.“, „Reste vom Mi.“, 1 Portion each, no cart chip; Mon–Wed say „4 Portionen · Meal Prep“. No „Portion fehlt“ chip. No leftover lies more than 3 days after its cook day. The three Thursday cards fit the phone width, chips wrap.
+- 3: Only the cook days are bought, each with its full 4 servings.
+- 4: Every new entry is gone, cook days and leftovers; the week looks as before.
+- 5: „Gegessen?“ books the leftover portion in the tracker like any meal-prep leftover.
+- 6: The sensor lists the leftover meals as leftovers (no thaw hints).
+- 7: The sheet says „Ohne Haushaltsgröße (Sammlungen → ⋮ → Haushalt) plant jeder Tag ein ganzes Rezept.“; a fill plans a whole recipe on every free day, no Reste-Tag.
+**Automated:** partial: `meal_planner/tests/test_ideas.py::test_the_surplus_of_three_days_becomes_a_leftover_day` and the other feature-0002 tests there, `meal_planner/tests/test_ui.py::test_fill_the_week_with_a_leftover_day_and_undo`, `meal_planner/tests/test_ui.py::test_fill_the_week_without_a_household_says_so` (steps 5, 6 and the phone layout: manual only)

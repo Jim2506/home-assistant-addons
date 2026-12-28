@@ -39,3 +39,4 @@ German original: „ki Modus immer noch nicht gut: Woche wird voll mit essen gep
 - 2026-12-28: branch created from main at 99ff296, analysis started.
 - 2026-12-28: analysed (feature-analyst); recommendation: go, Reste-Tage from the fill's surplus.
 - 2026-12-28: approved by the user with the proposed defaults.
+- 2026-12-28: tests written (feature-qa); AC-4 wording corrected to match the approved example (Friday to Sunday eat a whole recipe).

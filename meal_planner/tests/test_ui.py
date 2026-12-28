@@ -1196,6 +1196,55 @@ def test_fill_the_week_and_swap_a_day(open_page, client):
     expect(pg.locator(".card.meal")).to_have_count(3)
 
 
+FILL_MAINS = (("Hähnchenbrust", "Fleisch & Fisch"), ("Rinderhack", "Fleisch & Fisch"), ("Lachsfilet", "Fleisch & Fisch"),
+              ("Spaghetti", "Nudeln, Reis & Getreide"), ("Reis", "Nudeln, Reis & Getreide"), ("Kartoffeln", "Obst & Gemüse"),
+              ("Zucchini", "Obst & Gemüse"))
+
+
+def test_fill_the_week_with_a_leftover_day_and_undo(open_page, client):
+    """Feature 0002, AC-8, AC-4, AC-7: household 3, recipes of 4: the sheet says what happens to the surplus, Thursday
+    eats the leftovers of Mon-Wed, no day is short, and "Rückgängig" takes back all of it."""
+    for n, (name, cat) in enumerate(FILL_MAINS):
+        seed_recipe(client, f"Gericht {n + 1}", servings=4, ingredients=ings((name, 500, "g", cat)))
+    client.put("/api/household", json={"persons": 3})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("text=Woche füllen")
+    expect(pg.locator("#dlg")).to_contain_text(
+        "Was ein Rezept mehr ergibt, als 3 Personen essen, kommt als Reste-Tag in den nächsten Tagen dran.")
+    pg.click("#dlg .actions >> text=Füllen")
+    expect(pg.locator("#toast")).to_contain_text("6 Gerichte eingeplant · 1 Reste-Tag")
+    expect(pg.locator(".card.meal")).to_have_count(9)
+    thursday = pg.locator(".day").nth(3)
+    expect(thursday.locator(".chip.leftover")).to_have_text(
+        [re.compile(r"^Reste vom Mo\."), re.compile(r"^Reste vom Di\."), re.compile(r"^Reste vom Mi\.")])
+    expect(pg.locator(".day").nth(0).locator(".card.meal")).to_contain_text("4 Portionen · Meal Prep")
+    expect(pg.locator(".chip.warn")).to_have_count(0)  # no "Portion fehlt" / "Portionen fehlen" anywhere
+    expect(pg.locator(".cart")).to_have_count(6)  # only the cook days can go on the list
+
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.meal")).to_have_count(0)
+    monday = date.today() + timedelta(days=7 - date.today().weekday())
+    assert client.get(f"/api/plan?start={monday.isoformat()}&days=7").json() == []
+
+
+def test_fill_the_week_without_a_household_says_so(open_page, client):
+    """Feature 0002, AC-8, AC-5: without a household size the sheet says each day gets a whole recipe; no Reste-Tag."""
+    for n, (name, cat) in enumerate(FILL_MAINS[:2]):
+        seed_recipe(client, f"Gericht {n + 1}", servings=4, ingredients=ings((name, 500, "g", cat)))
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("text=Woche füllen")
+    expect(pg.locator("#dlg")).to_contain_text("Ohne Haushaltsgröße (Sammlungen → ⋮ → Haushalt) plant jeder Tag ein ganzes Rezept.")
+    expect(pg.locator("#dlg")).not_to_contain_text("Reste-Tag")
+    pg.click("#dlg .actions >> text=Füllen")
+    expect(pg.locator("#toast")).to_contain_text("2 Gerichte eingeplant · für 5 Tage passte nichts")
+    expect(pg.locator("#toast")).not_to_contain_text("Reste-Tag")
+    expect(pg.locator(".chip.leftover")).to_have_count(0)
+
+
 def test_the_shopping_list_is_shared_as_text(open_page, client):
     client.post("/api/shopping", json={"name": "Milch"})
     client.post("/api/shopping", json={"name": "Brot"})
