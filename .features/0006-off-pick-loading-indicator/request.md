@@ -1,6 +1,6 @@
 # 0006: A visible „lädt“ state while an Open Food Facts product is added
 
-- **Status:** analysing
+- **Status:** analysed
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** feature/0006-off-pick-loading-indicator
@@ -62,3 +62,4 @@ The analysis decides whether the indicator covers all of these in one go, e.g. i
 - 2026-12-28: proposed from user feedback.
 - 2026-12-28: the other slow actions without an indicator added, from the user's follow-up question.
 - 2026-12-28: analysis started on branch feature/0006-off-pick-loading-indicator (worktree ../home-assistant-addon-meal-0006), base `f18aeff` (Essensplaner 0.43.0, Ernährungstagebuch 0.16.0).
+- 2026-12-28: analysed (analysis.md); BUG-073 filed from the analysis.
