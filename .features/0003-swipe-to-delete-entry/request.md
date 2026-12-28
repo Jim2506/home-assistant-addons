@@ -1,6 +1,6 @@
 # 0003: Swipe left on a diary entry to delete it
 
-- **Status:** analysed
+- **Status:** approved
 - **Kind:** feature
 - **Requested:** 2026-12-28
 - **Branch:** feature/0003-swipe-to-delete-entry
@@ -24,10 +24,15 @@ German original: „geste nach links wischen auf Produkt um schnell zu löschen�
 
 ## Decisions by the user
 
-(none yet)
+2026-12-28, Gate A: approved with the analysis's 7 acceptance criteria, unchanged.
+
+1. A full left swipe deletes at once, with „Rückgängig“ in the snackbar (no revealed „Löschen“ button).
+2. Only diary entries are swipeable; the waiting offline-barcode rows („Unbekanntes Produkt“) are not.
+3. The Essensplaner gets no row swipe in this feature; a separate request if wanted.
 
 ## Log
 
 - 2026-12-28: proposed from user feedback.
 - 2026-12-28: branch created from main at 09b06d5, analysis started.
 - 2026-12-28: analysed (recommendation: go; Ernährungstagebuch only, 0.16.0); line references in the request corrected.
+- 2026-12-28: approved by the user (defaults for all three open questions).

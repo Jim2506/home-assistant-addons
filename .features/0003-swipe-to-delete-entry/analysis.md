@@ -89,6 +89,8 @@ Left out on purpose: swipe right (e.g. "copy to today"), the parked offline-barc
 
 ## Open questions
 
+Answered by the user on 2026-12-28: all three as proposed (see `request.md`).
+
 1. Should a full swipe delete at once (with undo), or only reveal a „Löschen“ button to tap? Proposed default: delete at once with undo.
 2. Should the waiting offline-barcode rows („Unbekanntes Produkt“) also be swipeable (to „Verwerfen“, with undo)? Proposed default: no, entries only.
 3. Should the Essensplaner get a row swipe too (e.g. Einkaufsliste: swipe to tick or to remove a hand-added item)? Proposed default: no, not in this feature; a separate request if wanted.
