@@ -1,4 +1,4 @@
-# BUG-074 — A toast shown while a sheet is open is lost when the sheet is drawn again
+# BUG-079 — A toast shown while a sheet is open is lost when the sheet is drawn again
 
 - **Add-on:** both (shared)
 - **Severity:** medium

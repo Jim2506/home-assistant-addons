@@ -104,8 +104,9 @@
 - Hint "Ohne Verbindung: nur Produkte und Rezepte, die schon auf dem Handy sind."
 - Own products and recipes (and the Essensplaner's recipes if cached) are found, plurals too ("Tomaten" finds "Tomate").
 - No Open Food Facts results, no Bundeslebensmittelschlüssel results, no "… allgemein schätzen" offer, no automatic Open Food Facts search.
-- Favourites, **Kürzlich eingetragen** with **+** and the Rezepte tab work from the copy.
-**Automated:** none (manual only)
+- Favourites, **Kürzlich eingetragen** with **+** (the meal's own section and „Kürzlich eingetragen · andere Mahlzeiten“) and the Rezepte tab work from the copy; **+** under „andere Mahlzeiten“ queues the entry in the dialog's meal.
+- Right after updating the add-on, before the app has been online once: the dialog shows the meal's own section and „Zuletzt gesucht“ without „andere Mahlzeiten“, and no error.
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_other_meals_and_plus_work_offline_from_the_copy`, `nutrition_tracker/tests/test_ui.py::test_an_old_copy_of_the_recent_items_without_others_still_shows`
 
 ### NT-OFF-009 — Online-only actions say so
 **Priority:** P2   **Type:** Negative

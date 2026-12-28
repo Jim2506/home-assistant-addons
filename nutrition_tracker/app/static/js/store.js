@@ -290,18 +290,32 @@ export function entryOf(id, body, from = null) {
 }
 export const entry = (id) => allEntries().get(id) || null;
 
+// New slot times moved these entries on the server ([{id, day, from, to}] of PUT api/profile, decision 0096):
+// the phone's copy takes the new meals, so the Tagebuch shows them at once, offline too. Days not on the
+// phone get them when they are loaded.
+export function reslotted(moved) {
+  if (!moved?.length) return;
+  const to = new Map(moved.map((m) => [m.id, m.to]));
+  const entries = get('entries', {});
+  for (const d of new Set(moved.map((m) => m.day))) {
+    if (entries[d]) entries[d] = entries[d].map((e) => (to.has(e.id) ? { ...e, slot: to.get(e.id) } : e));
+  }
+  put('entries', entries);
+}
+
 // --- Changes ------------------------------------------------------------------------------------
 // req: { path, method, body } as for api(); effects: what it does to the entries on the phone.
 // Shown at once; sent in order in the background.
 // Each change has an id (two tabs remove what they sent by id, review FE-12) and its owner.
 // Returns a promise of the server's answer once the change is sent (null when it is refused); offline it
-// waits. It lives in this page only: a change sent after a reload or by another tab leaves it open (BUG-016).
+// waits. It lives in this page only: a change sent after a reload or by another tab leaves it open (BUG-016);
+// an undo that has to wait for the answer is kept with the change instead (undoWhenSent).
 const answers = new Map(); // change id -> resolve of the promise change() returned
 const answered = (op, answer) => { answers.get(op.id)?.(answer); answers.delete(op.id); };
 export function change(req, effects = []) {
   const who = confirmed ? { owner: person } : { page: PAGE };
   const id = newId();
-  const answer = new Promise((resolve) => answers.set(id, resolve));
+  const answer = Object.assign(new Promise((resolve) => answers.set(id, resolve)), { id });
   put('queue', [...queue(), { id, req, effects, ...who }]);
   // A flush that is ending may be past the queue already (a change made when an answer came): send after it.
   if (flushing) flushing.then(flush, flush);
@@ -349,6 +363,8 @@ export function flush() {
         reachable();
         settle(op, answer);
         answered(op, answer);
+        const undo = queue().find((o) => sameOp(o, op))?.undo; // marked while it was being sent, too
+        if (undo) put('queue', [...queue(), ...measureUndo(op.req, answer.was, undo.from_value).map((req) => ({ id: newId(), req, effects: [], owner: person }))]);
       } catch (e) {
         if (e.offline) {
           offline(e);
@@ -409,6 +425,27 @@ function refetchFor(op) {
 }
 
 // --- Measurements -------------------------------------------------------------------------------
+// The requests that undo a measurement's PUT (req), given what the day had before (was, null for nothing)
+// and, for a move (from_day), the old day's value: a move onto an empty day is moved back as one change.
+export function measureUndo(req, was, fromValue = null) {
+  const day = req.path.split('/').pop();
+  const at = (d) => req.path.slice(0, -day.length) + d;
+  const restore = (d, value) => (value == null ? { path: at(d), method: 'DELETE' } : { path: at(d), method: 'PUT', body: { value } });
+  const from = req.body?.from_day;
+  if (from && was == null) return [{ path: at(from), method: 'PUT', body: { value: fromValue, from_day: day } }];
+  return [restore(day, was), ...(from ? [restore(from, fromValue)] : [])];
+}
+
+// Undoes a measurement change once its answer (was) is known, also after a reload (BUG-059): the mark is
+// kept with the change in the queue and the undo queued when the answer arrives; a refused change needs
+// none. False when the change isn't waiting here any more (sent, or by another tab).
+export function undoWhenSent(id, fromValue = null) {
+  const list = queue();
+  if (!list.some((o) => o.id === id)) return false;
+  put('queue', list.map((o) => (o.id === id ? { ...o, undo: { from_value: fromValue } } : o)));
+  return true;
+}
+
 // The Bericht of one kind (GET api/report) with the measurements still waiting in ops, so the card, the
 // chart and the list show a value entered offline at once (review FE-7). The server's report has only the
 // period's values, the first and the latest: a change before the period counts as the last value before

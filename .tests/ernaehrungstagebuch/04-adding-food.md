@@ -68,7 +68,7 @@
 - Step 1: the form says „Für „Brot“ sind keine kcal bekannt. Bitte im Produkt ergänzen.“; **Eintragen** is disabled; nothing is sent.
 - Step 2: the product form opens once; back in the amount form Menge, Einheit, Uhrzeit and Mahlzeit are as typed, the values show 125 kcal; the entry is saved.
 - Step 3: the form says „„Brot“ gibt es nicht mehr. Bitte ein anderes Lebensmittel wählen.“; **Produkt bearbeiten** is gone.
-**Automated:** `nutrition_tracker/tests/test_api.py::test_product_without_kcal_cannot_be_entered`, `nutrition_tracker/tests/test_ui.py::test_a_product_without_kcal_is_not_entered_until_completed`, `test_produkt_bearbeiten_twice_loads_the_product_once`, `test_produkt_bearbeiten_for_a_deleted_product_says_it_is_gone`
+**Automated:** `nutrition_tracker/tests/test_api.py::test_product_without_kcal_cannot_be_entered`, `nutrition_tracker/tests/test_ui.py::test_a_product_without_kcal_is_not_entered_until_completed`, `test_produkt_bearbeiten_twice_loads_the_product_once`, `test_produkt_bearbeiten_for_a_deleted_product_says_it_is_gone`, `test_a_kept_portion_deleted_in_the_product_falls_back_to_the_default_amount`
 
 ### NT-ADD-006 — Invalid amounts in the amount form
 **Priority:** P2   **Type:** Negative
@@ -102,18 +102,21 @@
 - Amount defaults to „1“ and „Stück (<g> g)“; **Eintragen** enters one apple.
 **Automated:** `nutrition_tracker/tests/test_ui.py::test_general_foods_are_found_and_entered_by_the_piece`
 
-### NT-ADD-009 — „Kürzlich eingetragen“ per meal and **+** again
+### NT-ADD-009 — „Kürzlich eingetragen“ per meal, the other meals below, and **+** again
 **Priority:** P1   **Type:** Functional
-**Preconditions:** Anna entered Haferflocken 3 × Esslöffel at Frühstück yesterday, Skyr at Abend.
+**Preconditions:** Anna entered Haferflocken 3 × Esslöffel at Frühstück yesterday, Skyr at Abend; nothing at Mittag.
 **Steps:**
 1. Open the dialog for Frühstück with empty search.
 2. Tap **+** („Noch einmal eintragen“) next to Haferflocken.
-3. Open the dialog for Abend.
+3. Open the dialog for Abend; tap **+** next to Haferflocken under „Kürzlich eingetragen · andere Mahlzeiten“, then **Rückgängig**.
+4. Open the dialog for Mittag.
 **Expected:**
-- Frühstück shows „Kürzlich eingetragen · Frühstück“ with Haferflocken and „3 × Esslöffel“; Skyr not listed (other meal).
+- Frühstück shows „Kürzlich eingetragen · Frühstück“ with Haferflocken and „3 × Esslöffel“; below it „Kürzlich eingetragen · andere Mahlzeiten“ with Skyr and its amount and a **+**; „Zuletzt gesucht“ comes last.
 - **+** enters it immediately (no form) with the same amount, now, in Frühstück; toast „Haferflocken eingetragen“ with **Rückgängig**.
-- Abend lists Skyr. At most 20 items, most recent first.
-**Automated:** `nutrition_tracker/tests/test_api.py::test_recent_per_slot_with_last_amount`, `nutrition_tracker/tests/test_ui.py::test_recipe_from_the_add_dialog_and_again_from_recent`
+- Abend lists Skyr in its own section and Haferflocken under „andere Mahlzeiten“ (not twice). **+** there enters 3 × Esslöffel **at Abend** (not Frühstück); **Rückgängig** removes it again.
+- Mittag shows only „Kürzlich eingetragen · andere Mahlzeiten“ (Haferflocken, Skyr, latest first) and „Zuletzt gesucht“; „Suche ein Lebensmittel oder scanne einen Strichcode.“ only shows when all three lists are empty.
+- At most 20 items in the meal's own section and 10 under „andere Mahlzeiten“, most recent first.
+**Automated:** `nutrition_tracker/tests/test_api.py::test_recent_per_slot_with_last_amount`, `nutrition_tracker/tests/test_api.py::test_recent_lists_the_other_meals_below_the_slots_own`, `nutrition_tracker/tests/test_api.py::test_recent_others_are_at_most_ten_after_leaving_out_the_slots_own`, `nutrition_tracker/tests/test_ui.py::test_recipe_from_the_add_dialog_and_again_from_recent`, `nutrition_tracker/tests/test_ui.py::test_recently_entered_at_other_meals_in_the_add_dialog`, `nutrition_tracker/tests/test_ui.py::test_plus_on_an_item_of_another_meal_enters_it_in_the_dialogs_meal`
 
 ### NT-ADD-010 — „Zuletzt gesucht“ keeps the last ten
 **Priority:** P3   **Type:** Functional
@@ -357,7 +360,22 @@
 - Menge has a decimal keyboard and its text is selected; Enter/„done“ saves (same as **Eintragen**); sticky action buttons stay visible above the keyboard.
 **Automated:** partial: `nutrition_tracker/tests/test_frontend.py::test_inputs_that_act_on_enter_label_the_key`
 
-### NT-ADD-031 — Picking an Open Food Facts result on a slow connection (feature 0006)
+### NT-ADD-031 — „andere Mahlzeiten“ on a phone, with recipes and the Essensplaner
+**Priority:** P2   **Type:** Functional
+**Preconditions:** Phone (390 px) in the HA Companion app. Anna has entered at least 20 different items at Frühstück and more than 10 at Mittag and Abend, among them an own recipe and an Essensplaner recipe (via „Gegessen?“) at Mittag.
+**Steps:**
+1. Open the dialog for Frühstück with empty search and scroll through it.
+2. Tap **+** next to the own recipe, then next to the Essensplaner recipe under „andere Mahlzeiten“.
+3. Stop the Essensplaner add-on; open the dialog for Frühstück again and tap **+** next to the Essensplaner recipe.
+4. **Rezepte** → **Rezept hinzufügen** → **Zutat suchen** with empty search.
+**Expected:**
+- Up to 20 rows in „Kürzlich eingetragen · Frühstück“, then up to 10 under „Kürzlich eingetragen · andere Mahlzeiten“; thumbnails load, the list scrolls smoothly, the meal's own section is first without scrolling.
+- Both recipes are entered at Frühstück with their last amount (portions); toasts „<Name> eingetragen“.
+- With the Essensplaner stopped the Essensplaner recipe still shows (from the entry's copy); **+** behaves as it does today for the meal's own section (no new error text, nothing lost).
+- In the recipe editor: one heading „Kürzlich eingetragen“ with the products of all meals, no recipes, no **+**; tapping one adds it as an ingredient.
+**Automated:** partial: `nutrition_tracker/tests/test_recipes.py::test_recent_others_list_recipes_with_their_last_amount`, `nutrition_tracker/tests/test_planner.py::test_an_essensplaner_recipe_of_another_meal_is_in_the_others`, `nutrition_tracker/tests/test_ui.py::test_recently_entered_products_when_picking_an_ingredient`
+
+### NT-ADD-032 — Picking an Open Food Facts result on a slow connection (feature 0006)
 **Priority:** P2   **Type:** UX
 **Preconditions:** Real HA install with internet; phone on a weak mobile connection; a product not on the phone yet.
 **Steps:**

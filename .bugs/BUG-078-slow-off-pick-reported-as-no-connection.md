@@ -1,4 +1,4 @@
-# BUG-073 — A slow Open Food Facts pick or product save is reported as „Keine Verbindung zu Home Assistant“
+# BUG-078 — A slow Open Food Facts pick or product save is reported as „Keine Verbindung zu Home Assistant“
 
 - **Add-on:** both (Ernährungstagebuch; the Essensplaner when its products live in the tracker)
 - **Severity:** low

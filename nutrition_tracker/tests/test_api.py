@@ -410,6 +410,146 @@ def test_entry_id_must_look_like_an_id(client):
     assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: Eintrag"
 
 
+# --- Changing the slot times moves the entries that followed them (feature 0005) ---------------------
+
+def slot_times(client, noon, evening, **body):
+    """PUT api/profile with these slot times; the answer must be 200."""
+    r = client.put("/api/profile", json={"noon_from": noon, "evening_from": evening, **body})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def slots_by_id(client, start="2026-12-01", end="2026-12-31"):
+    return {e["id"]: e["slot"] for e in client.get(f"/api/entries?from={start}&to={end}").json()}
+
+
+def test_changing_the_slot_times_moves_an_entry_that_followed_them(client):
+    """AC-1: 15:00 was Abend under 11:00 / 15:00; with Abend ab 17:00 it is Mittag, in the diary and its sums."""
+    e = enter(client, name="Kuchen", kcal=420, time="15:00")
+    assert e["slot"] == "evening"
+    p = slot_times(client, "11:00", "17:00")
+    assert p["moved"] == [{"id": e["id"], "day": DAY, "from": "evening", "to": "noon"}]
+    assert (p["noon_from"], p["evening_from"]) == ("11:00", "17:00")
+    d = client.get("/api/diary", params={"day": DAY}).json()
+    assert [x["slot"] for x in d["entries"]] == ["noon"]
+    assert d["slots"]["noon"]["kcal"] == 420 and d["slots"]["evening"]["kcal"] == 0
+    assert client.get("/api/profile").json()["evening_from"] == "17:00"
+    assert "moved" not in client.get("/api/profile").json()  # GET api/profile stays as it is
+
+
+def test_changing_the_slot_times_moves_entries_of_every_day_and_in_both_directions(client):
+    """AC-1 (decision at Gate A: all of the person's days): earlier borders move entries into the later meal,
+    later borders into the earlier one; an entry exactly on a new border belongs to the meal that starts there."""
+    old = enter(client, name="Brötchen", kcal=250, time="10:30", day="2026-12-01")  # Frühstück
+    lunch = enter(client, name="Suppe", kcal=300, time="14:00", day="2026-12-10")  # Mittag
+    tea = enter(client, name="Kuchen", kcal=420, time="15:00", day="2026-12-21")  # Abend
+    late = enter(client, name="Brot", kcal=200, time="19:00", day="2026-12-24")  # Abend, stays Abend
+    p = slot_times(client, "10:30", "14:00")
+    assert sorted(p["moved"], key=lambda m: m["day"]) == [
+        {"id": old["id"], "day": "2026-12-01", "from": "morning", "to": "noon"},
+        {"id": lunch["id"], "day": "2026-12-10", "from": "noon", "to": "evening"},
+    ]
+    assert slots_by_id(client) == {old["id"]: "noon", lunch["id"]: "evening", tea["id"]: "evening", late["id"]: "evening"}
+    p = slot_times(client, "12:00", "17:00")
+    assert sorted((m["id"], m["from"], m["to"]) for m in p["moved"]) == sorted([
+        (old["id"], "noon", "morning"), (lunch["id"], "evening", "noon"), (tea["id"], "evening", "noon")])
+    assert slots_by_id(client) == {old["id"]: "morning", lunch["id"]: "noon", tea["id"]: "noon", late["id"]: "evening"}
+
+
+def test_an_entry_whose_meal_was_chosen_apart_from_its_time_keeps_it(client, make_product):
+    """AC-2: a meal that already differed from the time under the old times counts as chosen by hand and never
+    moves: picked in the form or with a meal's „+“ (10:30 and 16:00 as Mittag) or moved with „Verschieben“."""
+    early = enter(client, name="Apfel", kcal=80, time="10:30", slot="noon")
+    tea = enter(client, name="Kuchen", kcal=420, time="16:00", slot="noon")
+    p = make_product()
+    moved = enter(client, p["id"], time="08:00")
+    client.post("/api/entries/bulk", json={"action": "move", "ids": [moved["id"]], "slot": "evening", "day": DAY})
+    kept = {early["id"]: "noon", tea["id"]: "noon", moved["id"]: "evening"}
+    # Times under which none of them agrees with its time (one that comes to agree follows the rule from then on).
+    for noon, evening in (("11:00", "16:00"), ("12:00", "14:00"), ("10:45", "15:30"), ("07:00", "09:00"), ("11:00", "15:00")):
+        r = slot_times(client, noon, evening)
+        assert r["moved"] == [], (noon, evening)
+        assert slots_by_id(client) == kept, (noon, evening)
+
+
+def test_an_entry_that_matched_the_old_times_by_chance_moves(client):
+    """AC-2, open question 2 as decided: an entry whose chosen meal happened to match its time follows the rule."""
+    e = enter(client, name="Salat", kcal=150, time="12:00", slot="noon")  # chosen, but 12:00 is Mittag anyway
+    p = slot_times(client, "13:00", "17:00")
+    assert p["moved"] == [{"id": e["id"], "day": DAY, "from": "noon", "to": "morning"}]
+    assert slots_by_id(client) == {e["id"]: "morning"}
+
+
+def test_changing_the_slot_times_moves_only_the_persons_entries_not_deleted_ones(client, ben):
+    """AC-3: Ben's 15:00 (Abend under his own times) stays when Anna changes hers; a deleted entry of Anna's is
+    not changed, not in moved, and comes back with its old meal when it is restored."""
+    mine = enter(client, name="Kuchen", kcal=420, time="15:00")
+    gone = enter(client, name="Chips", kcal=500, time="15:30")
+    client.delete(f"/api/entries/{gone['id']}")
+    his = enter(ben, name="Kuchen", kcal=420, time="15:00")
+    assert his["slot"] == "evening"
+    p = slot_times(client, "11:00", "17:00")
+    assert [m["id"] for m in p["moved"]] == [mine["id"]]
+    assert slots_by_id(ben) == {his["id"]: "evening"}
+    assert (ben.get("/api/profile").json()["noon_from"], ben.get("/api/profile").json()["evening_from"]) == ("11:00", "15:00")
+    assert db.q("SELECT slot, deleted FROM entries WHERE id=?", gone["id"]) == [{"slot": "evening", "deleted": 1}]
+    assert client.post("/api/entries/bulk", json={"action": "restore", "ids": [gone["id"]]}).json()["changed"] == 1
+    assert slots_by_id(client)[gone["id"]] == "evening"  # restored later: keeps its slot (now chosen by hand)
+
+
+def test_saving_the_profile_without_new_slot_times_moves_nothing(client):
+    """AC-4: goals or body data changed with the same times: no entry changes, moved is empty. That includes
+    the first save of a profile with the default times 11:00 / 15:00."""
+    a = enter(client, name="Kuchen", kcal=420, time="15:00")
+    b = enter(client, name="Apfel", kcal=80, time="10:30", slot="noon")
+    before = client.get(f"/api/entries?from={DAY}&to={DAY}").json()
+    p = slot_times(client, "11:00", "15:00", goals={"kcal": 1800})
+    assert p["moved"] == [] and p["goals"]["kcal"] == 1800
+    slot_times(client, "12:00", "17:00")
+    assert slots_by_id(client) == {a["id"]: "noon", b["id"]: "noon"}
+    stamps = {e["id"]: e["updated"] for e in client.get(f"/api/entries?from={DAY}&to={DAY}").json()}
+    p = slot_times(client, "12:00", "17:00", height_cm=170, start_weight=70)
+    assert p["moved"] == [] and p["height_cm"] == 170
+    after = client.get(f"/api/entries?from={DAY}&to={DAY}").json()
+    assert {e["id"]: e["updated"] for e in after} == stamps
+    assert {e["id"] for e in before} == {e["id"] for e in after}
+
+
+def test_slot_times_in_the_wrong_order_are_refused_and_move_nothing(client):
+    """AC-1 error case: the 400 check stays, and a refused save changes no entry."""
+    e = enter(client, name="Kuchen", kcal=420, time="15:00")
+    r = client.put("/api/profile", json={"noon_from": "17:00", "evening_from": "16:00"})
+    assert r.status_code == 400 and r.json()["detail"] == "Abend muss später beginnen als Mittag."
+    assert slots_by_id(client) == {e["id"]: "evening"}
+    assert slot_times(client, "11:00", "17:00")["moved"] == [{"id": e["id"], "day": DAY, "from": "evening", "to": "noon"}]
+
+
+def test_a_reslotted_entry_keeps_its_updated_stamp(client, make_product):
+    """AC-5: re-slotting doesn't change updated, so a change made offline on another phone from the state before
+    (base) is accepted, not refused with 409."""
+    p = make_product()
+    e = enter(client, p["id"], amount=50, time="15:00")
+    slot_times(client, "11:00", "17:00")
+    [now] = client.get(f"/api/entries?from={DAY}&to={DAY}").json()
+    assert (now["slot"], now["updated"]) == ("noon", e["updated"])
+    r = client.put(f"/api/entries/{e['id']}", json={"day": DAY, "time": "15:00", "product_id": p["id"], "amount": 80,
+                                                    "base": e["updated"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["grams"] == 80
+
+
+def test_saving_the_same_slot_times_again_after_an_undo_moves_nothing(client):
+    """AC-7 on the server: the undo is the bulk move back to the old meal; the entry then counts as chosen by hand,
+    and saving the same times again leaves it there."""
+    e = enter(client, name="Kuchen", kcal=420, time="15:00")
+    [m] = slot_times(client, "11:00", "17:00")["moved"]
+    r = client.post("/api/entries/bulk", json={"action": "move", "ids": [m["id"]], "slot": m["from"]})
+    assert r.status_code == 200 and r.json()["changed"] == 1
+    assert client.get("/api/profile").json()["evening_from"] == "17:00"  # the new times stay
+    assert slot_times(client, "11:00", "17:00")["moved"] == []
+    assert slots_by_id(client) == {e["id"]: "evening"}
+
+
 # --- Favourites and recent items ----------------------------------------------------------------
 
 def test_favorites_are_per_person(client, ben, make_product):
@@ -433,6 +573,68 @@ def test_recent_per_slot_with_last_amount(client, make_product):
     assert [(p["name"], p["last_amount"]) for p in morning] == [("Haferflocken", 70)]
     noon = client.get("/api/recent", params={"slot": "noon"}).json()["entered"]
     assert [(p["name"], p["last_amount"], p["last_unit"], p["last_portion"]) for p in noon] == [("Brot", 2, "portion", "Scheibe")]
+
+
+def test_recent_lists_the_other_meals_below_the_slots_own(client, make_product):
+    """Feature 0004 AC-1: "others" holds what was entered in the other two slots, latest first, with the amount of
+    its latest entry outside the slot; "entered" and "searched" stay as they were."""
+    oats = make_product(portions=[{"name": "Esslöffel", "grams": 10}])
+    bread = make_product("Brot", portions=[{"name": "Scheibe", "grams": 40}])
+    skyr = make_product("Skyr", kcal=63)
+    enter(client, oats["id"], amount=50, time="07:00", day="2026-12-19", slot="morning")
+    enter(client, oats["id"], amount=3, unit="portion", portion="Esslöffel", time="07:00", day="2026-12-20", slot="morning")
+    enter(client, bread["id"], amount=2, unit="portion", portion="Scheibe", time="12:00", day="2026-12-20", slot="noon")
+    enter(client, skyr["id"], amount=150, time="19:00", slot="evening")
+    client.post("/api/searched", json={"product_id": skyr["id"]})
+    got = client.get("/api/recent", params={"slot": "evening"}).json()
+    assert set(got) == {"entered", "others", "searched"}
+    assert [(p["name"], p["last_amount"]) for p in got["entered"]] == [("Skyr", 150)]
+    assert [(p["name"], p["last_amount"], p["last_unit"], p["last_portion"]) for p in got["others"]] == [
+        ("Brot", 2, "portion", "Scheibe"), ("Haferflocken", 3, "portion", "Esslöffel")]
+    assert got["others"][0]["id"] == bread["id"] and got["others"][0]["kcal"] == 370
+    assert [p["name"] for p in got["searched"]] == ["Skyr"]
+    # from the morning the evening's Skyr and the noon's Brot are the others; Haferflocken is the slot's own
+    morning = client.get("/api/recent", params={"slot": "morning"}).json()
+    assert [p["name"] for p in morning["entered"]] == ["Haferflocken"]
+    assert [p["name"] for p in morning["others"]] == ["Skyr", "Brot"]
+
+
+def test_recent_others_leave_out_the_slots_own_and_deleted_entries(client, make_product):
+    """Feature 0004 AC-1: an item already in "entered" is not listed twice, though it was eaten later in another
+    slot; a deleted entry doesn't count."""
+    oats, bread = make_product(), make_product("Brot")
+    enter(client, oats["id"], amount=40, time="19:00", day="2026-12-20", slot="evening")
+    enter(client, oats["id"], amount=60, time="07:00", slot="morning")
+    gone = enter(client, bread["id"], amount=80, time="12:00", slot="noon")
+    client.delete(f"/api/entries/{gone['id']}")
+    got = client.get("/api/recent", params={"slot": "evening"}).json()
+    assert [(p["name"], p["last_amount"]) for p in got["entered"]] == [("Haferflocken", 40)]
+    assert got["others"] == []
+
+
+def test_recent_others_are_at_most_ten_after_leaving_out_the_slots_own(client, make_product):
+    """Feature 0004 AC-1: up to 10 rows, even when the latest entries of other slots are all in "entered"."""
+    both = [make_product(f"Beides {n}")["id"] for n in range(5)]
+    noon = [make_product(f"Mittag {n}")["id"] for n in range(12)]
+    for n, pid in enumerate(noon):
+        enter(client, pid, time=f"12:{n:02d}", slot="noon")
+    for n, pid in enumerate(both):
+        enter(client, pid, time="19:00", day="2026-12-20", slot="evening")
+        enter(client, pid, time=f"13:{n:02d}", slot="noon")  # later than all the others
+    got = client.get("/api/recent", params={"slot": "evening"}).json()
+    assert sorted(p["id"] for p in got["entered"]) == sorted(both)
+    assert [p["id"] for p in got["others"]] == noon[::-1][:10]
+
+
+def test_recent_others_are_private_and_without_quick_entries(client, ben, make_product):
+    """Feature 0004 AC-2: another person's entries never show, nor quick entries (no product or recipe)."""
+    oats, bread = make_product(), make_product("Brot")
+    enter(ben, oats["id"], amount=50, time="07:00", slot="morning")
+    enter(client, name="Kuchen beim Bäcker", kcal=420, time="12:00", slot="noon")
+    enter(client, bread["id"], amount=80, time="12:00", slot="noon")
+    assert [p["name"] for p in client.get("/api/recent", params={"slot": "evening"}).json()["others"]] == ["Brot"]
+    assert [p["name"] for p in ben.get("/api/recent", params={"slot": "evening"}).json()["others"]] == ["Haferflocken"]
+    assert ben.get("/api/recent", params={"slot": "morning"}).json()["others"] == []
 
 
 def test_last_searched_keeps_the_latest_ten(client, make_product):

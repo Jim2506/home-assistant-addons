@@ -18,7 +18,7 @@
 ## Tests changed after QA
 
 - `nutrition_tracker/tests/test_ui.py::test_a_barcode_being_looked_up_shows_the_spinner`: the last line expected „Vollmilch“ in the dialog's text. After the lookup the product form shows the name as the value of `#pn`, which `to_contain_text` doesn't see. It now expects `#pn` to have the value „Vollmilch“. The AC-9 check of the test is unchanged.
-- `meal_planner/tests/test_ui.py::test_finding_times_and_nutrition_shows_the_spinner`: the last line expected the error toast „Kaputt“. That toast is lost by an older bug: `openDialog()` replaces the sheet's contents, and with them the toast that `toast()` had moved into the sheet. This is filed as [BUG-074](../../.bugs/BUG-074-toast-lost-when-sheet-redrawn.md) and not fixed here. The test now checks that the recipe is drawn again with „Zeiten und Nährwerte ermitteln“ and no spinner. The AC-9 check is unchanged.
+- `meal_planner/tests/test_ui.py::test_finding_times_and_nutrition_shows_the_spinner`: the last line expected the error toast „Kaputt“. That toast is lost by an older bug: `openDialog()` replaces the sheet's contents, and with them the toast that `toast()` had moved into the sheet. This is filed as [BUG-079](../../.bugs/BUG-079-toast-lost-when-sheet-redrawn.md) and not fixed here. The test now checks that the recipe is drawn again with „Zeiten und Nährwerte ermitteln“ and no spinner. The AC-9 check is unchanged.
 
 Neither line reached the code in the QA run, because both tests failed earlier, at their AC-9 check.
 
@@ -30,3 +30,13 @@ Neither line reached the code in the QA run, because both tests failed earlier, 
   - `ruff check .` and `tools/sync_shared.py --check`;
   - tracker: `pytest` 445, `-m ui` 115;
   - Essensplaner: `pytest` 896 (1 skipped), `-m ui` 133.
+
+## Merge of main (2026-12-28)
+
+`main` moved on while this was built: features 0004 and 0005 and a fix release came in. Merged into the branch with these renumberings:
+- versions: Essensplaner 0.43.1 → **0.43.2**, Ernährungstagebuch 0.16.1 → **0.18.1**;
+- decision 0095 → **0097**;
+- BUG-073 → **BUG-078**, BUG-074 → **BUG-079**;
+- manual case NT-ADD-031 → **NT-ADD-032**.
+
+The changelog conflicts were resolved by keeping main's sections and putting this feature's bullets in the new top sections.

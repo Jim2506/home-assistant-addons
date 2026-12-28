@@ -25,12 +25,12 @@ Feature 0006 adds a busy indicator. This one is about making the wait itself sho
 
 **Who gains:** anyone adding Open Food Facts products, most of all on a slow connection or when Open Food Facts is slow.
 
-**Related:** 0006 (busy indicator), [BUG-073](../../.bugs/BUG-073-slow-off-pick-reported-as-no-connection.md) (a pick slower than the app's 20 s is reported as „Keine Verbindung“), 0079 (Open Food Facts search), 0044 (pictures only from Open Food Facts hosts), 0085 (`write_picture`), the Open Food Facts rate limits (BUG-027, `products.Busy`).
+**Related:** 0006 (busy indicator), [BUG-078](../../.bugs/BUG-078-slow-off-pick-reported-as-no-connection.md) (a pick slower than the app's 20 s is reported as „Keine Verbindung“), 0079 (Open Food Facts search), 0044 (pictures only from Open Food Facts hosts), 0085 (`write_picture`), the Open Food Facts rate limits (BUG-027, `products.Busy`).
 
 Open points for the analysis:
 - Save from the search result's data (kept on the server for a short time, or sent back by the app and checked again), or keep the second lookup?
 - Load the picture after the answer (in the background, with the product saved without a picture first), and how the picture then reaches the phone and its offline copy (0041)?
-- Does this also fix BUG-073, or is that fixed on its own first?
+- Does this also fix BUG-078, or is that fixed on its own first?
 
 ## Decisions by the user
 

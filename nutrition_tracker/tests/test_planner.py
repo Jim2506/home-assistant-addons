@@ -311,6 +311,18 @@ def test_an_essensplaner_recipe_is_in_kuerzlich_eingetragen(client, planner):
     assert planner.calls == []
 
 
+def test_an_essensplaner_recipe_of_another_meal_is_in_the_others(client, planner):
+    """Feature 0004 AC-1: eaten at Abend, it shows at Frühstück under the other meals, from the entry's copy."""
+    eaten(day="2026-12-01", portions=2)
+    planner.calls.clear()
+    got = client.get("/api/recent?slot=morning").json()
+    assert got["entered"] == []
+    [r] = got["others"]
+    assert (r["planner"], r["id"], r["name"], r["image"], r["per_portion"]["kcal"], r["last_amount"], r["last_unit"]) == \
+        (True, 7, "Lasagne", "planner/thumbs/7.jpg", 650, 2, "portion")
+    assert planner.calls == []
+
+
 def test_a_restored_diary_finds_its_plan_entries_again(client, planner, monkeypatch):
     """Decision 0075: by the plan entry's id, day and recipe on the same installation; after a move by day and
     name; and not when the Essensplaner can't be asked."""

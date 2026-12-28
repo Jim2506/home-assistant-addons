@@ -160,15 +160,22 @@ async function showResults() {
     return;
   }
   if (!words) {
-    const { entered, searched } = await cached('recent?slot=' + ctx.slot);
+    // others: what was entered at the other meals (decision 0095); a copy saved by an older version has none.
+    const { entered, others = [], searched } = await cached('recent?slot=' + ctx.slot);
     if (stale()) return;
-    const again = ctx.pick ? [] : entered;
+    const againRow = (p) => itemRow(p, { extra: amountText({ amount: p.last_amount, unit: p.last_unit, portion: p.last_portion }),
+      again: 'Noch einmal eintragen' });
+    // Picking an ingredient: the products of both lists in one, without "+"; tapping one returns it.
+    const picked = ctx.pick ? [...entered, ...others].filter((p) => !p.recipe && !p.planner) : [];
+    const own = ctx.pick ? [] : entered;
+    const rest = ctx.pick ? [] : others;
     box.innerHTML = String(html`
-      ${again.length ? html`<h4>Kürzlich eingetragen · ${slotName(ctx.slot)}</h4><div class="list">${again.map((p) => itemRow(p, {
-        extra: amountText({ amount: p.last_amount, unit: p.last_unit, portion: p.last_portion }),
-        again: 'Noch einmal eintragen' }))}</div>` : ''}
+      ${picked.length ? html`<h4>Kürzlich eingetragen</h4><div class="list">${picked.map((p) => itemRow(p))}</div>` : ''}
+      ${own.length ? html`<h4>Kürzlich eingetragen · ${slotName(ctx.slot)}</h4><div class="list">${own.map(againRow)}</div>` : ''}
+      ${rest.length ? html`<h4>Kürzlich eingetragen · andere Mahlzeiten</h4><div class="list">${rest.map(againRow)}</div>` : ''}
       ${searched.length ? html`<h4>Zuletzt gesucht</h4><div class="list">${searched.map((p) => itemRow(p))}</div>` : ''}
-      ${!again.length && !searched.length ? html`<p class="empty">Suche ein Lebensmittel oder scanne einen Strichcode.</p>` : ''}`);
+      ${!picked.length && !own.length && !rest.length && !searched.length
+        ? html`<p class="empty">Suche ein Lebensmittel oder scanne einen Strichcode.</p>` : ''}`);
     return;
   }
   const [own, recipes, planner] = await Promise.all([searchProducts(words), ctx.pick ? [] : recipesMatching(words),

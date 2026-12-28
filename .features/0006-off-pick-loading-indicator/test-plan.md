@@ -49,7 +49,7 @@ None.
 
 - The look on a real phone in light, dark and a custom theme, the spinner at full brightness, no width jump, reduce motion: [.tests/cross-cutting/07-shared-ui-and-accessibility.md](../../.tests/cross-cutting/07-shared-ui-and-accessibility.md) X-UI-023.
 - The screen reader announcing „Lädt …“ (TalkBack/VoiceOver): X-UI-023.
-- A real slow or unreachable Open Food Facts in HA: [.tests/ernaehrungstagebuch/04-adding-food.md](../../.tests/ernaehrungstagebuch/04-adding-food.md) NT-ADD-031.
+- A real slow or unreachable Open Food Facts in HA: [.tests/ernaehrungstagebuch/04-adding-food.md](../../.tests/ernaehrungstagebuch/04-adding-food.md) NT-ADD-032.
 
 ## Expected failures before the implementation
 

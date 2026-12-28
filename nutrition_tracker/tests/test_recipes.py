@@ -264,6 +264,41 @@ def test_recent_leaves_out_recipes_no_longer_visible(client, ben, shake):
     assert ben.get("/api/recent?slot=morning").json()["entered"] == []
 
 
+def test_recent_others_list_recipes_with_their_last_amount(client, make_product, shake):
+    """Feature 0004 AC-1: an own recipe entered at another meal is in "others" with recipe=true."""
+    oats = make_product()
+    client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "07:00", "product_id": oats["id"], "amount": 50})
+    enter_recipe(client, shake["id"], amount=1.5)
+    got = client.get("/api/recent?slot=noon").json()
+    assert got["entered"] == []
+    assert [(x["name"], x.get("recipe", False), x["last_amount"], x["last_unit"]) for x in got["others"]] == [
+        ("Milch mit Proteinpulver", True, 1.5, "portion"), ("Haferflocken", False, 50, "g")]
+
+
+def test_recent_others_leave_out_recipes_no_longer_visible(client, ben, shake):
+    """Feature 0004 AC-2: as test_recent_leaves_out_recipes_no_longer_visible, for the other meals."""
+    ben.get("/api/profile")
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={"all": True})
+    enter_recipe(ben, shake["id"])
+    assert [x["name"] for x in ben.get("/api/recent?slot=evening").json()["others"]] == ["Milch mit Proteinpulver"]
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={})
+    assert ben.get("/api/recent?slot=evening").json()["others"] == []
+
+
+def test_recent_others_stay_full_when_a_recipe_among_them_is_no_longer_visible(client, ben, shake, make_product):
+    """Feature 0004: a recipe left out of the other meals (no longer shared) makes room for the next item, so
+    the section still holds ten."""
+    ben.get("/api/profile")
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={"all": True})
+    for i in range(10):
+        p = make_product(f"Produkt {i}")
+        ben.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": f"07:{i:02}", "product_id": p["id"], "amount": 100})
+    enter_recipe(ben, shake["id"], time="07:30")  # the latest of the other meals
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={})
+    others = ben.get("/api/recent?slot=evening").json()["others"]
+    assert [x["name"] for x in others] == [f"Produkt {i}" for i in range(9, -1, -1)]
+
+
 def test_bulk_copy_keeps_the_recipe(client, shake):
     e = enter_recipe(client, shake["id"])
     copy = client.post("/api/entries/bulk", json={"action": "copy", "ids": [e["id"]], "new_ids": [new_id()], "day": "2026-12-22"}).json()

@@ -19,7 +19,7 @@ Status: `proposed` (written by the `addon-review` or `feedback` skill: only `req
 | [0001](0001-year-in-review/) | Year in review | parked | both | |
 | [0002](0002-fill-week-by-portions/) | „Woche füllen“ plans by portions, not one recipe per day | done | Essensplaner | [0093](../.docs/decisions/0093-fill-week-leftover-days.md) |
 | [0003](0003-swipe-to-delete-entry/) | Swipe left on a diary entry to delete it | done | Ernährungstagebuch | [0094](../.docs/decisions/0094-swipe-to-delete-diary-entry.md) |
-| [0004](0004-recently-entered-all-meals/) | „Eintragen“ shows what was entered recently in any meal | proposed | Ernährungstagebuch | |
-| [0005](0005-reslot-entries-on-slot-times/) | Changing „Mittag ab“ / „Abend ab“ moves the existing entries | proposed | Ernährungstagebuch | |
+| [0004](0004-recently-entered-all-meals/) | „Eintragen“ shows what was entered recently in any meal | done | Ernährungstagebuch | [0095](../.docs/decisions/0095-recent-from-other-meals.md) |
+| [0005](0005-reslot-entries-on-slot-times/) | Changing „Mittag ab“ / „Abend ab“ moves the existing entries | done | Ernährungstagebuch | [0096](../.docs/decisions/0096-slot-times-move-entries.md) |
 | [0006](0006-off-pick-loading-indicator/) | A visible „lädt“ state while an Open Food Facts product is added (and other slow actions) | verifying | both (shared UI) | |
 | [0007](0007-faster-off-pick/) | A faster Open Food Facts pick | proposed | both | |

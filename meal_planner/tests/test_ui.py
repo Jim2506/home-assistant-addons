@@ -3016,7 +3016,7 @@ def test_finding_times_and_nutrition_shows_the_spinner(open_page, client, claude
     request = arrived(pg, held)
     assert waiting_look(pg, "Wird ermittelt …") == {"spinner": 1, "clock": False}
     request.fulfill(status=500, json={"detail": "Kaputt"})
-    # the recipe is drawn again, without the spinner (the error toast is lost on that redraw: BUG-074)
+    # the recipe is drawn again, without the spinner (the error toast is lost on that redraw: BUG-079)
     expect(pg.locator("dialog").get_by_role("button", name="Zeiten und Nährwerte ermitteln")).to_be_visible()
     expect(pg.locator("dialog .spinner")).to_have_count(0)
 

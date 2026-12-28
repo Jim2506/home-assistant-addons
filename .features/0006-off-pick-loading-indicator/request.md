@@ -6,7 +6,7 @@
 - **Branch:** feature/0006-off-pick-loading-indicator
 - **Base commit:** `f18aeff`
 - **QA commit:** `f0ba603`
-- **Decision record:** [0095](../../.docs/decisions/0095-busy-state-on-slow-actions.md)
+- **Decision record:** [0097](../../.docs/decisions/0097-busy-state-on-slow-actions.md)
 
 ## Request
 
@@ -57,7 +57,7 @@ The analysis decides whether the indicator covers all of these in one go, e.g. i
 
 - 2026-12-28: approved. All slow places get the busy state, through the shared `once()`.
 - 2026-12-28: the existing waiting texts use the same spinner instead of the clock icon (AC-9); the clock stays only for queued, not-yet-sent things.
-- 2026-12-28: patch release for both (Essensplaner 0.43.1, Ernährungstagebuch 0.16.1).
+- 2026-12-28: patch release for both (planned as 0.43.1 / 0.16.1; released as Essensplaner 0.43.2, Ernährungstagebuch 0.18.1, since main had taken those versions).
 - 2026-12-28: speeding up the Open Food Facts pick itself is filed as a separate proposed feature (0007), not part of this one.
 
 ## Log
@@ -65,8 +65,9 @@ The analysis decides whether the indicator covers all of these in one go, e.g. i
 - 2026-12-28: proposed from user feedback.
 - 2026-12-28: the other slow actions without an indicator added, from the user's follow-up question.
 - 2026-12-28: analysis started on branch feature/0006-off-pick-loading-indicator (worktree ../home-assistant-addon-meal-0006), base `f18aeff` (Essensplaner 0.43.0, Ernährungstagebuch 0.16.0).
-- 2026-12-28: analysed (analysis.md); BUG-073 filed from the analysis.
+- 2026-12-28: analysed (analysis.md); BUG-078 filed from the analysis.
 - 2026-12-28: approved with AC-9 added (spinner for the existing waiting texts).
 - 2026-12-28: tests written (QA commit `f0ba603`): 26 cases, all failing for the planned reasons, the rest of both suites green.
 - 2026-12-28: tests approved; implementing.
-- 2026-12-28: implemented (`e9eba37`), BUG-074 filed; verifying.
+- 2026-12-28: implemented (`e9eba37`), BUG-079 filed; verifying.
+- 2026-12-28: main merged into the branch; renumbered (0.43.2 / 0.18.1, decision 0097, BUG-078/079, NT-ADD-032).

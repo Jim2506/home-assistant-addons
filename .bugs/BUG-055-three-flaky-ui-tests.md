@@ -2,7 +2,7 @@
 
 - **Add-on:** both (tests)
 - **Severity:** low
-- **Status:** open (failures seen; causes not analysed)
+- **Status:** fixed in both Essensplaner 0.43.1 / Ernährungstagebuch 0.16.1 (/bugfix, 2026-12-28: three tests fixed, two of them real app races; the two not reproduced are split into BUG-072)
 - **Found:** 2026-12-23, during `/bugfix` (listed under "Also" in BUG-052, whose fix covers only the tidy test)
 - **Test cases:** MP-SHOP-023, X-UI-011; NT-PROD-002, NT-OFF-025; NT-OFF (parked barcodes)
 

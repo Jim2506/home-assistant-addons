@@ -1,4 +1,4 @@
-# 0095: Slow actions show that they are working
+# 0097: Slow actions show that they are working
 
 - **Status:** accepted
 - **Date:** 2026-12-28
@@ -27,6 +27,6 @@ User feedback: after tapping an Open Food Facts result in „Eintragen“, the a
 
 ## Consequences
 
-- Essensplaner 0.43.1 and Ernährungstagebuch 0.16.1, patch releases (user decision). The shared files `ui.js`, `base.css` and `product-form.js` changed.
+- Essensplaner 0.43.2 and Ernährungstagebuch 0.18.1, patch releases (user decision). The shared files `ui.js`, `base.css` and `product-form.js` changed.
 - Every present and future `once()` action gets the busy state without code of its own. Code that disables a button by hand for a request should use `once()` instead.
-- The look on a real phone, with the HA themes, a screen reader and reduced motion, is checked by hand: X-UI-023 and NT-ADD-031 in `.tests/`.
+- The look on a real phone, with the HA themes, a screen reader and reduced motion, is checked by hand: X-UI-023 and NT-ADD-032 in `.tests/`.
