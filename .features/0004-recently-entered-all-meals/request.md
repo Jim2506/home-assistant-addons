@@ -1,10 +1,10 @@
 # 0004: „Eintragen“ shows what was entered recently in any meal, not only recent searches
 
-- **Status:** proposed
+- **Status:** analysed
 - **Kind:** improvement
 - **Requested:** 2026-12-28
-- **Branch:** (not yet)
-- **Base commit:** (not yet)
+- **Branch:** `feature/0004-recently-entered-all-meals`
+- **Base commit:** `e8f1e54`
 - **QA commit:** (not yet)
 - **Decision record:** (not yet)
 
@@ -29,3 +29,5 @@ German original: „eintragen nicht nur zuletzt gesucht, sondern auch zuletzt ei
 ## Log
 
 - 2026-12-28: proposed from user feedback.
+- 2026-12-28: analysis started on branch `feature/0004-recently-entered-all-meals` from `main` at `e8f1e54`.
+- 2026-12-28: analysed (feature-analyst): go, two sections, 6 acceptance criteria.
