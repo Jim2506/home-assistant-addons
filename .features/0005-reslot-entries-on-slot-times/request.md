@@ -1,6 +1,6 @@
 # 0005: Changing „Mittag ab“ / „Abend ab“ moves the existing entries to the matching meal
 
-- **Status:** analysed
+- **Status:** approved
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** `feature/0005-reslot-entries-on-slot-times` (worktree `../home-assistant-addon-meal-0005`)
@@ -31,9 +31,15 @@ Clarified by the user the same day:
 ## Decisions by the user
 
 - 2026-12-28: existing entries should follow a change of the slot times ("It should be updated vice versa"); the details are open.
+- 2026-12-28 (Gate A, approved as analysed):
+  - Which entries move: all of the person's days, with „Rückgängig“ in the snackbar.
+  - A hand-chosen meal is kept without a new column: an entry whose meal already differed from its time under the old times counts as hand-chosen and never moves.
+  - No question before saving: undo after (snackbar „Profil gespeichert · N Einträge neu zugeordnet“).
+  - Offline: this phone sends its waiting changes before the profile is saved; changes waiting on another phone keep the meal they were made with.
 
 ## Log
 
 - 2026-12-28: proposed from user feedback.
 - 2026-12-28: branch created from `main` at `e8f1e54`; analysis started.
 - 2026-12-28: analysed (recommendation: go); BUG-073 filed from the analysis.
+- 2026-12-28: approved by the user with the proposed defaults.
