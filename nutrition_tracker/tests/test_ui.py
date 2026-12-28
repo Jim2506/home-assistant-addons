@@ -2665,7 +2665,7 @@ def test_a_barcode_being_looked_up_shows_the_spinner(page, monkeypatch):
     lookup = arrived(page, held)
     assert waiting_look(page, "40084060 wird gesucht …") == {"spinner": 1, "clock": False}
     lookup.fallback()
-    expect(page.locator("#dlg")).to_contain_text("Vollmilch")
+    expect(page.locator("#pn")).to_have_value("Vollmilch")  # the product form: the name is the input's value
 
 
 def test_a_barcode_photo_being_read_shows_the_spinner(page):

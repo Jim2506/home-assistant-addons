@@ -55,6 +55,7 @@ None.
 | [BUG-068](BUG-068-select-bar-one-line-test-flaky.md) | Ernährungstagebuch (tests) | UI test `test_select_bar_names_the_count_on_one_line` failed once in a full run |
 | [BUG-069](BUG-069-parked-barcodes-resolved-twice-at-once.md) | Ernährungstagebuch | Two syncs at once look up the same parked barcode twice |
 | [BUG-070](BUG-070-parallel-off-save-same-ean-500.md) | Ernährungstagebuch | Two saves of the same Open Food Facts product at once end in a server error |
+| [BUG-074](BUG-074-toast-lost-when-sheet-redrawn.md) | both (shared) | A toast shown while a sheet is open is lost when the sheet is drawn again |
 | [BUG-071](BUG-071-success-toast-covers-refusal.md) | Ernährungstagebuch | A quickly refused change in the Ernährungstagebuch is covered by a success toast |
 | [BUG-072](BUG-072-two-flaky-ui-tests-not-reproduced.md) | both (tests) | Two UI tests failed now and then, but couldn't be reproduced |
 | [BUG-069](BUG-069-fill-times-ui-test-flaky.md) | Essensplaner | The UI test of filling times and nutrition for all recipes failed once |

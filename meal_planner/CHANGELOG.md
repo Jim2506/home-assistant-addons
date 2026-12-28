@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.43.1
+
+- Slow actions now show that they are working: after a moment, the tapped button gets a small spinner in place of its icon, instead of only turning pale. This covers „Speichern“ of a recipe (which may sort new ingredients into categories first), „Speichern“ of a product (which may load its picture), „Importieren“ and „Aus Datei wiederherstellen“. A restore can no longer be started twice at once. Screen readers hear „Lädt …“.
+- What is in progress shows the same spinner instead of the clock: „Wird ermittelt …“, the import and bulk-run notices, „Claude räumt die Zutaten auf …“ and the barcode and photo messages. The clock now only marks what is not sent yet.
+
 ## 0.43.0
 
 - „Woche füllen“ now plans by portions when a household size is set: what the recipes yield beyond the household becomes a Reste-Tag in the next days („Reste vom …“, nothing to cook or buy), instead of a new recipe every day. A Reste-Tag can combine leftovers of several dishes; leftovers are planned at most 3 days after cooking. The sheet says what happens, and the toast names the Reste-Tage, e.g. „6 Gerichte eingeplant · 1 Reste-Tag“. „Rückgängig“ takes them back too. Without a household size the fill works as before.

@@ -177,16 +177,57 @@ export const on = (name, fn) => {
   actions[name] = fn;
 };
 
+// The spinner of something in progress, at the size of an icon and in the text's color (feature 0006).
+export const spinner = () => html`<span class="spinner small" aria-hidden="true"></span>`;
+
 // Runs fn with the button disabled: a second tap while the first one's request runs does nothing, so a
-// slow answer can't plan, copy or record something twice (review 2026-12-22 FE-4).
-export async function once(el, fn) {
+// slow answer can't plan, copy or record something twice (review 2026-12-22 FE-4). One that takes longer
+// than a page may (LOADING_MS) shows that it works (feature 0006): busy (el, or the element the person
+// sees, e.g. the label of a file input) gets aria-busy and a spinner in its icon's place (at the end of a
+// row), and screen readers hear "Lädt …".
+export async function once(el, fn, { busy = el } = {}) {
   if (el.disabled) return undefined;
   el.disabled = true;
+  const timer = setTimeout(() => showBusy(busy), LOADING_MS);
   try {
     return await fn();
   } finally {
+    clearTimeout(timer);
     el.disabled = false;
+    hideBusy(busy);
   }
+}
+
+const busySpinners = new Map(); // element -> its spinner, while busy
+let busyStatus = null; // the one status region that says "Lädt …" while anything is busy
+
+function showBusy(el) {
+  if (busySpinners.has(el)) return;
+  const s = document.createElement('span');
+  s.className = 'spinner small';
+  s.setAttribute('aria-hidden', 'true');
+  const firstIcon = [...el.children].find((c) => c.classList.contains('i'));
+  if (el.classList.contains('row')) el.append(s);
+  else if (firstIcon) firstIcon.before(s);
+  else el.prepend(s);
+  el.setAttribute('aria-busy', 'true');
+  busySpinners.set(el, s);
+  if (!busyStatus?.isConnected) {
+    busyStatus = document.createElement('div');
+    busyStatus.className = 'sr-only';
+    busyStatus.setAttribute('role', 'status');
+    document.body.append(busyStatus);
+  }
+  busyStatus.textContent = 'Lädt …';
+}
+
+function hideBusy(el) {
+  const s = busySpinners.get(el);
+  if (!s) return;
+  busySpinners.delete(el);
+  s.remove();
+  el.removeAttribute('aria-busy');
+  if (!busySpinners.size && busyStatus) busyStatus.textContent = '';
 }
 
 function report(e) {

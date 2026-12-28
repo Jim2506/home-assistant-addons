@@ -1,7 +1,7 @@
 // Recipe sheet: detail view, rating, times and nutrition, notes, the list and planning buttons.
 // The plan form is js/plan-form.js, the editor views/recipe-editor.js (decision 0009), the import views/import.js.
 import { api } from '../api.js';
-import { $, closeDialog, on, openDialog, render, state, toast } from '../core.js';
+import { $, closeDialog, on, openDialog, render, spinner, state, toast } from '../core.js';
 import { fmt, html, minutes, placeholder, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { defaultServings, household, portions } from '../household.js';
@@ -151,7 +151,7 @@ on('fillFacts', async (el) => {
   const { servings, planned } = shown;
   const was = el.innerHTML;
   el.disabled = true;
-  el.innerHTML = String(html`${icon('pending')}${el.classList.contains('chip') ? 'Wird ermittelt …' : ''}`);
+  el.innerHTML = String(html`${spinner()}${el.classList.contains('chip') ? 'Wird ermittelt …' : ''}`);
   try {
     await api(`recipes/${el.dataset.id}/facts`, 'POST', {}, { timeout: FACTS_TIMEOUT_MS });
   } catch (e) {

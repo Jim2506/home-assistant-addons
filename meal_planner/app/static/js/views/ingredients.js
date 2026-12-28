@@ -2,7 +2,7 @@
 // e.g. "Knoblauchzehen" into "Knoblauch". Also lists the pantry staples (decision 0027).
 // Opened from the collections overview.
 import { api } from '../api.js';
-import { $, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
+import { $, closeDialog, on, openDialog, registerView, render, spinner, toast } from '../core.js';
 import { html, recipeCount } from '../format.js';
 import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
 import { icon } from '../icons.js';
@@ -58,11 +58,11 @@ registerView('ing', async () => {
 function tidySection() {
   if (tidying.batch) {
     return html`<h4>Ältere Rezepte aufräumen</h4>
-      <p class="notice">${icon('pending')}<span>${batchText(tidying.batch, 'Aufräumen')}</span></p>`;
+      <p class="notice">${spinner()}<span>${batchText(tidying.batch, 'Aufräumen')}</span></p>`;
   }
   if (tidying.running) {
     return html`<h4>Ältere Rezepte aufräumen</h4>
-      <p class="notice">${icon('pending')}<span>Zutaten werden aufgeräumt … ${tidying.done + tidying.failed} von ${tidying.total}</span></p>`;
+      <p class="notice">${spinner()}<span>Zutaten werden aufgeräumt … ${tidying.done + tidying.failed} von ${tidying.total}</span></p>`;
   }
   if (!tidying.missing) return '';
   return html`<h4>Ältere Rezepte aufräumen</h4>

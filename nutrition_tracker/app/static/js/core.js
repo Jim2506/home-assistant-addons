@@ -5,7 +5,7 @@ import { isOnline, waiting } from './store.js';
 import { createRenderer, offlineNotice, statusLine, on as onAction, toast } from './ui.js';
 
 // Views import all of it from here.
-export { $, ask, choose, closeDialog, fab, installActions, menuRow, once, openDialog, periodNav, segmented, setApp, sheetHeader, toast } from './ui.js';
+export { $, ask, choose, closeDialog, fab, installActions, menuRow, once, openDialog, periodNav, segmented, setApp, sheetHeader, spinner, toast } from './ui.js';
 
 // on() registers an action with ui.js and keeps it here by name, so a gesture (swipe.js: data-swipe) can run it
 // like a tap runs data-act, errors shown the same way.

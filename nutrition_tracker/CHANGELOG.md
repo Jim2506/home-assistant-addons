@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1
+
+- Picking an Open Food Facts result in „Eintragen“ no longer looks stuck: while the product and its picture load, the row shows a spinner. The same goes for „Speichern“ in the product form and „Aus Datei wiederherstellen“, which can no longer be started twice at once. Screen readers hear „Lädt …“.
+- What is in progress shows the same spinner instead of the clock: „Suche bei Open Food Facts …“, „Werte werden geschätzt …“ and the barcode and photo messages. The clock now only marks entries not sent yet.
+
 ## 0.16.0
 
 - In the Tagebuch, swipe an entry to the left to delete it at once: the row follows the finger over a red „Löschen“, and „Rückgängig“ in the message brings it back. A short or vertical swipe changes nothing; tapping the entry still opens it with „Löschen“. Works offline too.

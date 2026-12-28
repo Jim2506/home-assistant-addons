@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { createRenderer, offlineNotice } from './ui.js';
 
 // Views import all of it from here.
-export { $, ask, choose, closeDialog, fab, installActions, menuRow, on, once, openDialog, periodNav, segmented, setApp, sheetHeader, statusLine, toast } from './ui.js';
+export { $, ask, choose, closeDialog, fab, installActions, menuRow, on, once, openDialog, periodNav, segmented, setApp, sheetHeader, spinner, statusLine, toast } from './ui.js';
 
 // UI state. coll: null = collections overview, '*' = all recipes, else a collection name.
 export const state = {
