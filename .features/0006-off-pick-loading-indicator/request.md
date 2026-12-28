@@ -1,6 +1,6 @@
 # 0006: A visible „lädt“ state while an Open Food Facts product is added
 
-- **Status:** implementing
+- **Status:** verifying
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** feature/0006-off-pick-loading-indicator
@@ -72,3 +72,4 @@ The analysis decides whether the indicator covers all of these in one go, e.g. i
 - 2026-12-28: implemented (`e9eba37`), BUG-079 filed; verifying.
 - 2026-12-28: main merged into the branch; renumbered (0.43.2 / 0.18.1, decision 0098, BUG-078/079, NT-ADD-032).
 - 2026-12-29: verification failed (AC-2 status region outside the dialog; decision number taken); fixed, decision renamed to 0098.
+- 2026-12-29: main merged again (1e2a815); verifying again.
