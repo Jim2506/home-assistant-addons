@@ -4,7 +4,7 @@
 import { $, closeDialog, on, openDialog, registerView, render, segmented, toast } from '../core.js';
 import { dayLabel, decimal, html, today } from '../format.js';
 import { icon } from '../icons.js';
-import { cached, change, copyOf, queue, withWaiting } from '../store.js';
+import { cached, change, copyOf, measureUndo, queue, undoWhenSent, withWaiting } from '../store.js';
 
 // key, name, unit, step of − / +, the range the server takes (MEASURE_RANGE in routes/body.py)
 const KINDS = [['weight', 'Gewicht', 'kg', 0.1, 20, 400], ['hip', 'Hüfte', 'cm', 0.5, 30, 300], ['waist', 'Taille', 'cm', 0.5, 30, 300]];
@@ -137,8 +137,6 @@ on('stepMeasure', (el) => {
   $('#mv').value = dec(Math.round((v + step * Number(el.dataset.dir)) * 10) / 10);
 });
 
-// Puts back a day as it was: its value, or none.
-const restore = (kind, day, value) => (value == null ? send(kind, day, 'DELETE') : send(kind, day, 'PUT', { value }));
 // Measurements are queued like entries and sent in order (decision 0041).
 const send = (kind, day, method, body) => change({ path: `measurements/${kind}/${day}`, method, body });
 
@@ -146,31 +144,30 @@ const send = (kind, day, method, body) => change({ path: `measurements/${kind}/$
 // A move is one change (from_day), so a refused value leaves the old day as it was (BUG-015). What the day
 // had before: within the shown period the phone knows it (with the changes still waiting), so the undo is
 // queued at once and kept over a reload (BUG-045); before the period it comes from the server's answer
-// (was, BUG-016), and offline the undo says it waits for that answer.
+// (was, BUG-016), and offline the undo says it waits for that answer and is kept with the change (BUG-059).
 async function saveMeasure(day, value, from = null) {
   const [kind, label] = kindOf(view.kind);
   const moved = from && from.day !== day;
   const known = day >= current.since;
   const before = known ? (current.values.find((v) => v.day === day)?.value ?? null) : undefined;
   let sent;
-  const answer = send(kind, day, 'PUT', moved ? { value, from_day: from.day } : { value }).then((a) => (sent = a));
+  const req = { path: `measurements/${kind}/${day}`, method: 'PUT', body: moved ? { value, from_day: from.day } : { value } };
+  const queued = change(req);
+  const answer = queued.then((a) => (sent = a));
   closeDialog();
   await render();
   if (sent === null) return; // refused while the page was drawn: its "Nicht gespeichert" toast stays (BUG-055)
-  const undo = (was) => {
-    if (moved && was == null) send(kind, from.day, 'PUT', { value: from.value, from_day: day }); // moved back
-    else {
-      restore(kind, day, was);
-      if (moved) restore(kind, from.day, from.value);
-    }
-  };
+  const undo = (was) => measureUndo(req, was, from?.value).forEach((r) => change(r));
   toast(`${label} gespeichert`, { action: 'Rückgängig', run: async () => {
     if (known) {
       undo(before);
       return render();
     }
-    if (sent === undefined) toast('Wird rückgängig gemacht, sobald Home Assistant erreichbar ist.');
-    await answer;
+    // Before the period the answer says what the day had: the undo waits for it in the queue, kept over a reload.
+    if (sent === undefined && undoWhenSent(queued.id, from?.value)) {
+      return toast('Wird rückgängig gemacht, sobald Home Assistant erreichbar ist.');
+    }
+    await answer; // sent, or by another tab (then this page never hears the answer)
     if (!sent) return render(); // refused: nothing changed
     undo(sent.was);
     return render();
