@@ -3,6 +3,7 @@
 import { on, periodNav, render, state } from './core.js';
 import { addDays, dayLabel, html, int, iso, today } from './format.js';
 import { icon } from './icons.js';
+import { isOnline } from './store.js';
 
 export const shiftDay = (isoDay, n) => iso(addDays(new Date(isoDay + 'T12:00'), n));
 const longDate = (isoDay) => new Date(isoDay + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -32,6 +33,8 @@ export const dayMissing = (have) => (have === true ? '' : have
 
 // Offline, a past day of weekData() that isn't on the phone: its values aren't known (not 0 kcal).
 export const unknownDay = (d) => d.day <= today() && !d.known;
+// Why such a day is unknown: online, Home Assistant answered with an error (BUG-062); else offline.
+export const unknownText = () => (isOnline() ? 'konnte nicht geladen werden' : 'nicht auf dem Handy gespeichert');
 
 // Ring: the share of the day goal; full and red when over. Without a goal, full in a quiet color on days
 // with entries.
@@ -49,7 +52,7 @@ export const weekStrip = (week, day) => html`
   <div class="week" role="group" aria-label="Woche">
     ${week.days.map((d) => {
       const date = new Date(d.day + 'T12:00');
-      const label = `${longDate(d.day)}: ${unknownDay(d) ? 'nicht auf dem Handy gespeichert' : d.count ? `${int(d.kcal)} kcal` : 'nichts eingetragen'}`;
+      const label = `${longDate(d.day)}: ${unknownDay(d) ? unknownText() : d.count ? `${int(d.kcal)} kcal` : 'nichts eingetragen'}`;
       return html`<button class="wday ${d.day === day ? 'on' : ''} ${d.day === today() ? 'today' : ''}" data-act="weekDay" data-day="${d.day}"
         aria-label="${label}" aria-pressed="${d.day === day}" title="${label}">
         <small>${date.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')}</small>
