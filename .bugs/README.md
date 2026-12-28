@@ -34,7 +34,9 @@ None.
 
 ### Medium
 
-None.
+| Bug | Add-on | Title |
+|---|---|---|
+| [BUG-064](BUG-064-cooking-mode-ingredients-clipped.md) | Essensplaner | In cooking mode, the open ingredient list is cut off and cannot be scrolled when the step is long |
 
 ### Low
 
@@ -47,6 +49,7 @@ None.
 | [BUG-060](BUG-060-check-off-closes-keyboard-while-typing.md) | Essensplaner | A check-off sent while typing in „Artikel hinzufügen“ closes the keyboard |
 | [BUG-061](BUG-061-background-refresh-error-unhandled.md) | Ernährungstagebuch | A server error in a background refresh ends as an unhandled rejection and a stray toast |
 | [BUG-062](BUG-062-week-texts-say-offline-after-load-error.md) | Ernährungstagebuch | After a load error, the week texts still say the days aren't on the phone |
+| [BUG-065](BUG-065-select-bar-zero-ausgewaehlt.md) | Ernährungstagebuch | The diary's selection bar says „0 ausgewählt“ and wraps it onto two lines |
 
 ## Not a bug?
 
