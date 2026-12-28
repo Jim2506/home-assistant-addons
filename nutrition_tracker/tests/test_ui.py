@@ -268,7 +268,7 @@ def test_edit_mode_moves_and_deletes_several(page, local):
     page.get_by_role("button", name="Auswählen").click()
     page.get_by_role("checkbox", name="Frühstück auswählen").check()
     page.locator(".row.entry", has_text="80 g").locator("input").check()
-    expect(page.locator(".select-bar")).to_contain_text("2 ausgewählt")
+    expect(page.locator(".select-bar span")).to_have_text("2 Einträge")
     page.locator(".select-bar").get_by_role("button", name="Verschieben").click()
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
     page.locator("#bd").fill(tomorrow)
@@ -281,6 +281,25 @@ def test_edit_mode_moves_and_deletes_several(page, local):
     page.locator(".row.entry", has_text="80 g").locator("input").check()
     page.get_by_role("button", name="Löschen").click()
     expect(page.locator(".row.entry")).to_have_count(1)
+
+
+def test_select_bar_names_the_count_on_one_line(page, local):
+    """BUG-065: the bar read „0 ausgewählt“ before anything was picked and wrapped it onto two lines."""
+    p = seed_product(local)
+    for t in ("08:00", "12:00", "19:00"):
+        seed_entry(local, p["id"], time_=t)
+    page.reload()
+    page.get_by_role("button", name="Auswählen").click()
+    label = page.locator(".select-bar span")
+    expect(label).to_have_text("Einträge antippen")
+    one_line = "el => el.scrollHeight <= parseFloat(getComputedStyle(el).lineHeight) * 1.5 && el.scrollWidth <= el.clientWidth"
+    assert label.evaluate(one_line)
+    page.locator(".row.entry").first.locator("input").check()
+    expect(label).to_have_text("1 Eintrag")
+    for row in page.locator(".row.entry").all():
+        row.locator("input").check()
+    expect(label).to_have_text("3 Einträge")
+    assert label.evaluate(one_line)
 
 
 def test_copy_a_slot_from_yesterday(page, local):

@@ -112,9 +112,11 @@ on('dropParked', (el) => {
   if (x) toast('Verworfen', { action: 'Rückgängig', run: () => { park(x); return render(); } });
 });
 
+// The bar itself says that these are selected: a hint before the first pick, then just the count.
+const selectedText = (n) => (n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'}` : 'Einträge antippen');
 const selectBar = () => html`
   <div class="bar select-bar">
-    <span>${state.selected.size} ausgewählt</span>
+    <span>${selectedText(state.selected.size)}</span>
     <button class="icon-btn" data-act="bulkDialog" data-action="move" ${state.selected.size ? '' : html`disabled`} title="Verschieben" aria-label="Verschieben">${icon('move')}</button>
     <button class="icon-btn" data-act="bulkDialog" data-action="copy" ${state.selected.size ? '' : html`disabled`} title="Kopieren" aria-label="Kopieren">${icon('copy')}</button>
     <button class="icon-btn" data-act="bulkDelete" ${state.selected.size ? '' : html`disabled`} title="Löschen" aria-label="Löschen">${icon('delete')}</button>
