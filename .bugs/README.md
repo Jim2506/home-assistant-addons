@@ -51,6 +51,7 @@ None.
 | [BUG-062](BUG-062-week-texts-say-offline-after-load-error.md) | Ernährungstagebuch | After a load error, the week texts still say the days aren't on the phone |
 | [BUG-065](BUG-065-select-bar-zero-ausgewaehlt.md) | Ernährungstagebuch | The diary's selection bar says „0 ausgewählt“ and wraps it onto two lines |
 | [BUG-066](BUG-066-remembered-portion-deleted-becomes-grams.md) | Ernährungstagebuch | A remembered or entered portion that was deleted from the product turns the amount into grams |
+| [BUG-067](BUG-067-server-error-read-as-offline-in-store.md) | Ernährungstagebuch | A server error from the profile, or right after an offline spell, is still shown as "not on the phone" |
 
 ## Not a bug?
 
