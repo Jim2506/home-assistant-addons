@@ -1,10 +1,10 @@
 # 0003: Swipe left on a diary entry to delete it
 
-- **Status:** proposed
+- **Status:** analysed
 - **Kind:** feature
 - **Requested:** 2026-12-28
-- **Branch:** (not yet)
-- **Base commit:** (not yet)
+- **Branch:** feature/0003-swipe-to-delete-entry
+- **Base commit:** 09b06d5
 - **QA commit:** (not yet)
 - **Decision record:** (not yet)
 
@@ -16,7 +16,7 @@ From user feedback on 2026-12-28 at commit `5d430ac` (Essensplaner 0.42.6, Ernä
 
 German original: „geste nach links wischen auf Produkt um schnell zu löschen“
 
-**What the app does today.** In the Tagebuch an entry (`.row.entry`, `nutrition_tracker/app/static/js/views/diary.js`) opens the entry form on a tap (`openEntry`, `diary.js:124`), which has „Löschen“ with undo (`deleteEntry`, `views/entry-form.js:307`). Several entries can be deleted through „Auswählen“ and the selection bar (`selectBar`, `diary.js:115`). Neither app has a swipe gesture on a row; the only swipe is the step swipe in the Essensplaner's Kochmodus (`meal_planner/app/static/js/views/cook.js:326`).
+**What the app does today.** In the Tagebuch an entry (`.row.entry`, `nutrition_tracker/app/static/js/views/diary.js`) opens the entry form on a tap (`openEntry`, `diary.js:126`), which has „Löschen“ with undo (`deleteEntry`, `views/entry-form.js:309`). Several entries can be deleted through „Auswählen“ and the selection bar (`selectBar`, `diary.js:115`). Neither app has a swipe gesture on a row; the only swipe is the step swipe in the Essensplaner's Kochmodus (`meal_planner/app/static/js/views/cook.js:326`).
 
 **Who gains:** anyone fixing a wrong entry: one gesture instead of open, „Löschen“.
 
@@ -29,3 +29,5 @@ German original: „geste nach links wischen auf Produkt um schnell zu löschen�
 ## Log
 
 - 2026-12-28: proposed from user feedback.
+- 2026-12-28: branch created from main at 09b06d5, analysis started.
+- 2026-12-28: analysed (recommendation: go; Ernährungstagebuch only, 0.16.0); line references in the request corrected.
