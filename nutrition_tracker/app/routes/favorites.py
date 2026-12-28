@@ -15,6 +15,7 @@ router = APIRouter()
 
 SEARCHED_KEPT = 10
 RECENT_SHOWN = 20
+OTHERS_SHOWN = 10
 
 
 @router.get("/api/favorites")
@@ -62,23 +63,39 @@ def planner_recent(r):
             "estimated": False, "per_portion": products.values_of(basis, 100), "basis": basis}
 
 
+def recent_items(me, rows):
+    """The rows' items as the dialog lists them, in the rows' order, with the amount of each row's entry; items
+    the person can't see (a recipe no longer shared) are left out."""
+    found = {("p", p["id"]): product_out(p) for p in q(
+        f"SELECT * FROM products WHERE id IN ({','.join('?' * len(rows))})", *(r["product_id"] for r in rows))}
+    found |= {("r", r["id"]): r for r in visible_recipes(me, [r["recipe_id"] for r in rows if r["recipe_id"]])}
+    found |= {("e", r["planner_recipe_id"]): planner_recent(r) for r in rows if r["planner_recipe_id"] is not None}
+    return [found[key] | {"last_amount": r["amount"], "last_unit": r["unit"], "last_portion": r["portion"]}
+            for r in rows if (key := recent_key(r)) in found]
+
+
+# The latest entry of each item: SQLite takes the bare columns of a max() group from the row with the maximum.
+LAST_ENTRIES = ("SELECT product_id, recipe_id, planner_recipe_id, name, image, basis, amount, unit, portion, "
+                "max(day || ' ' || time) AS last FROM entries WHERE person_id=? AND slot{} AND deleted=0 "
+                "AND (product_id IS NOT NULL OR recipe_id IS NOT NULL OR (planner_recipe_id IS NOT NULL AND basis IS NOT NULL)) "
+                "GROUP BY product_id, recipe_id, planner_recipe_id ORDER BY last DESC")
+
+
 @router.get("/api/recent")
 def recent(me: Person, slot: Slot = "morning"):
     """entered: products, own recipes and the Essensplaner's recipes this person entered in this slot, most
     recent first, with the amount of the last entry ("+" adds it again); recipes have recipe=true, the
     Essensplaner's planner=true (from the last entry's copy, so without a call to it; decision 0075).
+    others: the same for what was entered at the other meals, without what is in entered (decision 0095).
     searched: products last chosen from a search."""
-    # SQLite takes the bare columns of a max() group from the row with the maximum: the last entry.
-    rows = q("SELECT product_id, recipe_id, planner_recipe_id, name, image, basis, amount, unit, portion, "
-             "max(day || ' ' || time) AS last FROM entries WHERE person_id=? AND slot=? AND deleted=0 "
-             "AND (product_id IS NOT NULL OR recipe_id IS NOT NULL OR (planner_recipe_id IS NOT NULL AND basis IS NOT NULL)) "
-             "GROUP BY product_id, recipe_id, planner_recipe_id ORDER BY last DESC LIMIT ?", me["id"], slot, RECENT_SHOWN)
-    found = {("p", p["id"]): product_out(p) for p in q(
-        f"SELECT * FROM products WHERE id IN ({','.join('?' * len(rows))})", *(r["product_id"] for r in rows))}
-    found |= {("r", r["id"]): r for r in visible_recipes(me, [r["recipe_id"] for r in rows if r["recipe_id"]])}
-    found |= {("e", r["planner_recipe_id"]): planner_recent(r) for r in rows if r["planner_recipe_id"] is not None}
-    entered = [found[key] | {"last_amount": r["amount"], "last_unit": r["unit"], "last_portion": r["portion"]}
-               for r in rows if (key := recent_key(r)) in found]
+    own = q(LAST_ENTRIES.format("=?") + " LIMIT ?", me["id"], slot, RECENT_SHOWN)
+    shown = {recent_key(r) for r in own}
+    # All of the other slots' items, so that leaving out the slot's own ones doesn't leave the section short.
+    rest = [r for r in q(LAST_ENTRIES.format("<>?"), me["id"], slot) if recent_key(r) not in shown]
+    others = []
+    while rest and len(others) < OTHERS_SHOWN:  # again when a recipe no longer visible was left out
+        take, rest = rest[:OTHERS_SHOWN - len(others)], rest[OTHERS_SHOWN - len(others):]
+        others += recent_items(me, take)
     searched = q("SELECT p.* FROM searched s JOIN products p ON p.id=s.product_id WHERE s.person_id=? ORDER BY s.at DESC",
                  me["id"])
-    return {"entered": entered, "searched": [product_out(p) for p in searched]}
+    return {"entered": recent_items(me, own), "others": others, "searched": [product_out(p) for p in searched]}
