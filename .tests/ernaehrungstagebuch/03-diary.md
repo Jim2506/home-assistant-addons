@@ -284,3 +284,23 @@
 **Expected:**
 - 92-day span (from..to with difference 91) answers the list; difference ≥ 92 or reversed → 400 „Bitte höchstens 92 Tage auf einmal.“
 **Automated:** `nutrition_tracker/tests/test_api.py::test_entries_between_two_days_for_the_phone`
+
+### NT-DIA-027 — Swipe left on an entry to delete it (feature 0003)
+**Priority:** P1   **Type:** UX
+**Preconditions:** Today's test data; the Companion app on Android with gesture navigation, and on iOS (iPhone); a second run in the phone's browser.
+**Steps:**
+1. Put a finger on the Haferflocken row (not at the screen edge) and drag it slowly to the left, about a quarter of the row; let go.
+2. Drag it left past about half of the row; let go.
+3. Tap **Rückgängig** in the snackbar.
+4. Scroll the day up and down with a finger that starts on an entry row, also slightly diagonally.
+5. Start a left swipe on a row close to the screen's left and right edge.
+6. Switch on „Bewegung reduzieren“ in the phone's settings and repeat step 1.
+**Expected:**
+- 1: the row follows the finger, behind it the red layer with the delete icon and „Löschen“ in the HA theme's error colour (also in the dark theme); it slides back on release; nothing opens.
+- 2: the row is gone at once, the meal and day sums drop by 185 kcal, the snackbar says „Eintrag gelöscht“ with „Rückgängig“; no question, no sheet.
+- 3: the entry is back with 50 g, 07:30, Frühstück.
+- 4: the page scrolls as before; no row moves sideways or is deleted.
+- 5: the system back gesture does not fight the swipe: a swipe started on the row deletes or slides back, a swipe from the very edge is the system's back (the app's back handling, NT-DIA-024).
+- 6: the row still follows the finger, but returns or disappears without an animation.
+- It feels right: no accidental deletes while scrolling a full day of entries for a minute.
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_a_full_left_swipe_deletes_the_entry_at_once`, `test_a_swipe_delete_can_be_undone`, `test_short_right_and_vertical_drags_delete_and_open_nothing`, `test_the_row_follows_the_finger_over_the_delete_layer_and_slides_back` (synthesized touch events; real scrolling, edge gestures and reduced motion manual only)

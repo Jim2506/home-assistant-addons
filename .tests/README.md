@@ -7,9 +7,9 @@ Manual and exploratory test cases for both add-ons. Written for Essensplaner 0.4
 | Folder | Covers | Files | Cases | P1 | Not automated |
 |---|---|---|---|---|---|
 | [essensplaner/](essensplaner/) | Essensplaner (`meal_planner/`) | 10 | 239 | 67 | 32 |
-| [ernaehrungstagebuch/](ernaehrungstagebuch/) | Ernährungstagebuch (`nutrition_tracker/`) | 11 | 259 | 77 | 78 |
+| [ernaehrungstagebuch/](ernaehrungstagebuch/) | Ernährungstagebuch (`nutrition_tracker/`) | 11 | 260 | 78 | 78 |
 | [cross-cutting/](cross-cutting/) | Both add-ons and the platform: installation, upgrade, security, the link between the add-ons, backup, KI-Nutzung, shared UI | 7 | 137 | 52 | 18 |
-| **Total** | | **28** | **635** | **196** | **128** |
+| **Total** | | **28** | **636** | **197** | **128** |
 
 Many more cases are only partly automated (`partial:`), for example because an API test exists but the UI flow does not, or because a check is static.
 
@@ -34,7 +34,7 @@ Many more cases are only partly automated (`partial:`), for example because an A
 |---|---|---|
 | [01-persons-and-privacy.md](ernaehrungstagebuch/01-persons-and-privacy.md) | NT-PER | 16 |
 | [02-profile-and-goals.md](ernaehrungstagebuch/02-profile-and-goals.md) | NT-GOAL | 18 |
-| [03-diary.md](ernaehrungstagebuch/03-diary.md) | NT-DIA | 26 |
+| [03-diary.md](ernaehrungstagebuch/03-diary.md) | NT-DIA | 27 |
 | [04-adding-food.md](ernaehrungstagebuch/04-adding-food.md) | NT-ADD | 30 |
 | [05-products-and-bls.md](ernaehrungstagebuch/05-products-and-bls.md) | NT-PROD | 22 |
 | [06-recipes.md](ernaehrungstagebuch/06-recipes.md) | NT-REC | 23 |
