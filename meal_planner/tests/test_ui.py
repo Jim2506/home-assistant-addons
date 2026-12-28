@@ -441,6 +441,22 @@ def test_typing_a_new_item_survives_a_slow_list_request(open_page, client, answe
     expect(pg.locator("#n")).to_have_value("Milcxh")
 
 
+def test_typing_a_new_item_keeps_focus_when_a_check_off_is_sent(open_page, client):
+    """BUG-060: the delayed check-off redrew the list and took the focus out of „Artikel hinzufügen“."""
+    client.post("/api/shopping", json={"name": "Brot"})
+    pg = open_page()
+    pg.click("nav >> text=Einkaufsliste")
+    row(pg, "Brot").locator("input[type=checkbox]").check()
+    pg.click("#n")
+    pg.keyboard.type("Milch")
+    pg.keyboard.press("ArrowLeft")
+    expect(pg.locator("#toast")).to_contain_text("„Brot“ abgehakt")  # the tick was sent and the list drawn again
+    expect(pg.locator("#n")).to_have_value("Milch")
+    expect(pg.locator("#n")).to_be_focused()
+    pg.keyboard.type("x")  # the caret stayed where it was
+    expect(pg.locator("#n")).to_have_value("Milcxh")
+
+
 def test_same_name_different_units_is_one_row(open_page, client):
     butter = lambda amount, unit: {"name": "Butter", "amount": amount, "unit": unit, "category": "Milch, Käse & Eier"}
     for title, ing in [("Kuchen", butter(50, "g")), ("Pfannkuchen", butter(2, "EL"))]:

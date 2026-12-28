@@ -33,6 +33,15 @@ registerView('shop', async () => {
 // What is being typed in "Artikel hinzufügen" survives a redraw: a server request can take seconds (BUG-054).
 let typing = null;
 
+// After a redraw: the focus and the caret back in "Artikel hinzufügen" if it had them, so the keyboard stays open.
+function restoreTyping() {
+  const field = $('#n');
+  if (field && typing?.focused) {
+    field.focus();
+    field.setSelectionRange(typing.start, typing.end);
+  }
+}
+
 function build() {
   const field = $('#n');
   typing = field && { value: field.value, start: field.selectionStart, end: field.selectionEnd, focused: document.activeElement === field };
@@ -155,7 +164,10 @@ function groupItems(items) {
 // Offline-capable changes: show immediately, sync in the background.
 function change(...ops) {
   ops.forEach(list.enqueue);
-  if (state.tab === 'shop') setApp(build());
+  if (state.tab === 'shop') {
+    setApp(build());
+    restoreTyping(); // a delayed tick can land while the user types in "Artikel hinzufügen" (BUG-060)
+  }
   refreshQuietly();
 }
 // A checked item stays where it is for a moment before it moves to "Erledigt", so rows don't shift under the
@@ -259,17 +271,13 @@ on('saveItem', async () => {
 });
 on('toggleListRecipes', (el) => { state.recipesOpen = el.open; });
 
-// Removing recipes or emptying the list needs the server (the list is rebuilt there).
-// Resolves with the server's answer, or undefined without a connection.
 // The list is drawn again with the focus and the caret kept in a field being typed in.
 async function redraw() {
   await render();
-  const field = $('#n');
-  if (field && typing?.focused) {
-    field.focus();
-    field.setSelectionRange(typing.start, typing.end);
-  }
+  restoreTyping();
 }
+// Removing recipes or emptying the list needs the server (the list is rebuilt there).
+// Resolves with the server's answer, or undefined without a connection.
 async function needsServer(request) {
   try {
     await list.flush();
