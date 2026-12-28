@@ -285,6 +285,20 @@ def test_recent_others_leave_out_recipes_no_longer_visible(client, ben, shake):
     assert ben.get("/api/recent?slot=evening").json()["others"] == []
 
 
+def test_recent_others_stay_full_when_a_recipe_among_them_is_no_longer_visible(client, ben, shake, make_product):
+    """Feature 0004: a recipe left out of the other meals (no longer shared) makes room for the next item, so
+    the section still holds ten."""
+    ben.get("/api/profile")
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={"all": True})
+    for i in range(10):
+        p = make_product(f"Produkt {i}")
+        ben.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": f"07:{i:02}", "product_id": p["id"], "amount": 100})
+    enter_recipe(ben, shake["id"], time="07:30")  # the latest of the other meals
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={})
+    others = ben.get("/api/recent?slot=evening").json()["others"]
+    assert [x["name"] for x in others] == [f"Produkt {i}" for i in range(9, -1, -1)]
+
+
 def test_bulk_copy_keeps_the_recipe(client, shake):
     e = enter_recipe(client, shake["id"])
     copy = client.post("/api/entries/bulk", json={"action": "copy", "ids": [e["id"]], "new_ids": [new_id()], "day": "2026-12-22"}).json()

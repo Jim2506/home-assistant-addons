@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0
+
+- „Eintragen“ now also shows what you entered at your other meals: with an empty search, „Kürzlich eingetragen · andere Mahlzeiten“ follows the meal's own list (up to 10 products and recipes, with the last amount). **+** enters one at once in the meal you are adding to; „Rückgängig“ takes it back. Works offline too.
+- When picking an ingredient for a recipe, the empty search now shows the products you entered recently („Kürzlich eingetragen“).
+
 ## 0.16.0
 
 - In the Tagebuch, swipe an entry to the left to delete it at once: the row follows the finger over a red „Löschen“, and „Rückgängig“ in the message brings it back. A short or vertical swipe changes nothing; tapping the entry still opens it with „Löschen“. Works offline too.

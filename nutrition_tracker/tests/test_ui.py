@@ -752,6 +752,8 @@ def test_other_meals_and_plus_work_offline_from_the_copy(page, local):
     expect(page.locator(".slot", has_text="Abend").locator(".row.entry .pending")).to_have_count(1)
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
+    # The page isn't redrawn under an open dialog (review FE-8): it catches up once the dialog closes.
+    page.locator("#dlg").get_by_role("button", name="Schließen").click()
     expect(page.locator(".status")).to_have_count(0)
     assert entries_today(local, 2) == [("evening", 3, "portion", "Esslöffel"), ("morning", 3, "portion", "Esslöffel")]
 
