@@ -356,3 +356,14 @@
 **Expected:**
 - Menge has a decimal keyboard and its text is selected; Enter/„done“ saves (same as **Eintragen**); sticky action buttons stay visible above the keyboard.
 **Automated:** partial: `nutrition_tracker/tests/test_frontend.py::test_inputs_that_act_on_enter_label_the_key`
+
+### NT-ADD-031 — Picking an Open Food Facts result on a slow connection (feature 0006)
+**Priority:** P2   **Type:** UX
+**Preconditions:** Real HA install with internet; phone on a weak mobile connection; a product not on the phone yet.
+**Steps:**
+1. „Frühstück eintragen“ → search its brand → tap the Open Food Facts result.
+2. Repeat with the add-on's internet cut off (Open Food Facts out of reach).
+**Expected:**
+- The tapped row shows a spinner after a moment and stays at full brightness until the amount form opens; tapping it again does nothing.
+- On failure the spinner goes away, the row can be tapped again, and a German message shows.
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_picking_an_open_food_facts_result_shows_that_it_loads`, `test_a_failed_open_food_facts_pick_leaves_the_row_usable` (stubbed, held request)
