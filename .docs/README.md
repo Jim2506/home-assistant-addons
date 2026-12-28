@@ -95,6 +95,8 @@
   - [0089: The add-on's own 502, 503 and 504 are errors, not "offline"](decisions/0089-add-on-errors-are-not-offline.md)
   - [0090: A device's import ids outlive the app session](decisions/0090-import-ids-outlive-the-app-session.md)
   - [0091: After the move, a restore with products needs the Ernährungstagebuch](decisions/0091-restore-needs-the-tracker-after-the-move.md)
+  - [0092: The floating "+" stays visible while scrolling](decisions/0092-add-button-always-visible.md)
+  - [0093: "Woche füllen" turns the recipes' surplus into Reste-Tage](decisions/0093-fill-week-leftover-days.md)
 
 ## Origin
 

@@ -259,14 +259,17 @@ on('swapMeal', async (el) => {
 
 // "Woche füllen" (decisions 0064, 0073): a suggestion on every free day from today on, the main ingredient
 // varying, in season; from the chosen collections, in the chosen slot (kept on the server), with the recipes'
-// servings unless others are given (0078).
+// servings unless others are given (0078). With a household size, what the recipes give beyond it becomes
+// Reste-Tage on the server (feature 0002).
 on('fillWeek', async () => {
-  const [options, collections] = await Promise.all([api('plan/fill'), api('collections')]);
+  const [options, collections, persons] = await Promise.all([api('plan/fill'), api('collections'), household()]);
   const chosen = new Set(options.collections.map((n) => n.toLowerCase()));
   const names = collections.filter((c) => c.count).map((c) => c.name);
   openDialog(html`
     <h3>Woche füllen</h3>
-    <p class="mut">Plant auf jeden freien Tag ab heute ein Rezept, jeden Tag mit einer anderen Hauptzutat.</p>
+    <p class="mut">Plant die freien Tage ab heute, jeden Tag mit einer anderen Hauptzutat.
+      ${persons ? `Was ein Rezept mehr ergibt, als ${persons} ${persons === 1 ? 'Person isst' : 'Personen essen'}, kommt als Reste-Tag in den nächsten Tagen dran.`
+    : 'Ohne Haushaltsgröße (Sammlungen → ⋮ → Haushalt) plant jeder Tag ein ganzes Rezept.'}</p>
     ${names.length > 1 ? html`<div class="also-in"><span>Aus den Sammlungen <small class="mut">(keine gewählt: alle)</small></span>
       <div class="chips" id="fwc">${names.map((n) => html`
         <label class="chip toggle"><input type="checkbox" value="${n}" ${chosen.has(n.toLowerCase()) ? html`checked` : ''}>${n}</label>`)}</div></div>` : ''}
@@ -280,14 +283,14 @@ on('runFillWeek', async () => {
   const servings = $('#fwp').value.trim();
   if (servings && !(+servings >= 1 && +servings <= 100 && Number.isInteger(+servings))) return ($('#fwe').textContent = 'Portionen: eine Zahl von 1 bis 100.');
   const meal = $('#fwm').value || null;
-  const { added, ids, empty } = await api('plan/fill', 'POST', {
+  const { added, ids, empty, leftover_days: rest } = await api('plan/fill', 'POST', {
     start: iso(state.week), meal, servings: servings ? +servings : null,
     collections: [...document.querySelectorAll('#fwc input:checked')].map((b) => b.value),
   });
   closeDialog();
   await render();
   if (!added) return toast(empty ? 'Für die freien Tage passt gerade kein Vorschlag.' : `Kein Tag ist mehr frei${meal ? ` für ${meal}` : ''}.`);
-  toast(`${added} ${added === 1 ? 'Gericht' : 'Gerichte'} eingeplant${empty ? ` · für ${empty} ${empty === 1 ? 'Tag' : 'Tage'} passte nichts` : ''}`, {
+  toast(`${added} ${added === 1 ? 'Gericht' : 'Gerichte'} eingeplant${rest ? ` · ${rest} ${rest === 1 ? 'Reste-Tag' : 'Reste-Tage'}` : ''}${empty ? ` · für ${empty} ${empty === 1 ? 'Tag' : 'Tage'} passte nichts` : ''}`, {
     action: 'Rückgängig',
     run: async () => {
       for (const id of ids) await api('plan/' + id, 'DELETE');

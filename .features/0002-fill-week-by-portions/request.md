@@ -1,12 +1,12 @@
 # 0002: „Woche füllen“ plans by portions, not one recipe per day
 
-- **Status:** tests-written
+- **Status:** verifying
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** feature/0002-fill-week-by-portions
 - **Base commit:** 99ff296
 - **QA commit:** f6209da
-- **Decision record:** (not yet)
+- **Decision record:** [0093](../../.docs/decisions/0093-fill-week-leftover-days.md)
 
 ## Request
 
@@ -40,3 +40,5 @@ German original: „ki Modus immer noch nicht gut: Woche wird voll mit essen gep
 - 2026-12-28: analysed (feature-analyst); recommendation: go, Reste-Tage from the fill's surplus.
 - 2026-12-28: approved by the user with the proposed defaults.
 - 2026-12-28: tests written (feature-qa); AC-4 wording corrected to match the approved example (Friday to Sunday eat a whole recipe).
+- 2026-12-28: tests approved by the user; implementing.
+- 2026-12-28: implemented (Essensplaner 0.43.0, decision 0093); verifying.

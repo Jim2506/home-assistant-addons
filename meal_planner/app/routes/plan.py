@@ -89,13 +89,16 @@ def fill_choices():
 def fill_plan(b: PlanFillIn):
     """"Woche füllen" (decisions 0064, 0073): a suggestion on every free day from today on, the main
     ingredient varying, in season, from the chosen collections, in the chosen slot, with the given servings
-    (else the recipe's, decision 0078); collections and slot are kept for next time
-    → {added, ids, empty} (ids for undo; empty: days no suggestion fitted)."""
+    (else the recipe's, decision 0078); with a household size the surplus becomes Reste-Tage (feature 0002);
+    collections and slot are kept for next time
+    → {added, ids, empty, leftover_days} (added: recipes cooked; ids for undo, leftover entries too;
+    empty: days no suggestion fitted; leftover_days: Reste-Tage planned)."""
     collections = list(dict.fromkeys(b.collections))
     with tx(immediate=True) as c:
         ideas.store_fill_options(c, collections, b.meal)
-        ids, empty = ideas.fill_week(c, b.start, b.days, collections=collections, meal=b.meal, servings=b.servings)
-    return {"added": len(ids), "ids": ids, "empty": empty}
+        ids, added, empty, leftover_days = ideas.fill_week(c, b.start, b.days, collections=collections, meal=b.meal,
+                                                           servings=b.servings)
+    return {"added": added, "ids": ids, "empty": empty, "leftover_days": leftover_days}
 
 
 @router.post("/api/plan/{pid}/swap")

@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 from app import similar
 from app.db import run
-from app.household import default_servings
+from app.household import default_servings, household
 from app.names import name_key
 from app.plan import NEVER_COOKED_DAYS, RECENT_DAYS, insert_plan
 from app.shopping import excluded_json, pantry_names, rebuild_list
@@ -188,6 +188,9 @@ def week_keys(c, start, end, without=None):
     return {main_key(json.loads(r["ingredients"] or "[]")) for r in rows} - {None}
 
 
+LEFTOVER_DAYS = 3  # leftovers of a fill are eaten at most this many days after their cook day (feature 0002)
+
+
 def fill_week(c, start, days=7, today=None, collections=(), meal=None, servings=None):
     """Plan a recipe on every free day of [start, start + days) from today on: the suggestions in their
     order, skipping a recipe whose main ingredient the week already has. A day stays empty when no
@@ -195,7 +198,12 @@ def fill_week(c, start, days=7, today=None, collections=(), meal=None, servings=
     from these (none: all). meal: the slot of the new entries; a day is free when it has no entry for that
     slot and none without a slot (no meal: nothing at all). servings: for every new entry (none: the
     recipe's, decision 0078).
-    Returns the new plan entry ids and the days left empty."""
+    With a household size, what a cooked recipe gives beyond the household goes into a pool; once the pool
+    holds a meal for the household, the next free day is a Reste-Tag instead: leftover entries of the
+    cook days, oldest first, at most LEFTOVER_DAYS after them (feature 0002). Only the fill's own cook
+    days count.
+    Returns the new plan entry ids (cook entries first, then leftover entries), the number of recipes
+    cooked, the days left empty and the number of Reste-Tage."""
     today = today or date.today()
     end = start + timedelta(days=days)
     taken = {r["day"] for r in run(c, "SELECT DISTINCT day FROM plan WHERE day>=? AND day<? AND (? IS NULL OR meal IS NULL OR meal=?)",
@@ -203,20 +211,37 @@ def fill_week(c, start, days=7, today=None, collections=(), meal=None, servings=
     keys = week_keys(c, start, end)
     wanted = {name_key(n) for n in collections}
     pool = [r for r in candidates(c, start, days, today) if not r["planned"] and not r["recent"] and in_collections(r, wanted)]
-    ids, empty = [], 0
+    persons = household(c)
+    surplus = []  # [cook entry id, recipe id, cook day, portions left], oldest first
+    cooked, leftovers, empty, leftover_days = [], [], 0, 0
     day = max(start, today)
     while day < end:
         if day.isoformat() not in taken:
-            pick = next((r for r in pool if main_key(r["ingredients"]) not in keys and in_season(r, day)), None)
-            if pick is None:
-                empty += 1
+            surplus = [s for s in surplus if (day - s[2]).days <= LEFTOVER_DAYS and s[3] > 0]
+            if persons and sum(s[3] for s in surplus) >= persons:
+                need = persons
+                for s in surplus:
+                    n = min(need, s[3])
+                    if n:
+                        leftovers.append(insert_plan(c, day, s[1], n, leftover_of=s[0], meal=meal))
+                        s[3] -= n
+                        need -= n
+                leftover_days += 1
             else:
-                pool.remove(pick)
-                keys.add(main_key(pick["ingredients"]))
-                keys.discard(None)
-                ids.append(insert_plan(c, day, pick["id"], servings or default_servings(pick["servings"]), meal=meal))
+                pick = next((r for r in pool if main_key(r["ingredients"]) not in keys and in_season(r, day)), None)
+                if pick is None:
+                    empty += 1
+                else:
+                    pool.remove(pick)
+                    keys.add(main_key(pick["ingredients"]))
+                    keys.discard(None)
+                    n = servings or default_servings(pick["servings"])
+                    pid = insert_plan(c, day, pick["id"], n, meal=meal)
+                    cooked.append(pid)
+                    if persons and n > persons:
+                        surplus.append([pid, pick["id"], day, n - persons])
         day += timedelta(days=1)
-    return ids, empty
+    return cooked + leftovers, len(cooked), empty, leftover_days
 
 
 def swap(c, pid, skip=(), today=None):

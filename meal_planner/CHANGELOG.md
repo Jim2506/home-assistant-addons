@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.43.0
+
+- „Woche füllen“ now plans by portions when a household size is set: what the recipes yield beyond the household becomes a Reste-Tag in the next days („Reste vom …“, nothing to cook or buy), instead of a new recipe every day. A Reste-Tag can combine leftovers of several dishes; leftovers are planned at most 3 days after cooking. The sheet says what happens, and the toast names the Reste-Tage, e.g. „6 Gerichte eingeplant · 1 Reste-Tag“. „Rückgängig“ takes them back too. Without a household size the fill works as before.
+
 ## 0.42.7
 
 - The round „+“ button („Rezept hinzufügen“) now stays visible while scrolling instead of moving out of the way.
