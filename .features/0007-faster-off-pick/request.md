@@ -1,0 +1,41 @@
+# 0007: A faster Open Food Facts pick
+
+- **Status:** proposed
+- **Kind:** improvement
+- **Requested:** 2026-12-28
+- **Branch:** (not yet)
+- **Base commit:** (not yet)
+- **QA commit:** (not yet)
+- **Decision record:** (not yet)
+
+## Request
+
+From the user's decision at Gate A of feature [0006](../0006-off-pick-loading-indicator/) on 2026-12-28, at commit `f18aeff` (Essensplaner 0.43.0, Ernährungstagebuch 0.16.0). It started from user feedback:
+
+> when adding a product of Open Food Facts, the UI got stuck for several seconds, I think that something was loaded in the background which took longer than expected, is it possible to add an loading indicator ?
+
+Feature 0006 adds a busy indicator. This one is about making the wait itself shorter.
+
+**What the app does today.** Tapping an Open Food Facts result in „Eintragen“ (`pickOff`, `nutrition_tracker/app/static/js/views/add.js:241`) sends `POST api/products/off` (`nutrition_tracker/app/routes/products.py:74`). The server then works one step after the other:
+
+1. It looks the product up by EAN again (`lookup_off`, `shared/app/off.py:156`, 15 s timeout), although the search a moment before already returned its data.
+2. It downloads the picture (`off_image`, `shared/app/product_data.py:95`, 20 s per read) before it answers.
+
+„Speichern“ of a draft from Open Food Facts (`saveProduct`, `shared/app/static/js/product-form.js:351`) also waits for the picture download.
+
+**Who gains:** anyone adding Open Food Facts products, most of all on a slow connection or when Open Food Facts is slow.
+
+**Related:** 0006 (busy indicator), [BUG-073](../../.bugs/BUG-073-slow-off-pick-reported-as-no-connection.md) (a pick slower than the app's 20 s is reported as „Keine Verbindung“), 0079 (Open Food Facts search), 0044 (pictures only from Open Food Facts hosts), 0085 (`write_picture`), the Open Food Facts rate limits (BUG-027, `products.Busy`).
+
+Open points for the analysis:
+- Save from the search result's data (kept on the server for a short time, or sent back by the app and checked again), or keep the second lookup?
+- Load the picture after the answer (in the background, with the product saved without a picture first), and how the picture then reaches the phone and its offline copy (0041)?
+- Does this also fix BUG-073, or is that fixed on its own first?
+
+## Decisions by the user
+
+(none yet)
+
+## Log
+
+- 2026-12-28: proposed at Gate A of feature 0006.

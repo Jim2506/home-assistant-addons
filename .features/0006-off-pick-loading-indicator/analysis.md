@@ -139,6 +139,8 @@ Left out on purpose:
 - **AC-7** Essensplaner „Importieren“ (`#ib`) and „Aus Datei wiederherstellen“ in both add-ons: while the request takes longer than 300 ms, the button (for the restore: the `label.btn`) shows the spinner with `aria-busy="true"`. During the restore its file input is disabled, so a second restore can't start. After the answer or an error both are back to normal and the existing messages (`#m`, `#bm`, toast) are unchanged.
 - **AC-8** `shared/app/static/js/ui.js` and `shared/app/static/css/base.css` are byte-identical in both add-ons (`tests/test_shared.py`, `tools/sync_shared.py --check`), and no new hard-coded color appears in `base.css`.
 
+- **AC-9** (user decision 2026-12-28) Everything that is *in progress now* shows the same spinner instead of the clock icon, or in front of its text where it had no icon: „Suche bei Open Food Facts …“ (`nutrition_tracker/.../views/add.js:221`), „Wird ermittelt …“ (`meal_planner/.../views/recipe.js:154`), the import and batch progress notices (`meal_planner/.../views/collections.js:139,154,156`, `views/ingredients.js:61,65`), and the texts „Strichcode wird gelesen …“, „… wird gesucht …“, „Fotos werden gelesen …“ (`shared/.../product-form.js:168,188,248`), „Werte werden geschätzt …“ (`add.js:256`) and „Claude räumt die Zutaten auf …“ (`recipe-editor.js:223`). The texts themselves don't change. Things that are *queued, not yet sent* keep the clock icon (`icon('pending')`): the offline queue bar (`ui.js:308`), the pending marks in the diary, report and shopping list (`diary.js:76`, `report.js:113,123`, `shopping.js:62`).
+
 ## Release
 
 - Essensplaner: 0.43.0 → 0.43.1 (patch, polish). Ernährungstagebuch: 0.16.0 → 0.16.1 (patch). Shared files changed: yes (`ui.js`, `base.css`, `product-form.js`, all shipped under `app/static`), so both are bumped. If the user counts this as a feature, both get a minor bump (0.44.0 / 0.17.0; open question 3).
@@ -162,6 +164,8 @@ Left out on purpose:
   - The hearts are 44 px icon buttons: the spinner must take the icon's place, not add width.
 
 ## Open questions
+
+Answered by the user on 2026-12-28 (see request.md): 1 all places; 2 **yes, the spinner** for everything in progress (AC-9), the clock stays for queued things; 3 patch; 4 file the speed-up as a proposed feature.
 
 1. **Which places.** Should the busy state cover all slow actions in one go (the `once()` actions, recipe and product „Speichern“, „Importieren“, restore) or only the Open Food Facts pick? Proposed default: all of them, as above.
 2. **The existing waiting texts.** Should the texts like „Fotos werden gelesen …“ and „Suche bei Open Food Facts …“ swap their clock icon for the same spinner, for one look while waiting? Proposed default: no, not in this feature. The clock also marks queued, not-yet-sent things (`ui.js:308`, shopping list), and changing it there would be a separate decision.
