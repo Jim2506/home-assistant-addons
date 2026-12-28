@@ -1216,6 +1216,45 @@ def test_offline_change_of_an_entry_changed_elsewhere_is_refused(page, local):
     assert [x["grams"] for x in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == [120]
 
 
+def test_a_failed_reload_after_a_refused_change_is_no_stray_error(page, local):
+    """BUG-061: when the days of a refused change can't be loaded again (a server error), the refusal is
+    still shown and nothing ends as an unhandled error with a toast of its own (the page fixture fails on one)."""
+    p = seed_product(local)
+    seed_entry(local, p["id"], amount=50)
+    e = local.get(f"/api/diary?day={TODAY}").json()["entries"][0]
+    page.reload()
+    go_offline(page)
+    page.locator(".row.entry").click()
+    page.locator("#fa").fill("80")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.entry")).to_contain_text("80 g")
+    r = local.put(f"/api/entries/{e['id']}", json={"day": TODAY, "time": "08:00", "product_id": p["id"], "amount": 120, "base": e["updated"]})
+    assert r.status_code == 200
+    page.route("**/api/entries?*", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    page.context.set_offline(False)
+    with page.expect_response(lambda res: "/api/entries?" in res.url and res.status == 500):
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Der Eintrag wurde inzwischen auf einem anderen Gerät geändert.")
+    page.wait_for_timeout(300)
+    expect(page.locator("#toast")).not_to_contain_text("Kaputt")
+
+
+def test_a_failed_refresh_behind_the_copy_is_no_stray_error(page, local):
+    """BUG-061: Produkte shows the copy on the phone when refreshing it fails with a server error; the error
+    is logged, not shown as a toast nor left unhandled (the page fixture fails on one)."""
+    seed_product(local)
+    page.reload()
+    open_products(page)
+    expect(page.locator("#app")).to_contain_text("Haferflocken")
+    page.get_by_role("button", name="Übersicht").click()
+    page.route("**/api/products", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    with page.expect_response(lambda res: res.url.endswith("/api/products") and res.status == 500):
+        open_products(page)
+    expect(page.locator("#app")).to_contain_text("Haferflocken")
+    page.wait_for_timeout(300)
+    expect(page.locator("#toast")).not_to_contain_text("Kaputt")
+
+
 def test_unknown_barcode_offline_is_entered_later(page, local, monkeypatch):
     draft = {"ean": "40084060", "name": "Vollmilch", "brand": None, "quantity": None, "package_grams": None,
              "piece_grams": None, "portions": [], "image_url": None, "thumb_url": None, "source": "openfoodfacts",
