@@ -635,6 +635,145 @@ def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
     expect(page.locator("#app")).to_contain_text("Verbunden mit dem Essensplaner")
 
 
+# --- Recently entered at the other meals (feature 0004) ---------------------------------------------
+
+def recent_section(page, heading):
+    """The list below the heading in the add dialog's empty search."""
+    return page.locator("#ar h4", has_text=heading).locator("xpath=following-sibling::div[1]")
+
+
+def seed_spoons_of_oats(local, slot="morning"):
+    """Haferflocken, 3 × Esslöffel at Frühstück today."""
+    oats = seed_product(local, portions=[{"name": "Esslöffel", "grams": 10}])
+    seed_entry(local, oats["id"], time_="07:00", amount=3, unit="portion", portion="Esslöffel", slot=slot)
+    return oats
+
+
+def entries_today(local, count):
+    """The person's entries of today as (slot, amount, unit, portion), once there are count of them."""
+    for _ in range(50):
+        got = local.get(f"/api/diary?day={TODAY}").json()["entries"]
+        if len(got) == count:
+            break
+        time.sleep(0.1)
+    return sorted((e["slot"], e["amount"], e["unit"], e["portion"]) for e in got)
+
+
+def test_recently_entered_at_other_meals_in_the_add_dialog(page, local):
+    """Feature 0004 AC-3: below the meal's own list, „andere Mahlzeiten“ with amount and „+“, above „Zuletzt
+    gesucht“; a meal without own entries shows the other meals; the empty note only when all lists are empty."""
+    page.get_by_role("button", name="Mittag eintragen").click()
+    expect(page.locator("#ar .empty")).to_have_text("Suche ein Lebensmittel oder scanne einen Strichcode.")
+    page.locator("#dlg").get_by_role("button", name="Schließen").click()
+    seed_spoons_of_oats(local)
+    skyr = seed_product(local, "Skyr", kcal=63, protein=11, carbs=4, fat=0.2)
+    apple = seed_product(local, "Apfel", kcal=52, protein=0.3, carbs=14, fat=0.2)
+    seed_entry(local, skyr["id"], time_="19:00", amount=150, slot="evening")
+    local.post("/api/searched", json={"product_id": apple["id"]})
+    page.reload()
+    page.get_by_role("button", name="Abend eintragen").click()
+    expect(page.locator("#ar h4")).to_have_text(
+        ["Kürzlich eingetragen · Abend", "Kürzlich eingetragen · andere Mahlzeiten", "Zuletzt gesucht"])
+    own, others = recent_section(page, "· Abend"), recent_section(page, "andere Mahlzeiten")
+    expect(own.locator(".row")).to_have_count(1)
+    expect(own).to_contain_text("150 g")
+    expect(others.locator(".row")).to_have_count(1)
+    expect(others.locator(".row")).to_contain_text("Haferflocken")
+    expect(others.locator(".row")).to_contain_text("3 × Esslöffel")
+    expect(others.get_by_role("button", name="Noch einmal eintragen")).to_have_count(1)
+    page.locator("#dlg").get_by_role("button", name="Schließen").click()
+    # Mittag has no entries of its own: the other meals, latest first, and no empty note
+    page.get_by_role("button", name="Mittag eintragen").click()
+    expect(page.locator("#ar h4")).to_have_text(["Kürzlich eingetragen · andere Mahlzeiten", "Zuletzt gesucht"])
+    rows = recent_section(page, "andere Mahlzeiten").locator(".row")
+    expect(rows).to_have_count(2)
+    expect(rows.nth(0)).to_contain_text("Skyr")
+    expect(rows.nth(1)).to_contain_text("Haferflocken")
+    expect(page.locator("#ar .empty")).to_have_count(0)
+
+
+def test_plus_on_an_item_of_another_meal_enters_it_in_the_dialogs_meal(page, local):
+    """Feature 0004 AC-4: Haferflocken from Frühstück, „+“ in „Abend eintragen“: the same amount, now, at Abend."""
+    seed_spoons_of_oats(local)
+    page.reload()
+    page.get_by_role("button", name="Abend eintragen").click()
+    recent_section(page, "andere Mahlzeiten").locator(".row", has_text="Haferflocken").get_by_role(
+        "button", name="Noch einmal eintragen").click()
+    expect(page.locator("#toast")).to_contain_text("Haferflocken eingetragen")
+    evening = page.locator(".slot", has_text="Abend").locator(".row.entry")
+    expect(evening).to_have_count(1)
+    expect(evening).to_contain_text("3 × Esslöffel")
+    assert entries_today(local, 2) == [("evening", 3, "portion", "Esslöffel"), ("morning", 3, "portion", "Esslöffel")]
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(evening).to_have_count(0)
+    assert entries_today(local, 1) == [("morning", 3, "portion", "Esslöffel")]
+
+
+def test_recently_entered_products_when_picking_an_ingredient(page, local):
+    """Feature 0004 AC-5: the recipe editor's „Zutat hinzufügen“ lists the products entered at any meal, no
+    recipes and no „+“; tapping one adds it to the recipe."""
+    milk = seed_product(local, "Milch", kcal=64, protein=3.4, carbs=4.8, fat=3.5)
+    powder = seed_product(local, "Proteinpulver", kcal=380, protein=80, carbs=6, fat=5)
+    seed_entry(local, milk["id"], time_="07:00", amount=200, slot="morning")
+    seed_entry(local, powder["id"], time_="19:00", amount=30, slot="evening")
+    kakao = local.post("/api/recipes", json={"name": "Kakao", "servings": 2, "items": [
+        {"product_id": milk["id"], "amount": 500, "unit": "ml"}]}).json()
+    import uuid
+    local.put(f"/api/entries/{uuid.uuid4()}", json={
+        "day": TODAY, "time": "12:00", "slot": "noon", "recipe_id": kakao["id"], "amount": 1, "unit": "portion",
+        "portion": "Portion"})
+    page.reload()
+    page.get_by_role("button", name="Rezepte").click()
+    page.get_by_role("button", name="Rezept hinzufügen").click()
+    page.locator("#rn").fill("Shake")
+    page.get_by_role("button", name="Zutat suchen").click()
+    expect(page.locator("#ar h4")).to_have_text(["Kürzlich eingetragen"])
+    rows = recent_section(page, "Kürzlich eingetragen").locator(".row")
+    expect(rows).to_have_count(2)
+    expect(page.locator("#ar")).to_contain_text("Milch")
+    expect(page.locator("#ar")).to_contain_text("Proteinpulver")
+    expect(page.locator("#ar")).not_to_contain_text("Kakao")
+    expect(page.locator("#ar").get_by_role("button", name="Noch einmal eintragen")).to_have_count(0)
+    rows.filter(has_text="Proteinpulver").get_by_role("button", name="Proteinpulver").click()
+    expect(page.locator("#ri .row.ingredient")).to_contain_text("Proteinpulver")
+    expect(page.locator("#rn")).to_have_value("Shake")
+
+
+def test_other_meals_and_plus_work_offline_from_the_copy(page, local):
+    """Feature 0004 AC-6: offline, „andere Mahlzeiten“ comes from the phone's copy and „+“ is queued."""
+    seed_spoons_of_oats(local)
+    page.reload()
+    go_offline(page)
+    page.get_by_role("button", name="Abend eintragen").click()
+    recent_section(page, "andere Mahlzeiten").get_by_role("button", name="Noch einmal eintragen").click()
+    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".slot", has_text="Abend").locator(".row.entry .pending")).to_have_count(1)
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".status")).to_have_count(0)
+    assert entries_today(local, 2) == [("evening", 3, "portion", "Esslöffel"), ("morning", 3, "portion", "Esslöffel")]
+
+
+def test_an_old_copy_of_the_recent_items_without_others_still_shows(page, local):
+    """Feature 0004 AC-6: a copy saved by the version before has no „others“: the meal's list and „Zuletzt
+    gesucht“ show, without an error (the page fixture fails on one)."""
+    skyr = seed_product(local, "Skyr", kcal=63, protein=11, carbs=4, fat=0.2)
+    seed_entry(local, skyr["id"], time_="19:00", amount=150, slot="evening")
+    seed_spoons_of_oats(local)
+    local.post("/api/searched", json={"product_id": skyr["id"]})
+    page.reload()
+    go_offline(page)
+    assert page.evaluate("""() => {
+        const k = `nutrition_tracker.${localStorage.getItem('nutrition_tracker.person') || 'local'}.get:recent?slot=evening`;
+        const copy = JSON.parse(localStorage.getItem(k));
+        if (!copy) return false;
+        localStorage.setItem(k, JSON.stringify({ entered: copy.entered, searched: copy.searched }));
+        return true; }""")
+    page.get_by_role("button", name="Abend eintragen").click()
+    expect(page.locator("#ar h4")).to_have_text(["Kürzlich eingetragen · Abend", "Zuletzt gesucht"])
+    expect(recent_section(page, "· Abend")).to_contain_text("Skyr")
+
+
 # --- Phase 3: Bericht (decision 0040) ---------------------------------------------------------------
 
 def test_weight_report_quick_entry_and_undo(page, local):

@@ -435,6 +435,68 @@ def test_recent_per_slot_with_last_amount(client, make_product):
     assert [(p["name"], p["last_amount"], p["last_unit"], p["last_portion"]) for p in noon] == [("Brot", 2, "portion", "Scheibe")]
 
 
+def test_recent_lists_the_other_meals_below_the_slots_own(client, make_product):
+    """Feature 0004 AC-1: "others" holds what was entered in the other two slots, latest first, with the amount of
+    its latest entry outside the slot; "entered" and "searched" stay as they were."""
+    oats = make_product(portions=[{"name": "Esslöffel", "grams": 10}])
+    bread = make_product("Brot", portions=[{"name": "Scheibe", "grams": 40}])
+    skyr = make_product("Skyr", kcal=63)
+    enter(client, oats["id"], amount=50, time="07:00", day="2026-12-19", slot="morning")
+    enter(client, oats["id"], amount=3, unit="portion", portion="Esslöffel", time="07:00", day="2026-12-20", slot="morning")
+    enter(client, bread["id"], amount=2, unit="portion", portion="Scheibe", time="12:00", day="2026-12-20", slot="noon")
+    enter(client, skyr["id"], amount=150, time="19:00", slot="evening")
+    client.post("/api/searched", json={"product_id": skyr["id"]})
+    got = client.get("/api/recent", params={"slot": "evening"}).json()
+    assert set(got) == {"entered", "others", "searched"}
+    assert [(p["name"], p["last_amount"]) for p in got["entered"]] == [("Skyr", 150)]
+    assert [(p["name"], p["last_amount"], p["last_unit"], p["last_portion"]) for p in got["others"]] == [
+        ("Brot", 2, "portion", "Scheibe"), ("Haferflocken", 3, "portion", "Esslöffel")]
+    assert got["others"][0]["id"] == bread["id"] and got["others"][0]["kcal"] == 370
+    assert [p["name"] for p in got["searched"]] == ["Skyr"]
+    # from the morning the evening's Skyr and the noon's Brot are the others; Haferflocken is the slot's own
+    morning = client.get("/api/recent", params={"slot": "morning"}).json()
+    assert [p["name"] for p in morning["entered"]] == ["Haferflocken"]
+    assert [p["name"] for p in morning["others"]] == ["Skyr", "Brot"]
+
+
+def test_recent_others_leave_out_the_slots_own_and_deleted_entries(client, make_product):
+    """Feature 0004 AC-1: an item already in "entered" is not listed twice, though it was eaten later in another
+    slot; a deleted entry doesn't count."""
+    oats, bread = make_product(), make_product("Brot")
+    enter(client, oats["id"], amount=40, time="19:00", day="2026-12-20", slot="evening")
+    enter(client, oats["id"], amount=60, time="07:00", slot="morning")
+    gone = enter(client, bread["id"], amount=80, time="12:00", slot="noon")
+    client.delete(f"/api/entries/{gone['id']}")
+    got = client.get("/api/recent", params={"slot": "evening"}).json()
+    assert [(p["name"], p["last_amount"]) for p in got["entered"]] == [("Haferflocken", 40)]
+    assert got["others"] == []
+
+
+def test_recent_others_are_at_most_ten_after_leaving_out_the_slots_own(client, make_product):
+    """Feature 0004 AC-1: up to 10 rows, even when the latest entries of other slots are all in "entered"."""
+    both = [make_product(f"Beides {n}")["id"] for n in range(5)]
+    noon = [make_product(f"Mittag {n}")["id"] for n in range(12)]
+    for n, pid in enumerate(noon):
+        enter(client, pid, time=f"12:{n:02d}", slot="noon")
+    for n, pid in enumerate(both):
+        enter(client, pid, time="19:00", day="2026-12-20", slot="evening")
+        enter(client, pid, time=f"13:{n:02d}", slot="noon")  # later than all the others
+    got = client.get("/api/recent", params={"slot": "evening"}).json()
+    assert sorted(p["id"] for p in got["entered"]) == sorted(both)
+    assert [p["id"] for p in got["others"]] == noon[::-1][:10]
+
+
+def test_recent_others_are_private_and_without_quick_entries(client, ben, make_product):
+    """Feature 0004 AC-2: another person's entries never show, nor quick entries (no product or recipe)."""
+    oats, bread = make_product(), make_product("Brot")
+    enter(ben, oats["id"], amount=50, time="07:00", slot="morning")
+    enter(client, name="Kuchen beim Bäcker", kcal=420, time="12:00", slot="noon")
+    enter(client, bread["id"], amount=80, time="12:00", slot="noon")
+    assert [p["name"] for p in client.get("/api/recent", params={"slot": "evening"}).json()["others"]] == ["Brot"]
+    assert [p["name"] for p in ben.get("/api/recent", params={"slot": "evening"}).json()["others"]] == ["Haferflocken"]
+    assert ben.get("/api/recent", params={"slot": "morning"}).json()["others"] == []
+
+
 def test_last_searched_keeps_the_latest_ten(client, make_product):
     ids = [make_product(f"Produkt {n}")["id"] for n in range(12)]
     for pid in ids:
