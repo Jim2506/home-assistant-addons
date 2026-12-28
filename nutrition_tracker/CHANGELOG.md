@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0
+
+- In the Tagebuch, swipe an entry to the left to delete it at once: the row follows the finger over a red „Löschen“, and „Rückgängig“ in the message brings it back. A short or vertical swipe changes nothing; tapping the entry still opens it with „Löschen“. Works offline too.
+
 ## 0.15.8
 
 - The round „+“ button („Mahlzeit eintragen“) in the Tagebuch now stays visible while scrolling down instead of disappearing.

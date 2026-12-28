@@ -57,6 +57,7 @@ Ein Eintrag behält die Werte, mit denen er eingetragen wurde: Änderst du spät
 ## Ändern, verschieben, kopieren
 
 - **Eintrag antippen:** Menge, Uhrzeit oder Mahlzeit ändern oder **Löschen** (mit **Rückgängig**).
+- **Eintrag nach links wischen:** löscht ihn sofort, ohne Nachfrage; **Rückgängig** in der Meldung holt ihn zurück. Kurz oder schräg gewischt passiert nichts.
 - **Auswählen** (Häkchen-Symbol oben): Einträge auswählen (oder eine ganze Mahlzeit über den Kreis davor), dann **verschieben** (an einen anderen Tag oder in eine andere Mahlzeit), **kopieren** oder **löschen**. Jedes lässt sich rückgängig machen.
 - **Kopieren-Symbol oben:** einen ganzen Tag oder eine Mahlzeit von einem anderen Tag übernehmen, z. B. das Frühstück von gestern.
 

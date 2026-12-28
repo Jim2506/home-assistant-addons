@@ -9,7 +9,7 @@ import { icon } from '../icons.js';
 import { change, dayData, enterParked, isOnline, loadWeek, park, parked, profile, unpark, weekData } from '../store.js';
 import { dayMissing, dayNav, notLoadedText, shiftDay, weekStrip } from '../week.js';
 import { addDialog } from './add.js';
-import { amountText, editEntry } from './entry-form.js';
+import { amountText, deleteEntryWithUndo, editEntry } from './entry-form.js';
 import { productThumb, unknownProduct } from './products.js';
 
 let current = null; // the day as last loaded from /api/diary
@@ -78,7 +78,8 @@ function entryRow(e) {
   if (state.selected != null) {
     return html`<label class="row entry"><input type="checkbox" data-change="selectEntry" data-id="${e.id}" ${state.selected.has(e.id) ? html`checked` : ''}>${body}</label>`;
   }
-  return html`<button class="row entry" data-act="openEntry" data-id="${e.id}">${body}</button>`;
+  // A left swipe deletes it, with undo (feature 0003); tap and keys open it.
+  return html`<button class="row entry" data-act="openEntry" data-swipe="swipeDeleteEntry" data-id="${e.id}">${body}</button>`;
 }
 
 // A barcode scanned offline that the phone didn't know: entered once Home Assistant can look it up.
@@ -123,6 +124,8 @@ const selectBar = () => html`
     <button class="btn secondary" data-act="toggleSelect">Fertig</button>
   </div>`;
 
+// Not while selecting: „Auswählen“ is set at once, its page may still be loading under the finger.
+on('swipeDeleteEntry', (el) => (state.selected == null ? deleteEntryWithUndo(el.dataset.id) : undefined));
 on('openEntry', (el) => editEntry(current.entries.find((e) => e.id === el.dataset.id), current));
 // The plus buttons: for a slot (data-slot) or, the floating one, by the time of day.
 on('addEntry', (el) => addDialog({ day: state.day, slot: el.dataset.slot || null, times: current }));

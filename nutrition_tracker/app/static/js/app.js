@@ -1,9 +1,10 @@
 // Entry point: registers all views and actions (by importing them), then renders. The data on the phone
 // (store.js, decision 0041) is refreshed at start and synced whenever Home Assistant is reachable again.
-import { installActions, registerView, render, state, toast } from './core.js';
-import { today } from './format.js';
+import { installActions, registerView, render, runAction, state, toast } from './core.js';
+import { html, today } from './format.js';
 import { icon } from './icons.js';
 import { isOnline, onRejected, onUpdate, prefetch, sync, waiting } from './store.js';
+import { install as installSwipe, swiping } from './swipe.js';
 import { followHaTheme } from './theme.js';
 import './views/overview.js';
 import './views/diary.js';
@@ -19,11 +20,13 @@ registerView('usage', usagePage, 'profile'); // KI-Nutzung, the same page in bot
 followHaTheme(); // inside HA: use its colors and light/dark mode (decision 0019)
 document.querySelectorAll('nav [data-icon]').forEach((el) => { el.innerHTML = String(icon(el.dataset.icon)); });
 installActions();
+installSwipe(runAction, html`${icon('delete')}<span>Löschen</span>`); // the diary's entries (feature 0003)
 render();
 
 // Fresh data or a sent change: show it, unless a dialog is open (it may show values being edited); then
 // once it closes, however it closes (review FE-8). While someone types in a field of the page (the recipe
-// or product filter), wait: a redraw would take the text and the keyboard away (decision 0048).
+// or product filter), wait: a redraw would take the text and the keyboard away (decision 0048). Also while a
+// finger drags a diary row (feature 0003): the row would vanish under it.
 const typing = () => document.activeElement?.matches?.('#app input, #app textarea');
 let pending = null;
 let skipped = false;
@@ -31,6 +34,7 @@ const redrawSoon = (ms) => {
   pending ||= setTimeout(() => {
     pending = null;
     if (typing()) redrawSoon(1000);
+    else if (swiping()) redrawSoon(300);
     else if (document.querySelector('#dlg[open]')) skipped = true;
     else render();
   }, ms);

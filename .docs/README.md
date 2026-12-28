@@ -97,6 +97,7 @@
   - [0091: After the move, a restore with products needs the Ernährungstagebuch](decisions/0091-restore-needs-the-tracker-after-the-move.md)
   - [0092: The floating "+" stays visible while scrolling](decisions/0092-add-button-always-visible.md)
   - [0093: "Woche füllen" turns the recipes' surplus into Reste-Tage](decisions/0093-fill-week-leftover-days.md)
+  - [0094: Swipe left on a diary entry to delete it](decisions/0094-swipe-to-delete-diary-entry.md)
 
 ## Origin
 

@@ -2038,3 +2038,327 @@ def test_js_measurements_waiting_to_be_sent(js):
 
 def test_js_escaping_covers_single_quotes(js):
     check_table(js, "format.js", "esc", [("it's", "it&#39;s"), ('<a href="x">&', "&lt;a href=&quot;x&quot;&gt;&amp;"), (None, "")])
+
+
+# --- Feature 0003: swipe left on a diary entry to delete it -----------------------------------------
+# Touch gestures are synthesized as in the Essensplaner's Kochmodus test: a context with has_touch, then
+# touchstart, ten touchmoves and touchend on the row (Touch needs a touch-enabled context).
+
+SWIPE_ROW = """([selector, index, dx, dy, end, click]) => {
+  const row = document.querySelectorAll(selector)[index];
+  const target = row.querySelector('span') || row;
+  const r = row.getBoundingClientRect();
+  const x0 = dx < 0 ? r.right - 20 : r.left + 20;
+  const y0 = r.top + r.height / 2;
+  const touch = (x, y) => new Touch({ identifier: 1, target, clientX: x, clientY: y, pageX: x + scrollX, pageY: y + scrollY });
+  const fire = (type, x, y, down) => target.dispatchEvent(new TouchEvent(type, {
+    touches: down ? [touch(x, y)] : [], targetTouches: down ? [touch(x, y)] : [], changedTouches: [touch(x, y)],
+    bubbles: true, cancelable: true }));
+  fire('touchstart', x0, y0, true);
+  for (let i = 1; i <= 10; i++) fire('touchmove', x0 + (dx * i) / 10, y0 + (dy * i) / 10, true);
+  if (end) {
+    fire('touchend', x0 + dx, y0 + dy, false);
+    if (click) target.click(); // some browsers send a click after a short drag
+  }
+}"""
+END_TOUCH = """([selector, index]) => {
+  const row = document.querySelectorAll(selector)[index];
+  const target = row.querySelector('span') || row;
+  const r = row.getBoundingClientRect();
+  const t = new Touch({ identifier: 1, target, clientX: r.right - 20, clientY: r.top + r.height / 2 });
+  target.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [t], bubbles: true, cancelable: true }));
+}"""
+# What shows at the right end of the row's place: its background colour (or null), whether it is the error
+# colour of the theme, whether „Löschen“ is written there (an element or a ::before/::after) and an icon.
+UNDER_THE_ROW = """([selector, index]) => {
+  const row = document.querySelectorAll(selector)[index];
+  const list = row.closest('.list');
+  const probe = document.createElement('div');
+  probe.style.backgroundColor = 'var(--error-color)';
+  document.body.append(probe);
+  const error = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  const box = list.getBoundingClientRect();
+  const r = row.getBoundingClientRect();
+  const hit = document.elementFromPoint(box.right - 30, r.top + r.height / 2);
+  const clear = (c) => !c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)';
+  let bg = null, text = false, svg = false;
+  for (let n = hit; n && n !== list.parentElement; n = n.parentElement) {
+    for (const pseudo of ['::before', '::after']) {
+      const s = getComputedStyle(n, pseudo);
+      if (s.content && s.content.includes('Löschen')) { text = true; if (bg == null && !clear(s.backgroundColor)) bg = s.backgroundColor; }
+    }
+    if (bg == null && !clear(getComputedStyle(n).backgroundColor)) bg = getComputedStyle(n).backgroundColor;
+    if (!text && n !== row && n.textContent.includes('Löschen')) { text = true; svg = svg || !!n.querySelector('svg'); }
+    if (n === row) break;
+  }
+  return { bg, error, isError: bg === error, text, svg };
+}"""
+NAME_LEFT = "([selector, index]) => document.querySelectorAll(selector)[index].querySelector('span').getBoundingClientRect().left"
+ENTRY = ".row.entry:not(.parked)"
+
+
+@pytest.fixture
+def touch(browser, base_url):
+    """The page on a phone with a touch screen."""
+    errors = []
+    context = browser.new_context(viewport=PHONE, locale="de-DE", has_touch=True)
+    pg = context.new_page()
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.on("console", lambda m: "Content Security Policy" in m.text and errors.append(m.text))
+    pg.goto(base_url)
+    yield pg
+    context.close()
+    assert errors == [], f"JavaScript errors: {errors}"
+
+
+def swipe(page, dx, dy=0, index=0, selector=ENTRY, end=True, click=True):
+    page.evaluate(SWIPE_ROW, [selector, index, dx, dy, end, click])
+
+
+def two_breakfast_entries(local, page):
+    """Haferflocken 50 g (185 kcal) at 08:00 and 80 g (296 kcal) at 08:30: 481 kcal on the day."""
+    p = seed_product(local)
+    first = seed_entry(local, p["id"], time_="08:00", amount=50)
+    second = seed_entry(local, p["id"], time_="08:30", amount=80)
+    page.reload()
+    expect(page.locator(ENTRY)).to_have_count(2)
+    expect(page.locator(".summary")).to_contain_text("481 kcal gegessen")
+    return first, second
+
+
+def server_entries(local):
+    return local.get(f"/api/diary?day={TODAY}").json()["entries"]
+
+
+def wait_for_server(page, local, n):
+    page.wait_for_load_state("networkidle")
+    for _ in range(50):
+        if len(server_entries(local)) == n:
+            return
+        page.wait_for_timeout(100)
+    assert len(server_entries(local)) == n
+
+
+def test_a_full_left_swipe_deletes_the_entry_at_once(touch, local):
+    """AC-1: 200 px of a 358 px row (more than 40 %), straight left: gone, totals drop, DELETE sent; no sheet,
+    no question, also when the browser sends a click after the drag."""
+    page = touch
+    first, second = two_breakfast_entries(local, page)
+    expect(page.locator(ENTRY).nth(1)).to_contain_text("80 g")
+    with page.expect_request(lambda r: r.method == "DELETE" and r.url.endswith(f"/api/entries/{second}"), timeout=5000):
+        swipe(page, -200, 10, index=1)
+    expect(page.locator(ENTRY)).to_have_count(1)
+    expect(page.locator(ENTRY)).to_contain_text("50 g")
+    expect(page.locator(".summary")).to_contain_text("185 kcal gegessen")
+    expect(page.locator(".slot", has_text="Frühstück").locator(".section-hd small")).to_contain_text("185 kcal")
+    expect(page.locator("#dlg[open]")).to_have_count(0)
+    expect(page.locator("#ask[open]")).to_have_count(0)
+    wait_for_server(page, local, 1)
+    assert [e["id"] for e in server_entries(local)] == [first]
+
+
+def test_a_swipe_delete_can_be_undone(touch, local):
+    """AC-2: the snackbar „Eintrag gelöscht“ with „Rückgängig“ brings the entry back with its id, values, slot and time."""
+    page = touch
+    first, second = two_breakfast_entries(local, page)
+    before = {e["id"]: e for e in server_entries(local)}[second]
+    swipe(page, -200, index=1)
+    expect(page.locator(ENTRY)).to_have_count(1)
+    expect(page.locator("#toast")).to_contain_text("Eintrag gelöscht")
+    wait_for_server(page, local, 1)
+    with page.expect_request(lambda r: r.method == "POST" and r.url.endswith("/api/entries/bulk"), timeout=5000) as sent:
+        page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    assert sent.value.post_data_json == {"action": "restore", "ids": [second]}
+    expect(page.locator(ENTRY)).to_have_count(2)
+    expect(page.locator(".slot", has_text="Frühstück").locator(ENTRY, has_text="80 g")).to_contain_text("08:30")
+    expect(page.locator(".summary")).to_contain_text("481 kcal gegessen")
+    wait_for_server(page, local, 2)
+    after = {e["id"]: e for e in server_entries(local)}[second]
+    keys = ("day", "slot", "time", "grams", "kcal", "protein", "carbs", "fat", "product_id")
+    assert {k: after[k] for k in keys} == {k: before[k] for k in keys}
+
+
+def test_short_right_and_vertical_drags_delete_and_open_nothing(touch, local):
+    """AC-3: 100 px left (over 60 px, under 40 % of the row), a right drag, a diagonal and a vertical drag leave the
+    day as it is and open no sheet; the rows keep vertical scrolling to the browser. Then a full swipe does delete."""
+    page = touch
+    two_breakfast_entries(local, page)
+    assert page.locator(ENTRY).first.evaluate("el => getComputedStyle(el).touchAction") == "pan-y"
+    for dx, dy, click in [(-100, 0, True), (200, 0, False), (-200, 120, False), (-10, 200, False)]:
+        swipe(page, dx, dy, index=0, click=click)
+        page.wait_for_timeout(400)
+        expect(page.locator(ENTRY)).to_have_count(2)
+        expect(page.locator(".summary")).to_contain_text("481 kcal gegessen")
+        expect(page.locator("#dlg[open]")).to_have_count(0)
+    assert len(server_entries(local)) == 2
+    swipe(page, -200, index=0)  # the control: the same row does go with a full swipe
+    expect(page.locator(ENTRY)).to_have_count(1)
+
+
+def test_the_row_follows_the_finger_over_the_delete_layer_and_slides_back(touch, local):
+    """AC-4: during a left drag the row moves with the finger and behind it the error colour shows with
+    „Löschen“; released below the threshold it returns to its place."""
+    page = touch
+    two_breakfast_entries(local, page)
+    at_rest = page.evaluate(NAME_LEFT, [ENTRY, 0])
+    assert not page.evaluate(UNDER_THE_ROW, [ENTRY, 0])["isError"]  # nothing red while untouched
+    swipe(page, -100, index=0, end=False)
+    page.wait_for_timeout(100)
+    moved = page.evaluate(NAME_LEFT, [ENTRY, 0])
+    assert moved <= at_rest - 60, (at_rest, moved)  # with the finger, not only a hint
+    under = page.evaluate(UNDER_THE_ROW, [ENTRY, 0])
+    assert under["isError"], under
+    assert under["text"], under
+    page.evaluate(END_TOUCH, [ENTRY, 0])
+    page.wait_for_function(f"() => Math.abs(({NAME_LEFT})({json.dumps([ENTRY, 0])}) - {at_rest}) < 1", timeout=3000)
+    assert not page.evaluate(UNDER_THE_ROW, [ENTRY, 0])["isError"]
+    expect(page.locator(ENTRY)).to_have_count(2)
+
+
+def test_tap_keys_and_selection_stay_and_no_swipe_in_selection_mode_or_under_a_sheet(touch, local):
+    """AC-5: tap, Enter and Space still open the entry sheet with „Löschen“; in „Auswählen“ mode, under an open
+    sheet or question a swipe deletes nothing; afterwards a swipe works again."""
+    page = touch
+    two_breakfast_entries(local, page)
+    page.locator(ENTRY).first.click()
+    expect(page.locator("#dlg[open]").get_by_role("button", name="Löschen")).to_be_visible()
+    page.get_by_role("button", name="Abbrechen").click()
+    expect(page.locator("#dlg[open]")).to_have_count(0)
+    for key in ("Enter", " "):
+        page.locator(ENTRY).first.focus()
+        page.keyboard.press(key)
+        expect(page.locator("#dlg[open]").get_by_role("button", name="Löschen")).to_be_visible()
+        page.get_by_role("button", name="Abbrechen").click()
+        expect(page.locator("#dlg[open]")).to_have_count(0)
+
+    page.get_by_role("button", name="Auswählen").click()
+    swipe(page, -200, index=0, click=False)
+    page.wait_for_timeout(400)
+    expect(page.locator(ENTRY)).to_have_count(2)
+    expect(page.locator(".select-bar span")).to_have_text("Einträge antippen")
+    page.get_by_role("button", name="Fertig").click()
+
+    page.get_by_role("button", name="Frühstück eintragen").click()  # the add sheet is open
+    expect(page.locator("#dlg[open]")).to_have_count(1)
+    swipe(page, -200, index=0, click=False)
+    page.wait_for_timeout(400)
+    page.keyboard.press("Escape")
+    expect(page.locator("#dlg[open]")).to_have_count(0)
+    expect(page.locator(ENTRY)).to_have_count(2)
+
+    page.evaluate("import('./js/core.js').then((m) => { m.ask('Wirklich?'); })")  # a question is open
+    expect(page.locator("#ask[open]")).to_have_count(1)
+    swipe(page, -200, index=0, click=False)
+    page.wait_for_timeout(400)
+    page.keyboard.press("Escape")
+    expect(page.locator("#ask[open]")).to_have_count(0)
+    expect(page.locator(ENTRY)).to_have_count(2)
+    assert len(server_entries(local)) == 2
+
+    swipe(page, -200, index=0)
+    expect(page.locator(ENTRY)).to_have_count(1)
+
+
+def test_a_waiting_offline_barcode_row_is_not_swiped_away(touch, local):
+    """AC-5 (user decision 2): only entries swipe; the „Unbekanntes Produkt“ row stays, an entry next to it goes."""
+    page = touch
+    p = seed_product(local)
+    seed_entry(local, p["id"], time_="08:00")
+    page.reload()
+    park_barcode(page)
+    expect(page.locator(".row.parked")).to_have_count(1)
+    swipe(page, -200, selector=".row.parked", click=False)
+    page.wait_for_timeout(400)
+    expect(page.locator(".row.parked")).to_have_count(1)
+    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    swipe(page, -200, index=0)
+    expect(page.locator(ENTRY)).to_have_count(0)
+    expect(page.locator(".row.parked")).to_have_count(1)
+
+
+def test_a_swipe_delete_offline_waits_and_is_sent_later(touch, local):
+    """AC-6: offline the entry leaves the phone's copy at once and counts as one waiting change; online it reaches
+    the server; „Rückgängig“ before sending brings it back."""
+    page = touch
+    first, second = two_breakfast_entries(local, page)
+    go_offline(page)
+    swipe(page, -200, index=1)
+    expect(page.locator(ENTRY)).to_have_count(1)
+    expect(page.locator(".summary")).to_contain_text("185 kcal gegessen")
+    expect(page.locator(".status")).to_contain_text("Offline")
+    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    assert len(server_entries(local)) == 2  # not sent yet
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".status")).to_have_count(0)
+    assert [e["id"] for e in server_entries(local)] == [first]
+
+    go_offline(page)  # undo while still offline: back on the phone at once, on the server once online
+    swipe(page, -200, index=0)
+    expect(page.locator(ENTRY)).to_have_count(0)
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(ENTRY)).to_have_count(1)
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".status")).to_have_count(0)
+    wait_for_server(page, local, 1)
+    assert [e["id"] for e in server_entries(local)] == [first]
+
+
+def test_a_swipe_delete_offline_can_be_undone_after_it_was_sent(touch, local):
+    """AC-6: deleted offline, sent once online, then „Rückgängig“: the entry is back on the server."""
+    page = touch
+    first, second = two_breakfast_entries(local, page)
+    go_offline(page)
+    swipe(page, -200, index=1)
+    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".status")).to_have_count(0)
+    wait_for_server(page, local, 1)
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(ENTRY)).to_have_count(2)
+    wait_for_server(page, local, 2)
+    assert {e["id"] for e in server_entries(local)} == {first, second}
+
+
+def test_a_background_redraw_waits_for_the_end_of_a_swipe(touch, local):
+    """AC-7: a sync that lands mid-gesture does not replace the row under the finger; it is drawn after the touch."""
+    page = touch
+    p = seed_product(local)
+    seed_entry(local, p["id"], time_="08:00")
+    page.reload()
+    expect(page.locator(ENTRY)).to_have_count(1)
+    page.wait_for_load_state("networkidle")
+    page.evaluate(f"document.querySelector({json.dumps(ENTRY)}).dataset.mark = 'held'")
+    swipe(page, -100, end=False)
+    seed_entry(local, p["id"], time_="08:30", amount=80)  # new data from another device
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")  # syncs and wants to redraw
+    page.wait_for_timeout(800)
+    assert page.evaluate("!!document.querySelector('[data-mark=held]')?.isConnected"), "the row was replaced mid-swipe"
+    page.evaluate(END_TOUCH, [ENTRY, 0])
+    page.wait_for_function("() => !document.querySelector('[data-mark=held]')", timeout=5000)  # drawn after the touch
+    expect(page.locator(ENTRY)).to_have_count(2)
+
+
+
+def test_a_render_under_way_during_a_swipe_keeps_the_drag(touch, local):
+    """Beyond the plan (implementation): a render that started before the touch (a load, a sync) replaces the row
+    mid-drag; the drag carries on with the new row (offset and delete layer), and the swipe still deletes."""
+    page = touch
+    first, second = two_breakfast_entries(local, page)
+    page.wait_for_load_state("networkidle")
+    page.evaluate(f"document.querySelector({json.dumps(ENTRY)}).dataset.mark = 'old'")
+    swipe(page, -100, index=0, end=False)
+    page.evaluate("import('./js/core.js').then((m) => m.render())")
+    page.wait_for_function("() => !document.querySelector('[data-mark=old]')", timeout=3000)
+    row = page.locator(ENTRY).first
+    assert row.evaluate("el => el.style.transform") == "translateX(-100px)"
+    assert page.evaluate(UNDER_THE_ROW, [ENTRY, 0])["isError"]
+    page.evaluate(END_TOUCH, [ENTRY, 0])  # ends 100 px left of the start: below the threshold, slides back
+    page.wait_for_function("() => !document.querySelector('.swipe-under')", timeout=3000)
+    swipe(page, -200, index=0)
+    expect(page.locator(ENTRY)).to_have_count(1)
+    wait_for_server(page, local, 1)
+    assert [e["id"] for e in server_entries(local)] == [second]
