@@ -155,7 +155,9 @@ export function amountForm({ product = null, recipe = null, entry = null, keep =
   const last = item && item.last_amount != null ? { amount: item.last_amount, unit: item.last_unit, portion: item.last_portion } : null;
   const current = entry || last || (basis.source === 'generic' && basis.piece_grams ? { amount: 1, unit: 'piece' } // "1 Apfel"
     : { amount: basis.portions?.length ? 1 : 100, unit: basis.portions?.length ? 'portion' : 'g', portion: basis.portions?.[0]?.name });
-  const unitKey = keep ? keep.unit : current.unit === 'portion' ? `portion:${current.portion}` : current.unit;
+  // A kept unit the product no longer offers (its portion deleted meanwhile) takes the default amount (BUG-058).
+  const kept = keep && unitOptions(basis, isRecipe).some(([k]) => k === keep.unit) ? keep : null;
+  const unitKey = kept ? kept.unit : current.unit === 'portion' ? `portion:${current.portion}` : current.unit;
   const time = keep ? keep.time : entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot);
   form = {
     id: entry ? entry.id : newId(), basis, entry, isRecipe, favorite: !!item?.favorite,
@@ -177,7 +179,7 @@ export function amountForm({ product = null, recipe = null, entry = null, keep =
     <small class="mut">${about}</small>
     ${isNew && ctx.day !== today() ? html`<p class="mut small-print">Für ${dayLabel(ctx.day)}</p>` : ''}
     <div class="two amount">
-      <label>Menge<input enterkeyhint="done" id="fa" inputmode="decimal" autocomplete="off" value="${keep ? keep.amount : num(current.amount)}" data-input="amountChanged" data-enter="saveEntry"></label>
+      <label>Menge<input enterkeyhint="done" id="fa" inputmode="decimal" autocomplete="off" value="${kept ? kept.amount : num(current.amount)}" data-input="amountChanged" data-enter="saveEntry"></label>
       <label>Einheit<select id="fu" data-change="amountChanged">${unitOptions(basis, isRecipe).map(([k, label]) => html`<option value="${k}" ${k === unitKey ? html`selected` : ''}>${label}</option>`)}</select></label>
     </div>
     <div class="values" id="fv"></div>

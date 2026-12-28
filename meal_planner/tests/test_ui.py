@@ -441,6 +441,22 @@ def test_typing_a_new_item_survives_a_slow_list_request(open_page, client, answe
     expect(pg.locator("#n")).to_have_value("Milcxh")
 
 
+def test_typing_a_new_item_keeps_focus_when_a_check_off_is_sent(open_page, client):
+    """BUG-060: the delayed check-off redrew the list and took the focus out of „Artikel hinzufügen“."""
+    client.post("/api/shopping", json={"name": "Brot"})
+    pg = open_page()
+    pg.click("nav >> text=Einkaufsliste")
+    row(pg, "Brot").locator("input[type=checkbox]").check()
+    pg.click("#n")
+    pg.keyboard.type("Milch")
+    pg.keyboard.press("ArrowLeft")
+    expect(pg.locator("#toast")).to_contain_text("„Brot“ abgehakt")  # the tick was sent and the list drawn again
+    expect(pg.locator("#n")).to_have_value("Milch")
+    expect(pg.locator("#n")).to_be_focused()
+    pg.keyboard.type("x")  # the caret stayed where it was
+    expect(pg.locator("#n")).to_have_value("Milcxh")
+
+
 def test_same_name_different_units_is_one_row(open_page, client):
     butter = lambda amount, unit: {"name": "Butter", "amount": amount, "unit": unit, "category": "Milch, Käse & Eier"}
     for title, ing in [("Kuchen", butter(50, "g")), ("Pfannkuchen", butter(2, "EL"))]:
@@ -1295,6 +1311,39 @@ def test_cooking_mode_steps(open_page, client):
     pg.click("dialog >> text=Fertig")
     expect(pg.locator("#dlg")).not_to_have_class("cooking")
     expect(pg.locator("#rs")).to_have_text("3 Portionen")
+
+
+def test_cooking_mode_shows_all_ingredients_under_a_long_step(open_page, client):
+    """BUG-064: with a long step the open ingredient list isn't squeezed to one row; the sheet scrolls instead."""
+    names = ["Zwiebel", "Kartoffeln", "Hähnchen", "Sahne", "Käse", "Paprika", "Brokkoli", "Petersilie"]
+    client.post("/api/recipes", json={"title": "Auflauf", "servings": 3, "steps": [" ".join(["Alles gut verrühren und würzen."] * 14)],
+                                      "ingredients": [{"name": n, "amount": 1, "unit": "Stk."} for n in names]})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    pg.click(".cook-ing summary")
+    last = pg.locator(".cook-ing li").last
+    # the list is as tall as its rows (it doesn't clip them), so the sheet itself scrolls
+    assert pg.evaluate("(l => l.scrollHeight - l.clientHeight)(document.querySelector('.cook-ing'))") <= 1
+    last.scroll_into_view_if_needed()
+    expect(last).to_be_in_viewport()
+    assert pg.evaluate("document.querySelector('#dlg').scrollTop") > 0
+    sheet, actions = pg.locator("#dlg").bounding_box(), pg.locator("#dlg .actions.sticky").bounding_box()
+    assert actions["y"] + actions["height"] <= sheet["y"] + sheet["height"] + 0.5  # the buttons stay at the bottom
+
+
+def test_cooking_mode_keeps_the_buttons_at_the_bottom_under_a_short_step(open_page, client):
+    """The step still fills the free space, so the buttons sit at the bottom of the full-screen sheet (BUG-064)."""
+    client.post("/api/recipes", json={"title": "Toast", "servings": 1, "steps": ["Toasten"],
+                                      "ingredients": [{"name": "Brot", "amount": 1, "unit": "Stk."}]})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    pg.click(".cook-ing summary")
+    sheet, actions = pg.locator("#dlg").bounding_box(), pg.locator("#dlg .actions.sticky").bounding_box()
+    assert abs(actions["y"] + actions["height"] - (sheet["y"] + sheet["height"])) < 1
 
 
 def test_tags_and_preparation_hints(open_page, client):

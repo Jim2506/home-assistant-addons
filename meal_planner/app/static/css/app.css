@@ -153,7 +153,7 @@ dialog .daypick label {
 body.has-timers { padding-top: calc(var(--safe-top) + 53px); overflow-anchor: none; }
 #timerbar[hidden] { display: none; }
 .cook-step { flex: 1; font-size: 24px; line-height: 1.45; margin: 16px 0; }
-.list.cook-ing { margin: 0 0 8px; }
+.list.cook-ing { margin: 0 0 8px; flex: none; } /* its overflow: hidden would let the flex column shrink it and clip the rows */
 .cook-ing .ingredients { margin: 0 16px 8px; border-top: 0; }
 .cook-awake { font-size: 13px; }
 /* the video that keeps the screen on (cook.js): playing, but out of sight */

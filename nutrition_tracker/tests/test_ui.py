@@ -154,6 +154,29 @@ def test_a_product_without_kcal_is_not_entered_until_completed(page, local):
     expect(page.locator(".slot", has_text="Mittag").locator(".row.entry")).to_contain_text("Brot")
 
 
+def test_a_kept_portion_deleted_in_the_product_falls_back_to_the_default_amount(page, local):
+    """BUG-058: „2 Scheiben“ became „2 g“ when the portion was deleted in „Produkt bearbeiten“."""
+    seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None, portions=[{"name": "Scheibe", "grams": 40}])
+    page.reload()
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("brot")
+    page.locator("#ar").get_by_role("button", name="Brot").first.click()
+    page.locator("#fu").select_option("portion:Scheibe")
+    page.locator("#fa").fill("2")
+    page.locator("#ft").fill("09:15")
+    page.locator("#fs").select_option("noon")
+    page.get_by_role("button", name="Produkt bearbeiten").click()
+    page.locator("#pv-kcal").fill("250")
+    page.get_by_role("button", name="Portion entfernen").click()
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator("#fu")).to_have_value("g")
+    expect(page.locator("#fa")).to_have_value("100")
+    expect(page.locator("#fv")).to_contain_text("250 kcal")
+    # Mahlzeit and Uhrzeit are still kept.
+    expect(page.locator("#ft")).to_have_value("09:15")
+    expect(page.locator("#fs")).to_have_value("noon")
+
+
 def _brot_without_kcal(page, local):
     p = seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None)
     page.reload()
@@ -245,7 +268,7 @@ def test_edit_mode_moves_and_deletes_several(page, local):
     page.get_by_role("button", name="Auswählen").click()
     page.get_by_role("checkbox", name="Frühstück auswählen").check()
     page.locator(".row.entry", has_text="80 g").locator("input").check()
-    expect(page.locator(".select-bar")).to_contain_text("2 ausgewählt")
+    expect(page.locator(".select-bar span")).to_have_text("2 Einträge")
     page.locator(".select-bar").get_by_role("button", name="Verschieben").click()
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
     page.locator("#bd").fill(tomorrow)
@@ -258,6 +281,25 @@ def test_edit_mode_moves_and_deletes_several(page, local):
     page.locator(".row.entry", has_text="80 g").locator("input").check()
     page.get_by_role("button", name="Löschen").click()
     expect(page.locator(".row.entry")).to_have_count(1)
+
+
+def test_select_bar_names_the_count_on_one_line(page, local):
+    """BUG-065: the bar read „0 ausgewählt“ before anything was picked and wrapped it onto two lines."""
+    p = seed_product(local)
+    for t in ("08:00", "12:00", "19:00"):
+        seed_entry(local, p["id"], time_=t)
+    page.reload()
+    page.get_by_role("button", name="Auswählen").click()
+    label = page.locator(".select-bar span")
+    expect(label).to_have_text("Einträge antippen")
+    one_line = "el => el.scrollHeight <= parseFloat(getComputedStyle(el).lineHeight) * 1.5 && el.scrollWidth <= el.clientWidth"
+    assert label.evaluate(one_line)
+    page.locator(".row.entry").first.locator("input").check()
+    expect(label).to_have_text("1 Eintrag")
+    for row in page.locator(".row.entry").all():
+        row.locator("input").check()
+    expect(label).to_have_text("3 Einträge")
+    assert label.evaluate(one_line)
 
 
 def test_copy_a_slot_from_yesterday(page, local):
@@ -1172,6 +1214,45 @@ def test_offline_change_of_an_entry_changed_elsewhere_is_refused(page, local):
     expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Der Eintrag wurde inzwischen auf einem anderen Gerät geändert.")
     expect(page.locator(".row.entry")).to_contain_text("120 g")  # the newer change, not the old one from this phone
     assert [x["grams"] for x in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == [120]
+
+
+def test_a_failed_reload_after_a_refused_change_is_no_stray_error(page, local):
+    """BUG-061: when the days of a refused change can't be loaded again (a server error), the refusal is
+    still shown and nothing ends as an unhandled error with a toast of its own (the page fixture fails on one)."""
+    p = seed_product(local)
+    seed_entry(local, p["id"], amount=50)
+    e = local.get(f"/api/diary?day={TODAY}").json()["entries"][0]
+    page.reload()
+    go_offline(page)
+    page.locator(".row.entry").click()
+    page.locator("#fa").fill("80")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.entry")).to_contain_text("80 g")
+    r = local.put(f"/api/entries/{e['id']}", json={"day": TODAY, "time": "08:00", "product_id": p["id"], "amount": 120, "base": e["updated"]})
+    assert r.status_code == 200
+    page.route("**/api/entries?*", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    page.context.set_offline(False)
+    with page.expect_response(lambda res: "/api/entries?" in res.url and res.status == 500):
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Der Eintrag wurde inzwischen auf einem anderen Gerät geändert.")
+    page.wait_for_timeout(300)
+    expect(page.locator("#toast")).not_to_contain_text("Kaputt")
+
+
+def test_a_failed_refresh_behind_the_copy_is_no_stray_error(page, local):
+    """BUG-061: Produkte shows the copy on the phone when refreshing it fails with a server error; the error
+    is logged, not shown as a toast nor left unhandled (the page fixture fails on one)."""
+    seed_product(local)
+    page.reload()
+    open_products(page)
+    expect(page.locator("#app")).to_contain_text("Haferflocken")
+    page.get_by_role("button", name="Übersicht").click()
+    page.route("**/api/products", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    with page.expect_response(lambda res: res.url.endswith("/api/products") and res.status == 500):
+        open_products(page)
+    expect(page.locator("#app")).to_contain_text("Haferflocken")
+    page.wait_for_timeout(300)
+    expect(page.locator("#toast")).not_to_contain_text("Kaputt")
 
 
 def test_unknown_barcode_offline_is_entered_later(page, local, monkeypatch):
