@@ -17,7 +17,7 @@ Open bugs of both add-ons, one file per bug. Each file gives the add-on, severit
   - `- **Add-on:**`, `- **Severity:**`, `- **Status:**` (`open (confirmed in code)`, `open (product decision)`, `not a bug?` with the reason), `- **Found:**` (date and how), `- **Test cases:**` (a case in `.tests/`, or "none yet")
   - sections `## What happens`, `## Steps to reproduce`, `## Expected`, `## Cause` (file:line and a short quote), `## Fix idea` (with the tests to add and the release: which add-on gets a patch bump)
 - **Index:** a row in the table of its severity under "Open" (or under "Not a bug?" with the reason), ordered by number.
-- **Commit** the bug file and the index row on `main` on their own (`Bug: <title> (BUG-NNN)`), unless the task's own commit on `main` takes them; on a feature branch, commit them there with the feature. `/addon-review` is the exception: it leaves its new files uncommitted for the user to look through. Don't fix it on the side: it is fixed with `/bugfix`, or, if it blocks the current task, fixed in that task with its own test and then marked `fixed in …`.
+- **Commit** the bug file and the index row on `main` on their own (`Bug: <title> (BUG-NNN)`), unless the task's own commit on `main` takes them; on a feature branch, commit them there with the feature. `/addon-review` and `/feedback` are the exception: they leave its new files uncommitted for the user to look through. Don't fix it on the side: it is fixed with `/bugfix`, or, if it blocks the current task, fixed in that task with its own test and then marked `fixed in …`.
 - **Tell the user** the new bug numbers and titles in the reply.
 
 ## Fixing
