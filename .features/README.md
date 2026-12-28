@@ -21,3 +21,4 @@ Status: `proposed` (written by the `addon-review` or `feedback` skill: only `req
 | [0003](0003-swipe-to-delete-entry/) | Swipe left on a diary entry to delete it | done | Ernährungstagebuch | [0094](../.docs/decisions/0094-swipe-to-delete-diary-entry.md) |
 | [0004](0004-recently-entered-all-meals/) | „Eintragen“ shows what was entered recently in any meal | proposed | Ernährungstagebuch | |
 | [0005](0005-reslot-entries-on-slot-times/) | Changing „Mittag ab“ / „Abend ab“ moves the existing entries | proposed | Ernährungstagebuch | |
+| [0006](0006-off-pick-loading-indicator/) | A visible „lädt“ state while an Open Food Facts product is added (and other slow actions) | analysing | both (shared UI) | |
