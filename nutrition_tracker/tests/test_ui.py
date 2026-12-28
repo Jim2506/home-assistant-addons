@@ -830,6 +830,34 @@ def test_undo_of_a_move_made_offline_waits_for_the_answer(page, local):
     assert [(v["day"], v["value"]) for v in values] == [(day_b, 85), (day_a, 86)]
 
 
+def test_undo_waiting_for_the_answer_is_kept_over_a_reload(page, local):
+    """BUG-059: offline, the undo of a move onto a day before the shown period waits for the server's answer;
+    a reload before it arrives doesn't drop it: the undo still goes out after the move."""
+    day_a, day_b = (date.today() - timedelta(days=5)).isoformat(), (date.today() - timedelta(days=60)).isoformat()
+    local.put(f"/api/measurements/weight/{day_b}", json={"value": 85})
+    local.put(f"/api/measurements/weight/{day_a}", json={"value": 86})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_have_count(1)
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/**", lambda route: route.abort())  # Home Assistant out of reach, the page still loads
+    page.locator(".row.measure").click()
+    page.locator("#md").fill(day_b)
+    page.locator("#mx").fill("87")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_have_count(0)
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator("#toast")).to_contain_text("Wird rückgängig gemacht, sobald Home Assistant erreichbar ist.")
+    page.reload()
+    page.get_by_role("button", name="Bericht").click()
+    page.unroute("**/api/**")
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg", timeout=5000)
+    expect(page.locator(".row.measure .pending")).to_have_count(0, timeout=5000)
+    page.wait_for_load_state("networkidle")
+    values = local.get("/api/report?kind=weight&days=90").json()["values"]
+    assert [(v["day"], v["value"]) for v in values] == [(day_b, 85), (day_a, 86)]
+
+
 def test_undo_of_a_move_offline_is_queued_at_once_and_kept_over_a_reload(page, local):
     """BUG-045: offline, the undo of a move within the shown period is queued at once (the phone knows both
     days), shows at once, and is still sent after a reload."""
@@ -2056,6 +2084,20 @@ def test_js_measurements_waiting_to_be_sent(js):
     got = js("store.js", "withWaiting", {**server, "start": 86, "first": server["latest"], "values": server["values"][1:]},
              [put("2026-11-01", 87)], None)  # before the period, earlier than the first: the new start
     assert got["first"]["value"] == 87 and got["start"] == 87
+
+
+def test_js_undo_of_a_measurement(js):
+    """BUG-059: the requests that undo a value's PUT, from the day's earlier value (was) and the old day's value."""
+    path = "measurements/weight/2026-10-01"
+    at = lambda day: f"measurements/weight/{day}"  # noqa: E731
+    check_table(js, "store.js", "measureUndo", [
+        ({"path": path, "body": {"value": 86}}, None, None, [{"path": path, "method": "DELETE"}]),
+        ({"path": path, "body": {"value": 86}}, 85, None, [{"path": path, "method": "PUT", "body": {"value": 85}}]),
+        ({"path": path, "body": {"value": 86, "from_day": "2026-12-20"}}, None, 86,  # moved onto an empty day: moved back
+         [{"path": at("2026-12-20"), "method": "PUT", "body": {"value": 86, "from_day": "2026-10-01"}}]),
+        ({"path": path, "body": {"value": 87, "from_day": "2026-12-20"}}, 85, 86,  # onto a day with a value: both back
+         [{"path": path, "method": "PUT", "body": {"value": 85}}, {"path": at("2026-12-20"), "method": "PUT", "body": {"value": 86}}]),
+    ])
 
 
 def test_js_escaping_covers_single_quotes(js):
