@@ -290,6 +290,19 @@ export function entryOf(id, body, from = null) {
 }
 export const entry = (id) => allEntries().get(id) || null;
 
+// New slot times moved these entries on the server ([{id, day, from, to}] of PUT api/profile, decision 0096):
+// the phone's copy takes the new meals, so the Tagebuch shows them at once, offline too. Days not on the
+// phone get them when they are loaded.
+export function reslotted(moved) {
+  if (!moved?.length) return;
+  const to = new Map(moved.map((m) => [m.id, m.to]));
+  const entries = get('entries', {});
+  for (const d of new Set(moved.map((m) => m.day))) {
+    if (entries[d]) entries[d] = entries[d].map((e) => (to.has(e.id) ? { ...e, slot: to.get(e.id) } : e));
+  }
+  put('entries', entries);
+}
+
 // --- Changes ------------------------------------------------------------------------------------
 // req: { path, method, body } as for api(); effects: what it does to the entries on the phone.
 // Shown at once; sent in order in the background.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0
+
+- Changing „Mittag ab“ or „Abend ab“ in the Profil now moves the existing entries to the meal the new times give, on all days. Entries you put into another meal yourself (with a meal's „+“, by choosing the meal, with „Verschieben“) stay where they are. The message says how many moved („Profil gespeichert · 3 Einträge neu zugeordnet“), and „Rückgängig“ puts them back while keeping the new times.
+
 ## 0.16.0
 
 - In the Tagebuch, swipe an entry to the left to delete it at once: the row follows the finger over a red „Löschen“, and „Rückgängig“ in the message brings it back. A short or vertical swipe changes nothing; tapping the entry still opens it with „Löschen“. Works offline too.

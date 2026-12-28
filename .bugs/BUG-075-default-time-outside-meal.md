@@ -1,4 +1,4 @@
-# BUG-073 — An entry for another day gets a fixed time that can fall outside its meal
+# BUG-075 — An entry for another day gets a fixed time that can fall outside its meal
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** Low

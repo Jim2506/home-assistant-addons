@@ -1,4 +1,4 @@
-# BUG-074 — Two manual profile scenarios still describe behaviour that later fixes changed
+# BUG-076 — Two manual profile scenarios still describe behaviour that later fixes changed
 
 - **Add-on:** Ernährungstagebuch (manual test cases)
 - **Severity:** Low
