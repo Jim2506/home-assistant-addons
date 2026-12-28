@@ -1,6 +1,6 @@
 # 0002: „Woche füllen“ plans by portions, not one recipe per day
 
-- **Status:** analysed
+- **Status:** approved
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** feature/0002-fill-week-by-portions
@@ -26,10 +26,16 @@ German original: „ki Modus immer noch nicht gut: Woche wird voll mit essen gep
 
 ## Decisions by the user
 
-(none yet)
+2026-12-28, all as the analysis proposed, criteria AC-1 to AC-8 unchanged:
+
+1. Recipes are cooked as written; the fill turns their surplus into Reste-Tage (no scaling to the household, 0078 stays).
+2. One Reste-Tag may combine leftovers of different dishes.
+3. Leftovers are planned at most 3 days after their cook day.
+4. Only the fill's own cook days count; surplus of entries planned by hand does not.
 
 ## Log
 
 - 2026-12-28: proposed from user feedback.
 - 2026-12-28: branch created from main at 99ff296, analysis started.
 - 2026-12-28: analysed (feature-analyst); recommendation: go, Reste-Tage from the fill's surplus.
+- 2026-12-28: approved by the user with the proposed defaults.
