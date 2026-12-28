@@ -41,9 +41,10 @@ Clarified by the user the same day:
 
 - 2026-12-28: proposed from user feedback.
 - 2026-12-28: branch created from `main` at `e8f1e54`; analysis started.
-- 2026-12-28: analysed (recommendation: go); BUG-075 filed from the analysis.
+- 2026-12-28: analysed (recommendation: go); BUG-077 filed from the analysis.
 - 2026-12-28: approved by the user with the proposed defaults.
 - 2026-12-28: tests written (`6cd160a`): 10 offline and 4 UI tests, all failing as planned; BUG-076 filed.
 - 2026-12-28: tests approved by the user; implementing.
 - 2026-12-28: rebased onto `main` (QA commit now `6cd160a`); implemented in `8f6670d` as Ernährungstagebuch 0.18.0, decision 0096; bugs renumbered to BUG-075/076; verifying.
 - 2026-12-28: verified (passed, all AC met); done.
+- 2026-12-28: `main` (feature 0004, Ernährungstagebuch 0.17.0) merged in; BUG-075 renumbered to BUG-077 (main has its own BUG-075); merged into `main`.

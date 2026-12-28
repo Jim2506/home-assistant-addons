@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Essensplaner 0.43.1 (/bugfix, 2026-12-28)
 - **Found:** 2026-12-23, during `/bugfix` (the verifier of BUG-054)
 - **Test cases:** none yet (closest: `test_typing_a_new_item_survives_a_slow_list_request` and `test_the_keyboard_stays_open_for_the_next_item` in meal_planner/tests/test_ui.py)
 

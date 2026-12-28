@@ -756,6 +756,147 @@ def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
     expect(page.locator("#app")).to_contain_text("Verbunden mit dem Essensplaner")
 
 
+# --- Recently entered at the other meals (feature 0004) ---------------------------------------------
+
+def recent_section(page, heading):
+    """The list below the heading in the add dialog's empty search."""
+    return page.locator("#ar h4", has_text=heading).locator("xpath=following-sibling::div[1]")
+
+
+def seed_spoons_of_oats(local, slot="morning"):
+    """Haferflocken, 3 × Esslöffel at Frühstück today."""
+    oats = seed_product(local, portions=[{"name": "Esslöffel", "grams": 10}])
+    seed_entry(local, oats["id"], time_="07:00", amount=3, unit="portion", portion="Esslöffel", slot=slot)
+    return oats
+
+
+def entries_today(local, count):
+    """The person's entries of today as (slot, amount, unit, portion), once there are count of them."""
+    for _ in range(50):
+        got = local.get(f"/api/diary?day={TODAY}").json()["entries"]
+        if len(got) == count:
+            break
+        time.sleep(0.1)
+    return sorted((e["slot"], e["amount"], e["unit"], e["portion"]) for e in got)
+
+
+def test_recently_entered_at_other_meals_in_the_add_dialog(page, local):
+    """Feature 0004 AC-3: below the meal's own list, „andere Mahlzeiten“ with amount and „+“, above „Zuletzt
+    gesucht“; a meal without own entries shows the other meals; the empty note only when all lists are empty."""
+    page.get_by_role("button", name="Mittag eintragen").click()
+    expect(page.locator("#ar .empty")).to_have_text("Suche ein Lebensmittel oder scanne einen Strichcode.")
+    page.locator("#dlg").get_by_role("button", name="Schließen").click()
+    seed_spoons_of_oats(local)
+    skyr = seed_product(local, "Skyr", kcal=63, protein=11, carbs=4, fat=0.2)
+    apple = seed_product(local, "Apfel", kcal=52, protein=0.3, carbs=14, fat=0.2)
+    seed_entry(local, skyr["id"], time_="19:00", amount=150, slot="evening")
+    local.post("/api/searched", json={"product_id": apple["id"]})
+    page.reload()
+    page.get_by_role("button", name="Abend eintragen").click()
+    expect(page.locator("#ar h4")).to_have_text(
+        ["Kürzlich eingetragen · Abend", "Kürzlich eingetragen · andere Mahlzeiten", "Zuletzt gesucht"])
+    own, others = recent_section(page, "· Abend"), recent_section(page, "andere Mahlzeiten")
+    expect(own.locator(".row")).to_have_count(1)
+    expect(own).to_contain_text("150 g")
+    expect(others.locator(".row")).to_have_count(1)
+    expect(others.locator(".row")).to_contain_text("Haferflocken")
+    expect(others.locator(".row")).to_contain_text("3 × Esslöffel")
+    expect(others.get_by_role("button", name="Noch einmal eintragen")).to_have_count(1)
+    page.locator("#dlg").get_by_role("button", name="Schließen").click()
+    # Mittag has no entries of its own: the other meals, latest first, and no empty note
+    page.get_by_role("button", name="Mittag eintragen").click()
+    expect(page.locator("#ar h4")).to_have_text(["Kürzlich eingetragen · andere Mahlzeiten", "Zuletzt gesucht"])
+    rows = recent_section(page, "andere Mahlzeiten").locator(".row")
+    expect(rows).to_have_count(2)
+    expect(rows.nth(0)).to_contain_text("Skyr")
+    expect(rows.nth(1)).to_contain_text("Haferflocken")
+    expect(page.locator("#ar .empty")).to_have_count(0)
+
+
+def test_plus_on_an_item_of_another_meal_enters_it_in_the_dialogs_meal(page, local):
+    """Feature 0004 AC-4: Haferflocken from Frühstück, „+“ in „Abend eintragen“: the same amount, now, at Abend."""
+    seed_spoons_of_oats(local)
+    page.reload()
+    page.get_by_role("button", name="Abend eintragen").click()
+    recent_section(page, "andere Mahlzeiten").locator(".row", has_text="Haferflocken").get_by_role(
+        "button", name="Noch einmal eintragen").click()
+    expect(page.locator("#toast")).to_contain_text("Haferflocken eingetragen")
+    evening = page.locator(".slot", has_text="Abend").locator(".row.entry")
+    expect(evening).to_have_count(1)
+    expect(evening).to_contain_text("3 × Esslöffel")
+    assert entries_today(local, 2) == [("evening", 3, "portion", "Esslöffel"), ("morning", 3, "portion", "Esslöffel")]
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(evening).to_have_count(0)
+    assert entries_today(local, 1) == [("morning", 3, "portion", "Esslöffel")]
+
+
+def test_recently_entered_products_when_picking_an_ingredient(page, local):
+    """Feature 0004 AC-5: the recipe editor's „Zutat hinzufügen“ lists the products entered at any meal, no
+    recipes and no „+“; tapping one adds it to the recipe."""
+    milk = seed_product(local, "Milch", kcal=64, protein=3.4, carbs=4.8, fat=3.5)
+    powder = seed_product(local, "Proteinpulver", kcal=380, protein=80, carbs=6, fat=5)
+    seed_entry(local, milk["id"], time_="07:00", amount=200, slot="morning")
+    seed_entry(local, powder["id"], time_="19:00", amount=30, slot="evening")
+    kakao = local.post("/api/recipes", json={"name": "Kakao", "servings": 2, "items": [
+        {"product_id": milk["id"], "amount": 500, "unit": "ml"}]}).json()
+    import uuid
+    local.put(f"/api/entries/{uuid.uuid4()}", json={
+        "day": TODAY, "time": "12:00", "slot": "noon", "recipe_id": kakao["id"], "amount": 1, "unit": "portion",
+        "portion": "Portion"})
+    page.reload()
+    page.get_by_role("button", name="Rezepte").click()
+    page.get_by_role("button", name="Rezept hinzufügen").click()
+    page.locator("#rn").fill("Shake")
+    page.get_by_role("button", name="Zutat suchen").click()
+    expect(page.locator("#ar h4")).to_have_text(["Kürzlich eingetragen"])
+    rows = recent_section(page, "Kürzlich eingetragen").locator(".row")
+    expect(rows).to_have_count(2)
+    expect(page.locator("#ar")).to_contain_text("Milch")
+    expect(page.locator("#ar")).to_contain_text("Proteinpulver")
+    expect(page.locator("#ar")).not_to_contain_text("Kakao")
+    expect(page.locator("#ar").get_by_role("button", name="Noch einmal eintragen")).to_have_count(0)
+    rows.filter(has_text="Proteinpulver").get_by_role("button", name="Proteinpulver").click()
+    expect(page.locator("#ri .row.ingredient")).to_contain_text("Proteinpulver")
+    expect(page.locator("#rn")).to_have_value("Shake")
+
+
+def test_other_meals_and_plus_work_offline_from_the_copy(page, local):
+    """Feature 0004 AC-6: offline, „andere Mahlzeiten“ comes from the phone's copy and „+“ is queued."""
+    seed_spoons_of_oats(local)
+    page.reload()
+    go_offline(page)
+    page.get_by_role("button", name="Abend eintragen").click()
+    recent_section(page, "andere Mahlzeiten").get_by_role("button", name="Noch einmal eintragen").click()
+    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".slot", has_text="Abend").locator(".row.entry .pending")).to_have_count(1)
+    page.context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    # The page isn't redrawn under an open dialog (review FE-8): it catches up once the dialog closes.
+    page.locator("#dlg").get_by_role("button", name="Schließen").click()
+    expect(page.locator(".status")).to_have_count(0)
+    assert entries_today(local, 2) == [("evening", 3, "portion", "Esslöffel"), ("morning", 3, "portion", "Esslöffel")]
+
+
+def test_an_old_copy_of_the_recent_items_without_others_still_shows(page, local):
+    """Feature 0004 AC-6: a copy saved by the version before has no „others“: the meal's list and „Zuletzt
+    gesucht“ show, without an error (the page fixture fails on one)."""
+    skyr = seed_product(local, "Skyr", kcal=63, protein=11, carbs=4, fat=0.2)
+    seed_entry(local, skyr["id"], time_="19:00", amount=150, slot="evening")
+    seed_spoons_of_oats(local)
+    local.post("/api/searched", json={"product_id": skyr["id"]})
+    page.reload()
+    go_offline(page)
+    assert page.evaluate("""() => {
+        const k = `nutrition_tracker.${localStorage.getItem('nutrition_tracker.person') || 'local'}.get:recent?slot=evening`;
+        const copy = JSON.parse(localStorage.getItem(k));
+        if (!copy) return false;
+        localStorage.setItem(k, JSON.stringify({ entered: copy.entered, searched: copy.searched }));
+        return true; }""")
+    page.get_by_role("button", name="Abend eintragen").click()
+    expect(page.locator("#ar h4")).to_have_text(["Kürzlich eingetragen · Abend", "Zuletzt gesucht"])
+    expect(recent_section(page, "· Abend")).to_contain_text("Skyr")
+
+
 # --- Phase 3: Bericht (decision 0040) ---------------------------------------------------------------
 
 def test_weight_report_quick_entry_and_undo(page, local):
@@ -944,6 +1085,34 @@ def test_undo_of_a_move_made_offline_waits_for_the_answer(page, local):
     page.evaluate("window.dispatchEvent(new Event('online'))")
     expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
     expect(page.locator(".row.measure .pending")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
+    values = local.get("/api/report?kind=weight&days=90").json()["values"]
+    assert [(v["day"], v["value"]) for v in values] == [(day_b, 85), (day_a, 86)]
+
+
+def test_undo_waiting_for_the_answer_is_kept_over_a_reload(page, local):
+    """BUG-059: offline, the undo of a move onto a day before the shown period waits for the server's answer;
+    a reload before it arrives doesn't drop it: the undo still goes out after the move."""
+    day_a, day_b = (date.today() - timedelta(days=5)).isoformat(), (date.today() - timedelta(days=60)).isoformat()
+    local.put(f"/api/measurements/weight/{day_b}", json={"value": 85})
+    local.put(f"/api/measurements/weight/{day_a}", json={"value": 86})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_have_count(1)
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/**", lambda route: route.abort())  # Home Assistant out of reach, the page still loads
+    page.locator(".row.measure").click()
+    page.locator("#md").fill(day_b)
+    page.locator("#mx").fill("87")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_have_count(0)
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator("#toast")).to_contain_text("Wird rückgängig gemacht, sobald Home Assistant erreichbar ist.")
+    page.reload()
+    page.get_by_role("button", name="Bericht").click()
+    page.unroute("**/api/**")
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg", timeout=5000)
+    expect(page.locator(".row.measure .pending")).to_have_count(0, timeout=5000)
     page.wait_for_load_state("networkidle")
     values = local.get("/api/report?kind=weight&days=90").json()["values"]
     assert [(v["day"], v["value"]) for v in values] == [(day_b, 85), (day_a, 86)]
@@ -2175,6 +2344,20 @@ def test_js_measurements_waiting_to_be_sent(js):
     got = js("store.js", "withWaiting", {**server, "start": 86, "first": server["latest"], "values": server["values"][1:]},
              [put("2026-11-01", 87)], None)  # before the period, earlier than the first: the new start
     assert got["first"]["value"] == 87 and got["start"] == 87
+
+
+def test_js_undo_of_a_measurement(js):
+    """BUG-059: the requests that undo a value's PUT, from the day's earlier value (was) and the old day's value."""
+    path = "measurements/weight/2026-10-01"
+    at = lambda day: f"measurements/weight/{day}"  # noqa: E731
+    check_table(js, "store.js", "measureUndo", [
+        ({"path": path, "body": {"value": 86}}, None, None, [{"path": path, "method": "DELETE"}]),
+        ({"path": path, "body": {"value": 86}}, 85, None, [{"path": path, "method": "PUT", "body": {"value": 85}}]),
+        ({"path": path, "body": {"value": 86, "from_day": "2026-12-20"}}, None, 86,  # moved onto an empty day: moved back
+         [{"path": at("2026-12-20"), "method": "PUT", "body": {"value": 86, "from_day": "2026-10-01"}}]),
+        ({"path": path, "body": {"value": 87, "from_day": "2026-12-20"}}, 85, 86,  # onto a day with a value: both back
+         [{"path": path, "method": "PUT", "body": {"value": 85}}, {"path": at("2026-12-20"), "method": "PUT", "body": {"value": 86}}]),
+    ])
 
 
 def test_js_escaping_covers_single_quotes(js):

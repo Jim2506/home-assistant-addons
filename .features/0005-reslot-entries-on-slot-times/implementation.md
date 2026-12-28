@@ -7,7 +7,7 @@
 ## Deviations from the analysis
 
 - **Release numbers.** The analysis expected 0.15.8 → 0.16.0. While this feature was open, feature 0003 was merged into `main` as Ernährungstagebuch 0.16.0 (decision 0094), and the unmerged branch of feature 0004 already claims 0.17.0 and decision 0095. The branch was rebased onto the current `main` (the QA commit is now `6cd160a`), and this feature takes **0.18.0** and decision **0096** so that no two open branches share a number. Whichever branch is merged later may renumber when versions are contiguous.
-- **Bug numbers.** The bugs filed by this feature were first BUG-073/074. The open branch of feature 0006 already has a BUG-073, so they are **BUG-075** (default time of other days) and **BUG-076** (stale manual profile scenarios).
+- **Bug numbers.** The bugs filed by this feature were first BUG-073/074, then BUG-075/076 (the open branch of feature 0006 has a BUG-073). When `main` was merged in before the merge into `main`, it had BUG-073 to BUG-075 of its own, so they are **BUG-077** (default time of other days) and **BUG-076** (stale manual profile scenarios).
 - **AC-2 wording** was corrected at the QA step (each change is judged by the times before it), as the user's decision 2 says. No scope change.
 
 ## Tests changed after QA

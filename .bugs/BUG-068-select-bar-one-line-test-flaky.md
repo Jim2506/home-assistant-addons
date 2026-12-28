@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch (tests)
 - **Severity:** low
-- **Status:** open (failure seen once; cause not confirmed)
+- **Status:** fixed (tests; /bugfix, 2026-12-28: the one-line check waits instead of measuring once)
 - **Found:** 2026-12-28, during `/bugfix` (the fixer of BUG-057, in a full `pytest -m ui` run while other agents ran suites in parallel)
 - **Test cases:** none (the test belongs to BUG-065)
 

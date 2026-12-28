@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Ernährungstagebuch 0.16.1 (/bugfix, 2026-12-28)
 - **Found:** 2026-12-23, during `/bugfix` (the verifier of BUG-047)
 - **Test cases:** NT-ADD-005 in .tests/ernaehrungstagebuch/04-adding-food.md
 

@@ -46,7 +46,7 @@ Bottom navigation of the tracker: **Übersicht**, **Tagebuch**, **Rezepte**, **B
   - edit mode: select several entries, then move them to another day or slot, copy them, or delete them (with undo);
   - copy a slot or a whole day from another day.
 - **Eintragen** (add dialog), tabs:
-  - **Suche**: one search over own products, generic foods and Open Food Facts (by name); barcode button; below the field "Kürzlich eingetragen" (recent first, per slot: at breakfast the usual breakfast items) and "Zuletzt gesucht".
+  - **Suche**: one search over own products, generic foods and Open Food Facts (by name); barcode button; below the field "Kürzlich eingetragen" (recent first, per slot: at breakfast the usual breakfast items), then "Kürzlich eingetragen · andere Mahlzeiten" (what was entered at the other meals; 0095) and "Zuletzt gesucht".
   - **Favoriten**: own favourites, searchable.
   - **Meine Rezepte**: own recipes with kcal per portion, and, if installed, the Essensplaner's recipes ("aus dem Essensplaner").
   - After choosing: amount with unit or portion size, live kcal/macros, slot and time, "Eintragen". "+" on a recent item adds it again with the same amount.

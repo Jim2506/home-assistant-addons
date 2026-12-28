@@ -26,6 +26,6 @@ The user chose all four points (all days, no new mark, undo instead of asking, f
 
 - No schema change, no migration, no shared file, no Claude call.
 - Changes still waiting on another phone keep the meal they were made with when they arrive. Other phones show the new meals when they load the days again.
-- Entries for other days got made-up times (08:00 / 12:30 / 19:00, BUG-075). They match the default times, so moving a border past them moves them too; the count in the snackbar and „Rückgängig“ cover that.
+- Entries for other days got made-up times (08:00 / 12:30 / 19:00, BUG-077). They match the default times, so moving a border past them moves them too; the count in the snackbar and „Rückgängig“ cover that.
 - `PUT api/profile` is a full replacement: a client that leaves out the times resets them to 11:00 / 15:00 and now also re-slots entries. The app always sends both.
 - The Bericht and the HA sensors don't use the slot, so they are not affected.

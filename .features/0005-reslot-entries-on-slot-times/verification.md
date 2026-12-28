@@ -43,7 +43,7 @@ root:               ruff check .     All checks passed!
 ## Beyond the criteria
 
 - The profile INSERT moved from the route into `profiles.save_profile` (routes → services, 0084), as the analysis planned. The read of the old times and the write are in one `tx(immediate=True)`; `q()` inside it uses the same connection (`db.py:29-47`).
-- Also in the diff: BUG-075 (default time of other days) and BUG-076 (stale manual scenarios), filed by the analysis and QA steps, renumbered from 073/074 because of other open branches.
+- Also in the diff: BUG-077 (default time of other days) and BUG-076 (stale manual scenarios), filed by the analysis and QA steps, renumbered from 073/074 because of other open branches.
 - Security: `PUT api/profile` keeps its `Person` dependency; the select and the update are limited to `person_id = me`, and `moved` lists only the person's own ids. No new input.
 - "Where it fits" is kept: no new screen or button, the hint sits under „Mahlzeiten“, the snackbar is the app's usual undo.
 - Observation (not a failure): if this phone's `flush()` keeps a change back because the server answered with an error or 502–504 (it stays queued for a retry), the profile is still saved and that entry later arrives with its old slot, like a change from another phone. The analysis accepts this for other phones only; it is rare and an edge case.

@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** medium
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Essensplaner 0.43.1 (/bugfix, 2026-12-28)
 - **Found:** 2026-12-28, feedback from use on a phone (screenshot: step 2 of 6 of „Hollandaise Kartoffel-Hähnchen Auflauf“, „Zutaten für 3 Portionen“ open, only the first row „1 Stk. Zwiebel gewürfelt“ visible)
 - **Test cases:** none yet
 
