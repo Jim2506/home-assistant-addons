@@ -698,17 +698,24 @@ def test_a_value_out_of_range_is_refused_before_sending(page, local):
 
 
 def test_a_refused_move_keeps_the_old_day(page, local):
-    """BUG-015: a move is one change; when the server refuses it, the value stays on its old day."""
+    """BUG-015: a move is one change; when the server refuses it, the value stays on its old day. BUG-055: a
+    refusal that comes before the page is drawn again keeps its message ("gespeichert" doesn't cover it)."""
     day_a, day_b = (date.today() - timedelta(days=5)).isoformat(), (date.today() - timedelta(days=3)).isoformat()
     local.put(f"/api/measurements/weight/{day_a}", json={"value": 86})
     page.get_by_role("button", name="Bericht").click()
     expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
     page.route("**/api/measurements/**", lambda route: route.fulfill(status=400, json={"detail": "Abgelehnt."})
                if route.request.method == "PUT" else route.continue_())
+    page.evaluate("""() => { const f = window.fetch; window.slow = 0; window.fetch = (url, ...rest) => {
+        if (!String(url).includes('api/report')) return f(url, ...rest);
+        window.slow++;  // a slow redraw: the refusal comes first
+        return new Promise((r) => setTimeout(r, 500)).then(() => f(url, ...rest)).finally(() => window.slow--); }; }""")
     page.locator(".row.measure").click()
     page.locator("#md").fill(day_b)
     page.locator("#mx").fill("85")
     page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Abgelehnt.")
+    page.wait_for_function("() => window.slow === 0")
     expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Abgelehnt.")
     assert [(v["day"], v["value"]) for v in local.get("/api/report?kind=weight").json()["values"]] == [(day_a, 86)]
 
@@ -1443,6 +1450,7 @@ def test_a_new_entry_can_be_undone(page, local):
 
 
 def test_fresh_data_doesnt_take_the_filter_away_while_typing(page, local):
+    """Decision 0048. BUG-055: also not a redraw that started before the typing and ends during it."""
     for n in range(7):
         seed_product(local, name=f"Produkt {n}")
     page.reload()
@@ -1452,6 +1460,18 @@ def test_fresh_data_doesnt_take_the_filter_away_while_typing(page, local):
     page.wait_for_timeout(600)
     expect(page.locator("#pq")).to_be_focused()
     expect(page.locator("#pq")).to_have_value("Produkt 3")
+    page.locator("#pq").blur()
+    page.evaluate("""() => { const f = window.fetch; window.slow = 0; window.fetch = (url, ...rest) => {
+        if (!/api\\/products$/.test(String(url))) return f(url, ...rest);
+        window.slow++;  // a slow server: the redraw is still loading when the typing starts
+        return new Promise((r) => setTimeout(r, 500)).then(() => f(url, ...rest)).finally(() => window.slow--); }; }""")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_function("() => window.slow > 0")
+    page.locator("#pq").fill("Produkt 4")
+    page.wait_for_function("() => window.slow === 0")
+    expect(page.locator("#pq")).to_be_focused()
+    expect(page.locator("#pq")).to_have_value("Produkt 4")
+    expect(page.locator("#pl .row.product")).to_have_count(1)
 
 
 def test_an_error_shows_a_way_to_load_again(page):
