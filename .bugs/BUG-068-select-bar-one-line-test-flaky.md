@@ -1,22 +1,27 @@
-# BUG-068 — The test that the selection bar fits on one line fails now and then
+# BUG-068 — UI test `test_select_bar_names_the_count_on_one_line` failed once in a full run
 
 - **Add-on:** Ernährungstagebuch (tests)
 - **Severity:** low
-- **Status:** open (confirmed in code)
-- **Found:** 2026-12-28, by the verifier of feature 0002 (failed once in a full `pytest -m ui` run and once in 6 runs alone)
-- **Test cases:** none yet
+- **Status:** open (failure seen once; cause not confirmed)
+- **Found:** 2026-12-28, during `/bugfix` (the fixer of BUG-057, in a full `pytest -m ui` run while other agents ran suites in parallel)
+- **Test cases:** none (the test belongs to BUG-065)
 
 ## What happens
-`nutrition_tracker/tests/test_ui.py::test_select_bar_names_the_count_on_one_line` (added with the BUG-065 fix) fails in some runs at `assert label.evaluate(one_line)`: the label of the selection bar is measured as wider or taller than one line.
+`nutrition_tracker/tests/test_ui.py::test_select_bar_names_the_count_on_one_line` (added for BUG-065) failed once in a full `-m ui` run and passed 3 of 3 runs alone. The failing assertion wasn't captured.
 
 ## Steps to reproduce
-From `nutrition_tracker/`: `for i in 1 2 3 4 5 6; do python -m pytest -q -m ui -k test_select_bar_names_the_count_on_one_line; done`. About one run in six fails.
+Run the full `python -m pytest -q -m ui` in `nutrition_tracker/` several times, ideally under load, with `--tb=long`.
 
 ## Expected
-The test passes every time.
+It passes every time.
 
 ## Cause
-Likely, unconfirmed: the layout is measured once with a plain `assert` right after `expect(label).to_have_text(...)` (`tests/test_ui.py:296` and `:302`), with no retry. The label has `white-space: nowrap; overflow: hidden` (`app/static/css/app.css:30`) in the sticky `.bar` (`shared/app/static/css/base.css:186`); while the bar or its icon buttons haven't reached their final width, `scrollWidth > clientWidth` for a moment.
+Not confirmed. The two one-line checks are single synchronous evaluations, not retried:
+```python
+one_line = "el => el.scrollHeight <= parseFloat(getComputedStyle(el).lineHeight) * 1.5 && el.scrollWidth <= el.clientWidth"
+assert label.evaluate(one_line)
+```
+Under load they may measure before layout settles, or while a background redraw replaces the bar.
 
 ## Fix idea
-Poll the check instead of measuring once: `page.wait_for_function` with the element and the same expression, or `expect.poll`. If a run still fails after polling, the bar really wraps on a 390 px phone: then it is an app bug and BUG-065 is back. Release: none for a test-only change.
+Capture the failure first (loop under load). If it is the measurement, retry it (`page.wait_for_function` with the element, or poll until true within the default timeout) instead of one `evaluate`. If the bar really wraps at times (e.g. a font not loaded yet), that is an app bug: fix the CSS. Release: none for a test-only change. Can be handled together with BUG-055.
