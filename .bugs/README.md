@@ -34,32 +34,21 @@ None.
 
 ### Medium
 
-| Bug | Add-on | Title |
-|---|---|---|
-| [BUG-064](BUG-064-cooking-mode-ingredients-clipped.md) | Essensplaner | In cooking mode, the open ingredient list is cut off and cannot be scrolled when the step is long |
+None.
 
 ### Low
 
 | Bug | Add-on | Title |
 |---|---|---|
-| [BUG-055](BUG-055-three-flaky-ui-tests.md) | both | Three UI tests fail now and then in full runs |
-| [BUG-057](BUG-057-queue-sent-late-after-offline-reload.md) | Ernährungstagebuch | After a reload without connection, waiting changes go out up to 15 s late |
-| [BUG-058](BUG-058-kept-portion-unit-deleted-becomes-grams.md) | Ernährungstagebuch | A kept portion that was deleted in „Produkt bearbeiten“ turns the amount into grams |
-| [BUG-059](BUG-059-promised-body-undo-lost-on-reload.md) | Ernährungstagebuch | The promised undo of a body value before the shown period is lost on a reload |
-| [BUG-060](BUG-060-check-off-closes-keyboard-while-typing.md) | Essensplaner | A check-off sent while typing in „Artikel hinzufügen“ closes the keyboard |
-| [BUG-061](BUG-061-background-refresh-error-unhandled.md) | Ernährungstagebuch | A server error in a background refresh ends as an unhandled rejection and a stray toast |
-| [BUG-062](BUG-062-week-texts-say-offline-after-load-error.md) | Ernährungstagebuch | After a load error, the week texts still say the days aren't on the phone |
-| [BUG-065](BUG-065-select-bar-zero-ausgewaehlt.md) | Ernährungstagebuch | The diary's selection bar says „0 ausgewählt“ and wraps it onto two lines |
 | [BUG-066](BUG-066-remembered-portion-deleted-becomes-grams.md) | Ernährungstagebuch | A remembered or entered portion that was deleted from the product turns the amount into grams |
 | [BUG-067](BUG-067-server-error-read-as-offline-in-store.md) | Ernährungstagebuch | A server error from the profile, or right after an offline spell, is still shown as "not on the phone" |
-| [BUG-068](BUG-068-select-bar-one-line-test-flaky.md) | Ernährungstagebuch (tests) | UI test `test_select_bar_names_the_count_on_one_line` failed once in a full run |
-| [BUG-069](BUG-069-parked-barcodes-resolved-twice-at-once.md) | Ernährungstagebuch | Two syncs at once look up the same parked barcode twice |
+| [BUG-069](BUG-069-fill-times-ui-test-flaky.md) | Essensplaner | The UI test of filling times and nutrition for all recipes failed once |
 | [BUG-070](BUG-070-parallel-off-save-same-ean-500.md) | Ernährungstagebuch | Two saves of the same Open Food Facts product at once end in a server error |
 | [BUG-071](BUG-071-success-toast-covers-refusal.md) | Ernährungstagebuch | A quickly refused change in the Ernährungstagebuch is covered by a success toast |
 | [BUG-072](BUG-072-two-flaky-ui-tests-not-reproduced.md) | both (tests) | Two UI tests failed now and then, but couldn't be reproduced |
 | [BUG-073](BUG-073-body-undo-silent-when-other-tab-sent.md) | Ernährungstagebuch | Rückgängig on a body value before the period does nothing when another tab sent the change |
 | [BUG-074](BUG-074-waiting-body-undo-overwrites-later-edit.md) | Ernährungstagebuch | An undo that waited for the answer goes out after later changes and can overwrite them |
-| [BUG-069](BUG-069-fill-times-ui-test-flaky.md) | Essensplaner | The UI test of filling times and nutrition for all recipes failed once |
+| [BUG-075](BUG-075-parked-barcodes-resolved-twice-at-once.md) | Ernährungstagebuch | Two syncs at once look up the same parked barcode twice (fixed within a page; two tabs and a reliable test remain) |
 
 ## Not a bug?
 
@@ -71,7 +60,7 @@ None.
 
 ## Fixed
 
-Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-only fixes without), merged into `main`, released as Essensplaner 0.42.5 and Ernährungstagebuch 0.15.5. The second run the same day released Essensplaner 0.42.6 and Ernährungstagebuch 0.15.6 (BUG-035 to BUG-054 and BUG-056; BUG-044 and BUG-053 are tests only).
+Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-only fixes without), merged into `main`, released as Essensplaner 0.42.5 and Ernährungstagebuch 0.15.5. The second run the same day released Essensplaner 0.42.6 and Ernährungstagebuch 0.15.6 (BUG-035 to BUG-054 and BUG-056; BUG-044 and BUG-053 are tests only). The run on 2026-12-28 released Essensplaner 0.43.1 and Ernährungstagebuch 0.16.1 (BUG-055, BUG-057 to BUG-062, BUG-064, BUG-065; BUG-068 is tests only).
 
 | Bug | Add-on | Title | Version |
 |---|---|---|---|
@@ -128,3 +117,13 @@ Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-onl
 | [BUG-054](BUG-054-typed-item-lost-after-server-action.md) | Essensplaner | Text typed into „Artikel hinzufügen“ is lost when a server-only list action finishes | Essensplaner 0.42.6 |
 | [BUG-056](BUG-056-load-error-shown-as-not-on-phone.md) | Ernährungstagebuch | A server error while loading a week shows the offline notice „nicht auf dem Handy gespeichert“ | Ernährungstagebuch 0.15.6 |
 | [BUG-063](BUG-063-start-fails-after-0-13-0-no-bls-code.md) | Ernährungstagebuch | The add-on doesn't start on an installation that ran 0.12.0 or 0.13.0: „no such column: bls_code“ | Ernährungstagebuch 0.15.7 |
+| [BUG-055](BUG-055-three-flaky-ui-tests.md) | both | Three UI tests fail now and then in full runs | both Essensplaner 0.43.1 / Ernährungstagebuch 0.16.1 |
+| [BUG-057](BUG-057-queue-sent-late-after-offline-reload.md) | Ernährungstagebuch | After a reload without connection, waiting changes go out up to 15 s late | Ernährungstagebuch 0.16.1 |
+| [BUG-058](BUG-058-kept-portion-unit-deleted-becomes-grams.md) | Ernährungstagebuch | A kept portion that was deleted in „Produkt bearbeiten“ turns the amount into grams | Ernährungstagebuch 0.16.1 |
+| [BUG-059](BUG-059-promised-body-undo-lost-on-reload.md) | Ernährungstagebuch | The promised undo of a body value before the shown period is lost on a reload | Ernährungstagebuch 0.16.1 |
+| [BUG-060](BUG-060-check-off-closes-keyboard-while-typing.md) | Essensplaner | A check-off sent while typing in „Artikel hinzufügen“ closes the keyboard | Essensplaner 0.43.1 |
+| [BUG-061](BUG-061-background-refresh-error-unhandled.md) | Ernährungstagebuch | A server error in a background refresh ends as an unhandled rejection and a stray toast | Ernährungstagebuch 0.16.1 |
+| [BUG-062](BUG-062-week-texts-say-offline-after-load-error.md) | Ernährungstagebuch | After a load error, the week texts still say the days aren't on the phone | Ernährungstagebuch 0.16.1 |
+| [BUG-064](BUG-064-cooking-mode-ingredients-clipped.md) | Essensplaner | In cooking mode, the open ingredient list is cut off and cannot be scrolled when the step is long | Essensplaner 0.43.1 |
+| [BUG-065](BUG-065-select-bar-zero-ausgewaehlt.md) | Ernährungstagebuch | The diary's selection bar says „0 ausgewählt“ and wraps it onto two lines | Ernährungstagebuch 0.16.1 |
+| [BUG-068](BUG-068-select-bar-one-line-test-flaky.md) | Ernährungstagebuch (tests) | UI test `test_select_bar_names_the_count_on_one_line` failed once in a full run | (tests) |

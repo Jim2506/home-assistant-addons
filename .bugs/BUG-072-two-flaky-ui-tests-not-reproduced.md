@@ -19,7 +19,7 @@ Keep the `--tb=long` output of the next failing full `pytest -m ui` run.
 Each passes every time.
 
 ## Cause
-Not found. Ruled out for the parked-barcode test: the Open Food Facts limit (the test replaces `lookup_off`) and extra syncs from the 15 s tick or the browser's `online` event (they only count `tries`, limit 5). Two syncs resolving the same barcode at once was a candidate; it is fixed with BUG-069 (`resolveParked()` guard, merged with BUG-057), which may already cure it. Guess for the Essensplaner test: a poll redraw (e.g. Kaffee's category sorted in later, decision 0077) replacing a row between Playwright's checks and its click; `expect(.cart.on).to_have_count(0)` also passes before the planned meal is shown.
+Not found. Ruled out for the parked-barcode test: the Open Food Facts limit (the test replaces `lookup_off`) and extra syncs from the 15 s tick or the browser's `online` event (they only count `tries`, limit 5). Two syncs resolving the same barcode at once was a candidate; it is fixed within a page with BUG-075 (`resolveParked()` guard, merged with BUG-057), which may already cure it. Guess for the Essensplaner test: a poll redraw (e.g. Kaffee's category sorted in later, decision 0077) replacing a row between Playwright's checks and its click; `expect(.cart.on).to_have_count(0)` also passes before the planned meal is shown.
 
 ## Fix idea
 When one fails again, keep the assertion and fix the race (app or test). If neither fails for a few weeks of runs, close as not reproduced. Release: none for test-only changes.
