@@ -252,7 +252,9 @@ export function createRenderer({ state, pageOf = () => state.tab, isRoot = () =>
   let renderSeq = 0;
   let shownPage = null;
 
-  async function render() {
+  // unless(): asked again once the page is ready; if it says so, the page isn't shown and render() returns
+  // false (a redraw in the background that would take away a field someone started typing in, BUG-055).
+  async function render({ unless } = {}) {
     const seq = ++renderSeq;
     const view = views[state.tab];
     const page = pageOf();
@@ -277,6 +279,7 @@ export function createRenderer({ state, pageOf = () => state.tab, isRoot = () =>
       clearTimeout(loading);
     }
     if (seq !== renderSeq) return;
+    if (unless?.()) return false;
     setApp(wrap(markup));
     if (newPage) {
       shownPage = page;

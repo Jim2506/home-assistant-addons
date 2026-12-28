@@ -32,7 +32,7 @@ const redrawSoon = (ms) => {
     pending = null;
     if (typing()) redrawSoon(1000);
     else if (document.querySelector('#dlg[open]')) skipped = true;
-    else render();
+    else render({ unless: typing }).then((shown) => { if (shown === false) redrawSoon(1000); }); // typing began meanwhile
   }, ms);
 };
 document.querySelector('#dlg').addEventListener('close', () => {

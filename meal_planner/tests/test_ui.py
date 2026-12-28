@@ -560,6 +560,7 @@ def test_offline_changes_are_queued_and_synced(open_page, client):
     ctx_a.set_offline(False)
     a2 = open_page(ctx_a)
     a2.click("nav >> text=Einkaufsliste")
+    expect(row(a2, "Brot")).to_have_count(1)  # else the next two pass on the page before (BUG-055)
     expect(row(a2, "Brot").locator(".pending")).to_have_count(0)
     expect(a2.locator(".off")).to_have_count(0)
     assert server() == {"Kartoffeln": 1, "Sahne": 0, "Salz": 1, "Brot": 0}
