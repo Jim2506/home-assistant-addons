@@ -35,8 +35,13 @@ Neither line reached the code in the QA run, because both tests failed earlier, 
 
 `main` moved on while this was built: features 0004 and 0005 and a fix release came in. Merged into the branch with these renumberings:
 - versions: Essensplaner 0.43.1 → **0.43.2**, Ernährungstagebuch 0.16.1 → **0.18.1**;
-- decision 0095 → **0097**;
+- decision 0095 → **0098**;
 - BUG-073 → **BUG-078**, BUG-074 → **BUG-079**;
 - manual case NT-ADD-031 → **NT-ADD-032**.
 
 The changelog conflicts were resolved by keeping main's sections and putting this feature's bullets in the new top sections.
+
+## Fixes after the first verification (2026-12-29)
+
+1. **AC-2, screen readers:** `showBusy()` put the „Lädt …“ status region in `document.body`. That is inert while a modal dialog is open, and every slow action runs in one. It now goes into the topmost open dialog each time it shows, as `toast()` does (`shared/app/static/js/ui.js`). New test: `nutrition_tracker/tests/test_ui.py::test_the_busy_status_is_inside_the_open_dialog`. It failed before the fix and passes after it.
+2. **Decision number:** 0097 was taken on main again (`0097-own-worktree-per-session.md`). The decision is renamed to **0098**, with its file, title, `.docs/README.md` row, the `CLAUDE.md` link and the request. Main is merged into the branch again.

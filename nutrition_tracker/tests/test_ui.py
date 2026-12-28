@@ -2877,6 +2877,23 @@ def test_picking_an_open_food_facts_result_shows_that_it_loads(page, monkeypatch
     expect(page.locator("#dlg .spinner")).to_have_count(0)
 
 
+def test_the_busy_status_is_inside_the_open_dialog(page, monkeypatch):
+    """AC-2 (found by the verification): outside a modal dialog everything is inert, so the „Lädt …“ status sits
+    in the open dialog, where screen readers hear it; it is empty again after the pick."""
+    monkeypatch.setattr(products, "search_off", lambda text, auto=False: [dict(OFF_DRAFT)])
+    monkeypatch.setattr(products, "lookup_off", lambda ean: dict(OFF_DRAFT))
+    held = hold(page, "**/api/products/off")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("weihenstephan")
+    page.locator("#off").get_by_role("button", name="Vollmilch").click()
+    pick = arrived(page, held)
+    status = page.locator("#dlg [role=status].sr-only")
+    expect(status).to_have_text("Lädt …")
+    pick.fallback()
+    expect(page.locator("#fa")).to_be_visible()
+    assert page.evaluate("() => [...document.querySelectorAll('[role=status].sr-only')].map((s) => s.textContent.trim()).filter(Boolean)") == []
+
+
 def test_a_failed_open_food_facts_pick_leaves_the_row_usable(page, monkeypatch):
     """AC-4: when the pick fails (502 from the add-on), the row is usable again without a spinner and the toast
     shows the error."""

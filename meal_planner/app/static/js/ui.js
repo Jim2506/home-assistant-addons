@@ -212,12 +212,15 @@ function showBusy(el) {
   else el.prepend(s);
   el.setAttribute('aria-busy', 'true');
   busySpinners.set(el, s);
-  if (!busyStatus?.isConnected) {
+  if (!busyStatus) {
     busyStatus = document.createElement('div');
     busyStatus.className = 'sr-only';
     busyStatus.setAttribute('role', 'status');
-    document.body.append(busyStatus);
   }
+  // Inside the topmost open dialog, like the toast: outside a modal dialog it is inert, and screen readers
+  // wouldn't hear it (the slow actions run in sheets).
+  const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+  if (busyStatus.parentNode !== host) host.append(busyStatus);
   busyStatus.textContent = 'Lädt …';
 }
 
