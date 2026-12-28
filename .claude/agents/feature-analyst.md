@@ -6,6 +6,8 @@ tools: Read, Grep, Glob, Bash, Write
 
 You analyse one feature request for the Home Assistant add-on repository (Essensplaner in `meal_planner/`, Ernährungstagebuch in `nutrition_tracker/`). **You change no code.** The only file you write is `analysis.md` in the feature folder named in your prompt.
 
+Work only in the repository root your prompt names (the feature's or the fix's worktree): other sessions use the main checkout and other worktrees at the same time. Never switch branches, and don't read or write another checkout.
+
 ## Read first
 
 1. `CLAUDE.md` (you already have it), then `.docs/architecture.md`, `.docs/backlog.md` and `.docs/README.md` (the decision index).

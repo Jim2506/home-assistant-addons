@@ -10,15 +10,17 @@ Turns raw feedback into filed work items, where the later workflows pick them up
 - a **bug** (something is wrong today) becomes `.bugs/BUG-NNN-slug.md`, indexed in `.bugs/README.md`, and is fixed later with `/bugfix`;
 - an **idea**, a **feature** wish or an **improvement** (nothing is wrong, but it could be different or better) becomes a proposed feature `.features/NNNN-slug/request.md`, listed in `.features/README.md`, and is analysed later with `/feature NNNN`.
 
-**Nothing is fixed or implemented.** This skill changes no code, tests, docs, versions or CHANGELOGs, creates no branches, commits nothing, and starts no other skill or workflow (no `/bugfix`, no `/feature`, no `bug-fixer` or `feature-*` agent), even for a one-line fix and even if the feedback asks for it. The only files it writes are new bug files, new `request.md` files, notes added to existing ones, and the two index files. What happens with them is the user's call.
+**Nothing is fixed or implemented.** This skill changes no code, tests, docs, versions or CHANGELOGs, and starts no other skill or workflow (no `/bugfix`, no `/feature`, no `bug-fixer` or `feature-*` agent), even for a one-line fix and even if the feedback asks for it. The only files it writes are new bug files, new `request.md` files, notes added to existing ones, and the two index files. What happens with them is the user's call.
+
+**It works in its own worktree** `../home-assistant-addon-meal-feedback-<date>` on its own branch `feedback/<date>` from `main`, never in the main checkout ("Parallel sessions" in CLAUDE.md, [0097](../../../.docs/decisions/0097-own-worktree-per-session.md)): other sessions work at the same time, and files left in the main checkout would land on whatever branch they have there. It commits its files on that branch only; nothing reaches `main` until the user has looked through the branch and merges it.
 
 ## 1. Collect
 
 - **The feedback:** the args (text, or a path to a file: read it whole), plus anything pasted or attached in the conversation (screenshots: read them). If there is none, ask the user for it and stop.
-- `git rev-parse --short HEAD`, `git branch --show-current`, `git status --short`. If `.bugs/` or `.features/` have uncommitted changes, stop and ask the user. If the current branch isn't `main`, say in the reply that the files were written on that branch.
+- **The worktree:** `git worktree add -b feedback/<date> ../home-assistant-addon-meal-feedback-<date> main` (date `YYYY-MM-DD`; add `-2` for a second run that day). Don't switch or write into the main checkout. Everything below, reading included, happens in this worktree, so the items are checked against `main`. Note `git rev-parse --short HEAD` there.
 - The `version:` of `meal_planner/config.yaml` and `nutrition_tracker/config.yaml`.
 - What is **already known**: every bug in `.bugs/` (`.bugs/README.md`, the files where the title isn't enough) with its status; every feature in `.features/` (the table and each `request.md`) with its status, `parked` and `rejected` ones close a topic on purpose; `.docs/backlog.md` with "Considered and dropped"; decisions in `.docs/decisions/` that settle the behaviour in question.
-- The next free numbers: the highest `BUG-NNN` in `.bugs/` plus one, the highest `NNNN` in `.features/` plus one.
+- The next free numbers: `python tools/next_number.py bug` and `python tools/next_number.py feature` (they count every branch and worktree, so parallel sessions don't take the same number).
 
 ## 2. Split into items
 
@@ -55,7 +57,7 @@ An item that is already filed doesn't get a second file:
 
 ## 5. File the bugs in `.bugs/`
 
-One file per bug, `.bugs/BUG-NNN-<english-kebab-slug>.md`, numbered on from step 1, high severity first, by the rules of "Filing a bug" in `.bugs/README.md` (except that this skill doesn't commit). Severity: high = data loss, wrong stored data, privacy or security; medium = a feature misbehaves, a message is missing or wrong; low = text, polish, rare cases. Use the format of the existing bug files:
+One file per bug, `.bugs/BUG-NNN-<english-kebab-slug>.md`, numbered on from step 1, high severity first, by the rules of "Filing a bug" in `.bugs/README.md` (committed in step 7 on this skill's branch). Severity: high = data loss, wrong stored data, privacy or security; medium = a feature misbehaves, a message is missing or wrong; low = text, polish, rare cases. Use the format of the existing bug files:
 
 ```markdown
 # BUG-NNN — <short claim>
@@ -98,15 +100,16 @@ One folder per item, `.features/NNNN-<english-kebab-slug>/`, numbered on from st
 - **Decisions by the user:** whatever the user answered in step 3, with the date; otherwise "(none yet)".
 - **Log:** "<date>: proposed from user feedback."
 
-Add a row per folder to the table in `.features/README.md` (status `proposed`, the add-on(s), no decision). Don't create branches.
+Add a row per folder to the table in `.features/README.md` (status `proposed`, the add-on(s), no decision). Don't create feature branches.
 
 Write everything in English and keep UI labels and the user's quotes in German as they appear (CLAUDE.md language convention).
 
 ## 7. Finish
 
-- Don't commit. Leave the new and changed files in `.bugs/` and `.features/` in the working tree for the user to look through.
+- Check the numbers once more with `python tools/next_number.py` (another session may have filed meanwhile); renumber a clash (file, index row, links).
+- Commit the new and changed files in `.bugs/` and `.features/` on `feedback/<date>`: `Feedback <date>: <n> bugs, <m> proposed features`, with the attribution line. Then remove the worktree (`git worktree remove`); the branch stays for the user. Don't merge and don't push.
 - Reply with:
-  - the scope: how many items the feedback held, the commit and versions;
+  - the scope: how many items the feedback held, the commit and versions, and the branch `feedback/<date>` with how to look through it (`git diff main...feedback/<date>`) and merge it;
   - the new bugs as a table (ID, severity, add-on, title), with links;
   - the proposed features as a table (number, kind, add-on(s), title), with links;
   - the known items: which existing bug or feature each one went to, and whether a note was added; closed topics with the reason;
