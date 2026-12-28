@@ -1248,6 +1248,39 @@ def test_cooking_mode_steps(open_page, client):
     expect(pg.locator("#rs")).to_have_text("3 Portionen")
 
 
+def test_cooking_mode_shows_all_ingredients_under_a_long_step(open_page, client):
+    """BUG-064: with a long step the open ingredient list isn't squeezed to one row; the sheet scrolls instead."""
+    names = ["Zwiebel", "Kartoffeln", "Hähnchen", "Sahne", "Käse", "Paprika", "Brokkoli", "Petersilie"]
+    client.post("/api/recipes", json={"title": "Auflauf", "servings": 3, "steps": [" ".join(["Alles gut verrühren und würzen."] * 14)],
+                                      "ingredients": [{"name": n, "amount": 1, "unit": "Stk."} for n in names]})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    pg.click(".cook-ing summary")
+    last = pg.locator(".cook-ing li").last
+    # the list is as tall as its rows (it doesn't clip them), so the sheet itself scrolls
+    assert pg.evaluate("(l => l.scrollHeight - l.clientHeight)(document.querySelector('.cook-ing'))") <= 1
+    last.scroll_into_view_if_needed()
+    expect(last).to_be_in_viewport()
+    assert pg.evaluate("document.querySelector('#dlg').scrollTop") > 0
+    sheet, actions = pg.locator("#dlg").bounding_box(), pg.locator("#dlg .actions.sticky").bounding_box()
+    assert actions["y"] + actions["height"] <= sheet["y"] + sheet["height"] + 0.5  # the buttons stay at the bottom
+
+
+def test_cooking_mode_keeps_the_buttons_at_the_bottom_under_a_short_step(open_page, client):
+    """The step still fills the free space, so the buttons sit at the bottom of the full-screen sheet (BUG-064)."""
+    client.post("/api/recipes", json={"title": "Toast", "servings": 1, "steps": ["Toasten"],
+                                      "ingredients": [{"name": "Brot", "amount": 1, "unit": "Stk."}]})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    pg.click(".cook-ing summary")
+    sheet, actions = pg.locator("#dlg").bounding_box(), pg.locator("#dlg .actions.sticky").bounding_box()
+    assert abs(actions["y"] + actions["height"] - (sheet["y"] + sheet["height"])) < 1
+
+
 def test_tags_and_preparation_hints(open_page, client):
     seed_recipe(client, "Linsensuppe", collection="Mittag")
     seed_recipe(client, "Salat", collection="Mittag")
