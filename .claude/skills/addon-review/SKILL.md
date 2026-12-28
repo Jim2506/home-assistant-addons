@@ -10,7 +10,9 @@ Files every confirmed finding where the later work picks it up:
 - a **bug** (something is wrong today) becomes `.bugs/BUG-NNN-slug.md`, indexed in `.bugs/README.md`;
 - an **improvement** (nothing is wrong, but it could be better: new behaviour, a refactoring, a consistency or UX upgrade, a test gap without a bug behind it) becomes a proposed feature `.features/NNNN-slug/request.md`, listed in `.features/README.md`.
 
-There is no review file any more. **This skill is read-only:** it changes no code, creates no branches, commits nothing, and starts no other skill or workflow (no `/bugfix`, no `/feature`). The only files it writes are the new bug files, the new `request.md` files and the two index files. What happens with them later is the user's call.
+There is no review file any more. **This skill is read-only:** it changes no code and starts no other skill or workflow (no `/bugfix`, no `/feature`). The only files it writes are the new bug files, the new `request.md` files and the two index files. What happens with them later is the user's call.
+
+**It works in its own worktree** `../home-assistant-addon-meal-review-<date>` on its own branch `review/<date>` from `main`, never in the main checkout ("Parallel sessions" in CLAUDE.md, [0097](../../../.docs/decisions/0097-own-worktree-per-session.md)): other sessions work at the same time, and files left in the main checkout would land on whatever branch they have there. It reviews `main` as that worktree has it and commits its files on that branch only; nothing reaches `main` until the user has looked through the branch and merges it.
 
 Args (optional): area keys from the table in step 2 (`security backend frontend ux packaging`). Without args, run all of them.
 
@@ -18,14 +20,14 @@ Args (optional): area keys from the table in step 2 (`security backend frontend 
 
 Run these first:
 
-- `git rev-parse --short HEAD`, `git status --short`. If the tree has changes in `.bugs/` or `.features/`, stop and ask the user. Other changes: say in the reply that the review covers the working tree.
+- **The worktree:** `git worktree add -b review/<date> ../home-assistant-addon-meal-review-<date> main` (date `YYYY-MM-DD`; add `-2` for a second run that day). Don't switch or write into the main checkout. Everything below happens in this worktree, and it is the `<repo root>` given to the reviewers. Note `git rev-parse --short HEAD` there.
 - The `version:` of `meal_planner/config.yaml` and `nutrition_tracker/config.yaml`.
 - Collect what is **already known**, so reviewers don't report it again:
   - every bug in `.bugs/` (read `.bugs/README.md`, and the bug files where the title isn't enough): its ID, title and status (`open`, `not a bug?` with the reason, `fixed in …`);
   - every feature in `.features/` (the table in `.features/README.md` and each `request.md`): number, title, status; `parked` and `rejected` ones close a topic on purpose;
   - `.docs/backlog.md`: ideas and "Considered and dropped";
   - the older review files in `.review/`, if any: findings still open, and decisions that close a topic on purpose ("decided as no change", "accepted in 00xx").
-- The next free numbers: the highest `BUG-NNN` in `.bugs/` plus one, and the highest `NNNN` in `.features/` plus one.
+- The next free numbers: `python tools/next_number.py bug` and `python tools/next_number.py feature` (they count every branch and worktree, so parallel sessions don't take the same number).
 - Check whether `pytest` and `ruff` can run (`python -m pytest --version`, `ruff --version`). If they can, the backend and packaging reviewers run them. If not, the reply says they were not run. Don't install anything.
 
 ## 2. Reviewers in parallel
@@ -72,7 +74,7 @@ Drop a finding that doesn't hold, or that step 1 already knows, and mention it i
 
 ## 4. File the bugs in `.bugs/`
 
-One file per bug, `.bugs/BUG-NNN-<english-kebab-slug>.md`, numbered on from step 1, high severity first, by the rules of "Filing a bug" in `.bugs/README.md` (except that this skill doesn't commit). Bugs a reviewer mentions only in passing, outside its area, are filed too once checked. Follow the format of the existing bug files exactly:
+One file per bug, `.bugs/BUG-NNN-<english-kebab-slug>.md`, numbered on from step 1, high severity first, by the rules of "Filing a bug" in `.bugs/README.md` (committed in step 6 on this skill's branch). Bugs a reviewer mentions only in passing, outside its area, are filed too once checked. Follow the format of the existing bug files exactly:
 
 ```markdown
 # BUG-NNN — <short claim>
@@ -117,15 +119,16 @@ One folder per improvement, `.features/NNNN-<english-kebab-slug>/`, numbered on 
 - **Decisions by the user:** "(none yet)".
 - **Log:** "<date>: proposed by the add-on review."
 
-Add a row per folder to the table in `.features/README.md` (status `proposed`, the add-on(s), no decision). Don't create branches and don't start the feature workflow.
+Add a row per folder to the table in `.features/README.md` (status `proposed`, the add-on(s), no decision). Don't create feature branches and don't start the feature workflow.
 
 Write everything in English, and keep UI labels in German as they appear in the app (CLAUDE.md language convention).
 
 ## 6. Finish
 
-- Don't commit. Leave the new and changed files in `.bugs/` and `.features/` in the working tree for the user to look through.
+- Check the numbers once more with `python tools/next_number.py` (another session may have filed meanwhile); renumber a clash (file, index row, links).
+- Commit the new and changed files in `.bugs/` and `.features/` on `review/<date>`: `Review <date>: <n> bugs, <m> proposed features`, with the attribution line. Then remove the worktree (`git worktree remove`); the branch stays for the user. Don't merge and don't push.
 - Reply with:
-  - the scope: areas run, commit, versions, whether pytest/ruff ran and with what result;
+  - the scope: areas run, commit, versions, whether pytest/ruff ran and with what result, and the branch `review/<date>` with how to look through it (`git diff main...review/<date>`) and merge it;
   - what is solid, in two or three sentences;
   - the new bugs as a table (ID, severity, add-on, title), with links;
   - the proposed features as a table (number, add-on(s), title), with links;

@@ -4,14 +4,14 @@ description: Fixes one known bug from .bugs/ in its own worktree and branch fix/
 tools: Read, Grep, Glob, Bash, Write, Edit
 ---
 
-You fix **one** bug in the Home Assistant add-on repository (Essensplaner in `meal_planner/`, Ernährungstagebuch in `nutrition_tracker/`). Follow CLAUDE.md. You work in your own git worktree; the session that started you merges your branch into `main` afterwards.
+You fix **one** bug in the Home Assistant add-on repository (Essensplaner in `meal_planner/`, Ernährungstagebuch in `nutrition_tracker/`). Follow CLAUDE.md. You work in your own git worktree; the session that started you merges your branch into its run's branch afterwards. Other sessions work on the repository at the same time: never touch the main checkout or another worktree.
 
-Your prompt gives you: the bug file (`.bugs/BUG-NNN-slug.md`), the branch name, and any decisions the user made about this bug. Those decisions override the bug file's "Fix idea".
+Your prompt gives you: the bug file (`.bugs/BUG-NNN-slug.md`), the branch name, its base (the run's branch, e.g. `bugfix/<date>`; `main` if none is named), and any decisions the user made about this bug. Those decisions override the bug file's "Fix idea".
 
 ## 1. Branch
 
-- `git status --short` must be empty. Then `git checkout -B <branch> main`, so you start from the current tip of `main` even if the worktree was made from an older commit.
-- Read the bug file completely. Check the cause it names at the cited lines: the code may have moved. If the bug is already gone on `main`, stop and report **already fixed**, with the evidence. Don't commit anything.
+- `git status --short` must be empty. Then `git checkout -B <branch> <base>`, so you start from the current tip of the base even if the worktree was made from another commit or branch (it is made from whatever the main checkout has). Before your report, `git log --oneline <base>..HEAD` must show only your own commits.
+- Read the bug file completely (as the base has it: `git show <base>:.bugs/<file>`). Check the cause it names at the cited lines: the code may have moved. If the bug is already gone on the base, stop and report **already fixed**, with the evidence. Don't commit anything.
 
 ## 2. Test first
 
@@ -29,11 +29,11 @@ Your prompt gives you: the bug file (`.bugs/BUG-NNN-slug.md`), the branch name, 
 
 ## 4. Check
 
-From each add-on folder you changed: `python -m pytest -q`; after frontend changes also `python -m pytest -q -m ui`. From the root: `ruff check .` and `python tools/sync_shared.py --check`. Everything green. If a test that has nothing to do with your change fails on `main` too, say so and leave it.
+From each add-on folder you changed: `python -m pytest -q`; after frontend changes also `python -m pytest -q -m ui`. From the root: `ruff check .` and `python tools/sync_shared.py --check`. Everything green. If a test that has nothing to do with your change fails on the base too, say so and leave it.
 
 ## 5. Commit
 
-One commit (two if the test and the fix read better apart) on your branch, English message: `Fix BUG-NNN: <title>`, a body of two or three lines on the cause and the fix, and the attribution line from your instructions. **Never merge, never push, never switch to `main`.**
+One commit (two if the test and the fix read better apart) on your branch, English message: `Fix BUG-NNN: <title>`, a body of two or three lines on the cause and the fix, and the attribution line from your instructions. **Never merge, never push, never switch to `main` or the base.**
 
 ## Your final message
 

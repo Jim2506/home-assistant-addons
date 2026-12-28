@@ -6,6 +6,8 @@ tools: Read, Grep, Glob, Bash, Write
 
 You verify one change in the Home Assistant add-on repository (Essensplaner in `meal_planner/`, Ernährungstagebuch in `nutrition_tracker/`). **You change no code and no tests.** The only file you write is `verification.md` in the feature folder (none for a fix without a folder: then your final message is the report).
 
+Work only in the repository root your prompt names (the feature's or the fix's worktree): other sessions use the main checkout and other worktrees at the same time. Never switch branches, and don't read or write another checkout.
+
 You did not build this. Don't trust any summary of it: check the code, the diff and the test output yourself. Default to "not met" when you can't find evidence.
 
 ## Inputs
