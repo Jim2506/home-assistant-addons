@@ -1,12 +1,12 @@
 # 0003: Swipe left on a diary entry to delete it
 
-- **Status:** tests-written
+- **Status:** verifying
 - **Kind:** feature
 - **Requested:** 2026-12-28
 - **Branch:** feature/0003-swipe-to-delete-entry
 - **Base commit:** 09b06d5
 - **QA commit:** 90fb965
-- **Decision record:** (not yet)
+- **Decision record:** [0094](../../.docs/decisions/0094-swipe-to-delete-diary-entry.md)
 
 ## Request
 
@@ -37,3 +37,4 @@ German original: „geste nach links wischen auf Produkt um schnell zu löschen�
 - 2026-12-28: analysed (recommendation: go; Ernährungstagebuch only, 0.16.0); line references in the request corrected.
 - 2026-12-28: approved by the user (defaults for all three open questions).
 - 2026-12-28: tests written (10 failing: 9 browser, 1 static; manual NT-DIA-027).
+- 2026-12-28: Gate B approved by the user; implemented (Ernährungstagebuch 0.16.0, decision 0094); two QA waits fixed for the CSP (see implementation.md).

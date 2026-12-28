@@ -2132,7 +2132,7 @@ def test_the_row_follows_the_finger_over_the_delete_layer_and_slides_back(touch,
     assert under["isError"], under
     assert under["text"], under
     page.evaluate(END_TOUCH, [ENTRY, 0])
-    page.wait_for_function(f"Math.abs(({NAME_LEFT})({json.dumps([ENTRY, 0])}) - {at_rest}) < 1", timeout=3000)
+    page.wait_for_function(f"() => Math.abs(({NAME_LEFT})({json.dumps([ENTRY, 0])}) - {at_rest}) < 1", timeout=3000)
     assert not page.evaluate(UNDER_THE_ROW, [ENTRY, 0])["isError"]
     expect(page.locator(ENTRY)).to_have_count(2)
 
@@ -2259,5 +2259,27 @@ def test_a_background_redraw_waits_for_the_end_of_a_swipe(touch, local):
     page.wait_for_timeout(800)
     assert page.evaluate("!!document.querySelector('[data-mark=held]')?.isConnected"), "the row was replaced mid-swipe"
     page.evaluate(END_TOUCH, [ENTRY, 0])
-    page.wait_for_function("!document.querySelector('[data-mark=held]')", timeout=5000)  # drawn after the touch
+    page.wait_for_function("() => !document.querySelector('[data-mark=held]')", timeout=5000)  # drawn after the touch
     expect(page.locator(ENTRY)).to_have_count(2)
+
+
+
+def test_a_render_under_way_during_a_swipe_keeps_the_drag(touch, local):
+    """Beyond the plan (implementation): a render that started before the touch (a load, a sync) replaces the row
+    mid-drag; the drag carries on with the new row (offset and delete layer), and the swipe still deletes."""
+    page = touch
+    first, second = two_breakfast_entries(local, page)
+    page.wait_for_load_state("networkidle")
+    page.evaluate(f"document.querySelector({json.dumps(ENTRY)}).dataset.mark = 'old'")
+    swipe(page, -100, index=0, end=False)
+    page.evaluate("import('./js/core.js').then((m) => m.render())")
+    page.wait_for_function("() => !document.querySelector('[data-mark=old]')", timeout=3000)
+    row = page.locator(ENTRY).first
+    assert row.evaluate("el => el.style.transform") == "translateX(-100px)"
+    assert page.evaluate(UNDER_THE_ROW, [ENTRY, 0])["isError"]
+    page.evaluate(END_TOUCH, [ENTRY, 0])  # ends 100 px left of the start: below the threshold, slides back
+    page.wait_for_function("() => !document.querySelector('.swipe-under')", timeout=3000)
+    swipe(page, -200, index=0)
+    expect(page.locator(ENTRY)).to_have_count(1)
+    wait_for_server(page, local, 1)
+    assert [e["id"] for e in server_entries(local)] == [second]

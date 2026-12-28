@@ -306,14 +306,16 @@ export function editEntry(entry, times) {
   return entry.basis ? amountForm({ entry }) : quickForm(entry);
 }
 
-on('deleteEntry', async (el) => {
-  const id = el.dataset.id;
+// Deletes an entry with „Rückgängig“ (the bulk restore brings it back with its id): the sheet's „Löschen“ and the
+// diary's swipe (feature 0003).
+export async function deleteEntryWithUndo(id, { close = false } = {}) {
   const before = entryNow(id);
   deleteEntryNow(id);
-  closeDialog();
+  if (close) closeDialog();
   await render();
   toast('Eintrag gelöscht', { action: 'Rückgängig', run: () => {
     change({ path: 'entries/bulk', method: 'POST', body: { action: 'restore', ids: [id] } }, before ? [{ set: before }] : []);
     return render();
   } });
-});
+}
+on('deleteEntry', (el) => deleteEntryWithUndo(el.dataset.id, { close: true }));
