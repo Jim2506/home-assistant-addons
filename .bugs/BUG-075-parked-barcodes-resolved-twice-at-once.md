@@ -1,9 +1,9 @@
-# BUG-069 — Two syncs at once look up the same parked barcode twice
+# BUG-075 — Two syncs at once look up the same parked barcode twice
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
 - **Status:** open (partly fixed: the in-page guard came with BUG-057; a reliable test and the two-tab case remain)
-- **Found:** 2026-12-28, during `/bugfix` (the verifier of BUG-057; checked in the code by the session)
+- **Found:** 2026-12-28, during `/bugfix` (the verifier of BUG-057; first filed as BUG-069, renumbered because that number was taken the same evening; checked in the code by the session)
 - **Test cases:** none yet (closest: NT-OFF parked barcodes in .tests/ernaehrungstagebuch/09-offline.md)
 
 ## What happens

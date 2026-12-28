@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Ernährungstagebuch 0.16.1 (/bugfix, 2026-12-28)
 - **Found:** 2026-12-23, during `/bugfix` (the verifier of BUG-045)
 - **Test cases:** none yet (closest: `test_undo_of_a_move_made_offline_waits_for_the_answer` in nutrition_tracker/tests/test_ui.py)
 

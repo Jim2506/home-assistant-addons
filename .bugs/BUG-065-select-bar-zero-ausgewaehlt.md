@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed in Ernährungstagebuch 0.16.1 (/bugfix, 2026-12-28)
 - **Found:** 2026-12-28, feedback from use on a phone (screenshot: the bar shows „0“ and „ausgewählt“ on two lines next to the move, copy and delete buttons and „Fertig“)
 - **Test cases:** none yet
 

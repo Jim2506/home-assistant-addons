@@ -4,6 +4,16 @@
 
 - „Eintragen“ now also shows what you entered at your other meals: with an empty search, „Kürzlich eingetragen · andere Mahlzeiten“ follows the meal's own list (up to 10 products and recipes, with the last amount). **+** enters one at once in the meal you are adding to; „Rückgängig“ takes it back. Works offline too.
 - When picking an ingredient for a recipe, the empty search now shows the products you entered recently („Kürzlich eingetragen“).
+## 0.16.1
+
+- After reloading the page without a connection, changes still waiting are now sent as soon as Home Assistant is reachable again, instead of up to 15 s later („Noch nicht übertragen“); a parked barcode is no longer looked up twice when two syncs run at once.
+- Bericht: tapping „Rückgängig“ offline for a body value saved or moved to a day before the shown period now undoes it once Home Assistant is reachable, also after the page was reloaded.
+- A refused weight or waist value now keeps its „Nicht gespeichert“ message instead of being covered by „gespeichert“.
+- A refresh in the background no longer takes the keyboard away from the product filter when typing started while it loaded.
+- A server error while refreshing data in the background (e.g. Produkte showing the copy on the phone, or reloading days after a refused change) no longer pops up as an error message; the copy stays.
+- After a week fails to load, the Übersicht's week note and the week strip's day labels say the days couldn't be loaded instead of „nicht auf dem Handy gespeichert“.
+- When a portion chosen as Einheit is deleted in „Produkt bearbeiten“, the amount form goes back to the default amount instead of turning e.g. „2 Scheiben“ into „2 g“.
+- The Tagebuch's selection bar now says „Einträge antippen“ before anything is picked, then „1 Eintrag“ / „3 Einträge“, on one line instead of „0 ausgewählt“ wrapped over two lines.
 
 ## 0.16.0
 

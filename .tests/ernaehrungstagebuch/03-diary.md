@@ -114,7 +114,7 @@
 2. Tick one entry; then tick the circle in front of „Frühstück“.
 3. Untick the Frühstück circle.
 **Expected:**
-- Edit mode: rows become checkboxes, the slot **+** buttons and the floating **+** are hidden; a bar shows „N ausgewählt“ with Verschieben, Kopieren, Löschen and **Fertig**.
+- Edit mode: rows become checkboxes, the slot **+** buttons and the floating **+** are hidden; a bar shows „Einträge antippen“, then „1 Eintrag“ / „N Einträge“ on one line (`test_select_bar_names_the_count_on_one_line`), with Verschieben, Kopieren, Löschen and **Fertig**.
 - Action icons are disabled while 0 are selected.
 - Meal circle selects/deselects all entries of that meal; it is checked only when all are selected.
 - On a day without entries the „Auswählen“ icon is not shown.
