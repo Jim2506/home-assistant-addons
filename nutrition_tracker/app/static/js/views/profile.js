@@ -1,6 +1,6 @@
 // Profil: day goals (the week goal is 7 x), body data and where the meal slots start. Private per person.
 import { api } from '../api.js';
-import { $, closeDialog, menuRow, on, openDialog, render, registerView, toast } from '../core.js';
+import { $, closeDialog, menuRow, on, once, openDialog, render, registerView, toast } from '../core.js';
 import { decimal, html, num } from '../format.js';
 import { icon } from '../icons.js';
 import { change, entry, flush, prefetch, profile, reslotted } from '../store.js';
@@ -92,19 +92,22 @@ on('restoreBackup', async (el) => {
     $('#bm').textContent = 'Die Datei ist keine Sicherung des Ernährungstagebuchs.';
     return;
   }
-  try {
-    const n = await api('backup', 'POST', data, { timeout: RESTORE_TIMEOUT_MS });
-    closeDialog();
-    await prefetch(); // the phone's copy gets the restored days, products and recipes
-    await render();
-    const parts = [count(n.entries, 'Eintrag', 'Einträge'), count(n.recipes, 'Rezept', 'Rezepte'),
-      count(n.products, 'Produkt', 'Produkte'), count(n.measurements, 'Messwert', 'Messwerte')];
-    if (n.linked) parts.push(`${n.linked === 1 ? '1 Mahlzeit' : `${n.linked} Mahlzeiten`} wieder mit dem Essensplaner verbunden`);
-    toast(`Wiederhergestellt: ${parts.join(', ')}.`);
-  } catch (e) {
-    $('#bm').textContent = e.offline ? 'Ohne Verbindung lässt sich nichts wiederherstellen.'
-      : e.status === 422 ? 'Die Datei ist keine gültige Sicherung des Ernährungstagebuchs.' : e.message;
-  }
+  // The input is disabled (no second restore meanwhile); its label shows that it works (feature 0006).
+  return once(el, async () => {
+    try {
+      const n = await api('backup', 'POST', data, { timeout: RESTORE_TIMEOUT_MS });
+      closeDialog();
+      await prefetch(); // the phone's copy gets the restored days, products and recipes
+      await render();
+      const parts = [count(n.entries, 'Eintrag', 'Einträge'), count(n.recipes, 'Rezept', 'Rezepte'),
+        count(n.products, 'Produkt', 'Produkte'), count(n.measurements, 'Messwert', 'Messwerte')];
+      if (n.linked) parts.push(`${n.linked === 1 ? '1 Mahlzeit' : `${n.linked} Mahlzeiten`} wieder mit dem Essensplaner verbunden`);
+      toast(`Wiederhergestellt: ${parts.join(', ')}.`);
+    } catch (e) {
+      $('#bm').textContent = e.offline ? 'Ohne Verbindung lässt sich nichts wiederherstellen.'
+        : e.status === 422 ? 'Die Datei ist keine gültige Sicherung des Ernährungstagebuchs.' : e.message;
+    }
+  }, { busy: el.closest('label') });
 });
 
 const weekText = (kcal) => (kcal ? `Wochenziel: ${num(Math.round(kcal * 7))} kcal (7 × Tagesziel)` : 'Das Wochenziel ist 7 × das Tagesziel.');

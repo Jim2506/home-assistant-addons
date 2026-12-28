@@ -4,7 +4,7 @@
 // scans, the Essensplaner's ingredient links. Started as the Essensplaner's products page (decision 0034);
 // the products page itself is built here too (productListPage, decision 0083).
 import { api } from './api.js';
-import { $, ask, closeDialog, on, openDialog, render, toast } from './core.js';
+import { $, ask, closeDialog, on, once, openDialog, render, spinner, toast } from './core.js';
 import { decimal, html, num, placeholder } from './format.js';
 import { icon } from './icons.js';
 import { shrinkPhoto, toBase64 } from './photos.js';
@@ -152,7 +152,8 @@ async function startCamera(detector) {
   tick();
 }
 
-const scanMessage = (text) => { const m = $('#sm'); if (m) m.textContent = text; };
+// waiting: the text says that something is in progress (with the spinner, feature 0006).
+const scanMessage = (text, waiting = false) => { const m = $('#sm'); if (m) m.innerHTML = String(html`${waiting ? spinner() : ''}${text}`); };
 
 on('barcodePhoto', async (el) => {
   const file = el.files[0];
@@ -165,7 +166,7 @@ on('barcodePhoto', async (el) => {
     const hit = bitmap && (await detector.detect(bitmap).catch(() => [])).map((c) => c.rawValue).find(validEan);
     if (hit) return found(hit);
   }
-  scanMessage('Strichcode wird gelesen …');
+  scanMessage('Strichcode wird gelesen …', true);
   try {
     const { ean } = await api('products/barcode', 'POST', { image: await toBase64(await shrinkPhoto(file, PHOTO_PX)) }, { timeout: MODEL_MS });
     return found(ean);
@@ -185,7 +186,7 @@ async function found(ean) {
   stopCamera();
   scanMessage('');
   const hint = $('#sh');
-  if (hint) hint.textContent = `${ean} wird gesucht …`;
+  if (hint) hint.innerHTML = String(html`${spinner()}${ean} wird gesucht …`);
   let res;
   try {
     res = await api('products/lookup?ean=' + ean, 'GET', undefined, { timeout: LOOKUP_MS });
@@ -245,7 +246,7 @@ on('readShots', async (el) => {
   const images = [shots.front, shots.table].filter(Boolean);
   if (!images.length) return scanMessage('Bitte zuerst mindestens ein Foto aufnehmen.');
   el.disabled = true;
-  scanMessage('Fotos werden gelesen …');
+  scanMessage('Fotos werden gelesen …', true);
   try {
     const { draft } = await api('products/read', 'POST', { images }, { timeout: MODEL_MS });
     productForm({ ...draft, ean: shotsEan }, { photo: shots.front, onSaved: then, onCancel: cancel });
@@ -348,16 +349,14 @@ function readProduct() {
   return { body };
 }
 
-on('saveProduct', async (el) => {
+on('saveProduct', (el) => once(el, async () => {
   const { body, error } = readProduct();
   if (error) return ($('#pm').textContent = error);
-  el.disabled = true;
   let saved;
   try {
     saved = await api(editing.id ? 'products/' + editing.id : 'products', editing.id ? 'PUT' : 'POST', body, { timeout: LOOKUP_MS });
   } catch (e) {
-    el.disabled = false; // offline too: once back, Speichern works again (review FE-10)
-    if (e.offline) throw e;
+    if (e.offline) throw e; // once() enables it again: once back, Speichern works again (review FE-10)
     return ($('#pm').textContent = e.message);
   }
   hooks.saved(saved);
@@ -366,7 +365,7 @@ on('saveProduct', async (el) => {
   closeDialog();
   toast('Produkt gespeichert');
   return render();
-});
+}));
 
 on('deleteProduct', async (el) => {
   if (!(await ask(hooks.deleteQuestion(el.dataset.name), { ok: 'Löschen', danger: true }))) return;

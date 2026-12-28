@@ -1,6 +1,6 @@
 // The recipe editor (decision 0009): new recipes and changes, photo, scanning, tidying, deleting.
 import { api } from '../api.js';
-import { $, ask, closeDialog, on, openDialog, render, toast } from '../core.js';
+import { $, ask, closeDialog, on, once, openDialog, render, spinner, toast } from '../core.js';
 import { decimal, html, nameKey, num, parseAmount, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { householdNow } from '../household.js';
@@ -220,7 +220,7 @@ on('tidyIngredients', async (el) => {
   if (error) return ($('#em').textContent = error);
   if (!ingredients.length) return ($('#em').textContent = 'Noch keine Zutaten zum Aufräumen.');
   el.disabled = true;
-  $('#eth').textContent = 'Claude räumt die Zutaten auf …';
+  $('#eth').innerHTML = String(html`${spinner()}Claude räumt die Zutaten auf …`);
   try {
     const r = await api('recipes/tidy', 'POST', { ingredients }, { timeout: MODEL_MS });
     draft.ingredients = r.ingredients.map((i) => ({ ...i, amount: i.amount == null ? '' : num(i.amount) }));
@@ -341,10 +341,9 @@ function readEditor() {
   return { body };
 }
 
-on('saveRecipe', async (el) => {
+on('saveRecipe', (el) => once(el, async () => {
   const { body, error } = readEditor();
   if (error) return ($('#em').textContent = error);
-  el.disabled = true;
   try {
     // Saving asks Claude for the categories of new ingredient names (0076): the model's timeout, not the
     // short one, or a second tap after "Keine Verbindung" saves the recipe twice (review FE-2).
@@ -359,8 +358,7 @@ on('saveRecipe', async (el) => {
     await render();
     await showRecipe(saved.id);
   } catch (e) {
-    el.disabled = false;
     if (e.offline) throw e;
     $('#em').textContent = e.message;
   }
-});
+}));

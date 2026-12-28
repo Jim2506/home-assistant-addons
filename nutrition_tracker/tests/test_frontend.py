@@ -103,3 +103,11 @@ def test_diary_entries_swipe_with_a_registered_action():
     parked_row = re.search(r"const parkedRow = .*?</button>`;", diary, re.S).group(0)
     assert "data-swipe" not in parked_row
     assert (STATIC / "js" / "swipe.js").is_file(), "swipe.js (the gesture) is missing"
+
+
+def test_the_clock_icon_marks_only_what_is_queued():
+    """Feature 0006 AC-9: what is in progress shows the busy spinner; the clock (icon('pending')) stays only
+    for changes not sent yet: the offline queue line (ui.js), the pending marks in the diary and the report."""
+    found = {p.relative_to(STATIC / "js").as_posix(): n for p, text in SOURCES.items()
+             if p.suffix == ".js" and (n := text.count("icon('pending')"))}
+    assert found == {"ui.js": 1, "views/diary.js": 1, "views/report.js": 2}

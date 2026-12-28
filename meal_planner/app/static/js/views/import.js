@@ -1,6 +1,6 @@
 // Adding recipes: the import dialog and the announcements of finished imports.
 import { api } from '../api.js';
-import { $, ask, closeDialog, on, openDialog, render, state, toast } from '../core.js';
+import { $, ask, closeDialog, on, once, openDialog, render, state, toast } from '../core.js';
 import { html, int } from '../format.js';
 import { icon } from '../icons.js';
 import { importEvents, trackImport } from '../imports.js';
@@ -67,13 +67,12 @@ async function startImport(body) {
   return true;
 }
 
-on('importRecipe', async () => {
+on('importRecipe', (el) => once(el, async () => {
   const message = $('#m');
   const collection = pickedCollection('k');
   if (!collection) return (message.textContent = NEW_COLLECTION_MISSING);
   const body = { url: $('#u').value.trim() || null, caption: $('#c').value.trim() || null, collection, images: importImages.length ? importImages : null };
   if (!body.url && !body.caption && !body.images) return (message.textContent = 'Bitte einen Link, Text oder ein Foto angeben.');
-  $('#ib').disabled = true;
   try {
     if (await startImport(body)) {
       closeDialog();
@@ -82,10 +81,8 @@ on('importRecipe', async () => {
   } catch (e) {
     if (e.offline) throw e;
     message.textContent = 'Fehlgeschlagen: ' + e.message;
-  } finally {
-    if ($('#ib')) $('#ib').disabled = false;
   }
-});
+}));
 
 // Finished imports: new recipe in the collections, a snackbar to open it (with the importer's
 // warnings: few ingredients, redirected link). A failed one offers the dialog again, e.g. to

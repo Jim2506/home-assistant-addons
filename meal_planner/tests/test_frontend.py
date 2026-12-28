@@ -89,3 +89,12 @@ def test_the_recipe_count_text_has_one_place():
         if path != fmt:
             assert not re.search(r"^\s*(?:const|let|function)\s+recipeCount\b", SOURCES[path], re.M), \
                 f"{path.name} defines its own recipeCount; import it from format.js"
+
+
+def test_the_clock_icon_marks_only_what_is_queued():
+    """Feature 0006 AC-9: what is in progress (imports, bulk runs, "Wird ermittelt …") shows the busy spinner;
+    the clock (icon('pending')) stays only for changes not sent yet: the offline queue line (ui.js) and the
+    shopping list's marks."""
+    found = {p.relative_to(STATIC / "js").as_posix(): n for p, text in SOURCES.items()
+             if p.suffix == ".js" and (n := text.count("icon('pending')"))}
+    assert found == {"ui.js": 1, "views/shopping.js": 1}

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.43.2
+
+- Slow actions now show that they are working: after a moment, the tapped button gets a small spinner in place of its icon, instead of only turning pale. This covers „Speichern“ of a recipe (which may sort new ingredients into categories first), „Speichern“ of a product (which may load its picture), „Importieren“ and „Aus Datei wiederherstellen“. A restore can no longer be started twice at once. Screen readers hear „Lädt …“.
+- What is in progress shows the same spinner instead of the clock: „Wird ermittelt …“, the import and bulk-run notices, „Claude räumt die Zutaten auf …“ and the barcode and photo messages. The clock now only marks what is not sent yet.
+
 ## 0.43.1
 
 - In Kochmodus, the open „Zutaten für N Portionen“ list is no longer cut off under a long step; the sheet scrolls to show all ingredients.

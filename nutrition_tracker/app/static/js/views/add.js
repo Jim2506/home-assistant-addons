@@ -4,7 +4,7 @@
 // no quick entry). Offline (decision 0041) search, favourites, recipes and recent items come from the copy on the
 // phone, and an unknown barcode is parked with its amount.
 import { api } from '../api.js';
-import { $, choose, closeDialog, on, once, openDialog, render, segmented, sheetHeader, toast } from '../core.js';
+import { $, choose, closeDialog, on, once, openDialog, render, segmented, sheetHeader, spinner, toast } from '../core.js';
 import { html, newId, nowTime, slotAt, slotName, today } from '../format.js';
 import { icon } from '../icons.js';
 import { basisOf, cached, copyOf, isOnline, park, profile, searchCopy } from '../store.js';
@@ -225,7 +225,7 @@ async function searchOff(words, auto = false) {
 
 function offRows() {
   if (!isOnline()) return '';
-  if (offState === 'waiting') return html`<p class="mut small-print off-wait">${icon('pending')}Suche bei Open Food Facts …</p>`;
+  if (offState === 'waiting') return html`<p class="mut small-print off-wait">${spinner()}Suche bei Open Food Facts …</p>`;
   const again = html`<div class="search-more"><button class="chip" data-act="searchOff">${icon('search')}Bei Open Food Facts suchen</button></div>`;
   if (offState === 'failed') return html`<p class="mut small-print">${offError}</p>${again}`;
   if (offResults == null) return again;
@@ -260,6 +260,7 @@ on('pickBls', (el) => once(el, async () => {
 
 on('estimateFood', async (el) => {
   el.disabled = true;
+  el.querySelector('.i')?.replaceWith(document.createRange().createContextualFragment(String(spinner())));
   el.lastChild.textContent = 'Werte werden geschätzt …';
   try {
     const { draft } = await api('products/estimate', 'POST', { name: query.trim() }, { timeout: MODEL_MS });

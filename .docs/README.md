@@ -101,6 +101,7 @@
   - [0095: „Eintragen“ also lists what was entered at the other meals](decisions/0095-recent-from-other-meals.md)
   - [0096: Changing the slot times moves the entries that followed them](decisions/0096-slot-times-move-entries.md)
   - [0097: Every session works in its own worktree and branch; the main checkout stays on main](decisions/0097-own-worktree-per-session.md)
+  - [0098: Slow actions show that they are working](decisions/0098-busy-state-on-slow-actions.md)
 
 ## Origin
 

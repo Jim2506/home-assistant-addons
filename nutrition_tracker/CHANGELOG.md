@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.1
+
+- Picking an Open Food Facts result in „Eintragen“ no longer looks stuck: while the product and its picture load, the row shows a spinner. The same goes for „Speichern“ in the product form and „Aus Datei wiederherstellen“, which can no longer be started twice at once. Screen readers hear „Lädt …“.
+- What is in progress shows the same spinner instead of the clock: „Suche bei Open Food Facts …“, „Werte werden geschätzt …“ and the barcode and photo messages. The clock now only marks entries not sent yet.
+
 ## 0.18.0
 
 - Changing „Mittag ab“ or „Abend ab“ in the Profil now moves the existing entries to the meal the new times give, on all days. Entries you put into another meal yourself (with a meal's „+“, by choosing the meal, with „Verschieben“) stay where they are. The message says how many moved („Profil gespeichert · 3 Einträge neu zugeordnet“), and „Rückgängig“ puts them back while keeping the new times.

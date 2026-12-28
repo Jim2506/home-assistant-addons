@@ -259,3 +259,22 @@
 **Expected:**
 - No console error `unknown action …`; no toast with that text.
 **Automated:** `meal_planner/tests/test_frontend.py::test_every_action_in_markup_is_registered`, `nutrition_tracker/tests/test_frontend.py::test_every_action_in_markup_is_registered`
+
+### X-UI-023 — Slow actions show a busy spinner (feature 0006)
+**Priority:** P2   **Type:** UX
+**Applies to:** both
+**Preconditions:** Phone with the Companion app; slow network (throttling, or a weak mobile connection); a screen reader for step 4; default light, dark and a custom theme.
+**Steps:**
+1. Tracker: „Eintragen“ → search a brand only Open Food Facts knows → tap a result.
+2. Essensplaner: recipe editor with a new ingredient name (Claude sorts it) → „Speichern“; products page → scan a product → „Speichern“; „Aus Datei wiederherstellen“ with a large backup, then try to pick a second file meanwhile.
+3. Tap a heart or a BLS food on a fast connection.
+4. Repeat step 1 with TalkBack/VoiceOver on.
+5. Watch „Suche bei Open Food Facts …“, „… wird gesucht …“, „Fotos werden gelesen …“, „Wird ermittelt …“ and the import notice; queue a change offline.
+**Expected:**
+- After a moment the tapped row or button shows a small turning spinner at full brightness (not pale), in place of its icon (a row: at its right end); the button doesn't change its width; the spinner is visible on primary and secondary buttons in every theme.
+- A second restore can't start while one runs; when the answer comes the spinner goes away, also after an error (the message as before).
+- Quick actions (step 3) show no spinner flash.
+- The screen reader announces „Lädt …“ once while waiting.
+- Waiting texts have the same spinner instead of the clock; queued, not yet sent things (offline status line, pending marks in diary, report, shopping list) keep the clock.
+- With „Bewegung reduzieren“ (reduce motion) on, the spinner turns slowly.
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_js_once_shows_the_busy_state_only_after_300_ms_and_clears_it`, `test_js_a_busy_element_is_shown_at_full_opacity_with_a_visible_spinner`, `test_picking_an_open_food_facts_result_shows_that_it_loads`, `meal_planner/tests/test_ui.py::test_saving_a_recipe_shows_that_it_works`, `test_a_restore_shows_that_it_works_and_cannot_start_twice`; the real phone, a real slow Open Food Facts and the screen reader announcement are manual only.

@@ -1,6 +1,6 @@
 // Collections tab (decision 0011): grid overview, one collection, search across all recipes.
 import { api } from '../api.js';
-import { $, ask, closeDialog, fab, menuRow, on, openDialog, registerView, render, state, toast } from '../core.js';
+import { $, ask, closeDialog, fab, menuRow, on, once, openDialog, registerView, render, spinner, state, toast } from '../core.js';
 import { html, minutes, placeholder, recipeCount, thumb, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
@@ -136,7 +136,7 @@ on('moreGo', (el) => {
 // Imports running in the background (decision 0026), updated while they run.
 const importBanner = () => {
   const n = runningImports().length;
-  return n ? html`<p class="notice">${icon('pending')}<span>${n === 1 ? 'Ein Rezept wird' : `${n} Rezepte werden`} importiert … Du kannst solange weitermachen.</span></p>` : '';
+  return n ? html`<p class="notice">${spinner()}<span>${n === 1 ? 'Ein Rezept wird' : `${n} Rezepte werden`} importiert … Du kannst solange weitermachen.</span></p>` : '';
 };
 importEvents.addEventListener('changed', () => {
   const banner = $('#imports');
@@ -151,9 +151,9 @@ const FACTS_POLL_MS = 3000;
 const FACTS_HIDDEN = 'factsBannerHidden'; // number of recipes missing when the hint was last seen (⋮ menu)
 // On the page only while a run goes; the offer to start one is in the ⋮ menu (decision 0072).
 const factsBanner = () => {
-  if (facts.batch) return html`<p class="notice">${icon('pending')}<span>${batchText(facts.batch, 'Zeiten, Nährwerte und Saison')}</span></p>`;
+  if (facts.batch) return html`<p class="notice">${spinner()}<span>${batchText(facts.batch, 'Zeiten, Nährwerte und Saison')}</span></p>`;
   if (facts.running) {
-    return html`<p class="notice">${icon('pending')}<span>Zeiten, Nährwerte und Saison werden ermittelt … ${facts.done + facts.failed} von ${facts.total}</span></p>`;
+    return html`<p class="notice">${spinner()}<span>Zeiten, Nährwerte und Saison werden ermittelt … ${facts.done + facts.failed} von ${facts.total}</span></p>`;
   }
   return '';
 };
@@ -405,16 +405,19 @@ on('restoreBackup', async (el) => {
     $('#bm').textContent = 'Die Datei ist keine Essensplaner-Sicherung.';
     return;
   }
-  try {
-    const { added, skipped, planned } = await api('backup', 'POST', data, { timeout: RESTORE_TIMEOUT_MS });
-    closeDialog();
-    await render();
-    const plan = planned ? `, ${planned} ${planned === 1 ? 'Planeintrag' : 'Planeinträge'}` : '';
-    toast(`${recipeCount(added)} hinzugefügt${skipped ? `, ${skipped} schon vorhanden` : ''}${plan}.`);
-  } catch (e) {
-    if (e.offline) throw e;
-    $('#bm').textContent = e.status === 422 ? 'Die Datei ist keine gültige Essensplaner-Sicherung.' : e.message;
-  }
+  // The input is disabled (no second restore meanwhile); its label shows that it works (feature 0006).
+  return once(el, async () => {
+    try {
+      const { added, skipped, planned } = await api('backup', 'POST', data, { timeout: RESTORE_TIMEOUT_MS });
+      closeDialog();
+      await render();
+      const plan = planned ? `, ${planned} ${planned === 1 ? 'Planeintrag' : 'Planeinträge'}` : '';
+      toast(`${recipeCount(added)} hinzugefügt${skipped ? `, ${skipped} schon vorhanden` : ''}${plan}.`);
+    } catch (e) {
+      if (e.offline) throw e;
+      $('#bm').textContent = e.status === 422 ? 'Die Datei ist keine gültige Essensplaner-Sicherung.' : e.message;
+    }
+  }, { busy: el.closest('label') });
 });
 
 on('deleteCollection', async (el) => {

@@ -2686,3 +2686,350 @@ def test_a_render_under_way_during_a_swipe_keeps_the_drag(touch, local):
     expect(page.locator(ENTRY)).to_have_count(1)
     wait_for_server(page, local, 1)
     assert [e["id"] for e in server_entries(local)] == [second]
+
+
+# --- Busy state on slow actions (feature 0006) --------------------------------------------------------
+# once() (ui.js) shows a spinner, aria-busy and a "Lädt …" status after 300 ms; the slow places run through it.
+# A request is held (not answered) until the test lets it go, so "slow" doesn't depend on timing.
+
+CLOCK = "M12,20A8,8 0 0,0 20,12"  # the start of icon('pending'), mdi-clock-outline
+
+
+def hold(page, pattern, method="POST"):
+    """Holds the requests to pattern with this method; the list fills when one arrives."""
+    held = []
+    page.route(pattern, lambda route: held.append(route) if route.request.method == method else route.fallback())
+    return held
+
+
+def arrived(page, held):
+    for _ in range(100):  # route handlers run while Playwright waits
+        if held:
+            return held.pop(0)
+        page.wait_for_timeout(50)
+    raise AssertionError("the request never arrived")
+
+
+def expect_busy(el):
+    expect(el).to_have_attribute("aria-busy", "true")
+    expect(el.locator(".spinner")).to_have_count(1)
+    expect(el).to_be_disabled()
+
+
+def expect_idle(el):
+    expect(el).not_to_have_attribute("aria-busy", "true")
+    expect(el.locator(".spinner")).to_have_count(0)
+    expect(el).to_be_enabled()
+
+
+WAITING = """([text, clock]) => {
+  const el = [...document.querySelectorAll('body *')].filter((e) => e.textContent.includes(text)).pop();
+  if (!el) return null;
+  const box = el.closest('p, li, button, label, .chip, div');
+  return { spinner: box.querySelectorAll('.spinner').length, clock: !!box.querySelector(`path[d^="${clock}"]`) };
+}"""
+
+
+def waiting_look(page, text):
+    """The spinner and clock in the element that shows a waiting text (AC-9: the spinner in front of the text)."""
+    expect(page.locator("body")).to_contain_text(text)
+    return page.evaluate(WAITING, [text, CLOCK])
+
+
+ONCE_TIMELINE = """async () => {
+  const { once } = await import('./js/ui.js');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const status = () => [...document.querySelectorAll('[role=status]')].map((s) => s.textContent.trim()).filter(Boolean);
+  const snap = (el) => ({ disabled: el.disabled, busy: el.getAttribute('aria-busy'),
+    spinners: el.querySelectorAll('.spinner').length, status: status() });
+  const button = (text) => { const b = document.createElement('button'); b.textContent = text; document.body.append(b); return b; };
+  const out = {};
+  const quickEl = button('Schnell');
+  const quick = once(quickEl, () => sleep(100).then(() => 'fertig'));
+  await sleep(50);
+  out.quickRunning = snap(quickEl);
+  out.quickResult = await quick;
+  await sleep(400);  // the timer must not fire after the end
+  out.quickAfter = snap(quickEl);
+  const slowEl = button('Langsam');
+  let secondRan = false;
+  const slow = once(slowEl, () => sleep(900).then(() => 42));
+  await sleep(150);
+  out.slowEarly = snap(slowEl);
+  await sleep(400);
+  out.slowBusy = snap(slowEl);
+  out.second = (await once(slowEl, () => { secondRan = true; return 'zwei'; })) ?? null;
+  out.secondRan = secondRan;
+  out.slowResult = await slow;
+  out.slowAfter = snap(slowEl);
+  const failEl = button('Fehler');
+  const failing = once(failEl, () => sleep(700).then(() => { throw new Error('Kaputt'); }));
+  await sleep(500);
+  out.failBusy = snap(failEl);
+  out.failError = await failing.then(() => null, (e) => e.message);
+  out.failAfter = snap(failEl);
+  return out;
+}"""
+
+
+def test_js_once_shows_the_busy_state_only_after_300_ms_and_clears_it(js):
+    """AC-1, AC-2: a quick action never shows it (AC-1 alone is today's behaviour, so it is checked here with
+    AC-2); a slow one after about 300 ms: aria-busy, one spinner, "Lädt …" in a status region, all gone when it
+    resolves or rejects; a second once() meanwhile returns undefined without running."""
+    idle = {"disabled": False, "busy": None, "spinners": 0, "status": []}
+    running = {"disabled": True, "busy": None, "spinners": 0, "status": []}
+    busy = {"disabled": True, "busy": "true", "spinners": 1, "status": ["Lädt …"]}
+    got = js.page.evaluate(ONCE_TIMELINE)
+    assert got == {
+        "quickRunning": running, "quickResult": "fertig", "quickAfter": idle,
+        "slowEarly": running, "slowBusy": busy, "second": None, "secondRan": False, "slowResult": 42, "slowAfter": idle,
+        "failBusy": busy, "failError": "Kaputt", "failAfter": idle,
+    }
+
+
+BUSY_LOOK = """async () => {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = 'css/base.css';
+  await new Promise((r) => { link.onload = r; document.head.append(link); });
+  const { once } = await import('./js/ui.js');
+  const { icon } = await import('./js/icons.js');
+  const make = (cls, inner) => {
+    const b = document.createElement('button');
+    b.className = cls;
+    b.innerHTML = inner;
+    document.body.append(b);
+    return b;
+  };
+  const els = {
+    primary: make('btn', String(icon('check')) + 'Speichern'),
+    secondary: make('btn secondary', String(icon('upload')) + 'Aus Datei wiederherstellen'),
+    iconOnly: make('icon-btn', String(icon('heartOutline'))),
+    row: make('row product', '<span>Skyr Vanille – Milbona<small class="note">82 kcal / 100 g</small></span>'),
+  };
+  els.row.style.width = '390px';
+  const widths = Object.fromEntries(Object.entries(els).map(([k, el]) => [k, el.getBoundingClientRect().width]));
+  for (const el of Object.values(els)) once(el, () => new Promise((r) => setTimeout(r, 1500)));
+  await new Promise((r) => setTimeout(r, 600));
+  const out = {};
+  for (const [k, el] of Object.entries(els)) {
+    const s = el.querySelector('.spinner');
+    const cs = getComputedStyle(el);
+    const ss = s && getComputedStyle(s);
+    const icons = [...el.querySelectorAll('.i')].filter((i) => getComputedStyle(i).display !== 'none').length;
+    const r = el.getBoundingClientRect();
+    const sr = s?.getBoundingClientRect();
+    out[k] = {
+      opacity: cs.opacity, color: cs.color, background: cs.backgroundColor,
+      borders: ss ? [ss.borderTopColor, ss.borderRightColor, ss.borderBottomColor, ss.borderLeftColor] : null,
+      shown: !!sr && sr.width > 0 && sr.height > 0, iconsShown: icons, wider: r.width - widths[k],
+      rightHalf: !!sr && sr.left > r.left + r.width / 2,
+      duration: ss?.animationDuration ?? null,
+    };
+  }
+  return out;
+}"""
+
+
+def test_js_a_busy_element_is_shown_at_full_opacity_with_a_visible_spinner(js):
+    """AC-3: full opacity while disabled; the spinner's color is currentColor (so it shows on a primary .btn),
+    it takes the icon's place on a text or icon button (no wider), and sits at the end of a result row."""
+    got = js.page.evaluate(BUSY_LOOK)
+    transparent = {"rgba(0, 0, 0, 0)", "transparent"}
+    for kind, look in got.items():
+        assert look["opacity"] == "1", (kind, look)
+        assert look["shown"], (kind, look)
+        colors = set(look["borders"]) - transparent
+        assert look["color"] in colors, f"{kind}: the spinner is not currentColor: {look}"
+        assert look["background"] not in colors, f"{kind}: the spinner disappears on the background: {look}"
+    for kind in ("primary", "secondary", "iconOnly"):
+        assert got[kind]["iconsShown"] == 0, f"{kind}: the spinner should take the icon's place: {got[kind]}"
+        assert got[kind]["wider"] <= 1, f"{kind}: the busy button grew: {got[kind]}"
+    assert got["row"]["rightHalf"], f"the row's spinner is not at its end: {got['row']}"
+
+
+def test_js_the_busy_spinner_turns_slowly_with_reduced_motion(js):
+    """AC-3: with prefers-reduced-motion the spinner turns at the slow rate of .spinner (2.4 s)."""
+    js.page.emulate_media(reduced_motion="reduce")
+    got = js.page.evaluate(BUSY_LOOK)
+    assert {k: v["duration"] for k, v in got.items()} == {"primary": "2.4s", "secondary": "2.4s", "iconOnly": "2.4s", "row": "2.4s"}
+
+
+OFF_DRAFT = {"ean": "40084060", "name": "Vollmilch", "brand": "Weihenstephan", "quantity": "1 l", "package_grams": 1000,
+             "piece_grams": None, "portions": [], "image_url": None, "thumb_url": None, "source": "openfoodfacts",
+             **products.nutrients_of({"kcal": 64, "protein": 3.4, "carbs": 4.8, "fat": 3.5})}
+
+
+def test_picking_an_open_food_facts_result_shows_that_it_loads(page, monkeypatch):
+    """AC-4: the tapped row shows the spinner with aria-busy, at full opacity, until the amount form opens."""
+    monkeypatch.setattr(products, "search_off", lambda text, auto=False: [dict(OFF_DRAFT)])
+    monkeypatch.setattr(products, "lookup_off", lambda ean: dict(OFF_DRAFT))
+    held = hold(page, "**/api/products/off")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("weihenstephan")
+    row = page.locator("#off").get_by_role("button", name="Vollmilch")
+    row.click()
+    pick = arrived(page, held)
+    expect_busy(row)
+    assert row.evaluate("el => getComputedStyle(el).opacity") == "1"
+    pick.fallback()
+    expect(page.locator("#fa")).to_be_visible()
+    expect(page.locator("#dlg .spinner")).to_have_count(0)
+
+
+def test_the_busy_status_is_inside_the_open_dialog(page, monkeypatch):
+    """AC-2 (found by the verification): outside a modal dialog everything is inert, so the „Lädt …“ status sits
+    in the open dialog, where screen readers hear it; it is empty again after the pick."""
+    monkeypatch.setattr(products, "search_off", lambda text, auto=False: [dict(OFF_DRAFT)])
+    monkeypatch.setattr(products, "lookup_off", lambda ean: dict(OFF_DRAFT))
+    held = hold(page, "**/api/products/off")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("weihenstephan")
+    page.locator("#off").get_by_role("button", name="Vollmilch").click()
+    pick = arrived(page, held)
+    status = page.locator("#dlg [role=status].sr-only")
+    expect(status).to_have_text("Lädt …")
+    pick.fallback()
+    expect(page.locator("#fa")).to_be_visible()
+    assert page.evaluate("() => [...document.querySelectorAll('[role=status].sr-only')].map((s) => s.textContent.trim()).filter(Boolean)") == []
+
+
+def test_a_failed_open_food_facts_pick_leaves_the_row_usable(page, monkeypatch):
+    """AC-4: when the pick fails (502 from the add-on), the row is usable again without a spinner and the toast
+    shows the error."""
+    def unreachable(ean):
+        raise RuntimeError("Open Food Facts antwortet nicht.")
+    monkeypatch.setattr(products, "search_off", lambda text, auto=False: [dict(OFF_DRAFT)])
+    monkeypatch.setattr(products, "lookup_off", unreachable)
+    held = hold(page, "**/api/products/off")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("weihenstephan")
+    row = page.locator("#off").get_by_role("button", name="Vollmilch")
+    row.click()
+    pick = arrived(page, held)
+    expect_busy(row)
+    pick.fallback()
+    expect(page.locator("#toast")).to_contain_text("Open Food Facts antwortet nicht.")
+    expect_idle(row)
+
+
+def test_saving_a_product_shows_that_it_works(page):
+    """AC-6: "Speichern" in the product form is busy while the save runs; after an error it is usable again
+    with the message in #pm; the next try saves."""
+    open_products(page)
+    page.get_by_role("button", name="Von Hand").click()
+    page.locator("#pn").fill("Skyr")
+    page.locator("#pv-kcal").fill("63")
+    held = hold(page, "**/api/products")
+    save = page.locator("#dlg").get_by_role("button", name="Speichern")
+    save.click()
+    arrived(page, held).fulfill(status=500, json={"detail": "Kaputt"})
+    expect(page.locator("#pm")).to_have_text("Kaputt")
+    expect_idle(save)
+    save.click()
+    request = arrived(page, held)
+    expect_busy(save)
+    request.fallback()
+    expect(page.locator("#pl")).to_contain_text("Skyr")
+
+
+def test_a_restore_shows_that_it_works_and_cannot_start_twice(page, local, tmp_path):
+    """AC-7: during the restore the „Aus Datei wiederherstellen“ button shows the spinner and its file input is
+    disabled; after an error or the answer both are back to normal, the messages unchanged."""
+    p = seed_product(local)
+    seed_entry(local, p["id"], amount=100)
+    path = tmp_path / "sicherung.json"
+    path.write_text(json.dumps(local.get("/api/backup").json()), encoding="utf-8")
+    db.q("DELETE FROM entries")
+    page.get_by_role("button", name="Profil").click()
+    page.get_by_role("button", name="Sichern und wiederherstellen").click()
+    button = page.locator("dialog label.btn", has_text="Aus Datei wiederherstellen")
+    upload = page.locator("dialog input[type=file]")
+    held = hold(page, "**/api/backup")
+    upload.set_input_files(str(path))
+    request = arrived(page, held)
+    expect(button).to_have_attribute("aria-busy", "true")
+    expect(button.locator(".spinner")).to_have_count(1)
+    expect(upload).to_be_disabled()
+    request.fulfill(status=500, json={"detail": "Kaputt"})
+    expect(page.locator("#bm")).to_have_text("Kaputt")
+    expect(button).not_to_have_attribute("aria-busy", "true")
+    expect(button.locator(".spinner")).to_have_count(0)
+    expect(upload).to_be_enabled()
+    upload.set_input_files(str(path))
+    request = arrived(page, held)
+    expect(button).to_have_attribute("aria-busy", "true")
+    request.fallback()
+    expect(page.locator("#toast")).to_contain_text("Wiederhergestellt: 1 Eintrag, 0 Rezepte, 0 Produkte, 0 Messwerte.")
+
+
+def test_the_open_food_facts_search_shows_the_spinner_while_it_waits(page, monkeypatch):
+    """AC-9: „Suche bei Open Food Facts …“ with the spinner instead of the clock; the text stays."""
+    monkeypatch.setattr(products, "search_off", lambda text, auto=False: [dict(OFF_DRAFT)])
+    held = hold(page, "**/api/products/off?*", method="GET")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("weihenstephan")
+    search = arrived(page, held)
+    assert waiting_look(page, "Suche bei Open Food Facts …") == {"spinner": 1, "clock": False}
+    search.fallback()
+    expect(page.locator("#off")).to_contain_text("Vollmilch")
+
+
+def test_a_barcode_being_looked_up_shows_the_spinner(page, monkeypatch):
+    """AC-9: „<EAN> wird gesucht …“ (shared product form) with the spinner in front."""
+    monkeypatch.setattr(products, "lookup_off", lambda ean: dict(OFF_DRAFT))
+    held = hold(page, "**/api/products/lookup?*", method="GET")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_role("button", name="Strichcode scannen").click()
+    page.locator("#se").fill("40084060")
+    page.locator("#dlg").get_by_role("button", name="Suchen").click()
+    lookup = arrived(page, held)
+    assert waiting_look(page, "40084060 wird gesucht …") == {"spinner": 1, "clock": False}
+    lookup.fallback()
+    expect(page.locator("#pn")).to_have_value("Vollmilch")  # the product form: the name is the input's value
+
+
+def test_a_barcode_photo_being_read_shows_the_spinner(page):
+    """AC-9: „Strichcode wird gelesen …“ (shared product form) with the spinner in front."""
+    held = hold(page, "**/api/products/barcode")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_role("button", name="Strichcode scannen").click()
+    jpeg = base64.b64decode(page.evaluate(
+        "() => { const c = document.createElement('canvas'); c.width = c.height = 8; return c.toDataURL('image/jpeg').split(',')[1]; }"))
+    page.locator("#dlg input[data-change=barcodePhoto]").set_input_files({"name": "code.jpg", "mimeType": "image/jpeg", "buffer": jpeg})
+    read = arrived(page, held)
+    assert waiting_look(page, "Strichcode wird gelesen …") == {"spinner": 1, "clock": False}
+    read.fulfill(status=422, json={"detail": "Kein Strichcode erkannt."})
+    expect(page.locator("#sm")).to_have_text("Kein Strichcode erkannt.")
+    expect(page.locator("#sm .spinner")).to_have_count(0)
+
+
+def test_package_photos_being_read_show_the_spinner(page):
+    """AC-9: „Fotos werden gelesen …“ (shared product form) with the spinner in front."""
+    held = hold(page, "**/api/products/read")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_role("button", name="Strichcode scannen").click()
+    page.get_by_role("button", name="Kein Strichcode? Packung fotografieren").click()
+    jpeg = base64.b64decode(page.evaluate(
+        "() => { const c = document.createElement('canvas'); c.width = c.height = 8; return c.toDataURL('image/jpeg').split(',')[1]; }"))
+    page.locator("#shot-front input").set_input_files({"name": "front.jpg", "mimeType": "image/jpeg", "buffer": jpeg})
+    expect(page.locator("#shot-front")).to_contain_text("Vorderseite aufgenommen")
+    page.get_by_role("button", name="Fotos auslesen").click()
+    read = arrived(page, held)
+    assert waiting_look(page, "Fotos werden gelesen …") == {"spinner": 1, "clock": False}
+    read.fulfill(status=422, json={"detail": "Auf den Fotos ist nichts zu erkennen."})
+    expect(page.locator("#sm")).to_have_text("Auf den Fotos ist nichts zu erkennen.")
+
+
+def test_a_food_being_estimated_shows_the_spinner(page, claude_key):
+    """AC-9: „Werte werden geschätzt …“ with the spinner in place of the chip's icon."""
+    held = hold(page, "**/api/products/estimate")
+    page.reload()
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("Zwetschgendatschi")
+    page.get_by_role("button", name="„Zwetschgendatschi“ allgemein schätzen").click()
+    estimate = arrived(page, held)
+    assert waiting_look(page, "Werte werden geschätzt …") == {"spinner": 1, "clock": False}
+    expect(page.locator("#dlg .chip", has_text="Werte werden geschätzt …").locator(".i")).to_have_count(0)
+    estimate.fulfill(status=500, json={"detail": "Kaputt"})
+    expect(page.locator("#toast")).to_contain_text("Kaputt")

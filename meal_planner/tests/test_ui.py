@@ -2853,3 +2853,230 @@ def test_a_failed_tracker_check_is_asked_again(open_page, client, monkeypatch):
     pg.click("dialog >> text=Fertig")
     pg.click("dialog >> text=Kochmodus")
     expect(pg.locator("#dlg [data-act=cookEaten]")).to_have_count(1)
+
+
+# --- Busy state on slow actions (feature 0006) --------------------------------------------------------
+# once() (ui.js, shared; its own tests are in the tracker's test_ui.py) shows a spinner and aria-busy after
+# 300 ms; the slow places run through it. A request is held (not answered) until the test lets it go.
+
+CLOCK = "M12,20A8,8 0 0,0 20,12"  # the start of icon('pending'), mdi-clock-outline
+
+
+def hold(page, pattern, method="POST"):
+    """Holds the requests to pattern with this method; the list fills when one arrives."""
+    held = []
+    page.route(pattern, lambda route: held.append(route) if route.request.method == method else route.fallback())
+    return held
+
+
+def arrived(page, held):
+    for _ in range(100):  # route handlers run while Playwright waits
+        if held:
+            return held.pop(0)
+        page.wait_for_timeout(50)
+    raise AssertionError("the request never arrived")
+
+
+def expect_busy(el):
+    expect(el).to_have_attribute("aria-busy", "true")
+    expect(el.locator(".spinner")).to_have_count(1)
+    expect(el).to_be_disabled()
+
+
+def expect_idle(el):
+    expect(el).not_to_have_attribute("aria-busy", "true")
+    expect(el.locator(".spinner")).to_have_count(0)
+    expect(el).to_be_enabled()
+
+
+WAITING = """([text, clock]) => {
+  const el = [...document.querySelectorAll('body *')].filter((e) => e.textContent.includes(text)).pop();
+  if (!el) return null;
+  const box = el.closest('p, li, button, label, .chip, div');
+  return { spinner: box.querySelectorAll('.spinner').length, clock: !!box.querySelector(`path[d^="${clock}"]`) };
+}"""
+
+
+def waiting_look(page, text):
+    """The spinner and clock in the element that shows a waiting text (AC-9: the spinner in front of the text)."""
+    expect(page.locator("body")).to_contain_text(text)
+    return page.evaluate(WAITING, [text, CLOCK])
+
+
+def test_saving_a_recipe_shows_that_it_works(open_page):
+    """AC-5: "Speichern" in the recipe editor is disabled with the spinner and aria-busy while the save runs
+    (Claude may sort new ingredients); after an error it is usable again with the message in #em; the next try
+    opens the recipe."""
+    pg = open_page()
+    pg.click("nav >> text=Sammlungen")
+    pg.click("[aria-label='Rezept hinzufügen']")
+    pg.click("dialog >> text=Manuell eingeben")
+    pg.fill("#et", "Testsuppe")
+    held = hold(pg, "**/api/recipes")
+    save = pg.locator("#dlg .actions.sticky button", has_text="Speichern")
+    save.click()
+    request = arrived(pg, held)
+    expect_busy(save)
+    request.fulfill(status=500, json={"detail": "Kaputt"})
+    expect(pg.locator("#em")).to_have_text("Kaputt")
+    expect_idle(save)
+    save.click()
+    request = arrived(pg, held)
+    expect_busy(save)
+    request.fallback()
+    expect(pg.locator("dialog h3")).to_have_text("Testsuppe")
+
+
+def test_saving_a_product_shows_that_it_works(open_page, client):
+    """AC-6: "Speichern" in the shared product form, in the Essensplaner: busy while it runs; after an error
+    usable again with the message in #pm; the next try saves."""
+    seed_recipe(client, "Brotzeit", ingredients=[{"name": "Brot", "amount": 2, "unit": "Stk."}])
+    pg = open_page()
+    more(pg, "Produkte und Nährwerte")
+    pg.click("text=Von Hand")
+    pg.fill("#pn", "Vollkornbrot")
+    pg.fill("#pv-kcal", "220")
+    held = hold(pg, "**/api/products")
+    save = pg.locator("#dlg .actions button", has_text="Speichern")
+    save.click()
+    request = arrived(pg, held)
+    expect_busy(save)
+    request.fulfill(status=500, json={"detail": "Kaputt"})
+    expect(pg.locator("#pm")).to_have_text("Kaputt")
+    expect_idle(save)
+    save.click()
+    request = arrived(pg, held)
+    expect_busy(save)
+    request.fallback()
+    expect(pg.locator("dialog h3")).to_have_text("Für welche Zutaten?")
+
+
+def test_importing_shows_that_it_works(open_page, monkeypatch, claude_key):
+    """AC-7: „Importieren“ (#ib) shows the spinner while its request runs (the photo upload); after an error it
+    is usable again with the message in #m; the next try starts the import."""
+    from app import importer
+    monkeypatch.setattr(importer, "import_one", lambda url, caption, cookies, cookie_note=None, known_names=(), images=(): {
+        "recipe_found": True, "title": "Omas Kuchen", "servings": 8, "steps": ["Backen"], "thumbnail": None,
+        "ingredients": [{"name": n, "amount": 1, "unit": "Stk.", "category": "Sonstiges"} for n in "ABC"]})
+    pg = open_page()
+    pg.click("[aria-label='Rezept hinzufügen']")
+    pg.set_input_files("#ii", files=[{"name": "seite1.png", "mimeType": "image/png", "buffer": png()}])
+    held = hold(pg, "**/api/imports")
+    button = pg.locator("#ib")
+    button.click()
+    request = arrived(pg, held)
+    expect_busy(button)
+    request.fulfill(status=500, json={"detail": "Kaputt"})
+    expect(pg.locator("#m")).to_have_text("Fehlgeschlagen: Kaputt")
+    expect_idle(button)
+    button.click()
+    request = arrived(pg, held)
+    expect_busy(button)
+    request.fallback()
+    expect(pg.locator("#toast")).to_contain_text("„Omas Kuchen“ importiert.", timeout=20000)
+
+
+def test_a_restore_shows_that_it_works_and_cannot_start_twice(open_page, client, tmp_path):
+    """AC-7: during the restore the „Aus Datei wiederherstellen“ button shows the spinner and #bf is disabled;
+    after an error or the answer both are back to normal, the messages unchanged."""
+    seed_recipe(client, "Linsensuppe")
+    backup = client.get("/api/backup").json()
+    backup["recipes"][0]["title"] = "Linsensuppe (alt)"
+    path = tmp_path / "sicherung.json"
+    path.write_text(__import__("json").dumps(backup), encoding="utf-8")
+    pg = open_page()
+    more(pg, "Sichern und wiederherstellen")
+    button = pg.locator("dialog label.btn", has_text="Aus Datei wiederherstellen")
+    held = hold(pg, "**/api/backup")
+    pg.set_input_files("#bf", str(path))
+    request = arrived(pg, held)
+    expect(button).to_have_attribute("aria-busy", "true")
+    expect(button.locator(".spinner")).to_have_count(1)
+    expect(pg.locator("#bf")).to_be_disabled()
+    request.fulfill(status=500, json={"detail": "Kaputt"})
+    expect(pg.locator("#bm")).to_have_text("Kaputt")
+    expect(button).not_to_have_attribute("aria-busy", "true")
+    expect(button.locator(".spinner")).to_have_count(0)
+    expect(pg.locator("#bf")).to_be_enabled()
+    pg.set_input_files("#bf", str(path))
+    request = arrived(pg, held)
+    expect(button).to_have_attribute("aria-busy", "true")
+    request.fallback()
+    expect(pg.locator("#toast")).to_contain_text("1 Rezept hinzugefügt.")
+
+
+def test_finding_times_and_nutrition_shows_the_spinner(open_page, client, claude_key):
+    """AC-9: „Wird ermittelt …“ with the spinner instead of the clock."""
+    seed_recipe(client, "Linsensuppe")
+    pg = open_page()
+    held = hold(pg, "**/api/recipes/*/facts")
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Zeiten und Nährwerte ermitteln")
+    request = arrived(pg, held)
+    assert waiting_look(pg, "Wird ermittelt …") == {"spinner": 1, "clock": False}
+    request.fulfill(status=500, json={"detail": "Kaputt"})
+    # the recipe is drawn again, without the spinner (the error toast is lost on that redraw: BUG-079)
+    expect(pg.locator("dialog").get_by_role("button", name="Zeiten und Nährwerte ermitteln")).to_be_visible()
+    expect(pg.locator("dialog .spinner")).to_have_count(0)
+
+
+def test_the_import_notice_shows_the_spinner(open_page, monkeypatch, claude_key):
+    """AC-9: „Ein Rezept wird importiert …“ with the spinner instead of the clock."""
+    from app import importer
+    go = threading.Event()
+
+    def waiting_import(url, caption, cookies, cookie_note=None, known_names=(), images=()):
+        go.wait(20)
+        return {"recipe_found": True, "title": "Langsame Suppe", "servings": 2, "steps": ["Kochen"], "thumbnail": None,
+                "ingredients": [{"name": n, "amount": 1, "unit": "Stk.", "category": "Sonstiges"} for n in "ABC"]}
+    monkeypatch.setattr(importer, "import_one", waiting_import)
+    pg = open_page()
+    pg.click("nav >> text=Sammlungen")
+    pg.click("[aria-label='Rezept hinzufügen']")
+    pg.fill("#u", "https://www.instagram.com/p/abc/")
+    pg.click("#ib")
+    try:
+        assert waiting_look(pg, "Ein Rezept wird importiert …") == {"spinner": 1, "clock": False}
+    finally:
+        go.set()
+    expect(pg.locator("#toast")).to_contain_text("„Langsame Suppe“ importiert.", timeout=20000)
+
+
+BULK_STATES = {
+    "running": ({"missing": 2, "running": True, "done": 1, "failed": 0, "changed": 0, "total": 3, "error": None, "batch": None,
+                 "batch_result": None},
+                "Zeiten, Nährwerte und Saison werden ermittelt … 1 von 3", "Zutaten werden aufgeräumt … 1 von 3"),
+    "batch": ({"missing": 2, "running": False, "done": 0, "failed": 0, "changed": 0, "total": 0, "error": None,
+               "batch": {"state": "preparing", "total": 2}, "batch_result": None},
+              "Zeiten, Nährwerte und Saison: Anfragen werden vorbereitet …", "Aufräumen: Anfragen werden vorbereitet …"),
+}
+
+
+@pytest.mark.parametrize("kind", BULK_STATES)
+def test_the_bulk_run_notices_show_the_spinner(open_page, kind):
+    """AC-9: the notices of a run over many recipes, now or as a batch (facts on the start page, tidying on
+    Zutaten und Vorrat), with the spinner instead of the clock."""
+    status, facts_text, tidy_text = BULK_STATES[kind]
+    pg = open_page()
+    for path in ("**/api/facts", "**/api/tidy"):
+        pg.route(path, lambda route: route.fulfill(json=status) if route.request.method == "GET" else route.fallback())
+    pg.click("nav >> text=Sammlungen")
+    assert waiting_look(pg, facts_text) == {"spinner": 1, "clock": False}
+    more(pg, "Zutaten und Vorrat")
+    assert waiting_look(pg, tidy_text) == {"spinner": 1, "clock": False}
+
+
+def test_tidying_in_the_editor_shows_the_spinner(open_page, client, claude_key):
+    """AC-9: „Claude räumt die Zutaten auf …“ with the spinner in front; the text stays."""
+    seed_recipe(client, "Pesto", ingredients=[{"name": "Knoblauchzehen", "amount": 2, "unit": "Stk.", "category": "Sonstiges"}])
+    pg = open_page()
+    held = hold(pg, "**/api/recipes/tidy")
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    pg.click("dialog >> text=Aufräumen")
+    request = arrived(pg, held)
+    assert waiting_look(pg, "Claude räumt die Zutaten auf …") == {"spinner": 1, "clock": False}
+    request.fulfill(status=500, json={"detail": "Kaputt"})
+    expect(pg.locator("#em")).to_have_text("Kaputt")
