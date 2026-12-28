@@ -1,10 +1,10 @@
 # 0002: „Woche füllen“ plans by portions, not one recipe per day
 
-- **Status:** proposed
+- **Status:** analysed
 - **Kind:** improvement
 - **Requested:** 2026-12-28
-- **Branch:** (not yet)
-- **Base commit:** (not yet)
+- **Branch:** feature/0002-fill-week-by-portions
+- **Base commit:** 99ff296
 - **QA commit:** (not yet)
 - **Decision record:** (not yet)
 
@@ -31,3 +31,5 @@ German original: „ki Modus immer noch nicht gut: Woche wird voll mit essen gep
 ## Log
 
 - 2026-12-28: proposed from user feedback.
+- 2026-12-28: branch created from main at 99ff296, analysis started.
+- 2026-12-28: analysed (feature-analyst); recommendation: go, Reste-Tage from the fill's surplus.
