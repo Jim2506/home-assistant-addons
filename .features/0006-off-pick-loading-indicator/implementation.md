@@ -7,7 +7,7 @@
 ## Deviations from the analysis
 
 - None in what users see. Details the analysis left open:
-  - The status region is one hidden `div.sr-only[role=status]` added to `body` the first time anything is busy, shared by all busy elements and emptied when the last one ends.
+  - The status region is one hidden `div.sr-only[role=status]` placed in the topmost open dialog (or `body`) each time something is busy (since the first verification; see below), shared by all busy elements and emptied when the last one ends.
   - `.sr-only` is new in `base.css`.
   - The spinner is a `.spinner.small` (20 px, 24 px in an `.icon-btn`, 18 px in a chip). In `.notice` it takes the primary color, as the clock did.
 - `spinner()` is exported from `ui.js` and re-exported by both `core.js`. `product-form.js` and the views take it from there.
