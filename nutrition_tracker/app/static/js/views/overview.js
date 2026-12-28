@@ -3,7 +3,7 @@
 // table per day and the week's sums. The week goal is 7 x the day goal.
 import { registerView, state } from '../core.js';
 import { html, int, today } from '../format.js';
-import { dayData, loadWeek, profile, weekData } from '../store.js';
+import { dayData, isOnline, loadWeek, profile, weekData } from '../store.js';
 import { dayMissing, dayNav, unknownDay, weekStrip } from '../week.js';
 
 const MACROS = [['fat', 'Fett', 9], ['carbs', 'Kohlenhydrate', 4], ['protein', 'Eiweiß', 4]]; // kcal per gram
@@ -15,7 +15,7 @@ registerView('overview', async () => {
   const day = dayData(state.day);
   const week = weekData(state.day);
   const { totals, goals } = day;
-  const missing = week.days.filter(unknownDay).length; // offline, not loaded
+  const missing = week.days.filter(unknownDay).length; // offline or failed, not loaded
   return html`
     <div class="hd"><h2>Übersicht</h2></div>
     ${dayNav(state.day)}
@@ -84,7 +84,8 @@ function weekChart(week, day) {
 
 const dayCell = (day) => new Date(day + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
 
-// Offline, days not on the phone show '–', and the week's sums give way to a note (they'd be too low).
+// Days not on the phone (offline, or failed to load) show '–', and the week's sums give way to a note
+// (they'd be too low).
 function weekTable(week, missing) {
   const goal = week.goals.kcal;
   const now = today();
@@ -105,7 +106,8 @@ function weekTable(week, missing) {
       <tr><th>Tag</th><th>kcal</th><th>Differenz</th><th>%</th></tr>
       ${rows}
     </table>
-    ${missing ? html`<p class="mut small-print">Nicht alle Tage dieser Woche sind auf dem Handy gespeichert. Die Summen der Woche erscheinen, sobald Home Assistant erreichbar ist.</p>` : html`<div class="week-sum">
+    ${missing ? html`<p class="mut small-print">${isOnline() ? 'Nicht alle Tage dieser Woche konnten geladen werden.'
+      : 'Nicht alle Tage dieser Woche sind auf dem Handy gespeichert. Die Summen der Woche erscheinen, sobald Home Assistant erreichbar ist.'}</p>` : html`<div class="week-sum">
       <span>Gegessen<b>${int(week.totals.kcal)} kcal</b></span>
       ${goal ? html`<span>Wochenziel<b>${int(goal * 7)} kcal</b></span>
         <span>${goal * 7 - week.totals.kcal < 0 ? 'Zu viel' : 'Übrig'}<b class="${goal * 7 - week.totals.kcal < 0 ? 'over' : ''}">${int(Math.abs(goal * 7 - week.totals.kcal))} kcal</b></span>
