@@ -434,6 +434,125 @@ def test_saving_the_profile_offline_says_it_needs_a_connection(page):
     expect(page.locator("#week")).to_contain_text("12600 kcal")
 
 
+# --- Changing the slot times moves the entries (feature 0005) ----------------------------------------
+
+def seed_quick(local, name, time_, day=TODAY, **body):
+    import uuid
+    eid = str(uuid.uuid4())
+    r = local.put(f"/api/entries/{eid}", json={"day": day, "time": time_, "name": name, "kcal": 420, **body})
+    assert r.status_code == 200, r.text
+    return eid
+
+
+def slot_of(local, eid, day=TODAY):
+    return next(e["slot"] for e in local.get(f"/api/entries?from={day}&to={day}").json() if e["id"] == eid)
+
+
+def wait_for_slot(local, eid, slot, day=TODAY):
+    """The undo is a queued change: the server has it a moment after the tap."""
+    for _ in range(50):
+        if slot_of(local, eid, day) == slot:
+            return
+        time.sleep(0.1)
+    assert slot_of(local, eid, day) == slot
+
+
+def set_slot_times(page, noon=None, evening=None):
+    page.get_by_role("button", name="Profil").click()
+    expect(page.locator("#evening")).to_be_visible()
+    page.wait_for_load_state("networkidle")  # a fresh profile after the copy redraws the page: fill in after it
+    page.wait_for_timeout(200)
+    if noon:
+        page.locator("#noon").fill(noon)
+    if evening:
+        page.locator("#evening").fill(evening)
+
+
+def test_new_slot_times_move_the_entries_and_the_diary_shows_them_at_once(page, local):
+    """AC-6: „Abend ab“ 17:00 moves the 15:00 entry into Mittag; the snackbar counts it, and the Tagebuch shows it
+    under Mittag from the phone's copy (offline here, so it isn't the next fetch that shows it)."""
+    eid = seed_quick(local, "Kuchen", "15:00")
+    page.reload()
+    expect(page.locator(".slot", has_text="Abend").locator(".row.entry")).to_contain_text("Kuchen")
+    set_slot_times(page, evening="17:00")
+    expect(page.locator(".small-print", has_text="wandern deine Einträge mit")).to_contain_text(
+        "Änderst du die Zeiten, wandern deine Einträge mit, außer denen, die du selbst einer anderen Mahlzeit zugeordnet hast.")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast span")).to_have_text("Profil gespeichert · 1 Eintrag neu zugeordnet")
+    expect(page.locator("#toast").get_by_role("button", name="Rückgängig")).to_be_visible()
+    assert slot_of(local, eid) == "noon"
+    go_offline(page)
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator(".slot", has_text="Mittag").locator(".row.entry")).to_contain_text("Kuchen")
+    expect(page.locator(".slot", has_text="Abend").locator(".row.entry")).to_have_count(0)
+
+
+def test_the_snackbar_counts_moved_entries_and_says_nothing_extra_when_none_moved(page, local):
+    """AC-6: plural „N Einträge neu zugeordnet“; with nothing moved the snackbar is „Profil gespeichert“ as before,
+    without „Rückgängig“. An entry put into a meal by hand (10:30 as Mittag) doesn't count."""
+    seed_quick(local, "Kuchen", "15:00")
+    seed_quick(local, "Tee", "16:30", day=(date.today() - timedelta(days=40)).isoformat())
+    seed_quick(local, "Apfel", "10:30", slot="noon")
+    page.reload()
+    set_slot_times(page, evening="17:00")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast span")).to_have_text("Profil gespeichert · 2 Einträge neu zugeordnet")
+    page.locator("#g-kcal").fill("1800")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#week")).to_contain_text("12600 kcal")
+    expect(page.locator("#toast span")).to_have_text("Profil gespeichert")
+    expect(page.locator("#toast button")).to_have_count(0)
+
+
+def test_undo_puts_the_moved_entries_back_and_keeps_the_new_times(page, local):
+    """AC-7: „Rückgängig“ moves the entries back into their old meal on the server and in the Tagebuch; the profile
+    keeps 17:00, and saving the same times again moves nothing."""
+    eid = seed_quick(local, "Kuchen", "15:00")
+    page.reload()
+    set_slot_times(page, evening="17:00")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast span")).to_have_text("Profil gespeichert · 1 Eintrag neu zugeordnet")
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    wait_for_slot(local, eid, "evening")
+    assert local.get("/api/profile").json()["evening_from"] == "17:00"
+    expect(page.locator("#evening")).to_have_value("17:00")
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator(".slot", has_text="Abend").locator(".row.entry")).to_contain_text("Kuchen")
+    set_slot_times(page)
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast span")).to_have_text("Profil gespeichert")
+    assert slot_of(local, eid) == "evening"
+
+
+def test_an_entry_waiting_on_this_phone_is_sent_before_the_slot_times_are_saved(page, local):
+    """AC-8: an entry saved while Home Assistant was out of reach (queued) is sent before the profile when
+    „Speichern“ is tapped, and so it is re-slotted with the others. No "online" event or 15 s tick sends it first:
+    the requests fail until just before the tap."""
+    seed_product(local)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    entries = lambda url: "/api/entries/" in url  # noqa: E731  (the entry's PUT, not the day loads)
+    page.route(entries, lambda route: route.abort())
+    page.get_by_role("button", name="Abend eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+    page.locator("#ft").fill("15:00")
+    page.locator("#ft").dispatch_event("change")
+    expect(page.locator("#fs")).to_have_value("evening")
+    with page.expect_event("requestfailed", predicate=lambda r: r.method == "PUT"):
+        page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    set_slot_times(page, evening="17:00")
+    assert local.get(f"/api/diary?day={TODAY}").json()["entries"] == []
+    order = []
+    page.on("request", lambda r: r.method == "PUT" and order.append(r.url.split("/api/")[1].split("/")[0]))
+    page.unroute(entries)
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast span")).to_have_text("Profil gespeichert · 1 Eintrag neu zugeordnet")
+    assert order[:2] == ["entries", "profile"]
+    assert [(e["time"], e["slot"]) for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == [("15:00", "noon")]
+
+
 def test_favorites(page, local):
     seed_product(local)
     page.reload()

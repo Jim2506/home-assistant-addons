@@ -49,6 +49,8 @@ None.
 | [BUG-073](BUG-073-body-undo-silent-when-other-tab-sent.md) | Ernährungstagebuch | Rückgängig on a body value before the period does nothing when another tab sent the change |
 | [BUG-074](BUG-074-waiting-body-undo-overwrites-later-edit.md) | Ernährungstagebuch | An undo that waited for the answer goes out after later changes and can overwrite them |
 | [BUG-075](BUG-075-parked-barcodes-resolved-twice-at-once.md) | Ernährungstagebuch | Two syncs at once look up the same parked barcode twice (fixed within a page; two tabs and a reliable test remain) |
+| [BUG-076](BUG-076-stale-profile-test-scenarios.md) | Ernährungstagebuch (test cases) | Two manual profile scenarios still describe behaviour that later fixes changed |
+| [BUG-077](BUG-077-default-time-outside-meal.md) | Ernährungstagebuch | An entry for another day gets a fixed time that can fall outside its meal |
 
 ## Not a bug?
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0
+
+- Changing „Mittag ab“ or „Abend ab“ in the Profil now moves the existing entries to the meal the new times give, on all days. Entries you put into another meal yourself (with a meal's „+“, by choosing the meal, with „Verschieben“) stay where they are. The message says how many moved („Profil gespeichert · 3 Einträge neu zugeordnet“), and „Rückgängig“ puts them back while keeping the new times.
+
 ## 0.17.0
 
 - „Eintragen“ now also shows what you entered at your other meals: with an empty search, „Kürzlich eingetragen · andere Mahlzeiten“ follows the meal's own list (up to 10 products and recipes, with the last amount). **+** enters one at once in the meal you are adding to; „Rückgängig“ takes it back. Works offline too.

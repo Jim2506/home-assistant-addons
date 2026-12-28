@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { $, closeDialog, menuRow, on, openDialog, render, registerView, toast } from '../core.js';
 import { decimal, html, num } from '../format.js';
 import { icon } from '../icons.js';
-import { prefetch, profile } from '../store.js';
+import { change, entry, flush, prefetch, profile, reslotted } from '../store.js';
 
 const GOALS = [['kcal', 'kcal'], ['fat', 'Fett (g)'], ['carbs', 'Kohlenhydrate (g)'], ['protein', 'Eiweiß (g)']];
 
@@ -32,7 +32,7 @@ registerView('profile', async () => {
         ${field('target', 'Zielgewicht (kg)', p.target_weight)}
       </div>
       <h4>Mahlzeiten</h4>
-      <p class="mut small-print">Ein Eintrag landet nach seiner Uhrzeit in einer Mahlzeit; Frühstück beginnt um 0 Uhr.</p>
+      <p class="mut small-print">Ein Eintrag landet nach seiner Uhrzeit in einer Mahlzeit; Frühstück beginnt um 0 Uhr. Änderst du die Zeiten, wandern deine Einträge mit, außer denen, die du selbst einer anderen Mahlzeit zugeordnet hast.</p>
       <div class="two">
         ${field('noon', 'Mittag ab', p.noon_from, html`type="time"`)}
         ${field('evening', 'Abend ab', p.evening_from, html`type="time"`)}
@@ -121,8 +121,10 @@ on('saveProfile', async (el) => {
   }
   for (const k in body.goals) if (body.goals[k] === 0) body.goals[k] = null; // 0 = no goal, like an empty field (BUG-022)
   el.disabled = true;
+  let moved;
   try {
-    await api('profile', 'PUT', body);
+    await flush(); // entries still waiting on this phone are on the server first, so they move with the others
+    ({ moved = [] } = await api('profile', 'PUT', body));
   } catch (e) {
     // Goals change the copy on every phone, so they are not queued like entries (review UX-11).
     $('#pm').textContent = e.offline ? 'Ohne Verbindung lässt sich das Profil nicht speichern. Die Eingaben bleiben stehen: bitte später noch einmal „Speichern“.' : e.message;
@@ -133,5 +135,21 @@ on('saveProfile', async (el) => {
   profile().catch(() => {}); // the copy on the phone gets the new goals
   $('#pm').textContent = '';
   $('#week').textContent = weekText(body.goals.kcal);
-  toast('Profil gespeichert');
+  reslotted(moved);
+  if (!moved.length) return toast('Profil gespeichert');
+  toast(`Profil gespeichert · ${count(moved.length, 'Eintrag', 'Einträge')} neu zugeordnet`, { action: 'Rückgängig', run: () => moveBack(moved) });
 });
+
+// Undo of the new slot times' moves: each entry back to its old meal, queued like a bulk move in the Tagebuch
+// (at most 500 ids per call, models.BulkIn). The new times stay; the entries now count as put there by hand.
+function moveBack(moved) {
+  const byFrom = {};
+  for (const m of moved) (byFrom[m.from] ||= []).push(m);
+  for (const [slot, list] of Object.entries(byFrom)) {
+    for (let i = 0; i < list.length; i += 500) {
+      const part = list.slice(i, i + 500);
+      change({ path: 'entries/bulk', method: 'POST', body: { action: 'move', ids: part.map((m) => m.id), slot } },
+        part.map((m) => entry(m.id)).filter(Boolean).map((e) => ({ set: { ...e, slot } })));
+    }
+  }
+}

@@ -247,7 +247,7 @@ Migrations: 1 `entries.recipe_id` (the recipe an entry was made from; NULL for p
 | Endpoint | Purpose |
 |---|---|
 | `GET api/claude/usage` | the add-on's Claude calls and monthly totals, as in the Essensplaner (0051) |
-| `GET/PUT api/profile` | person, `llm` (API key set), body data, goals, slot times; `sensors` `{available, on, entities}` |
+| `GET/PUT api/profile` | person, `llm` (API key set), body data, goals, slot times; `sensors` `{available, on, entities}`. PUT replaces the whole profile; when the slot times change it re-slots the person's entries that followed the old times (not those whose slot already differed, `updated` kept) and answers `moved: [{id, day, from, to}]` too (0096) |
 | `PUT api/sensors` `{on}` | switch this person's HA sensors on or off (0043); 400 outside HA or for the local person |
 | `GET api/products?q=` | all products, or matches of every word (most entered by this person first, then by how the name fits the first word, `name_rank`; a plural also finds the singular, as the offline `store.searchCopy` does); `favorite` per product |
 | `GET api/products/lookup?ean=` | own product or Open Food Facts draft, 404 if unknown |

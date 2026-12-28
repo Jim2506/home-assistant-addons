@@ -134,15 +134,18 @@
 - The Mahlzeit can still be changed manually after the time.
 **Automated:** `nutrition_tracker/tests/test_api.py::test_slot_follows_the_time_and_the_persons_slot_times`, `nutrition_tracker/tests/test_ui.py::test_changing_the_time_picks_the_slot`
 
-### NT-GOAL-013 — Changed slot times do not move existing entries
-**Priority:** P2   **Type:** Regression
-**Preconditions:** Entry at 11:30 in Mittag.
+### NT-GOAL-013 — Changed slot times move the entries that followed them (feature 0005)
+**Priority:** P1   **Type:** Functional
+**Preconditions:** „Mittag ab“ 11:00, „Abend ab“ 15:00. Entries: 11:30 in Mittag (entered by time), 15:00 in Abend (entered by time) on today and on a day four weeks ago, 10:30 in Mittag (added with Mittag's **+** in the morning).
 **Steps:**
-1. Change „Mittag ab“ to 12:00; **Speichern**.
-2. Open the diary day of the entry.
+1. Change „Mittag ab“ to 12:00 and „Abend ab“ to 17:00; **Speichern**.
+2. Open the diary today and the day four weeks ago.
 **Expected:**
-- Existing entry stays in Mittag (slot is stored per entry); new entries at 11:30 go to Frühstück.
-**Automated:** none (manual only)
+- Hint under „Mahlzeiten“: „Änderst du die Zeiten, wandern deine Einträge mit, außer denen, die du selbst einer anderen Mahlzeit zugeordnet hast.“
+- Snackbar „Profil gespeichert · 3 Einträge neu zugeordnet“ with „Rückgängig“.
+- 11:30 is in Frühstück; both 15:00 entries are in Mittag; 10:30 stays in Mittag (chosen by hand). The meal sums follow.
+- New entries at 11:30 go to Frühstück.
+**Automated:** `nutrition_tracker/tests/test_api.py::test_changing_the_slot_times_moves_entries_of_every_day_and_in_both_directions`, `…::test_an_entry_whose_meal_was_chosen_apart_from_its_time_keeps_it`, `nutrition_tracker/tests/test_ui.py::test_new_slot_times_move_the_entries_and_the_diary_shows_them_at_once`
 
 ### NT-GOAL-014 — Extreme slot times
 **Priority:** P3   **Type:** Edge case
@@ -188,3 +191,37 @@
 **Expected:**
 - No row „KI-Nutzung und Kosten“; note „Ohne Anthropic-API-Key in der Add-on-Konfiguration lassen sich Packungsfotos nicht auslesen und allgemeine Lebensmittel nicht schätzen. Scannen und Open Food Facts gehen auch so.“
 **Automated:** none (manual only)
+
+### NT-GOAL-019 — Undo of moved entries (feature 0005)
+**Priority:** P2   **Type:** Functional
+**Preconditions:** As NT-GOAL-013 step 1, snackbar still shown.
+**Steps:**
+1. Tap **Rückgängig** in the snackbar.
+2. Open the diary; then **Profil** → **Speichern** again without changes.
+**Expected:**
+- The moved entries are back in their old meals; „Mittag ab“ / „Abend ab“ stay 12:00 / 17:00.
+- The second save shows „Profil gespeichert“ only; nothing moves.
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_undo_puts_the_moved_entries_back_and_keeps_the_new_times`
+
+### NT-GOAL-020 — Entries waiting on this phone are re-slotted too (feature 0005)
+**Priority:** P2   **Type:** Offline
+**Preconditions:** Real phone in the Companion app; „Abend ab“ 15:00.
+**Steps:**
+1. Flight mode on; enter something at 15:00 (Abend); the status says „1 Änderung warten“.
+2. Flight mode off; before the status clears, open **Profil**, set „Abend ab“ 17:00, **Speichern**.
+**Expected:**
+- Snackbar „Profil gespeichert · 1 Eintrag neu zugeordnet“; the entry is in Mittag on this phone and on the server (another device after reload).
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_an_entry_waiting_on_this_phone_is_sent_before_the_slot_times_are_saved`
+
+### NT-GOAL-021 — Another phone of the same person (feature 0005)
+**Priority:** P3   **Type:** Offline
+**Preconditions:** Anna on phone A and phone B, both with today's 15:00 entry in Abend; „Abend ab“ 15:00.
+**Steps:**
+1. Phone B offline: change the amount of the 15:00 entry (waits).
+2. Phone A online: „Abend ab“ 17:00, **Speichern** (the entry moves to Mittag).
+3. Phone B online again; reload the day on both phones.
+**Expected:**
+- Phone B's amount change is accepted (no „Nicht gespeichert: Der Eintrag wurde inzwischen auf einem anderen Gerät geändert.“), because moving doesn't change the entry's state stamp.
+- The entry keeps the meal phone B sent with its change (Abend): a change still waiting on another phone keeps the meal it was made with.
+- A day phone B didn't open again shows the old meal there until it is loaded (offline only).
+**Automated:** partial: `nutrition_tracker/tests/test_api.py::test_a_reslotted_entry_keeps_its_updated_stamp`
