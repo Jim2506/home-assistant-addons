@@ -52,6 +52,8 @@ None.
 | [BUG-065](BUG-065-select-bar-zero-ausgewaehlt.md) | Ernährungstagebuch | The diary's selection bar says „0 ausgewählt“ and wraps it onto two lines |
 | [BUG-066](BUG-066-remembered-portion-deleted-becomes-grams.md) | Ernährungstagebuch | A remembered or entered portion that was deleted from the product turns the amount into grams |
 | [BUG-067](BUG-067-server-error-read-as-offline-in-store.md) | Ernährungstagebuch | A server error from the profile, or right after an offline spell, is still shown as "not on the phone" |
+| [BUG-068](BUG-068-select-bar-one-line-test-flaky.md) | Ernährungstagebuch | The test that the selection bar fits on one line fails now and then |
+| [BUG-069](BUG-069-fill-times-ui-test-flaky.md) | Essensplaner | The UI test of filling times and nutrition for all recipes failed once |
 
 ## Not a bug?
 
