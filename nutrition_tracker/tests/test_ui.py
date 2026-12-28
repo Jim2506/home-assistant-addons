@@ -1277,6 +1277,46 @@ def test_unknown_barcode_offline_is_entered_later(page, local, monkeypatch):
     expect(page.locator(".summary")).to_contain_text("160 kcal gegessen")
 
 
+def test_after_an_offline_reload_the_queue_goes_out_at_once_and_a_parked_barcode_is_looked_up_once(page, local, monkeypatch):
+    """BUG-057: after a reload without connection, the first contact names the person and the queue goes out
+    at once; the parked barcode is looked up once, though several reads asked whose phone it is."""
+    draft = {"ean": "40084060", "name": "Vollmilch", "brand": None, "quantity": None, "package_grams": None,
+             "piece_grams": None, "portions": [], "image_url": None, "thumb_url": None, "source": "openfoodfacts",
+             **products.nutrients_of({"kcal": 64, "protein": 3.4, "carbs": 4.8, "fat": 3.5})}
+    monkeypatch.setattr(products, "lookup_off", lambda ean: dict(draft))
+    seed_product(local)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/**", lambda route: route.abort())  # Home Assistant out of reach, the page still loads
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+    page.locator("#fa").fill("60")
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_role("button", name="Strichcode scannen").click()
+    page.locator("#se").fill("40084060")
+    page.locator("#dlg").get_by_role("button", name="Suchen").click()
+    page.locator("#pa").fill("250")
+    page.locator("#fs").select_option("morning")
+    page.get_by_role("button", name="Merken").click()
+    expect(page.locator(".row.parked")).to_contain_text("EAN 40084060")
+    expect(page.locator("#dlg")).to_be_hidden()
+    page.wait_for_timeout(300)  # the sheet's history entry is gone: a reload during that step is aborted
+    page.reload()
+    expect(page.locator(".row.parked")).to_contain_text("EAN 40084060")
+    lookups = []
+    page.on("request", lambda r: lookups.append(r.url) if r.method == "POST" and r.url.endswith("/api/products/off") else None)
+    page.unroute("**/api/**")
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.locator(".row.entry .pending")).to_have_count(0, timeout=5000)
+    expect(page.locator(".row.parked")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
+    assert len(lookups) == 1
+    assert sorted(e["grams"] for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]) == [60, 250]
+
+
 def park_barcode(page, ean="40084060"):
     go_offline(page)
     page.get_by_role("button", name="Frühstück eintragen").click()
