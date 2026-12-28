@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** open (partly fixed: the in-page guard came with BUG-057; a reliable test and the two-tab case remain)
 - **Found:** 2026-12-28, during `/bugfix` (the verifier of BUG-057; checked in the code by the session)
 - **Test cases:** none yet (closest: NT-OFF parked barcodes in .tests/ernaehrungstagebuch/09-offline.md)
 
@@ -30,3 +30,7 @@ No `resolving` promise like `flushing` for `flush()`; `sync()` (:486) calls it w
 
 ## Fix idea
 Guard it like `flush()`: `resolving ||= (async () => { ... })().finally(() => { resolving = null; })`, and have `sync()` await that. A UI test: two syncs started back to back with a slow routed `products/off`, the route is called once per barcode. Release: Ernährungstagebuch patch.
+
+## Progress (2026-12-28)
+- Merged with BUG-057 (commit 4320c35): `resolveParked()` is guarded within one page (`resolving ||= lookUpParked().finally(...)`), and `sync()` awaits it. The BUG-057 test `test_after_an_offline_reload_the_queue_goes_out_at_once_and_a_parked_barcode_is_looked_up_once` catches the guard missing only 1 time in 3: a test that fails every time without the guard is still needed (route `products/off` slowly, dispatch `online` twice back to back, assert one call per barcode).
+- **Two tabs** (found by the verifier of BUG-057): the guard is per page, the parked list is shared through localStorage, and `lookUpParked` is not inside the Web Locks `exclusive()` that `flush()` uses (`store.js` ~:340). Two tabs syncing at once each look up the barcodes, and the second save hits BUG-070. Fix: run `lookUpParked` inside `exclusive()` (own lock name, or the flush lock), and read `parked()` again before each lookup so a barcode another tab has entered is skipped.
