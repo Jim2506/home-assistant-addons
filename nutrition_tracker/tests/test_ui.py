@@ -154,6 +154,29 @@ def test_a_product_without_kcal_is_not_entered_until_completed(page, local):
     expect(page.locator(".slot", has_text="Mittag").locator(".row.entry")).to_contain_text("Brot")
 
 
+def test_a_kept_portion_deleted_in_the_product_falls_back_to_the_default_amount(page, local):
+    """BUG-058: „2 Scheiben“ became „2 g“ when the portion was deleted in „Produkt bearbeiten“."""
+    seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None, portions=[{"name": "Scheibe", "grams": 40}])
+    page.reload()
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("brot")
+    page.locator("#ar").get_by_role("button", name="Brot").first.click()
+    page.locator("#fu").select_option("portion:Scheibe")
+    page.locator("#fa").fill("2")
+    page.locator("#ft").fill("09:15")
+    page.locator("#fs").select_option("noon")
+    page.get_by_role("button", name="Produkt bearbeiten").click()
+    page.locator("#pv-kcal").fill("250")
+    page.get_by_role("button", name="Portion entfernen").click()
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator("#fu")).to_have_value("g")
+    expect(page.locator("#fa")).to_have_value("100")
+    expect(page.locator("#fv")).to_contain_text("250 kcal")
+    # Mahlzeit and Uhrzeit are still kept.
+    expect(page.locator("#ft")).to_have_value("09:15")
+    expect(page.locator("#fs")).to_have_value("noon")
+
+
 def _brot_without_kcal(page, local):
     p = seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None)
     page.reload()
