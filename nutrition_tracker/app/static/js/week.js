@@ -31,7 +31,8 @@ export const notLoadedText = (e) => `Dieser Tag konnte nicht geladen werden: ${e
 export const dayMissing = (have) => (have === true ? '' : have
   ? html`<p class="off" role="alert">${icon('alert')}<span>${notLoadedText(have)}</span></p>` : notOnPhone());
 
-// Offline, a past day of weekData() that isn't on the phone: its values aren't known (not 0 kcal).
+// A past day of weekData() that isn't on the phone (offline, or its week failed to load): its values aren't
+// known (not 0 kcal).
 export const unknownDay = (d) => d.day <= today() && !d.known;
 // Why such a day is unknown: online, Home Assistant answered with an error (BUG-062); else offline.
 export const unknownText = () => (isOnline() ? 'konnte nicht geladen werden' : 'nicht auf dem Handy gespeichert');

@@ -13,6 +13,12 @@ These browser tests fail now and then in a full `pytest -m ui` run and pass when
 - `nutrition_tracker/tests/test_ui.py::test_fresh_data_doesnt_take_the_filter_away_while_typing`: failed in several full runs on 2026-12-23 (e.g. after wave 4 of the first `/bugfix`), passed in most.
 - `nutrition_tracker/tests/test_ui.py::test_a_parked_barcode_waits_while_open_food_facts_is_busy_or_failing`: failed once in a full run while other suites ran in parallel (BUG-043's fixer), passed alone twice and in the following full runs.
 
+Seen during `/bugfix` on 2026-12-28 (verifiers running full suites while other agents ran in parallel):
+
+- `nutrition_tracker/tests/test_ui.py::test_fresh_data_doesnt_take_the_filter_away_while_typing` failed again in two full runs and passed on rerun. Likely cause: a fixed `wait_for_timeout(600)` after the `visibilitychange`-triggered sync (around `tests/test_ui.py:1329`), followed by the focus and value checks.
+- `nutrition_tracker/tests/test_ui.py::test_a_refused_move_keeps_the_old_day` failed once in a `-m ui -k "copy or move"` run, passed twice since. Possibly the server state is read (`local.get`, around `tests/test_ui.py:690`) as soon as the toast shows, while a queued or retried change is still in flight. Unconfirmed.
+- `meal_planner/tests/test_ui.py::test_plan_cart_toggle_and_shopping_list` failed once in a slow subset run (a Playwright error, message cut off), passed six times after.
+
 The failing step of each was not captured.
 
 ## Steps to reproduce
