@@ -4,6 +4,7 @@
 
 - „Eintragen“ now also shows what you entered at your other meals: with an empty search, „Kürzlich eingetragen · andere Mahlzeiten“ follows the meal's own list (up to 10 products and recipes, with the last amount). **+** enters one at once in the meal you are adding to; „Rückgängig“ takes it back. Works offline too.
 - When picking an ingredient for a recipe, the empty search now shows the products you entered recently („Kürzlich eingetragen“).
+
 ## 0.16.1
 
 - After reloading the page without a connection, changes still waiting are now sent as soon as Home Assistant is reachable again, instead of up to 15 s later („Noch nicht übertragen“); a parked barcode is no longer looked up twice when two syncs run at once.
