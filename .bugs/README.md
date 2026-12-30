@@ -107,6 +107,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-129](BUG-129-test-case-counts-outdated.md) | both (test cases) | The case counts in `.tests/README.md` don't match the files |
 | [BUG-131](BUG-131-offline-line-one-change-warten.md) | both (shared) | The offline status line says „1 Änderung warten“ |
 | [BUG-133](BUG-133-two-tabs-over-http-older-value-back.md) | Ernährungstagebuch | Two tabs over plain HTTP can bring back an older value |
+| [BUG-134](BUG-134-full-phone-storage-two-tabs-gaps.md) | Ernährungstagebuch | With the phone's storage full, rare cases with two tabs or a closed page still go wrong |
 
 ## Not a bug?
 
