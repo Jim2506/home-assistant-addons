@@ -54,6 +54,8 @@ None.
 | [BUG-076](BUG-076-stale-profile-test-scenarios.md) | Ernährungstagebuch (test cases) | Two manual profile scenarios still describe behaviour that later fixes changed |
 | [BUG-077](BUG-077-default-time-outside-meal.md) | Ernährungstagebuch | An entry for another day gets a fixed time that can fall outside its meal |
 | [BUG-078](BUG-078-slow-off-pick-reported-as-no-connection.md) | both | A slow Open Food Facts pick or product save is reported as „Keine Verbindung zu Home Assistant“ |
+| [BUG-081](BUG-081-tracker-check-ui-test-flaky.md) | Essensplaner | The UI test of asking the tracker again after a failed check fails often under load |
+| [BUG-082](BUG-082-import-ui-tests-time-out-on-slow-sdk-import.md) | Essensplaner | UI tests of failed imports time out where importing the Anthropic SDK is slow |
 
 ## Not a bug?
 
