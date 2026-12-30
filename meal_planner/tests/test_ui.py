@@ -8,6 +8,7 @@ per-test temporary database as the API tests; every test fails on JavaScript err
 import os
 import re
 import socket
+import sys
 import threading
 import time
 from datetime import date, timedelta
@@ -24,6 +25,7 @@ PHONE = {"width": 390, "height": 820}
 
 @pytest.fixture(scope="session")
 def base_url():
+    import anthropic  # noqa: F401 (claude.error_text loads it on first use, which can take longer than a test waits; BUG-082)
     import uvicorn
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -89,6 +91,12 @@ def more(page, item):
 
 def row(page, name):
     return page.locator("label.row", has_text=name)
+
+
+def test_the_sdk_is_loaded_before_the_first_page(base_url):
+    """Loading the Anthropic SDK can take longer than a toast is waited for; the first failed import of a
+    test process must not wait for it (BUG-082)."""
+    assert "anthropic" in sys.modules
 
 
 # --- Recipes ---------------------------------------------------------------------------
