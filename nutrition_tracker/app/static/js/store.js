@@ -52,10 +52,12 @@ const reachable = () => {
     updated();
   }
 };
-// Any other error is an answer too: Home Assistant is reachable (BUG-067).
+// An error with an HTTP status is an answer too: Home Assistant is reachable (BUG-067). One with neither
+// offline nor status (the connection broke in the body, or it isn't JSON) says nothing about that.
+const answeredWithError = (e) => { if (e.status) reachable(); };
 const offline = (e) => {
   if (!e.offline) {
-    reachable();
+    answeredWithError(e);
     throw e;
   }
   if (online) {
@@ -67,7 +69,7 @@ const offline = (e) => {
 const failedQuietly = (e) => {
   if (e.offline) return offline(e);
   console.warn(e);
-  reachable();
+  answeredWithError(e);
 };
 
 // --- Whose phone -----------------------------------------------------------------------------------
@@ -76,7 +78,7 @@ const failedQuietly = (e) => {
 const PAGE = newId();
 let confirmed = false;
 let checking = null;
-let personError = null; // the error Home Assistant answered the last check with (not being offline)
+let personError = null; // the error Home Assistant answered the last check with (an HTTP status, not being offline)
 const offlineError = () => Object.assign(new Error('Keine Verbindung zu Home Assistant'), { offline: true });
 
 function checkPerson() {
@@ -85,7 +87,7 @@ function checkPerson() {
     fromServer(p);
     return true;
   }, (e) => {
-    personError = e.offline ? null : e;
+    personError = !e.offline && e.status ? e : null;
     failedQuietly(e);
     return false;
   }).finally(() => { checking = null; });
