@@ -57,6 +57,7 @@ None.
 | [BUG-081](BUG-081-tracker-check-ui-test-flaky.md) | Essensplaner | The UI test of asking the tracker again after a failed check fails often under load |
 | [BUG-082](BUG-082-import-ui-tests-time-out-on-slow-sdk-import.md) | Essensplaner | UI tests of failed imports time out where importing the Anthropic SDK is slow |
 | [BUG-083](BUG-083-enter-again-deleted-portion-refused.md) | Ernährungstagebuch | „+“ on a recent item whose portion was deleted is refused and shows an entry with 0 kcal |
+| [BUG-084](BUG-084-parallel-bls-pick-saved-twice.md) | Ernährungstagebuch | Two picks of the same BLS food at once save it twice |
 
 ## Not a bug?
 
