@@ -56,7 +56,6 @@ None.
 | [BUG-078](BUG-078-slow-off-pick-reported-as-no-connection.md) | both | A slow Open Food Facts pick or product save is reported as „Keine Verbindung zu Home Assistant“ |
 | [BUG-081](BUG-081-tracker-check-ui-test-flaky.md) | Essensplaner | The UI test of asking the tracker again after a failed check fails often under load |
 | [BUG-082](BUG-082-import-ui-tests-time-out-on-slow-sdk-import.md) | Essensplaner | UI tests of failed imports time out where importing the Anthropic SDK is slow |
-| [BUG-093](BUG-093-day-just-over-goal-red-only-in-week.md) | Ernährungstagebuch | A day less than half a kcal over the goal is red in the week but not in „Dein Tag“ |
 | [BUG-094](BUG-094-stale-overview-offline-scenario.md) | Ernährungstagebuch (test cases) | The manual scenario NT-OVW-025 still describes a fixed bug as open |
 | [BUG-103](BUG-103-minus-zero-left.md) | both (shared) | „noch -0 kcal“ or „noch -0 g“ when a value is up to half a unit over its goal |
 
@@ -137,3 +136,4 @@ Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-onl
 | [BUG-064](BUG-064-cooking-mode-ingredients-clipped.md) | Essensplaner | In cooking mode, the open ingredient list is cut off and cannot be scrolled when the step is long | Essensplaner 0.43.1 |
 | [BUG-065](BUG-065-select-bar-zero-ausgewaehlt.md) | Ernährungstagebuch | The diary's selection bar says „0 ausgewählt“ and wraps it onto two lines | Ernährungstagebuch 0.16.1 |
 | [BUG-068](BUG-068-select-bar-one-line-test-flaky.md) | Ernährungstagebuch (tests) | UI test `test_select_bar_names_the_count_on_one_line` failed once in a full run | (tests) |
+| [BUG-093](BUG-093-day-just-over-goal-red-only-in-week.md) | Ernährungstagebuch | A day less than half a kcal over the goal is red in the week but not in „Dein Tag“ | unreleased |

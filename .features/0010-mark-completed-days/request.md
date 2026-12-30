@@ -1,13 +1,13 @@
 # 0010: Mark completed days in color, e.g. green when the kcal goal was kept
 
-- **Status:** tests-written
+- **Status:** implementing
 - **Kind:** improvement
 - **Requested:** 2026-12-30
 - **Branch:** feature/0010-mark-completed-days
 - **Worktree:** ../home-assistant-addon-meal-0010
 - **Base commit:** 4616df0
 - **QA commit:** b58bfa9
-- **Decision record:** (not yet)
+- **Decision record:** [0101](../../.docs/decisions/0101-mark-kept-days.md)
 
 ## Request
 
@@ -44,3 +44,4 @@ German original: „abgeschlossene Tage farblich markieren, zum Beispiel grün w
 - 2026-12-30: analysed (feature-analyst); recommendation: go, a fourth state of the existing marks. Bugs filed along the way: BUG-093, BUG-094.
 - 2026-12-30: approved by the user; kept only from 80 % of the goal, criteria AC-1, AC-2, AC-6 and AC-7 adapted.
 - 2026-12-30: tests written (feature-qa), commit b58bfa9; only the new tests fail.
+- 2026-12-30: test plan approved by the user (half a kcal over the goal counts as 1 kcal too much, as the table shows it), implementation started.

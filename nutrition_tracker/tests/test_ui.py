@@ -850,6 +850,18 @@ def test_all_marks_agree_on_a_day_half_a_kcal_over_the_goal(page, local):
     assert len(set(found.values())) == 1, found
 
 
+@pytest.mark.parametrize("kcal, text, diff", [(370.3, "noch 0 kcal", "0"), (370.5, "1 kcal zu viel", "+1")])
+def test_texts_and_table_say_what_the_marks_show_near_the_goal(page, local, kcal, text, diff):
+    """Feature 0010, decision 0101: whole kcal count, as shown; half a kcal too much is shown and counted as one."""
+    open_week(page, local, {MON: kcal}, goal=370)
+    choose_day(page, MON)
+    expect(page.locator(".gauge-left")).to_have_text(text)
+    expect(page.locator("table.days tr").nth(1).locator("td").nth(2)).to_have_text(diff)
+    assert (ring_states(page)[0] == "over") == (diff != "0")
+    open_tab(page, "Tagebuch")
+    expect(page.locator(".kcal-line")).to_contain_text(text)
+
+
 def test_all_marks_agree_on_today_just_over_the_goal(page, local):
     """AC-3, AC-7: less than half a kcal too much today is red in no mark."""
     open_week(page, local, {WED: 370.3}, goal=370)
