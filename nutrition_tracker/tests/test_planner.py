@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db, link, main, state
+from app import catalog, db, link, main, state
 from conftest import ANNA, BEN
 
 TODAY = date.today().isoformat()
@@ -278,6 +278,25 @@ def test_products_moved_from_the_essensplaner(client, planner, make_product):
     assert client.get(f"/api/products/{ids['4']}").json()["image"] is None  # broken picture: without
     assert essensplaner.post("/api/link/products/import", json=body).json()["ids"] == ids  # sent again: nothing new
     assert len(client.get("/api/products").json()) == 3
+
+
+@pytest.mark.parametrize("ean", ["4006381333931", None])
+def test_a_product_saved_while_the_same_one_moves_here_is_used(client, planner, monkeypatch, ean):
+    """BUG-085: someone saves the same product while the moved one's picture is prepared: that one is used,
+    not a refused move (same EAN) or a second product (same name and brand)."""
+    jpeg_of, saved = catalog.jpeg_of, []
+
+    def saved_meanwhile(b):
+        if not saved:
+            with db.tx() as c:
+                saved.append(db.run(c, "INSERT INTO products(name, ean, created) VALUES('Quark', ?, ?)", ean, TODAY))
+        return jpeg_of(b)
+    monkeypatch.setattr(catalog, "jpeg_of", saved_meanwhile)
+    r = TestClient(main.app).post("/api/link/products/import", json={"products": [
+        {"ref": 1, "name": "Quark", "ean": ean, "kcal": 67, "photo": base64.b64encode(JPEG).decode()}]})
+    assert r.status_code == 200, r.text
+    assert r.json()["ids"] == {"1": saved[0]}
+    assert [p["id"] for p in client.get("/api/products").json()] == saved
 
 
 def test_the_essensplaner_uses_the_products_here(client, planner, make_product):

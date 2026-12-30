@@ -155,6 +155,16 @@ def test_a_product_already_here_is_used_and_missing_ones_are_left_out(client, ma
     assert r.status_code == 200 and r.json()["kcal"] == 296
 
 
+def test_a_broken_product_picture_is_left_off_when_restoring(client):
+    """The products are stored inside the restore's own transaction (BUG-085)."""
+    backup = {"format": "ernaehrungstagebuch", "products": [
+        {"id": 1, "name": "Butter", "kcal": 740, "photo": base64.b64encode(b"not a jpeg").decode()},
+        {"id": 2, "name": "Quark", "kcal": 67, "photo": base64.b64encode(JPEG).decode()}]}
+    assert client.post("/api/backup", json=backup).json()["products"] == 2
+    images = {p["name"]: p["image"] for p in client.get("/api/products").json()}
+    assert images["Butter"] is None and images["Quark"].startswith("thumbs/p")
+
+
 def test_backup_rejects_other_files(client):
     r = client.post("/api/backup", json={"format": "essensplaner", "recipes": []})
     assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: Format"
