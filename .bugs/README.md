@@ -58,6 +58,7 @@ None.
 | [BUG-083](BUG-083-enter-again-deleted-portion-refused.md) | Ernährungstagebuch | „+“ on a recent item whose portion was deleted is refused and shows an entry with 0 kcal |
 | [BUG-084](BUG-084-parallel-bls-pick-saved-twice.md) | Ernährungstagebuch | Two picks of the same BLS food at once save it twice |
 | [BUG-085](BUG-085-product-import-races-with-save.md) | Ernährungstagebuch | Moving products over or restoring a backup can fail when the same product is saved at that moment |
+| [BUG-090](BUG-090-page-without-copy-says-offline-on-profile-error.md) | Ernährungstagebuch | A page without a copy on the phone says „Keine Verbindung“ when the profile answers with a server error |
 
 ## Not a bug?
 
