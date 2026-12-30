@@ -6,10 +6,10 @@ Manual and exploratory test cases for both add-ons. Written for Essensplaner 0.4
 
 | Folder | Covers | Files | Cases | P1 | Not automated |
 |---|---|---|---|---|---|
-| [essensplaner/](essensplaner/) | Essensplaner (`meal_planner/`) | 10 | 240 | 68 | 32 |
+| [essensplaner/](essensplaner/) | Essensplaner (`meal_planner/`) | 10 | 241 | 68 | 32 |
 | [ernaehrungstagebuch/](ernaehrungstagebuch/) | Ernährungstagebuch (`nutrition_tracker/`) | 11 | 261 | 78 | 77 |
 | [cross-cutting/](cross-cutting/) | Both add-ons and the platform: installation, upgrade, security, the link between the add-ons, backup, KI-Nutzung, shared UI | 7 | 137 | 52 | 18 |
-| **Total** | | **28** | **638** | **198** | **127** |
+| **Total** | | **28** | **639** | **198** | **127** |
 
 Many more cases are only partly automated (`partial:`), for example because an API test exists but the UI flow does not, or because a check is static.
 
@@ -22,7 +22,7 @@ Many more cases are only partly automated (`partial:`), for example because an A
 | [03-collections.md](essensplaner/03-collections.md) | MP-COL | 18 |
 | [04-cook-and-timers.md](essensplaner/04-cook-and-timers.md) | MP-COOK | 21 |
 | [05-ingredients-and-cleanup.md](essensplaner/05-ingredients-and-cleanup.md) | MP-ING | 23 |
-| [06-planner.md](essensplaner/06-planner.md) | MP-PLAN | 31 |
+| [06-planner.md](essensplaner/06-planner.md) | MP-PLAN | 32 |
 | [07-shopping-list.md](essensplaner/07-shopping-list.md) | MP-SHOP | 30 |
 | [08-todo-sync.md](essensplaner/08-todo-sync.md) | MP-TODO | 16 |
 | [09-products-and-nutrition.md](essensplaner/09-products-and-nutrition.md) | MP-PROD | 22 |
