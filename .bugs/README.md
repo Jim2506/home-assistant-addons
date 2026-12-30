@@ -76,6 +76,7 @@ None.
 | [BUG-113](BUG-113-swipe-touch-action-test-flaky.md) | Ernährungstagebuch (tests) | The UI test of short and vertical drags sometimes reads an empty `touchAction` |
 | [BUG-114](BUG-114-undo-of-a-move-test-flaky.md) | Ernährungstagebuch (tests) | The UI test of undoing a moved weight sometimes reads the server before the undo has arrived |
 | [BUG-115](BUG-115-cooking-mode-broken-after-failed-finish.md) | Essensplaner | After a failed „Fertig“ in the cooking mode, „Zurück“ shows an English error and does nothing |
+| [BUG-116](BUG-116-hint-dot-back-after-early-menu.md) | Essensplaner | Opening the ⋮ menu before the hints have loaded brings the dot back |
 
 ## Not a bug?
 
