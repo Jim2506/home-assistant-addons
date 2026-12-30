@@ -1252,6 +1252,133 @@ def test_undo_of_a_move_offline_is_queued_at_once_and_kept_over_a_reload(page, l
     assert [b["value"] for b in bodies] == [85, 86] and len({b["change"] for b in bodies}) == 2
 
 
+def wait_until_sent(page):
+    """Until no change waits in the queue on the phone (polled here: the page's CSP forbids eval)."""
+    deadline = time.monotonic() + 10
+    while page.evaluate("Object.keys(localStorage).some((k) => k.endsWith('.queue') && localStorage[k] !== '[]')"):
+        assert time.monotonic() < deadline, "changes still waiting"
+        page.wait_for_timeout(20)
+
+
+def save_weight(page, day, value):
+    page.get_by_role("button", name="Gewicht für einen anderen Tag").click()
+    page.locator("#md").fill(day)
+    page.locator("#mx").fill(str(value))
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator("#dlg")).not_to_be_visible()
+
+
+def undo_that_waits(page):
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator("#toast")).to_contain_text("Wird rückgängig gemacht, sobald Home Assistant erreichbar ist.")
+
+
+def weights(local):
+    return [(v["day"], v["value"]) for v in local.get("/api/report?kind=weight&days=90").json()["values"]]
+
+
+def test_an_undo_that_waits_keeps_a_later_edit_of_the_same_day(page, local):
+    """BUG-074: offline, the undo of a value before the shown period waits for the answer; the same day edited
+    again afterwards keeps the later value, also when the undo's change is sent first."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    local.put(f"/api/measurements/weight/{day}", json={"value": 85})
+    page.get_by_role("button", name="Bericht").click()
+    page.get_by_role("button", name="3 Monate").click()  # its copy is on the phone
+    expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+    page.get_by_role("button", name="1 Monat").click()
+    expect(page.locator(".row.measure")).to_have_count(0)
+    go_offline(page)
+    save_weight(page, day, 87)
+    undo_that_waits(page)
+    page.get_by_role("button", name="3 Monate").click()
+    page.locator(".row.measure").click()
+    page.locator("#mx").fill("88")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_contain_text("88,0 kg")
+    page.context.set_offline(False)
+    back_online(page)
+    wait_until_sent(page)
+    assert weights(local) == [(day, 88)]
+
+
+@pytest.mark.parametrize("before", [85, None], ids=["onto a value", "onto an empty day"])
+@pytest.mark.parametrize("undo_later", [False, True], ids=["later edit", "later edit undone"])
+def test_an_undone_move_keeps_a_later_edit_of_the_old_day(page, local, before, undo_later):
+    """BUG-074: a move is undone offline, then its old day gets another value: that value stays, the other day
+    is as before the move. The later value undone too: both days are as before the move."""
+    day_a, day_b = (date.today() - timedelta(days=5)).isoformat(), (date.today() - timedelta(days=60)).isoformat()
+    if before:
+        local.put(f"/api/measurements/weight/{day_b}", json={"value": before})
+    local.put(f"/api/measurements/weight/{day_a}", json={"value": 86})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
+    go_offline(page)
+    page.locator(".row.measure").click()
+    page.locator("#md").fill(day_b)
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_have_count(0)
+    undo_that_waits(page)
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")  # undone here at once, still to be sent
+    expect(page.locator(".row.measure .pending")).to_have_count(1)
+    save_weight(page, day_a, 90)
+    expect(page.locator(".row.measure")).to_contain_text("90,0 kg")
+    if undo_later:
+        page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+        expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
+    page.context.set_offline(False)
+    back_online(page)
+    wait_until_sent(page)
+    assert weights(local) == [*([(day_b, before)] if before else []), (day_a, 86 if undo_later else 90)]
+
+
+def test_an_undone_change_sent_again_keeps_a_later_edit(page, local):
+    """BUG-074, BUG-045: the change reached the server but its answer was lost; sent again, its undo still goes
+    out before the later edit, whose own undo puts back the value from before the first change."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    local.put(f"/api/measurements/weight/{day}", json={"value": 85})
+    page.get_by_role("button", name="Bericht").click()
+    page.wait_for_load_state("networkidle")
+    lost = []
+
+    def lose_the_answer(route):
+        if not lost and route.request.method == "PUT":
+            lost.append(route.fetch().status)
+        route.abort()
+    page.route("**/api/**", lose_the_answer)
+    save_weight(page, day, 87)
+    undo_that_waits(page)
+    save_weight(page, day, 88)
+    assert lost == [200] and weights(local) == [(day, 87)]
+    page.unroute("**/api/**")
+    back_online(page)
+    wait_until_sent(page)
+    assert weights(local) == [(day, 88)]
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    wait_until_sent(page)
+    assert weights(local) == [(day, 85)]
+
+
+def test_an_undo_that_waits_keeps_an_edit_made_and_sent_in_another_tab(browser, base_url, local):
+    """BUG-074: two tabs share the queue: the other tab edits the day later and sends everything."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    local.put(f"/api/measurements/weight/{day}", json={"value": 85})
+    context = browser.new_context(viewport=PHONE, locale="de-DE")
+    one, two = context.new_page(), context.new_page()
+    for pg in (one, two):
+        pg.goto(base_url)
+        pg.get_by_role("button", name="Bericht").click()
+        pg.wait_for_load_state("networkidle")
+        pg.route("**/api/**", lambda route: route.abort())
+    save_weight(one, day, 87)
+    undo_that_waits(one)
+    save_weight(two, day, 88)
+    two.unroute("**/api/**")
+    back_online(two)
+    wait_until_sent(two)
+    assert weights(local) == [(day, 88)]
+    context.close()
+
+
 # --- Phase 4: offline (decision 0041) ---------------------------------------------------------------
 
 def pick_day(page, day):
@@ -2683,6 +2810,24 @@ def test_js_measurements_waiting_to_be_sent(js):
     got = js("store.js", "withWaiting", {**server, "start": 86, "first": server["latest"], "values": server["values"][1:]},
              [put("2026-11-01", 87)], None)  # before the period, earlier than the first: the new start
     assert got["first"]["value"] == 87 and got["start"] == 87
+
+
+def test_js_an_undone_measurement_is_not_shown_but_waits(js):
+    """BUG-074: a waiting change whose undo waits too (marked undo) doesn't count; its day is still marked as
+    waiting, and a later change of the day counts."""
+    server = {"kind": "waist", "since": "2026-11-22", "height_cm": None, "target": None,
+              "first": {"day": "2026-12-01", "value": 88}, "latest": {"day": "2026-12-15", "value": 86},
+              "values": [{"day": "2026-12-01", "value": 88, "change": None, "bmi": None},
+                         {"day": "2026-12-15", "value": 86, "change": -2, "bmi": None}]}
+    put = lambda day, v: {"req": {"path": f"measurements/waist/{day}", "method": "PUT", "body": {"value": v}}}  # noqa: E731
+    undone = {**put("2026-12-15", 90), "undo": {"from_value": None}}
+    got = js("store.js", "withWaiting", server, [undone])
+    assert got["values"] == [server["values"][0], {**server["values"][1], "pending": True}]
+    assert got["latest"] == {"day": "2026-12-15", "value": 86, "pending": True}
+    got = js("store.js", "withWaiting", server, [undone, put("2026-12-15", 87)])
+    assert got["latest"] == {"day": "2026-12-15", "value": 87, "pending": True}
+    got = js("store.js", "withWaiting", server, [{**put("2026-12-20", 90), "undo": {"from_value": None}}])
+    assert got["latest"] == server["latest"] and len(got["values"]) == 2  # a day without a value stays empty
 
 
 def test_js_undo_of_a_measurement(js):
