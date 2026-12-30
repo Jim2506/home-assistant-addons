@@ -83,7 +83,7 @@ One file per bug, `.bugs/BUG-NNN-<english-kebab-slug>.md`, numbered on from step
 ## Fix idea
 - <the fix; options if they differ in what the user sees, the recommended one first>
 - Tests: <test file and what the test asserts>
-- Release: <patch bump of which add-on(s), CHANGELOG; shared files edited in `shared/` and synced, both add-ons bumped>
+- Release: <which add-on(s) ship the change; shared files edited in `shared/` and synced, so both>
 ```
 
 A bug you can't reproduce from the code is still filed if the user saw it: status `open (not confirmed in code)` with what you checked, so `/bugfix` starts by reproducing it.

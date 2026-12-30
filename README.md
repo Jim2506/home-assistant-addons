@@ -188,7 +188,7 @@ Details for each option, in German: [meal_planner/DOCS.md](meal_planner/DOCS.md)
 
 ## Updates
 
-After changing an add-on, bump `version` in its `config.yaml` (e.g. [meal_planner/config.yaml](meal_planner/config.yaml)) and add an entry to its `CHANGELOG.md`. On a push to `main`, GitHub Actions builds the images for both architectures and publishes them to GHCR under that version (each version once); Home Assistant then offers the update in the add-on store. Without a version bump nothing new is published.
+Changes land on `main` without a version bump. The `/release` skill ([.claude/skills/release/SKILL.md](.claude/skills/release/SKILL.md)) collects everything since the last published version, bumps `version` in the `config.yaml` of each changed add-on once, and writes the section in its `CHANGELOG.md`, split into features and fixes. On a push to `main`, GitHub Actions builds the images for both architectures and publishes them to GHCR under that version (each version once); Home Assistant then offers the update in the add-on store. Without a version bump nothing new is published.
 
 ## Development
 

@@ -102,6 +102,7 @@
   - [0096: Changing the slot times moves the entries that followed them](decisions/0096-slot-times-move-entries.md)
   - [0097: Every session works in its own worktree and branch; the main checkout stays on main](decisions/0097-own-worktree-per-session.md)
   - [0098: Slow actions show that they are working](decisions/0098-busy-state-on-slow-actions.md)
+  - [0099: One release for all changes since the last one, made by `/release`](decisions/0099-one-release-for-all-changes.md)
 
 ## Origin
 

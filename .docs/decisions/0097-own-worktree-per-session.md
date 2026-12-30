@@ -2,6 +2,7 @@
 
 - **Status:** accepted
 - **Date:** 2026-12-28
+- **Amended by:** [0099](0099-one-release-for-all-changes.md): `/bugfix` no longer releases; `/release` does, in its own worktree
 - **Context of:** [0088](0088-feature-workflow.md) (feature workflow), the `/bugfix`, `/feedback` and `/addon-review` skills, `.bugs/README.md`
 
 ## Context

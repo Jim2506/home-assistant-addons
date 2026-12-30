@@ -30,7 +30,7 @@ Left out on purpose: <…>
 
 ## Release
 
-- <Add-on>: <current version> → <new version> (minor/patch); shared files changed: <yes/no>.
+- <Add-on(s) that ship the change>: <feature/fix>; shared files changed: <yes/no>.
 - Docs: decision record, `architecture.md` <yes/no>, `DOCS.md` <yes/no>, backlog item <which>.
 
 ## Risks
