@@ -63,6 +63,7 @@ None.
 | [BUG-092](BUG-092-parallel-manual-product-save-same-ean-500.md) | both | Two manual saves of a product with the same EAN at once can end in a server error |
 | [BUG-095](BUG-095-closed-recipe-reopens-after-facts.md) | Essensplaner | A recipe closed while „Zeiten und Nährwerte ermitteln“ runs opens again by itself |
 | [BUG-096](BUG-096-enter-again-without-kcal-lost.md) | Ernährungstagebuch | „+“ on a recent product that no longer has kcal says „eingetragen“, but nothing is saved |
+| [BUG-099](BUG-099-connection-lost-while-reading-answer.md) | both (shared) | A connection lost while an answer is being read shows English browser text instead of „offline“ |
 
 ## Not a bug?
 
