@@ -74,7 +74,7 @@
 **Preconditions:** None.
 **Steps:**
 1. **+** on a day → **Ohne Rezept** → „Was gibt es?“ = „Essen bei Oma“, Mahlzeit „Mittag“ → **Einplanen**.
-2. Tap the card, change the text to „Pizza bestellen“, the day to the next day, Mahlzeit „Abend“, **Speichern**.
+2. Tap the card, change the text to „Pizza bestellen“, tap the next day's tile, Mahlzeit „Abend“, **Speichern**.
 3. With no recipes at all in the database, open **+** again.
 **Expected:**
 - The card shows a note icon, the text and „Mittag · Ohne Rezept“; no cart chip, no portions, no kcal contribution (the day's kcal shows „mind. …“ if other meals have values).
@@ -82,7 +82,7 @@
 - After saving: text, day and slot are changed; toast „„Essen bei Oma“ verschoben auf <Wochentag, Tag. Monat>“ (old title in the toast).
 - Clearing the text and saving shows „Bitte eintragen, was es gibt.“
 - Without recipes the form opens directly in **Ohne Rezept** mode with the „Rezept“ segment disabled.
-**Automated:** `meal_planner/tests/test_api.py::test_plan_entry_without_recipe`, `meal_planner/tests/test_api.py::test_plan_entry_without_recipe_edit_copy_delete`, `meal_planner/tests/test_ui.py::test_plan_entry_without_recipe`, `meal_planner/tests/test_ui.py::test_plan_entry_without_recipe_when_there_are_no_recipes`
+**Automated:** `meal_planner/tests/test_api.py::test_plan_entry_without_recipe`, `meal_planner/tests/test_api.py::test_plan_entry_without_recipe_edit_copy_delete`, `meal_planner/tests/test_ui.py::test_plan_entry_without_recipe`, `meal_planner/tests/test_ui.py::test_plan_entry_without_recipe_when_there_are_no_recipes`, `meal_planner/tests/test_ui.py::test_the_text_of_an_entry_without_recipe_is_saved_with_its_day`
 
 ### MP-PLAN-006 — Meal slots order a day
 **Priority:** P3   **Type:** Functional
@@ -99,15 +99,20 @@
 **Priority:** P1   **Type:** Functional
 **Preconditions:** A recipe entry (not meal prep) on Wednesday of the current week, on the shopping list with 4 servings.
 **Steps:**
-1. ⋮ → **Tag**: choose Friday; **Portionen**: 6; **Speichern**.
-2. Open the **Tag** select again and check the range offered.
+1. ⋮ → **An welchem Tag?**: tap the tile of Friday; **Portionen**: 6; **Speichern**.
+2. Open ⋮ again and check the days offered.
 3. Enter „abc“ or „0“ as Portionen and save; then „150“ and save.
+4. In the Companion app on Android and on an iPhone: ⋮ → tap the date with the calendar icon beside the question, pick a day three weeks ahead; open it again and clear or cancel it; **Speichern**.
+5. The same in a desktop browser with the mouse: click on the date's text, not only on its icon.
+6. On a small phone with a recipe of 10 ingredients: scroll the dialog, with light and dark theme; open the keyboard in **Portionen**.
 **Expected:**
 - Entry is on Friday with „6 Portionen“; toast „„<Titel>“ verschoben auf Freitag, <Tag>. <Monat>“.
 - The shopping list keeps its own 4 servings for this recipe (planner and list servings are separate).
-- The day select offers 28 days: from the Monday one week before the shown week to the Sunday two weeks after the shown week (shown Monday + 20 days).
+- 14 day tiles in two rows, from the Monday of the shown week to the Sunday of the next; exactly one is chosen, today's says „Heute“. The chosen day stands beside the question („Fr., 1.1.“).
 - „abc“/„0“ are sent as `null`: the servings stay unchanged, no error. „150“ → server 422; a German error toast appears and nothing changes.
-**Automated:** partial: `meal_planner/tests/test_api.py::test_move_plan_entry`, `meal_planner/tests/test_ui.py::test_move_a_meal_and_take_over_last_week` (invalid servings input: none)
+- 4, 5: The device's date picker opens on the chosen day. The tiles change to the two weeks from the Monday of the picked day, with that day chosen; clearing or cancelling changes nothing. The entry moves to the picked day.
+- 6: **Entfernen**, **Abbrechen** and **Speichern** stay in view and cover no field for good; the chosen tile is readable in both themes.
+**Automated:** partial: `meal_planner/tests/test_api.py::test_move_plan_entry`, `meal_planner/tests/test_ui.py::test_move_a_meal_and_take_over_last_week`, `meal_planner/tests/test_ui.py::test_a_meal_moves_to_the_tapped_day`, `meal_planner/tests/test_ui.py::test_a_date_from_the_calendar`, `meal_planner/tests/test_ui.py::test_the_move_dialog_fits_a_small_phone` and the other feature-0008 tests there (invalid servings input: none; the native date picker, keyboard and themes: manual only)
 
 ### MP-PLAN-008 — Remove an entry and undo
 **Priority:** P1   **Type:** Functional
@@ -152,17 +157,17 @@
 **Priority:** P2   **Type:** Negative
 **Preconditions:** Meal prep: cook day Tuesday, leftovers Wednesday and Thursday.
 **Steps:**
-1. ⋮ on Wednesday (leftover) → Tag Monday → **Speichern**.
-2. ⋮ on Tuesday (cook day) → Tag Friday → **Speichern**.
-3. ⋮ on Tuesday → Tag Wednesday → **Speichern**.
-4. ⋮ on Thursday → Tag Saturday → **Speichern**.
+1. ⋮ on Wednesday (leftover) → tile Monday → **Speichern**; then **Abbrechen**.
+2. ⋮ on Tuesday (cook day) → tile Friday → **Speichern**; then **Abbrechen**.
+3. ⋮ on Tuesday → tile Wednesday → **Speichern**.
+4. ⋮ on Thursday → tile Saturday → **Speichern**.
 **Expected:**
-- 1: 409 toast „Reste können nicht vor ihrem Kochtag liegen.“; entry stays on Wednesday.
-- 2: 409 toast „Der Kochtag kann nicht nach seinen Resten liegen. Zuerst die Reste-Tage verschieben.“
+- 1: 409 toast „Reste können nicht vor ihrem Kochtag liegen.“; the dialog stays open with Monday chosen, the entry stays on Wednesday.
+- 2: 409 toast „Der Kochtag kann nicht nach seinen Resten liegen. Zuerst die Reste-Tage verschieben.“; the dialog stays open.
 - 3: allowed (same day as the earliest leftover is not "after").
 - 4: allowed; chip still „Reste vom Di., …“.
 - Leftover cards have no cart chip and no **Anderes Rezept** / freezer picker in ⋮; their header shows „Reste vom …“.
-**Automated:** `meal_planner/tests/test_api.py::test_leftovers_stay_on_or_after_their_cook_day`
+**Automated:** `meal_planner/tests/test_api.py::test_leftovers_stay_on_or_after_their_cook_day`, `meal_planner/tests/test_ui.py::test_a_refused_day_keeps_the_dialog_open`
 
 ### MP-PLAN-012 — Deleting a meal-prep cook day, and undoing it
 **Priority:** P2   **Type:** Edge case
