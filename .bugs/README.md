@@ -34,7 +34,11 @@ None.
 
 ### Medium
 
-None.
+| Bug | Add-on | Title |
+|---|---|---|
+| [BUG-097](BUG-097-double-tap-remove-breaks-cook-day-undo.md) | Essensplaner | A double tap on „Entfernen“ breaks the undo of a cook day |
+| [BUG-108](BUG-108-clear-checked-undo-replaced-by-tick.md) | Essensplaner | „Rückgängig“ after „Erledigte entfernen“ can undo the wrong thing |
+| [BUG-126](BUG-126-error-line-hidden-below-sticky-buttons.md) | both (shared) | In long sheets an error message stands below the visible part, so „Speichern“ seems to do nothing |
 
 ### Low
 
@@ -56,6 +60,16 @@ None.
 | [BUG-078](BUG-078-slow-off-pick-reported-as-no-connection.md) | both | A slow Open Food Facts pick or product save is reported as „Keine Verbindung zu Home Assistant“ |
 | [BUG-081](BUG-081-tracker-check-ui-test-flaky.md) | Essensplaner | The UI test of asking the tracker again after a failed check fails often under load |
 | [BUG-082](BUG-082-import-ui-tests-time-out-on-slow-sdk-import.md) | Essensplaner | UI tests of failed imports time out where importing the Anthropic SDK is slow |
+| [BUG-086](BUG-086-cook-day-lacks-meal-prep-across-weeks.md) | Essensplaner | A Sunday cook day lacks „Meal Prep“ when its leftovers are in the next week |
+| [BUG-087](BUG-087-missing-portions-sheet-omits-list-note.md) | Essensplaner | The „Portionen fehlen“ sheet doesn't say the shopping list changes when the cook day is in the previous week |
+| [BUG-088](BUG-088-undo-plan-removal-loses-list-servings.md) | Essensplaner | Undoing the removal of a planned meal loses the portions set on the shopping list |
+| [BUG-089](BUG-089-decision-0078-broken-link.md) | Essensplaner (docs) | Decision 0078 links a file that doesn't exist |
+| [BUG-098](BUG-098-toggle-chips-stacked-in-sheets.md) | both (shared CSS) | Chips with a checkbox are stacked in sheets instead of on one line |
+| [BUG-109](BUG-109-swap-drops-unsaved-meal-changes.md) | Essensplaner | „Anderes Rezept“ drops unsaved changes in the ⋮ dialog of a meal |
+| [BUG-110](BUG-110-double-tap-swap-swaps-twice.md) | Essensplaner | A double tap on „Anderes Rezept“ swaps twice |
+| [BUG-111](BUG-111-fill-week-undo-ui-test-flaky.md) | Essensplaner (tests) | The UI test of filling a week with a leftover day failed once under load |
+| [BUG-123](BUG-123-invalid-portions-replaced-silently.md) | Essensplaner | An invalid number in „Portionen“ is replaced without a word when a meal is planned or changed |
+| [BUG-124](BUG-124-focus-lost-when-sheet-replaces-sheet.md) | both (shared) | Keyboard focus is lost when one sheet replaces another |
 
 ## Not a bug?
 

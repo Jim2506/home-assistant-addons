@@ -1,12 +1,13 @@
 # 0009: Plan a meal's leftovers for another day afterwards
 
-- **Status:** proposed
+- **Status:** done
 - **Kind:** feature
 - **Requested:** 2026-12-30
-- **Branch:** (not yet)
-- **Base commit:** (not yet)
-- **QA commit:** (not yet)
-- **Decision record:** (not yet)
+- **Branch:** feature/0009-plan-leftovers-afterwards
+- **Worktree:** ../home-assistant-addon-meal-0009
+- **Base commit:** 4616df0
+- **QA commit:** c76241a
+- **Decision record:** [0100](../../.docs/decisions/0100-plan-leftovers-afterwards.md)
 
 ## Request
 
@@ -34,8 +35,19 @@ German original: „hatten jetzt die Situation, dass das heutige essen, doch noc
 
 ## Decisions by the user
 
-(none yet)
+2026-12-30, all as the analysis proposed, criteria AC-1 to AC-9 unchanged:
+
+1. A cook day that is today doesn't warn about missing portions because of leftovers planned from it; later cook days keep the warning.
+2. Leftovers are planned only from the ⋮ of the meal; „+“ on a day stays as it is.
+3. Entries without recipe don't get „Reste einplanen“.
 
 ## Log
 
 - 2026-12-30: proposed from user feedback.
+- 2026-12-30: branch created from main at 4616df0, analysis started.
+- 2026-12-30: analysed (feature-analyst); recommendation: go, „Reste einplanen“ in the ⋮ dialog. Bugs filed along the way: BUG-086 to BUG-089.
+- 2026-12-30: approved by the user with the proposed defaults.
+- 2026-12-30: tests written (feature-qa), commit c76241a; only the new tests fail.
+- 2026-12-30: test plan approved by the user, implementation started.
+- 2026-12-30: implemented, commit 069e7c4; verification started.
+- 2026-12-30: verified (feature-verifier), all criteria met. Bugs filed from the verification: BUG-123, BUG-124.
