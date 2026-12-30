@@ -60,6 +60,7 @@ None.
 | [BUG-085](BUG-085-product-import-races-with-save.md) | Ernährungstagebuch | Moving products over or restoring a backup can fail when the same product is saved at that moment |
 | [BUG-090](BUG-090-page-without-copy-says-offline-on-profile-error.md) | Ernährungstagebuch | A page without a copy on the phone says „Keine Verbindung“ when the profile answers with a server error |
 | [BUG-091](BUG-091-queued-change-server-error-stays-offline.md) | Ernährungstagebuch | After an offline spell, a waiting change answered with a server error leaves the app on „Offline“ |
+| [BUG-092](BUG-092-parallel-manual-product-save-same-ean-500.md) | both | Two manual saves of a product with the same EAN at once can end in a server error |
 
 ## Not a bug?
 
