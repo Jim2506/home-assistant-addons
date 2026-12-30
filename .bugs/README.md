@@ -66,6 +66,7 @@ None.
 | [BUG-099](BUG-099-connection-lost-while-reading-answer.md) | both (shared) | A connection lost while an answer is being read shows English browser text instead of „offline“ |
 | [BUG-100](BUG-100-page-toast-covered-by-new-sheet.md) | both (shared) | A toast on the page is covered and can't be tapped once a sheet opens |
 | [BUG-101](BUG-101-toast-lost-when-question-replaced.md) | both (shared) | A question that replaces an open question drops the toast in it |
+| [BUG-102](BUG-102-enter-again-recipe-in-grams-without-weight.md) | Ernährungstagebuch | „+“ on an own recipe last entered in grams is refused once the recipe has no weight any more |
 
 ## Not a bug?
 
