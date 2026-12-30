@@ -46,18 +46,28 @@ const updated = () => listeners.forEach((fn) => fn());
 export const onUpdate = (fn) => listeners.add(fn);
 export const isOnline = () => online;
 
-const offline = (e) => {
-  if (!e.offline) throw e;
-  if (online) {
-    online = false;
-    updated();
-  }
-};
 const reachable = () => {
   if (!online) {
     online = true;
     updated();
   }
+};
+// Any other error is an answer too: Home Assistant is reachable (BUG-067).
+const offline = (e) => {
+  if (!e.offline) {
+    reachable();
+    throw e;
+  }
+  if (online) {
+    online = false;
+    updated();
+  }
+};
+// A failed request in the background: offline, or an error that is only logged.
+const failedQuietly = (e) => {
+  if (e.offline) return offline(e);
+  console.warn(e);
+  reachable();
 };
 
 // --- Whose phone -----------------------------------------------------------------------------------
@@ -66,6 +76,7 @@ const reachable = () => {
 const PAGE = newId();
 let confirmed = false;
 let checking = null;
+let personError = null; // the error Home Assistant answered the last check with (not being offline)
 const offlineError = () => Object.assign(new Error('Keine Verbindung zu Home Assistant'), { offline: true });
 
 function checkPerson() {
@@ -74,8 +85,8 @@ function checkPerson() {
     fromServer(p);
     return true;
   }, (e) => {
-    if (e.offline) offline(e);
-    else console.warn(e);
+    personError = e.offline ? null : e;
+    failedQuietly(e);
     return false;
   }).finally(() => { checking = null; });
   return checking;
@@ -149,7 +160,7 @@ export async function cached(path, { wait = FRESH_MS } = {}) {
     return v;
   });
   if (copy === undefined) return fresh.catch((e) => { offline(e); throw e; });
-  fresh.catch((e) => (e.offline ? offline(e) : console.warn(e))); // the copy stays (BUG-061)
+  fresh.catch(failedQuietly); // the copy stays (BUG-061)
   if (!online) return copy;
   return Promise.race([fresh.catch(() => copy), new Promise((r) => setTimeout(() => r(copy), wait))]);
 }
@@ -213,16 +224,16 @@ const days = (from, to) => {
 export const weekOf = (day) => days(iso(monday(new Date(day + 'T12:00'))), iso(addDays(monday(new Date(day + 'T12:00')), 6)));
 
 // Makes sure the week around day is on the phone; returns true when the day is, false when it was never
-// loaded (offline), or the Error when Home Assistant answered but the week couldn't be loaded (BUG-056).
+// loaded (offline), or the Error when Home Assistant answered but the week (BUG-056) or the profile that
+// names the person (BUG-067) couldn't be loaded.
 export async function loadWeek(day) {
   const week = weekOf(day);
-  if (!(await personKnown())) return !!known()[day]; // the copy, as last time
+  if (!(await personKnown())) return known()[day] ? true : (online && personError) || false; // the copy, as last time
   const have = week.every((d) => known()[d]);
   let failed = null;
   const fresh = fetchRange(week[0], week[6]).then((changed) => { if (changed && have) updated(); }, (e) => {
-    if (e.offline) return offline(e);
-    console.warn(e);
-    failed = e;
+    if (!e.offline) failed = e;
+    failedQuietly(e);
   });
   if (have && !online) return true;
   await (have ? Promise.race([fresh, new Promise((r) => setTimeout(r, FRESH_MS))]) : fresh);
@@ -421,7 +432,7 @@ function refetchFor(op) {
     if (was) days.add(was.day);
   }
   for (const d of days) fetchRange(d, d).then((changed) => { if (changed) updated(); })
-    .catch((e) => (e.offline ? offline(e) : console.warn(e))); // BUG-061
+    .catch(failedQuietly); // BUG-061
 }
 
 // --- Measurements -------------------------------------------------------------------------------
@@ -553,7 +564,7 @@ export async function prefetch() {
   const end = today();
   const start = iso(addDays(new Date(end + 'T12:00'), -13));
   await Promise.all([
-    fetchRange(start, end).catch((e) => (e.offline ? offline(e) : console.warn(e))), // the sync below still runs
+    fetchRange(start, end).catch(failedQuietly), // the sync below still runs
     ...['products', 'recipes', 'planner/recipes', 'favorites', 'recent?slot=morning', 'recent?slot=noon', 'recent?slot=evening'].map((path) => cached(path).catch(() => {})),
   ]);
   await sync();
