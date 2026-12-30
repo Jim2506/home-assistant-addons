@@ -1,6 +1,6 @@
 # 0008: Moving a planned meal: tap the day instead of a long dropdown
 
-- **Status:** analysed
+- **Status:** approved
 - **Kind:** improvement
 - **Requested:** 2026-12-30
 - **Branch:** feature/0008-move-meal-day-tiles
@@ -36,8 +36,14 @@ The wording was ambiguous, so the user was asked what is meant; the answer is un
 
 2026-12-30, asked while filing: the long dropdown is what bothers when replanning; the days should be tappable directly, as in „Einplanen“.
 
+2026-12-30, approved as the analysis proposed, criteria AC-1 to AC-7 unchanged:
+
+1. Days outside the two shown weeks stay reachable, through the calendar beside the tiles.
+2. Feature 0009 is implemented first; 0008 is built on top of it with the same tile function.
+
 ## Log
 
 - 2026-12-30: proposed from user feedback.
 - 2026-12-30: branch created from main at 4616df0, analysis started.
 - 2026-12-30: analysed (feature-analyst); recommendation: go, 14 single-choice tiles plus a calendar. Bugs filed along the way: BUG-097, BUG-098.
+- 2026-12-30: approved by the user with the proposed defaults.

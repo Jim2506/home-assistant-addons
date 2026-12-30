@@ -112,6 +112,8 @@ Left out on purpose: drag and drop between days, undo for a move, marking tiles 
 
 ## Open questions
 
+Answered by the user on 2026-12-30: the proposed default for both.
+
 1. Should days outside the two shown weeks stay reachable, through a calendar beside the tiles? Proposed default: yes. Without it, the week before and the third week, which the dropdown offers today, are lost.
 2. Should 0009 be finished first and 0008 be built on top of it? Proposed default: yes.
 
