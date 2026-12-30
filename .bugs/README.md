@@ -80,6 +80,7 @@ None.
 | [BUG-117](BUG-117-more-stale-manual-test-cases.md) | both (manual test cases) | More manual test cases still describe bugs that are already fixed |
 | [BUG-118](BUG-118-eaten-hidden-after-tracker-was-away.md) | Essensplaner | „Gegessen“ in the cooking mode stays hidden until a reload if the Ernährungstagebuch wasn't running at the first check |
 | [BUG-119](BUG-119-batch-failing-at-once-says-nothing.md) | Essensplaner | A batch run that fails at once says nothing |
+| [BUG-120](BUG-120-body-value-save-database-locked.md) | Ernährungstagebuch | Saving a body value can fail with a 500 (`database is locked`) when something else writes at the same moment |
 
 ## Not a bug?
 
