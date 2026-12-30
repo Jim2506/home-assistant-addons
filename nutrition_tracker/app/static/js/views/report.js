@@ -1,7 +1,7 @@
 // Bericht (decision 0040): Gewicht, Hüfte and Taille per person. A card with the latest value (for the
 // weight: change since the start, progress to the target, BMI), a quick entry for today with −/+, a chart
 // over a chosen period and the list of values with their change. One value per kind and day.
-import { $, closeDialog, on, openDialog, registerView, render, segmented, toast } from '../core.js';
+import { $, closeDialog, on, openDialog, registerView, render, renderChanged, segmented, toast } from '../core.js';
 import { dayLabel, decimal, html, today } from '../format.js';
 import { icon } from '../icons.js';
 import { cached, change, copyOf, measureUndo, queue, undoWhenSent, withWaiting } from '../store.js';
@@ -155,10 +155,8 @@ async function saveMeasure(day, value, from = null) {
   const queued = change(req);
   queued.then((a) => { sent = a; });
   closeDialog();
-  await render();
-  if (sent === null) return; // refused while the page was drawn: its "Nicht gespeichert" toast stays (BUG-055)
   const undo = (was) => measureUndo(req, was, from?.value).forEach((r) => change(r));
-  toast(`${label} gespeichert`, { action: 'Rückgängig', run: async () => {
+  return renderChanged(queued, `${label} gespeichert`, { action: 'Rückgängig', run: async () => {
     if (known) {
       undo(before);
       return render();
@@ -220,8 +218,7 @@ on('saveMeasureDialog', async () => {
 on('deleteMeasure', async (el) => {
   const [kind, label] = kindOf(view.kind);
   const { day, value } = el.dataset;
-  send(kind, day, 'DELETE');
+  const deleted = send(kind, day, 'DELETE');
   closeDialog();
-  await render();
-  toast(`${label} gelöscht`, { action: 'Rückgängig', run: () => { send(kind, day, 'PUT', { value: Number(value) }); return render(); } });
+  return renderChanged(deleted, `${label} gelöscht`, { action: 'Rückgängig', run: () => { send(kind, day, 'PUT', { value: Number(value) }); return render(); } });
 });

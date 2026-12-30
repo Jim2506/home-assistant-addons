@@ -4,7 +4,7 @@
 // no quick entry). Offline (decision 0041) search, favourites, recipes and recent items come from the copy on the
 // phone, and an unknown barcode is parked with its amount.
 import { api } from '../api.js';
-import { $, choose, closeDialog, on, once, openDialog, render, segmented, sheetHeader, spinner, toast } from '../core.js';
+import { $, choose, closeDialog, on, once, openDialog, render, renderChanged, segmented, sheetHeader, spinner, toast } from '../core.js';
 import { html, newId, nowTime, slotAt, slotName, today } from '../format.js';
 import { icon } from '../icons.js';
 import { basisOf, cached, copyOf, isOnline, park, profile, searchCopy, unitGrams } from '../store.js';
@@ -318,9 +318,8 @@ on('enterAgain', async (el) => {
   const id = newId();
   const time = ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times);
   const kind = p.planner ? 'planner_recipe_id' : p.recipe ? 'recipe_id' : 'product_id';
-  saveEntryOf(id, { day: ctx.day, time, slot: ctx.slot, [kind]: p.id,
+  const saved = saveEntryOf(id, { day: ctx.day, time, slot: ctx.slot, [kind]: p.id,
     amount: p.last_amount, unit: p.last_unit, portion: p.last_portion }, { ...p, basis });
   el.disabled = true;
-  await render();
-  toast(`${p.name} eingetragen`, { action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); } });
+  return renderChanged(saved, `${p.name} eingetragen`, { action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); } });
 });

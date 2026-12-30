@@ -3,7 +3,7 @@
 // the copy on the phone and works offline (decision 0041); changes are queued.
 // Edit mode selects entries to move, copy or delete them together (with undo); a slot or the whole
 // day can be copied from another day (decision 0038).
-import { $, closeDialog, fab, on, openDialog, registerView, render, state, toast } from '../core.js';
+import { $, closeDialog, fab, on, openDialog, registerView, render, renderChanged, state, toast } from '../core.js';
 import { SLOTS, dayLabel, html, int, newId, num, round, slotName } from '../format.js';
 import { icon } from '../icons.js';
 import { change, dayData, enterParked, isOnline, loadWeek, park, parked, profile, unpark, weekData } from '../store.js';
@@ -170,21 +170,19 @@ on('bulkRun', async (el) => {
   const before = current.entries.filter((e) => state.selected.has(e.id));
   const ids = before.map((e) => e.id);
   if (el.dataset.action === 'move') {
-    move(before, day, slot);
+    const moved = move(before, day, slot);
     closeDialog();
     state.selected = null;
-    await render();
     // Undo: each entry back to its own day and slot.
-    return toast(`${ids.length} verschoben`, { action: 'Rückgängig', run: () => {
+    return renderChanged(moved, `${ids.length} verschoben`, { action: 'Rückgängig', run: () => {
       for (const group of groupBy(before, (e) => `${e.day}|${e.slot}`)) move(group, group[0].day, group[0].slot);
       return render();
     } });
   }
-  const copies = copyEntries(before, day, slot);
+  const { copies, copied } = copyEntries(before, day, slot);
   closeDialog();
   state.selected = null;
-  await render();
-  toast(`${ids.length} kopiert nach ${dayLabel(day)}`, { action: 'Rückgängig', run: () => { removeEntries(copies); return render(); } });
+  return renderChanged(copied, `${ids.length} kopiert nach ${dayLabel(day)}`, { action: 'Rückgängig', run: () => { removeEntries(copies); return render(); } });
 });
 
 const groupBy = (items, key) => Object.values(items.reduce((g, x) => ((g[key(x)] ||= []).push(x), g), {}));
@@ -195,13 +193,13 @@ const move = (entries, day, slot) => change({ path: 'entries/bulk', method: 'POS
 
 function copyEntries(entries, day, slot) {
   const copies = entries.map((e) => ({ ...e, id: newId(), day, slot: slot || e.slot }));
-  change({ path: 'entries/bulk', method: 'POST', body: { action: 'copy', ids: entries.map((e) => e.id), new_ids: copies.map((c) => c.id), day, slot } },
+  const copied = change({ path: 'entries/bulk', method: 'POST', body: { action: 'copy', ids: entries.map((e) => e.id), new_ids: copies.map((c) => c.id), day, slot } },
     copies.map((c) => ({ set: c })));
-  return copies;
+  return { copies, copied };
 }
 
 export function removeEntries(entries) {
-  change({ path: 'entries/bulk', method: 'POST', body: { action: 'delete', ids: entries.map((e) => e.id) } }, entries.map((e) => ({ remove: e.id })));
+  return change({ path: 'entries/bulk', method: 'POST', body: { action: 'delete', ids: entries.map((e) => e.id) } }, entries.map((e) => ({ remove: e.id })));
 }
 export function restoreEntries(entries) {
   change({ path: 'entries/bulk', method: 'POST', body: { action: 'restore', ids: entries.map((e) => e.id) } }, entries.map((e) => ({ set: e })));
@@ -209,10 +207,9 @@ export function restoreEntries(entries) {
 
 on('bulkDelete', async () => {
   const before = current.entries.filter((e) => state.selected.has(e.id));
-  removeEntries(before);
+  const removed = removeEntries(before);
   state.selected = null;
-  await render();
-  toast(`${before.length} gelöscht`, { action: 'Rückgängig', run: () => { restoreEntries(before); return render(); } });
+  return renderChanged(removed, `${before.length} gelöscht`, { action: 'Rückgängig', run: () => { restoreEntries(before); return render(); } });
 });
 
 // --- Copy from another day ------------------------------------------------------------------------
@@ -267,9 +264,8 @@ on('loadSource', loadSource);
 
 on('copyRun', async () => {
   const slot = document.querySelector('input[name=cslot]:checked')?.value || null;
-  const copies = copyEntries(source.entries.filter((e) => !slot || e.slot === slot), state.day, null);
+  const { copies, copied } = copyEntries(source.entries.filter((e) => !slot || e.slot === slot), state.day, null);
   closeDialog();
-  await render();
-  toast(`${slot ? slotName(slot) : 'Tag'} kopiert`, { action: 'Rückgängig', run: () => { removeEntries(copies); return render(); } });
+  return renderChanged(copied, `${slot ? slotName(slot) : 'Tag'} kopiert`, { action: 'Rückgängig', run: () => { removeEntries(copies); return render(); } });
 });
 
