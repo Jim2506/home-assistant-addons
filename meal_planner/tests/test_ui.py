@@ -2865,7 +2865,9 @@ def test_a_failed_tracker_check_is_asked_again(open_page, client, monkeypatch):
     assert failed
     pg.unroute("**/api/tracker")
     pg.click("dialog >> text=Fertig")
-    pg.click("dialog >> text=Kochmodus")
+    # The button, which waits for the recipe: "text=Kochmodus" also finds "solange der Kochmodus offen ist" in the
+    # cooking mode, still shown while the recipe loads (BUG-081).
+    pg.click("#dlg [data-act=cook]")
     expect(pg.locator("#dlg [data-act=cookEaten]")).to_have_count(1)
 
 
