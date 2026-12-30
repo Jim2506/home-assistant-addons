@@ -18,5 +18,7 @@ The product that is already there is used, as the docstring of `product_here` sa
 ## Cause
 `nutrition_tracker/app/catalog.py`, `product_here`: `same_product` in its own `tx()`, then `insert_product(b)`. Called from `app/routes/link.py` (`import_products`) and `app/backup.py` (`restore`).
 
+**Correction (found while fixing it):** only the move (`import_products`) had the bug. `POST api/backup` already runs in `tx(immediate=True)`, so nobody can save a product between the check and the insert there.
+
 ## Fix idea
 Prepare the picture first, then `same_product` and `write_product` in one `tx(immediate=True)`, as `save_off_product` does since [BUG-070](BUG-070-parallel-off-save-same-ean-500.md). Check first how this nests: `restore()` calls `product_here` while it holds a connection of its own. A test as in the steps. Release: Ernährungstagebuch patch.
