@@ -1,6 +1,6 @@
 # 0008: Moving a planned meal: tap the day instead of a long dropdown
 
-- **Status:** tests-written
+- **Status:** implementing
 - **Kind:** improvement
 - **Requested:** 2026-12-30
 - **Branch:** feature/0008-move-meal-day-tiles
@@ -48,3 +48,4 @@ The wording was ambiguous, so the user was asked what is meant; the answer is un
 - 2026-12-30: analysed (feature-analyst); recommendation: go, 14 single-choice tiles plus a calendar. Bugs filed along the way: BUG-097, BUG-098.
 - 2026-12-30: approved by the user with the proposed defaults.
 - 2026-12-30: tests written (feature-qa), commit 6564738; only the new tests fail.
+- 2026-12-30: test plan approved by the user; implementation starts on top of 0009 once that is verified.
