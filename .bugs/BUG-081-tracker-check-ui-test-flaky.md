@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner (tests)
 - **Severity:** low
-- **Status:** open (reproduced; cause not analysed)
+- **Status:** fixed (tests) (/bugfix, 2026-12-30)
 - **Found:** 2026-12-30, while checking the Dependabot branches (anthropic 2.24.0, fastapi 0.168.4, playwright 1.66.1); not caused by them
 - **Test cases:** none yet
 

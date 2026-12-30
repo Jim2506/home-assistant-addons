@@ -48,24 +48,7 @@ New bugs go into a severity table here (High, Medium, Low).
 
 | Bug | Add-on | Title |
 |---|---|---|
-| [BUG-067](BUG-067-server-error-read-as-offline-in-store.md) | Ernährungstagebuch | A server error from the profile, or right after an offline spell, is still shown as "not on the phone" |
-| [BUG-069](BUG-069-fill-times-ui-test-flaky.md) | Essensplaner | The UI test of filling times and nutrition for all recipes failed once |
-| [BUG-070](BUG-070-parallel-off-save-same-ean-500.md) | Ernährungstagebuch | Two saves of the same Open Food Facts product at once end in a server error |
-| [BUG-079](BUG-079-toast-lost-when-sheet-redrawn.md) | both (shared) | A toast shown while a sheet is open is lost when the sheet is drawn again |
-| [BUG-080](BUG-080-select-bar-hint-cut-off.md) | Ernährungstagebuch | The selection bar cuts „Einträge antippen“ off on narrow phones and with wider fonts (CI's UI job fails every run) |
-| [BUG-071](BUG-071-success-toast-covers-refusal.md) | Ernährungstagebuch | A quickly refused change in the Ernährungstagebuch is covered by a success toast |
 | [BUG-072](BUG-072-two-flaky-ui-tests-not-reproduced.md) | both (tests) | Two UI tests failed now and then, but couldn't be reproduced |
-| [BUG-073](BUG-073-body-undo-silent-when-other-tab-sent.md) | Ernährungstagebuch | Rückgängig on a body value before the period does nothing when another tab sent the change |
-| [BUG-074](BUG-074-waiting-body-undo-overwrites-later-edit.md) | Ernährungstagebuch | An undo that waited for the answer goes out after later changes and can overwrite them |
-| [BUG-075](BUG-075-parked-barcodes-resolved-twice-at-once.md) | Ernährungstagebuch | Two syncs at once look up the same parked barcode twice (fixed within a page; two tabs and a reliable test remain) |
-| [BUG-076](BUG-076-stale-profile-test-scenarios.md) | Ernährungstagebuch (test cases) | Two manual profile scenarios still describe behaviour that later fixes changed |
-| [BUG-077](BUG-077-default-time-outside-meal.md) | Ernährungstagebuch | An entry for another day gets a fixed time that can fall outside its meal |
-| [BUG-078](BUG-078-slow-off-pick-reported-as-no-connection.md) | both | A slow Open Food Facts pick or product save is reported as „Keine Verbindung zu Home Assistant“ |
-| [BUG-081](BUG-081-tracker-check-ui-test-flaky.md) | Essensplaner | The UI test of asking the tracker again after a failed check fails often under load |
-| [BUG-082](BUG-082-import-ui-tests-time-out-on-slow-sdk-import.md) | Essensplaner | UI tests of failed imports time out where importing the Anthropic SDK is slow |
-| [BUG-083](BUG-083-enter-again-deleted-portion-refused.md) | Ernährungstagebuch | „+“ on a recent item whose portion was deleted is refused and shows an entry with 0 kcal |
-| [BUG-084](BUG-084-parallel-bls-pick-saved-twice.md) | Ernährungstagebuch | Two picks of the same BLS food at once save it twice |
-| [BUG-085](BUG-085-product-import-races-with-save.md) | Ernährungstagebuch | Moving products over or restoring a backup can fail when the same product is saved at that moment |
 | [BUG-086](BUG-086-cook-day-lacks-meal-prep-across-weeks.md) | Essensplaner | A Sunday cook day lacks „Meal Prep“ when its leftovers are in the next week |
 | [BUG-087](BUG-087-missing-portions-sheet-omits-list-note.md) | Essensplaner | The „Portionen fehlen“ sheet doesn't say the shopping list changes when the cook day is in the previous week |
 | [BUG-088](BUG-088-undo-plan-removal-loses-list-servings.md) | Essensplaner | Undoing the removal of a planned meal loses the portions set on the shopping list |
@@ -188,3 +171,20 @@ Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-onl
 | [BUG-065](BUG-065-select-bar-zero-ausgewaehlt.md) | Ernährungstagebuch | The diary's selection bar says „0 ausgewählt“ and wraps it onto two lines | Ernährungstagebuch 0.16.1 |
 | [BUG-068](BUG-068-select-bar-one-line-test-flaky.md) | Ernährungstagebuch (tests) | UI test `test_select_bar_names_the_count_on_one_line` failed once in a full run | (tests) |
 | [BUG-093](BUG-093-day-just-over-goal-red-only-in-week.md) | Ernährungstagebuch | A day less than half a kcal over the goal is red in the week but not in „Dein Tag“ | unreleased |
+| [BUG-067](BUG-067-server-error-read-as-offline-in-store.md) | Ernährungstagebuch | A server error from the profile, or right after an offline spell, is still shown as "not on the phone" | unreleased |
+| [BUG-069](BUG-069-fill-times-ui-test-flaky.md) | Essensplaner | The UI test of filling times and nutrition for all recipes failed once | unreleased |
+| [BUG-070](BUG-070-parallel-off-save-same-ean-500.md) | Ernährungstagebuch | Two saves of the same Open Food Facts product at once end in a server error | unreleased |
+| [BUG-071](BUG-071-success-toast-covers-refusal.md) | Ernährungstagebuch | A quickly refused change in the Ernährungstagebuch is covered by a success toast | unreleased |
+| [BUG-073](BUG-073-body-undo-silent-when-other-tab-sent.md) | Ernährungstagebuch | Rückgängig on a body value before the period does nothing when another tab sent the change | unreleased |
+| [BUG-074](BUG-074-waiting-body-undo-overwrites-later-edit.md) | Ernährungstagebuch | An undo that waited for the answer goes out after later changes and can overwrite them | unreleased |
+| [BUG-075](BUG-075-parked-barcodes-resolved-twice-at-once.md) | Ernährungstagebuch | Two syncs at once look up the same parked barcode twice | unreleased |
+| [BUG-076](BUG-076-stale-profile-test-scenarios.md) | Ernährungstagebuch (test cases) | Two manual profile scenarios still describe behaviour that later fixes changed | (docs) |
+| [BUG-077](BUG-077-default-time-outside-meal.md) | Ernährungstagebuch | An entry for another day gets a fixed time that can fall outside its meal | unreleased |
+| [BUG-078](BUG-078-slow-off-pick-reported-as-no-connection.md) | both | A slow Open Food Facts pick or product save is reported as „Keine Verbindung zu Home Assistant“ | unreleased |
+| [BUG-079](BUG-079-toast-lost-when-sheet-redrawn.md) | both (shared) | A toast shown while a sheet is open is lost when the sheet is drawn again | unreleased |
+| [BUG-080](BUG-080-select-bar-hint-cut-off.md) | Ernährungstagebuch | The selection bar cuts „Einträge antippen“ off on narrow phones and with wider fonts (CI's UI job fails every run) | unreleased |
+| [BUG-081](BUG-081-tracker-check-ui-test-flaky.md) | Essensplaner | The UI test of asking the tracker again after a failed check fails often under load | (tests) |
+| [BUG-082](BUG-082-import-ui-tests-time-out-on-slow-sdk-import.md) | Essensplaner | UI tests of failed imports time out where importing the Anthropic SDK is slow | (tests) |
+| [BUG-083](BUG-083-enter-again-deleted-portion-refused.md) | Ernährungstagebuch | „+“ on a recent item whose portion was deleted is refused and shows an entry with 0 kcal | unreleased |
+| [BUG-084](BUG-084-parallel-bls-pick-saved-twice.md) | Ernährungstagebuch | Two picks of the same BLS food at once save it twice | unreleased |
+| [BUG-085](BUG-085-product-import-races-with-save.md) | Ernährungstagebuch | Moving products over or restoring a backup can fail when the same product is saved at that moment | unreleased |

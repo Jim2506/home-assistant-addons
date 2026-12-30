@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner (tests)
 - **Severity:** low
-- **Status:** open (reproduced; cause likely, not proven)
+- **Status:** fixed (tests) (/bugfix, 2026-12-30)
 - **Found:** 2026-12-30, while checking the Dependabot branches; happens with the old and the new versions
 - **Test cases:** none yet
 
