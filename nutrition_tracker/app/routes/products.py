@@ -11,7 +11,7 @@ from app.catalog import get_product, insert_product, name_rank, product_out, rec
 from app.db import q, run, tx
 from app.models import BarcodePhotoIn, BlsPickIn, EstimateIn, OffPickIn, ProductPhotosIn
 from app.persons import Person
-from app.product_data import ProductIn, jpeg_of, write_product
+from app.product_data import ProductIn, jpeg_of, same_product, write_product
 
 router = APIRouter()
 
@@ -89,7 +89,12 @@ def save_off_product(b: OffPickIn, me: Person):
         product = ProductIn(**draft)
     except ValidationError as e:  # final for this EAN, not a service that may work later: the app stops waiting (BUG-037)
         raise HTTPException(422, "Open Food Facts liefert für dieses Produkt unbrauchbare Daten.") from e
-    return get_product(insert_product(product), me)
+    picture = jpeg_of(product)
+    with tx(immediate=True) as c:  # someone else may have saved it while Open Food Facts answered (BUG-070)
+        pid = same_product(c, product)
+        if pid is None:
+            pid = write_product(c, product, picture)
+    return get_product(pid, me)
 
 
 @router.get("/api/products/bls")
