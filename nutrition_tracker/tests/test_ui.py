@@ -283,24 +283,31 @@ def test_edit_mode_moves_and_deletes_several(page, local):
     expect(page.locator(".row.entry")).to_have_count(1)
 
 
-def test_select_bar_names_the_count_on_one_line(page, local):
-    """BUG-065: the bar read „0 ausgewählt“ before anything was picked and wrapped it onto two lines."""
+@pytest.mark.parametrize("width", [390, 360])
+@pytest.mark.parametrize("font", [None, 'Verdana, "DejaVu Sans"'], ids=["app-font", "wide-font"])
+def test_select_bar_names_the_count_on_one_line(page, local, width, font):
+    """BUG-065: the bar read „0 ausgewählt“ before anything was picked and wrapped it onto two lines.
+    BUG-080: „Einträge antippen“ was cut off on narrow phones and with wide system fonts."""
     p = seed_product(local)
-    for t in ("08:00", "12:00", "19:00"):
-        seed_entry(local, p["id"], time_=t)
+    for i in range(12):
+        seed_entry(local, p["id"], time_=f"{8 + i:02}:00")
+    page.set_viewport_size({"width": width, "height": 844})
     page.reload()
+    if font:
+        page.add_style_tag(content=f":root {{ --font: {font} !important; }}")
     page.get_by_role("button", name="Auswählen").click()
     label = page.locator(".select-bar span")
-    expect(label).to_have_text("Einträge antippen")
+    expect(label).to_have_text("Antippen")
     # Waits for the state instead of measuring once: right after a redraw the bar may still be laying out (BUG-068).
     one_line = ("() => { const el = document.querySelector('.select-bar span');"
                 " return el && el.scrollHeight <= parseFloat(getComputedStyle(el).lineHeight) * 1.5 && el.scrollWidth <= el.clientWidth; }")
     page.wait_for_function(one_line, timeout=2000)
     page.locator(".row.entry").first.locator("input").check()
     expect(label).to_have_text("1 Eintrag")
+    page.wait_for_function(one_line, timeout=2000)
     for row in page.locator(".row.entry").all():
         row.locator("input").check()
-    expect(label).to_have_text("3 Einträge")
+    expect(label).to_have_text("12 Einträge")
     page.wait_for_function(one_line, timeout=2000)
 
 
@@ -2560,7 +2567,7 @@ def test_tap_keys_and_selection_stay_and_no_swipe_in_selection_mode_or_under_a_s
     swipe(page, -200, index=0, click=False)
     page.wait_for_timeout(400)
     expect(page.locator(ENTRY)).to_have_count(2)
-    expect(page.locator(".select-bar span")).to_have_text("Einträge antippen")
+    expect(page.locator(".select-bar span")).to_have_text("Antippen")
     page.get_by_role("button", name="Fertig").click()
 
     page.get_by_role("button", name="Frühstück eintragen").click()  # the add sheet is open

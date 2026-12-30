@@ -114,7 +114,7 @@ on('dropParked', (el) => {
 });
 
 // The bar itself says that these are selected: a hint before the first pick, then just the count.
-const selectedText = (n) => (n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'}` : 'Einträge antippen');
+const selectedText = (n) => (n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'}` : 'Antippen');
 const selectBar = () => html`
   <div class="bar select-bar">
     <span>${selectedText(state.selected.size)}</span>
