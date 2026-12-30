@@ -20,4 +20,4 @@ The offline line goes away; the entry stays marked as waiting.
 `nutrition_tracker/app/static/js/store.js`: the `catch` in `flush()` calls `reachable()` only for `e.unavailable`, not for other server errors or refusals. `sync()` asks for the profile only when the queue is empty.
 
 ## Fix idea
-Call `reachable()` for every error in that `catch` that isn't an offline one. A UI test with the steps above. Release: Ernährungstagebuch patch.
+Call `reachable()` in that `catch` for every error with `e.status` (one without it is a connection lost while the answer was read, see [BUG-099](BUG-099-connection-lost-while-reading-answer.md)). A UI test with the steps above. Release: Ernährungstagebuch patch.
