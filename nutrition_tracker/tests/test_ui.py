@@ -3225,3 +3225,129 @@ def test_a_food_being_estimated_shows_the_spinner(page, claude_key):
     expect(page.locator("#dlg .chip", has_text="Werte werden geschätzt …").locator(".i")).to_have_count(0)
     estimate.fulfill(status=500, json={"detail": "Kaputt"})
     expect(page.locator("#toast")).to_contain_text("Kaputt")
+
+
+# --- A refused change keeps its message (BUG-071) ------------------------------------------------------
+
+def slow_reads(page):
+    """Every GET takes 400 ms longer: a refused change is answered before the page is drawn again."""
+    page.wait_for_load_state("networkidle")
+    page.evaluate("""() => { const f = window.fetch; window.reads = 0; window.lastRead = performance.now();
+        window.fetch = (url, opts) => {
+            if ((opts?.method || 'GET') !== 'GET') return f(url, opts);
+            window.reads++;
+            return new Promise((r) => setTimeout(r, 400)).then(() => f(url, opts))
+                .finally(() => { window.reads--; window.lastRead = performance.now(); }); }; }""")
+
+
+def open_oats(page):
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+
+
+def refused_enter(page):
+    open_oats(page)
+    return page.get_by_role("button", name="Eintragen", exact=True)
+
+
+def refused_edit(page):
+    page.locator(".row.entry").click()
+    page.locator("#fa").fill("80")
+    return page.get_by_role("button", name="Speichern")
+
+
+def refused_enter_again(page):
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    return page.get_by_role("button", name="Noch einmal eintragen")
+
+
+def refused_quick_entry(page):
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_role("button", name="Schnelleintrag (nur kcal)").click()
+    page.locator("#qn").fill("Kuchen")
+    page.locator("#qk").fill("420")
+    return page.get_by_role("button", name="Eintragen", exact=True)
+
+
+def refused_items(page):
+    page.get_by_role("button", name="Rezepte").click()
+    page.locator("#rl").get_by_role("button", name=re.compile("Shake")).click()
+    page.get_by_role("button", name="Zutaten einzeln eintragen").click()
+    return page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True)
+
+
+def refused_delete(page):
+    page.locator(".row.entry").click()
+    return page.get_by_role("button", name="Löschen")
+
+
+def select_entry(page):
+    page.get_by_role("button", name="Auswählen").click()
+    page.locator(".row.entry").locator("input").check()
+
+
+def refused_bulk_delete(page):
+    select_entry(page)
+    return page.locator(".select-bar").get_by_role("button", name="Löschen")
+
+
+def refused_move(page):
+    select_entry(page)
+    page.locator(".select-bar").get_by_role("button", name="Verschieben").click()
+    page.locator("#bs").select_option("evening")
+    return page.locator("#dlg").get_by_role("button", name="Verschieben")
+
+
+def refused_copy(page):
+    select_entry(page)
+    page.locator(".select-bar").get_by_role("button", name="Kopieren").click()
+    return page.locator("#dlg").get_by_role("button", name="Kopieren")
+
+
+def refused_copy_from_day(page):
+    page.get_by_role("button", name="Von einem anderen Tag kopieren").click()
+    return page.locator("#dlg").get_by_role("button", name="Kopieren")
+
+
+def refused_measure_delete(page):
+    page.get_by_role("button", name="Bericht").click()
+    page.locator(".row.measure").click()
+    return page.locator("#dlg").get_by_role("button", name="Löschen")
+
+
+@pytest.mark.parametrize("prepare", [
+    refused_enter, refused_edit, refused_enter_again, refused_quick_entry, refused_items, refused_delete,
+    refused_bulk_delete, refused_move, refused_copy, refused_copy_from_day, refused_measure_delete])
+def test_a_refusal_before_the_redraw_is_not_covered_by_success(page, local, prepare):
+    """BUG-071: a change refused while the page is still being drawn keeps „Nicht gespeichert“; the success
+    toast that follows the redraw covered it. prepare: opens the action and returns its last button."""
+    p = seed_product(local)
+    seed_entry(local, p["id"])
+    seed_entry(local, p["id"], day=(date.today() - timedelta(days=1)).isoformat())
+    local.post("/api/recipes", json={"name": "Shake", "servings": 1, "items": [
+        {"product_id": p["id"], "amount": 30}, {"quick": {"name": "Honig", "kcal": 20}, "amount": 1}]})
+    local.put(f"/api/measurements/weight/{TODAY}", json={"value": 86})
+    page.reload()
+    for url in ("**/api/entries/**", "**/api/measurements/**"):
+        page.route(url, lambda route: route.fulfill(status=400, json={"detail": "Abgelehnt."}))
+    button = prepare(page)
+    slow_reads(page)
+    button.click()
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Abgelehnt.")
+    page.wait_for_function("() => window.reads === 0 && performance.now() - window.lastRead > 400")
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Abgelehnt.")
+
+
+def test_success_shows_before_a_slow_answer_and_a_late_refusal_replaces_it(page, local):
+    """BUG-071: without an answer yet the success toast comes at once, with „Rückgängig“."""
+    seed_product(local)
+    page.reload()
+    held = hold(page, "**/api/entries/*", "PUT")
+    open_oats(page)
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    answer = arrived(page, held)
+    expect(page.locator("#toast")).to_contain_text("Haferflocken eingetragen")
+    expect(page.locator("#toast").get_by_role("button", name="Rückgängig")).to_be_visible()
+    answer.fulfill(status=400, json={"detail": "Abgelehnt."})
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Abgelehnt.")

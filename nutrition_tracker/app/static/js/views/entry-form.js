@@ -2,7 +2,7 @@
 // the diary), a recipe's ingredients one by one, and the quick entry. Entries get their id here (decision 0038),
 // so sending one twice changes nothing; offline (decision 0041) they are queued.
 import { api } from '../api.js';
-import { $, closeDialog, on, once, openDialog, render, sheetHeader, state, toast } from '../core.js';
+import { $, closeDialog, on, once, openDialog, render, renderChanged, sheetHeader, state, toast } from '../core.js';
 import { SLOTS, dayLabel, html, int, newId, num, nowTime, round, slotAt, today } from '../format.js';
 import { icon } from '../icons.js';
 import { basisOf, change, copyOf, entry as entryNow, entryOf, profile } from '../store.js';
@@ -31,10 +31,8 @@ export const recipeNote = (r) => `${int(r.per_portion.kcal)} kcal / Portion${r.p
 export const favoriteButton = (act, on) => html`<button class="icon-btn fav ${on ? 'on' : ''}" data-act="${act}" aria-pressed="${on ? 'true' : 'false'}"
   title="Favorit" aria-label="Favorit">${icon(on ? 'heart' : 'heartOutline')}</button>`;
 
-// An entry (PUT), queued with its effect on the copy on the phone; undo deletes it.
-export function saveEntryOf(id, body, from) {
-  change({ path: 'entries/' + id, method: 'PUT', body }, [{ set: entryOf(id, body, from) }]);
-}
+// An entry (PUT), queued with its effect on the copy on the phone; undo deletes it. Returns change()'s promise.
+export const saveEntryOf = (id, body, from) => change({ path: 'entries/' + id, method: 'PUT', body }, [{ set: entryOf(id, body, from) }]);
 export const deleteEntryNow = (id) => change({ path: 'entries/' + id, method: 'DELETE' }, [{ remove: id }]);
 
 // A time inside the slot, for entries on other days than today: the usual one if it lies in the slot, else half an
@@ -139,19 +137,17 @@ on('saveItems', async () => {
   const time = $('#ft').value;
   if (!time) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
   const when = { day: ctx.day, time, slot: $('#fs').value };
-  const ids = rows.map(({ i, amount, unit, portion, values }) => {
-    const id = newId();
+  const ids = rows.map(() => newId());
+  const changes = rows.map(({ i, amount, unit, portion, values }, n) => {
+    const id = ids[n];
     if (i.product_id != null && !i.quick) {
-      saveEntryOf(id, { ...when, product_id: i.product_id, amount, unit, portion }, { name: i.name, brand: i.brand, image: i.image, basis: basisOf(i.basis) });
-    } else {
-      saveEntryOf(id, { ...when, name: i.quick ? `${i.name}${amount === 1 ? '' : ` (${num(amount)} ×)`}` : i.name,
-        ...Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v == null ? null : Math.round(v * 10) / 10])) }, null);
+      return saveEntryOf(id, { ...when, product_id: i.product_id, amount, unit, portion }, { name: i.name, brand: i.brand, image: i.image, basis: basisOf(i.basis) });
     }
-    return id;
+    return saveEntryOf(id, { ...when, name: i.quick ? `${i.name}${amount === 1 ? '' : ` (${num(amount)} ×)`}` : i.name,
+      ...Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v == null ? null : Math.round(v * 10) / 10])) }, null);
   });
   closeDialog();
-  await render();
-  toast(`${ids.length === 1 ? '1 Zutat' : `${ids.length} Zutaten`} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(ctx.day)}`}`, {
+  return renderChanged(changes, `${ids.length === 1 ? '1 Zutat' : `${ids.length} Zutaten`} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(ctx.day)}`}`, {
     action: 'Rückgängig', run: () => { ids.forEach(deleteEntryNow); return render(); },
   });
 });
@@ -264,12 +260,11 @@ on('saveEntry', async () => {
   if (!time) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
   const day = form.entry ? form.entry.day : ctx.day;
   const { id, entry } = form;
-  saveEntryOf(form.id, { day, time, slot: $('#fs').value, product_id: form.productId, recipe_id: form.recipeId,
+  const saved = saveEntryOf(form.id, { day, time, slot: $('#fs').value, product_id: form.productId, recipe_id: form.recipeId,
     planner_recipe_id: form.plannerId, amount, unit, portion }, form.from);
   closeDialog();
-  await render();
-  if (entry) return toast('Gespeichert');
-  toast(`${form.name} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(day)}`}`, {
+  if (entry) return renderChanged(saved, 'Gespeichert');
+  return renderChanged(saved, `${form.name} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(day)}`}`, {
     action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); },
   });
 });
@@ -300,12 +295,11 @@ on('saveQuick', async () => {
   if (Object.values(body).some((v) => Number.isNaN(v) || v < 0)) return ($('#fm').textContent = 'kcal und Nährwerte müssen Zahlen sein.');
   if (!$('#ft').value) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
   const { id, entry } = form;
-  saveEntryOf(id, { ...body, day: entry ? entry.day : ctx.day, time: $('#ft').value, slot: $('#fs').value }, null);
+  const saved = saveEntryOf(id, { ...body, day: entry ? entry.day : ctx.day, time: $('#ft').value, slot: $('#fs').value }, null);
   closeDialog();
-  await render();
-  if (entry) return toast('Gespeichert');
+  if (entry) return renderChanged(saved, 'Gespeichert');
   // Undo like any new entry (review UX-14).
-  toast(`${body.name} eingetragen`, { action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); } });
+  return renderChanged(saved, `${body.name} eingetragen`, { action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); } });
 });
 
 // Editing an entry from the diary; times: the person's slot times (for the time → slot rule).
@@ -318,10 +312,9 @@ export function editEntry(entry, times) {
 // diary's swipe (feature 0003).
 export async function deleteEntryWithUndo(id, { close = false } = {}) {
   const before = entryNow(id);
-  deleteEntryNow(id);
+  const deleted = deleteEntryNow(id);
   if (close) closeDialog();
-  await render();
-  toast('Eintrag gelöscht', { action: 'Rückgängig', run: () => {
+  return renderChanged(deleted, 'Eintrag gelöscht', { action: 'Rückgängig', run: () => {
     change({ path: 'entries/bulk', method: 'POST', body: { action: 'restore', ids: [id] } }, before ? [{ set: before }] : []);
     return render();
   } });

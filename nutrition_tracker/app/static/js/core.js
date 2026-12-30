@@ -38,3 +38,13 @@ export const { registerView, render } = createRenderer({
   wrap: (markup) => html`${status()}${markup}`,
   offline: () => offlineNotice('Home Assistant ist gerade nicht erreichbar, und diese Seite ist nicht auf dem Handy gespeichert.'),
 });
+
+// After queued changes (the promise or promises change() returned): draws the page again, then the success
+// toast. Without an answer yet (offline, slow) it shows too; a change refused by then keeps its "Nicht
+// gespeichert" toast (BUG-071).
+export async function renderChanged(changes, message, options) {
+  let refused = false;
+  for (const change of [changes].flat()) change.then((answer) => { if (answer === null) refused = true; });
+  await render();
+  if (!refused) toast(message, options);
+}
