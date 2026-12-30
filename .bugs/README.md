@@ -82,6 +82,7 @@ None.
 | [BUG-119](BUG-119-batch-failing-at-once-says-nothing.md) | Essensplaner | A batch run that fails at once says nothing |
 | [BUG-120](BUG-120-body-value-save-database-locked.md) | Ernährungstagebuch | Saving a body value can fail with a 500 (`database is locked`) when something else writes at the same moment |
 | [BUG-121](BUG-121-older-refusal-covered-by-new-success.md) | Ernährungstagebuch | The refusal of an older waiting change is covered by the success toast of a new one |
+| [BUG-122](BUG-122-waiting-edit-of-first-value-wrong-change.md) | Ernährungstagebuch | A waiting edit of the very first body value shows a wrong change on the first row of the period |
 
 ## Not a bug?
 
