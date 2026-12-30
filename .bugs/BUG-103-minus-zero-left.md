@@ -22,6 +22,6 @@
 
 ## Fix idea
 - In `int()`: `(Math.round(v) || 0).toLocaleString('de-DE')`, edited in `shared/` and synced.
-- Feature [0010](../.features/0010-mark-completed-days/) changes how the kcal difference is rounded, so the kcal texts may be right after it; the macro lines stay until this is fixed.
+- The kcal texts are right since feature [0010](../.features/0010-mark-completed-days/); what is left are the macro lines („noch -0 g“).
 - Tests: a row in the table test of `format.js` (`js` fixture) for `int(-0.3)`; `tests/test_ui.py` of the tracker for the macro line.
 - Release: both (shared file).

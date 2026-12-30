@@ -868,6 +868,13 @@ def test_all_marks_agree_on_today_just_over_the_goal(page, local):
     assert marks(page, WED) == all_marks("")
 
 
+def test_js_a_day_not_on_the_phone_is_never_kept(js):
+    """Feature 0010, AC-2: an entry waiting for a day that isn't on the phone doesn't make it a kept day; the
+    Tagebuch's kcal bar has no "missing" mark of its own."""
+    day = {"day": "2020-01-06", "count": 1, "kcal": 1800}
+    check_table(js, "week.js", "goalMark", [({**day, "known": True}, 2000, "kept"), ({**day, "known": False}, 2000, "")])
+
+
 def test_offline_kept_days_follow_the_phones_copy_and_its_waiting_changes(page, local):
     """AC-1, AC-2: offline too; a day not on the phone stays dashed, a change not sent yet counts at once."""
     open_week(page, local, {MON: 1700, TUE: 1700})

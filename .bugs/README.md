@@ -58,6 +58,9 @@ None.
 | [BUG-082](BUG-082-import-ui-tests-time-out-on-slow-sdk-import.md) | Essensplaner | UI tests of failed imports time out where importing the Anthropic SDK is slow |
 | [BUG-094](BUG-094-stale-overview-offline-scenario.md) | Ernährungstagebuch (test cases) | The manual scenario NT-OVW-025 still describes a fixed bug as open |
 | [BUG-103](BUG-103-minus-zero-left.md) | both (shared) | „noch -0 kcal“ or „noch -0 g“ when a value is up to half a unit over its goal |
+| [BUG-127](BUG-127-week-sum-and-macros-red-by-fractions.md) | Ernährungstagebuch | The week's sum and the macro bars are red when over by less than half a unit |
+| [BUG-128](BUG-128-sensors-round-half-kcal-down.md) | Ernährungstagebuch | At exactly half a kcal the HA sensors differ from the app by 1 kcal |
+| [BUG-129](BUG-129-test-case-counts-outdated.md) | both (test cases) | The case counts in `.tests/README.md` don't match the files |
 
 ## Not a bug?
 

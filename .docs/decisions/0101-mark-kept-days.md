@@ -7,7 +7,7 @@
 
 ## Context
 
-User feedback: completed days should stand out in color, for example green when the kcal goal was kept. So far a day over the goal was red, and every other day had the primary color, whether it was over, still running or hardly filled in.
+User feedback: completed days should stand out in color, for example green when the kcal goal was kept. So far a day over the goal was red, and every other day had the primary color, whether it was finished, still running or hardly filled in.
 
 The marks also disagreed near the goal (BUG-093): the ring and the week's bar compared unrounded values, while the gauge, the Tagebuch and the table rounded first, in different directions.
 

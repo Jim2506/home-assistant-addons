@@ -1,6 +1,6 @@
 # 0010: Mark completed days in color, e.g. green when the kcal goal was kept
 
-- **Status:** verifying
+- **Status:** done
 - **Kind:** improvement
 - **Requested:** 2026-12-30
 - **Branch:** feature/0010-mark-completed-days
@@ -46,3 +46,4 @@ German original: „abgeschlossene Tage farblich markieren, zum Beispiel grün w
 - 2026-12-30: tests written (feature-qa), commit b58bfa9; only the new tests fail.
 - 2026-12-30: test plan approved by the user (half a kcal over the goal counts as 1 kcal too much, as the table shows it), implementation started.
 - 2026-12-30: implemented, commit 8100fc0; verification started.
+- 2026-12-30: verified (feature-verifier), all criteria met. Added afterwards: a test for a day not on the phone (the one gap the verifier found). Bugs filed from the verification: BUG-127, BUG-128, BUG-129; the flaky swipe test is BUG-113 on bugfix/2026-12-30.
