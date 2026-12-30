@@ -1858,6 +1858,26 @@ def check_table(js, module, fn, cases):
     assert not wrong, wrong
 
 
+def test_a_toast_stays_when_its_sheet_is_drawn_again(page):
+    """BUG-079: openDialog() on an open sheet keeps the toast in it, with its button; one that has gone stays gone."""
+    page.evaluate("""async () => {
+        const { openDialog, toast } = await import('./js/ui.js');
+        openDialog('<h3>Eins</h3>');
+        toast('Kaputt', { action: 'Rückgängig', run: () => { window.undone = true; } });
+        openDialog('<h3>Zwei</h3>');
+    }""")
+    toast = page.locator("#toast")
+    expect(page.locator("#dlg h3")).to_have_text("Zwei")
+    expect(toast).to_be_visible()
+    expect(toast).to_contain_text("Kaputt")
+    toast.get_by_role("button", name="Rückgängig").click()
+    expect(toast).to_be_hidden()
+    assert page.evaluate("window.undone") is True
+    page.evaluate("import('./js/ui.js').then((ui) => ui.openDialog('<h3>Drei</h3>'))")
+    expect(page.locator("#dlg h3")).to_have_text("Drei")
+    expect(toast).to_be_hidden()
+
+
 def test_js_amounts_slots_and_search(js):
     check_table(js, "format.js", "parseAmount", [("1,5", 1.5), ("1/2", 0.5), ("", None), ("viel", "NaN")])
     times = {"noon_from": "11:00", "evening_from": "15:00"}

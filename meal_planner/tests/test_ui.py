@@ -1733,6 +1733,20 @@ def test_times_and_nutrition_in_the_recipe(open_page, client, monkeypatch, claud
     assert (stored["cook_minutes"], stored["times_estimated"], stored["nutrition_estimated"]) == (40, False, True)
 
 
+def test_failed_times_and_nutrition_say_why(open_page, client, claude_key):
+    """BUG-079: the recipe sheet is drawn again after the error, and its message stays visible."""
+    seed_recipe(client, "Linsensuppe")
+    pg = open_page()
+    pg.route("**/api/recipes/*/facts", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Zeiten und Nährwerte ermitteln")
+    expect(pg.locator("#toast")).to_have_text("Kaputt")
+    expect(pg.locator("dialog").get_by_role("button", name="Zeiten und Nährwerte ermitteln")).to_be_enabled()  # drawn again
+    expect(pg.locator("#toast")).to_be_visible()
+    expect(pg.locator("#toast")).to_be_hidden(timeout=8000)  # and goes after its usual time
+
+
 def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch, claude_key):
     from app import importer
     for title in ("Suppe", "Salat"):
@@ -3016,7 +3030,7 @@ def test_finding_times_and_nutrition_shows_the_spinner(open_page, client, claude
     request = arrived(pg, held)
     assert waiting_look(pg, "Wird ermittelt …") == {"spinner": 1, "clock": False}
     request.fulfill(status=500, json={"detail": "Kaputt"})
-    # the recipe is drawn again, without the spinner (the error toast is lost on that redraw: BUG-079)
+    # the recipe is drawn again, without the spinner
     expect(pg.locator("dialog").get_by_role("button", name="Zeiten und Nährwerte ermitteln")).to_be_visible()
     expect(pg.locator("dialog .spinner")).to_have_count(0)
 
