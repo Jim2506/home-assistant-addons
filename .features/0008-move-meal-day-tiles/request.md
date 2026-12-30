@@ -1,6 +1,6 @@
 # 0008: Moving a planned meal: tap the day instead of a long dropdown
 
-- **Status:** verifying
+- **Status:** done
 - **Kind:** improvement
 - **Requested:** 2026-12-30
 - **Branch:** feature/0008-move-meal-day-tiles
@@ -50,3 +50,4 @@ The wording was ambiguous, so the user was asked what is meant; the answer is un
 - 2026-12-30: tests written (feature-qa), commit 6564738; only the new tests fail.
 - 2026-12-30: test plan approved by the user; implementation starts on top of 0009 once that is verified.
 - 2026-12-30: implemented on top of 0009, commit 355d5b1; verification started.
+- 2026-12-30: verified (feature-verifier), all criteria met. Bug filed from the verification: BUG-126.
