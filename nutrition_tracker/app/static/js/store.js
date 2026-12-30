@@ -377,7 +377,10 @@ export function flush() {
         settle(op, answer);
         answered(op, answer);
         const undo = queue().find((o) => sameOp(o, op))?.undo; // marked while it was being sent, too
-        if (undo) put('queue', [...queue(), ...measureUndo(op.req, answer.was, undo.from_value).map((req) => ({ id: newId(), req, effects: [], owner: person }))]);
+        if (undo) { // right after its change, so before later ones: an edit made since then wins (BUG-074)
+          const back = measureUndo(op.req, answer.was, undo.from_value).map((req) => ({ id: newId(), req, effects: [], owner: person }));
+          put('queue', queue().flatMap((o) => (sameOp(o, op) ? [o, ...back] : [o])));
+        }
       } catch (e) {
         if (e.offline) {
           offline(e);
@@ -450,12 +453,14 @@ export function measureUndo(req, was, fromValue = null) {
 }
 
 // Undoes a measurement change once its answer (was) is known, also after a reload (BUG-059): the mark is
-// kept with the change in the queue and the undo queued when the answer arrives; a refused change needs
-// none. False when the change isn't waiting here any more (sent, or by another tab).
+// kept with the change in the queue and the undo queued right after it when the answer arrives; a refused
+// change needs none. The Bericht shows the change as undone from now on (withWaiting). False when the change
+// isn't waiting here any more (sent, or by another tab).
 export function undoWhenSent(id, fromValue = null) {
   const list = queue();
   if (!list.some((o) => o.id === id)) return false;
   put('queue', list.map((o) => (o.id === id ? { ...o, undo: { from_value: fromValue } } : o)));
+  updated();
   return true;
 }
 
@@ -463,7 +468,8 @@ export function undoWhenSent(id, fromValue = null) {
 // chart and the list show a value entered offline at once (review FE-7). The server's report has only the
 // period's values, the first and the latest: a change before the period counts as the last value before
 // it. startWeight: the profile's, else the first weight is the start (as on the server). Waiting values
-// are marked pending.
+// are marked pending. A change whose undo waits too (undoWhenSent) doesn't count, so a later edit starts from
+// the value before it, and so does that edit's own undo (BUG-074); its days are still marked pending.
 const r2 = (v) => Math.round(v * 100) / 100;
 const bmiOf = (w, heightCm) => (w && heightCm ? Math.round((w / (heightCm / 100) ** 2) * 10) / 10 : null);
 export function withWaiting(r, ops, startWeight = null) {
@@ -472,8 +478,11 @@ export function withWaiting(r, ops, startWeight = null) {
   if (!mine.length) return r;
   const values = new Map([r.first, ...r.values, r.latest].filter(Boolean).map((v) => [v.day, v.value]));
   const waiting = new Set();
+  const pending = new Set();
   for (const op of mine) {
     const day = op.req.path.slice(prefix.length);
+    pending.add(day);
+    if (op.undo) continue;
     if (op.req.method === 'DELETE') values.delete(day);
     else values.set(day, op.req.body.value);
     waiting.add(day);
@@ -487,11 +496,11 @@ export function withWaiting(r, ops, startWeight = null) {
   const inPeriod = days.filter((d) => d >= r.since).map((day) => {
     const value = values.get(day);
     const v = { day, value, change: prev == null ? null : r2(value - prev), bmi: r.kind === 'weight' ? bmiOf(value, r.height_cm) : null,
-      ...(waiting.has(day) ? { pending: true } : {}) };
+      ...(pending.has(day) ? { pending: true } : {}) };
     prev = value;
     return v;
   });
-  const point = (day) => (day ? { day, value: values.get(day), ...(waiting.has(day) ? { pending: true } : {}) } : null);
+  const point = (day) => (day ? { day, value: values.get(day), ...(pending.has(day) ? { pending: true } : {}) } : null);
   const out = { ...r, values: inPeriod, latest: point(days.at(-1)), first: point(days[0]) };
   if (r.kind !== 'weight') return out;
   const start = startWeight || (out.first ? out.first.value : null);
@@ -515,6 +524,9 @@ export const unpark = (id) => { put('parked', parked().filter((x) => x.id !== id
 // share the list (BUG-075): with Web Locks one tab looks up, the other waits for it and shows the result;
 // what is left then waits for the next sync. The lock is not flush()'s, so a slow lookup holds back no change.
 let resolving = null;
+// As LOOKUP_MS in product-form.js, which can't be imported here (it imports core.js, core.js this file): more
+// than the server waits for Open Food Facts (OFF_DEADLINE_S in off.py, BUG-078; tests/test_frontend.py).
+const LOOKUP_MS = 45000;
 const resolveParked = () => (resolving ||= resolveInOneTab().finally(() => { resolving = null; }));
 async function resolveInOneTab() {
   if (!navigator.locks) return lookUpParked();
@@ -537,7 +549,7 @@ async function lookUpParked() {
     if (!x) continue;
     let product;
     try {
-      product = await api('products/off', 'POST', { ean: x.ean }, { timeout: 20000 });
+      product = await api('products/off', 'POST', { ean: x.ean }, { timeout: LOOKUP_MS });
     } catch (e) {
       if (e.offline) return offline(e);
       // Open Food Facts not reachable, or the add-on's limit a minute reached (429): the barcodes wait for
