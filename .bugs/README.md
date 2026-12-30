@@ -72,6 +72,7 @@ None.
 | [BUG-104](BUG-104-cook-day-undo-ui-test-flaky.md) | Essensplaner | The UI test of undoing the removal of a cook day failed once under load |
 | [BUG-106](BUG-106-restore-accepts-evening-before-noon.md) | Ernährungstagebuch | Restoring a backup accepts „Abend ab“ before „Mittag ab“ |
 | [BUG-107](BUG-107-slow-product-save-reports-tracker-unreachable.md) | Essensplaner | A product save can report the Ernährungstagebuch as unreachable although it saves the product |
+| [BUG-112](BUG-112-publisher-wake-test-flaky.md) | both (shared test) | The test of the sensor publisher waking on a change fails under load |
 
 ## Not a bug?
 
