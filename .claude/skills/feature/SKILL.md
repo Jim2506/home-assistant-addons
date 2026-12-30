@@ -20,9 +20,9 @@ The status is the `**Status:**` line in `request.md`, mirrored in the table of `
 
 **Each feature works in its own worktree** `../home-assistant-addon-meal-NNNN` on its own branch, never in the main checkout ("Parallel sessions" in CLAUDE.md, [0097](../../../.docs/decisions/0097-own-worktree-per-session.md)): other sessions run at the same time, and switching or committing in the main checkout would move their work too. From step 0 on, every command, file and commit of the feature happens in that worktree, and "the repository root" given to the agents below is the worktree's path. New bug and decision numbers come from `python tools/next_number.py bug` / `decision`.
 
-**Not every change is a feature.** A bug fix, polish or an internal change that adds no new behaviour for users (a patch bump), and fixes of findings from `.review/`, take the **light track**: no folder, a test with the fix as CLAUDE.md requires, then `/feature verify`. If unsure, ask the user which track.
+**Not every change is a feature.** A bug fix, polish or an internal change that adds no new behaviour for users, and fixes of findings from `.review/`, take the **light track**: no folder, a test with the fix as CLAUDE.md requires, then `/feature verify`. If unsure, ask the user which track.
 
-**Bugs found along the way are filed.** Every bug under `New bugs:` in an agent's final message (analyst, QA, verifier), and every bug this session runs into while implementing, is filed in `.bugs/` as soon as it turns up, as "Filing a bug" in `.bugs/README.md` says: checked in the code, the next free number, the index row, committed with the feature on its branch. It is not fixed inside the feature unless it blocks it (then with its own test, and its status set to `fixed in …`). Name the filed bugs in the reply at each gate and at the end.
+**Bugs found along the way are filed.** Every bug under `New bugs:` in an agent's final message (analyst, QA, verifier), and every bug this session runs into while implementing, is filed in `.bugs/` as soon as it turns up, as "Filing a bug" in `.bugs/README.md` says: checked in the code, the next free number, the index row, committed with the feature on its branch. It is not fixed inside the feature unless it blocks it (then with its own test, and its status set to `fixed, unreleased (<add-on>)`). Name the filed bugs in the reply at each gate and at the end.
 
 ## Arguments
 
@@ -49,7 +49,7 @@ Then:
 
 ## Gate A: the user decides
 
-Show the user, short: the recommendation, the acceptance criteria (one line each), where it fits in the app, the versions affected, and the open questions. Ask the open questions with `AskUserQuestion` (the analyst's proposed default as the first, recommended option). Then **stop until the user answers**.
+Show the user, short: the recommendation, the acceptance criteria (one line each), where it fits in the app, the add-ons affected, and the open questions. Ask the open questions with `AskUserQuestion` (the analyst's proposed default as the first, recommended option). Then **stop until the user answers**.
 
 - **Approved** (possibly with changes): write the answers and any changed scope under "Decisions by the user" in `request.md`, and update the criteria in `analysis.md` to match. Status `approved`, commit `Feature NNNN: approved`. Go on to step 2 in the same turn unless the user wants to stop.
 - **Parked or rejected:** status `parked`/`rejected` with the reason in `request.md`. Put a parked idea into the "Ideas" of `.docs/backlog.md` linking the folder; a rejected one into "Considered and dropped" there. Commit, and stop.
@@ -71,11 +71,11 @@ Show the test plan's table (AC, case, test name) and anything the QA agent could
 
 ## 3. Implementation
 
-Status `implementing`. Implement in this session, following CLAUDE.md, the analysis and the user's decisions. If several approved features are implemented at once, each works in its own feature worktree (a session or an agent per feature) with its version numbers and decision number.
+Status `implementing`. Implement in this session, following CLAUDE.md, the analysis and the user's decisions. If several approved features are implemented at once, each works in its own feature worktree (a session or an agent per feature) with its decision number.
 
 - **The QA tests are the target.** Don't change them to make them pass. If one is wrong, fix it only with a reason, and list it under "Tests changed after QA" in `implementation.md`. A change that alters an acceptance criterion goes back to the user first.
 - Add tests for anything the implementation needs beyond the plan (helpers, error paths found on the way).
-- Part of the change, as CLAUDE.md requires: version bump and `CHANGELOG.md` per add-on (minor for a feature), shared files edited in `shared/` and synced, migration and its test, German texts, `FIELD_LABELS`, translations, `architecture.md`, `DOCS.md`, the backlog item moved out.
+- Part of the change, as CLAUDE.md requires: the CHANGELOG text as `Changelog-Feature(<add-on>): …` / `Changelog-Fix(<add-on>): …` lines in the commit message (no version bump, no `CHANGELOG.md`: `/release` makes them, [0099](../../../.docs/decisions/0099-one-release-for-all-changes.md)), shared files edited in `shared/` and synced, migration and its test, German texts, `FIELD_LABELS`, translations, `architecture.md`, `DOCS.md`, the backlog item moved out.
 - **The decision record:** write `.docs/decisions/<number from python tools/next_number.py decision>-<slug>.md` in the usual format from `analysis.md` (context, decision, consequences) plus the user's decisions, with a line `Feature folder: [.features/NNNN-slug](../../.features/NNNN-slug/)`, and add it to `.docs/README.md`. Link it in `request.md`.
 - Run `pytest -q` in each affected add-on, `pytest -q -m ui` after frontend changes, `ruff check .` and `python tools/sync_shared.py --check` from the root. All green before you go on.
 - Write `implementation.md` from the template. Commit (several commits are fine), status `verifying`.
@@ -89,9 +89,9 @@ Start the `feature-verifier` agent with: the repository root (the feature's work
 
 ## 5. Finish
 
-Before the reply, make the branch ready to merge, in the worktree: if `main` moved since the base commit, merge `main` into the branch and resolve what parallel work took meanwhile: a version another release already used (bump past it), CHANGELOG sections, and bug, feature or decision numbers another branch took (check with `python tools/next_number.py`, renumber yours, fix the links). Run the suites again.
+Before the reply, make the branch ready to merge, in the worktree: if `main` moved since the base commit, merge `main` into the branch and resolve what parallel work took meanwhile: bug, feature or decision numbers another branch took (check with `python tools/next_number.py`, renumber yours, fix the links). Run the suites again.
 
-Reply to the user with: the branch and the worktree, the versions, the decision record, the verification table, the bugs filed along the way, and the manual checks from `test-plan.md` still to do on a real install. **Never push or merge**: the user merges the branch. Once it is merged, the worktree and the branch are removed (`git worktree remove ../home-assistant-addon-meal-NNNN`, `git branch -d feature/NNNN-slug`), by this session if the user asks, else at the next `/feature NNNN`.
+Reply to the user with: the branch and the worktree, the `Changelog-` lines, the decision record, the verification table, the bugs filed along the way, and the manual checks from `test-plan.md` still to do on a real install. **Never push or merge**: the user merges the branch, and `/release` puts it into a version. Once it is merged, the worktree and the branch are removed (`git worktree remove ../home-assistant-addon-meal-NNNN`, `git branch -d feature/NNNN-slug`), by this session if the user asks, else at the next `/feature NNNN`.
 
 ## Light track: `/feature verify`
 

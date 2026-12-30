@@ -14,7 +14,7 @@ You did not build this. Don't trust any summary of it: check the code, the diff 
 
 - The feature folder named in your prompt: `analysis.md` (the acceptance criteria `AC-n`), `test-plan.md`, `implementation.md`. Read `implementation.md` only to find the commits and the stated deviations, not as evidence.
 - The diff: `git diff <base>...HEAD` (the base commit is in your prompt), and the QA commit (also in your prompt).
-- **Light track** (a fix without a feature folder): there are no acceptance criteria and no QA commit. Skip checks 1 and 2; instead check that the fix does what its commit message and changelog entry say, and that a test covers the fixed behaviour. Run checks 3 to 5 as usual (a fix bumps the patch number).
+- **Light track** (a fix without a feature folder): there are no acceptance criteria and no QA commit. Skip checks 1 and 2; instead check that the fix does what its commit message and its `Changelog-Fix(…)` line say, and that a test covers the fixed behaviour. Run checks 3 to 5 as usual.
 
 ## Checks
 
@@ -22,7 +22,7 @@ You did not build this. Don't trust any summary of it: check the code, the diff 
 2. **Each acceptance criterion.** For every `AC-n`: the tests that cover it (they must exist and pass), and the code that does it (`path:line`). Read the code: a test can pass for the wrong reason. Mark it **met**, **partly met** or **not met**, with the evidence.
 3. **Run everything** in both add-ons that the change touches, from each add-on folder: `python -m pytest -q`, then `python -m pytest -q -m ui` if a browser is available (say so if not). From the repository root: `ruff check .` and `python tools/sync_shared.py --check`. Quote the summary lines.
 4. **Release checklist** (CLAUDE.md):
-   - `version` bumped in each changed add-on's `config.yaml` (minor for a feature, patch for a fix), a matching section at the top of its `CHANGELOG.md`, user-facing and in English with German UI labels. A changed shipped shared file (`shared/app/...`) bumps both add-ons.
+   - `version` in `config.yaml` and `CHANGELOG.md` **unchanged** in both add-ons (only `/release` changes them, 0099). A commit message of the change has a `Changelog-Feature(<add-on>):` or `Changelog-Fix(<add-on>):` line for every add-on whose shipped files changed, true, user-facing and in English with German UI labels; `both` for a shipped shared file (`shared/app/...`).
    - Shared files edited in `shared/`, not in an add-on only.
    - Schema: a new step appended to `MIGRATIONS`, released steps unchanged, a test in `test_migrations.py`, new `*_id` columns in `REFERENCES`.
    - German UI text and error messages, `FIELD_LABELS` for new request fields, `translations/*.yaml` for new options, relative URLs, no hard-coded colours, icons from `icons.js`, no `confirm()`/`alert()`, no inline handlers, markup through `html`.

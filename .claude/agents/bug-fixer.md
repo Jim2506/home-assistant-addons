@@ -25,7 +25,7 @@ Your prompt gives you: the bug file (`.bugs/BUG-NNN-slug.md`), the branch name, 
 - Follow CLAUDE.md: shared files only in `shared/`, then `python tools/sync_shared.py`. German texts for users. Frontend conventions (`html`, `data-act`, `ask()`/`toast()`, no hard-coded colours). Schema changes only as a new `MIGRATIONS` step with a test in `test_migrations.py`. `FIELD_LABELS` for new request fields.
 - A fix in the UI looks and works like the rest of the app: reuse an existing pattern for the same situation (how other forms show a refused value, how other undos work) and don't invent a new one.
 - Update `.docs/architecture.md` if the API or data model changes, and `DOCS.md` if users need to know. A fix that changes a decided behaviour gets a short new decision record only if your prompt gives you a number for it.
-- **Don't touch** `config.yaml` `version`, `CHANGELOG.md`, or anything in `.bugs/`. The session that merges does that once for all fixes, so parallel branches don't collide.
+- **Don't touch** `config.yaml` `version`, `CHANGELOG.md`, or anything in `.bugs/`. `/release` changes version and CHANGELOG, and the session that merges updates `.bugs/`, so parallel branches don't collide.
 
 ## 4. Check
 
@@ -33,7 +33,7 @@ From each add-on folder you changed: `python -m pytest -q`; after frontend chang
 
 ## 5. Commit
 
-One commit (two if the test and the fix read better apart) on your branch, English message: `Fix BUG-NNN: <title>`, a body of two or three lines on the cause and the fix, and the attribution line from your instructions. **Never merge, never push, never switch to `main` or the base.**
+One commit (two if the test and the fix read better apart) on your branch, English message: `Fix BUG-NNN: <title>`, a body of two or three lines on the cause and the fix, the `Changelog-Fix(<meal_planner|nutrition_tracker|both>): <text>` line (unwrapped; none if no shipped file changed), and the attribution line from your instructions. **Never merge, never push, never switch to `main` or the base.**
 
 ## Your final message
 
@@ -44,6 +44,6 @@ Short, as data for the session that merges:
 - `Add-ons:` which add-on's shipped files changed (`meal_planner`, `nutrition_tracker`, or both because of `shared/app/`); none if only tests or docs outside the add-ons changed
 - `Test:` the test name(s), and the failure line before the fix
 - `Suites:` the summary lines of pytest (and `-m ui`), ruff and the sync check
-- `Changelog:` one user-facing English line for the add-on's CHANGELOG, German UI labels as in the app (e.g. "Moving a body value to another day no longer deletes the original when the new value is refused.")
+- `Changelog:` the `Changelog-Fix(…)` line(s) of your commit: one user-facing English sentence, German UI labels as in the app (e.g. "Moving a body value to another day no longer deletes the original when the new value is refused.")
 - `Files:` the files you changed
 - `New bugs:` every bug you came across that isn't the one you fix, or "none". Per bug: add-on, severity, a one-line claim, what happens, steps to reproduce, expected, the cause (file:line), a fix idea. The session files each one in `.bugs/` (see "Filing a bug" in `.bugs/README.md`); you don't write there yourself.

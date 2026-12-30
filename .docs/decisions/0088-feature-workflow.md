@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Date:** 2026-12-22
-- **Amended by:** [0097](0097-own-worktree-per-session.md): each feature's branch lives in its own worktree, not in the main checkout
+- **Amended by:** [0097](0097-own-worktree-per-session.md): each feature's branch lives in its own worktree, not in the main checkout; [0099](0099-one-release-for-all-changes.md): no version bump or CHANGELOG section per feature, `/release` makes them
 - **Context of:** the decision records (this folder), [.review/](../../.review/) and the `addon-review` skill, `.docs/backlog.md`
 
 ## Context

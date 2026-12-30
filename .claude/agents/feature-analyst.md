@@ -22,7 +22,7 @@ Work only in the repository root your prompt names (the feature's or the fix's w
 - **Fit with the whole app.** Where it lives in the existing screens. Which patterns and shared parts it reuses (sheets, chips, rows, the ⋮ menu, `ui.js`, `recipe-form.js`, `base.css`; decisions 0019, 0020, 0058, 0076). If both add-ons have a similar function, it must look and work the same in both. Prefer extending an existing place over a new screen, button or setting.
 - **Fit with the architecture.** Layering (routes → services → db, 0049, 0084), `state.py` singletons, shared files, the link between the add-ons (0042: what may and may not cross it), per-person privacy in the tracker, ingress (relative URLs), offline queues, HA sensors, Claude calls and their cost (0050–0052).
 - **Data.** New tables or columns (a migration step in `schema.py`, `REFERENCES`), backups (`backup.py` of each add-on), upgrade of existing installs.
-- **Release.** Which add-on(s) get a version bump, minor or patch. Does a shipped shared file change (that bumps both)? `DOCS.md`, translations, `CHANGELOG.md`.
+- **Release.** Which add-on(s) ship the change, as a feature or a fix. Does a shipped shared file change (then it is both)? `DOCS.md`, translations. No version numbers: `/release` picks them (0099).
 - **Options.** At least one other way to do it, and why you prefer yours. Say what you deliberately leave out.
 - **Risks.** Security (0044, 0085), data loss, cost, performance on a phone.
 
@@ -42,4 +42,4 @@ Any bug you find along the way, inside or outside this task (wrong behaviour, a 
 
 ## Your final message
 
-A short summary for the orchestrator: the recommendation, the acceptance criteria as one line each, the open questions with your proposed defaults, the add-ons and versions affected, and `New bugs:` (or "none"). No file dumps.
+A short summary for the orchestrator: the recommendation, the acceptance criteria as one line each, the open questions with your proposed defaults, the add-ons affected, and `New bugs:` (or "none"). No file dumps.
