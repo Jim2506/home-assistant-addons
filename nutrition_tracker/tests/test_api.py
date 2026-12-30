@@ -1,6 +1,8 @@
 """API: persons, profile, products, diary, favourites and recent items."""
 import logging
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi import HTTPException, Request
@@ -181,6 +183,23 @@ def test_picking_an_open_food_facts_result_saves_it_once(client, monkeypatch):
     again = client.post("/api/products/off", json={"ean": "40084060"}).json()
     assert first["id"] == again["id"] and first["name"] == "Vollmilch" and first["kcal"] == 64
     assert calls == ["40084060"]
+
+
+def test_two_saves_of_one_open_food_facts_product_at_once_get_the_same_product(client, ben, monkeypatch):
+    """BUG-070: both requests find no product with this EAN before Open Food Facts answers; the later one gets
+    the product the other one saved, not an error."""
+    both_asked = threading.Barrier(2, timeout=10)
+
+    def lookup(ean):
+        both_asked.wait()
+        return {"ean": ean, "name": "Vollmilch", "source": "openfoodfacts", "kcal": 64}
+    monkeypatch.setattr(products, "lookup_off", lookup)
+    with ThreadPoolExecutor(2) as pool:
+        saves = [pool.submit(c.post, "/api/products/off", json={"ean": "40084060"}) for c in (client, ben)]
+        answers = [s.result() for s in saves]
+    assert [r.status_code for r in answers] == [200, 200], [r.text for r in answers]
+    assert answers[0].json()["id"] == answers[1].json()["id"]
+    assert len(client.get("/api/products", params={"q": "Vollmilch"}).json()) == 1
 
 
 def test_unusable_open_food_facts_data_is_refused_not_a_failure(client, monkeypatch):
