@@ -93,7 +93,7 @@ on('openParked', (el) => {
   const x = parked().find((p) => p.id === el.dataset.id);
   if (!x) return render();
   if (x.unknown && isOnline()) {
-    return unknownProduct(x.ean, (product) => { enterParked(x, product); closeDialog(); render(); toast(`${product.name} eingetragen`); });
+    return unknownProduct(x.ean, (product) => { const saved = enterParked(x, product); closeDialog(); return renderChanged(saved, `${product.name} eingetragen`); });
   }
   openDialog(html`
     <h3>Unbekanntes Produkt</h3>

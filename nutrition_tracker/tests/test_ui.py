@@ -2119,6 +2119,428 @@ def test_two_tabs_without_web_locks_enter_a_parked_barcode_once(browser, base_ur
     context.close()
 
 
+# --- The phone's storage is full (BUG-105) ----------------------------------------------------------
+
+STORAGE_FULL = "Der Speicher auf dem Handy ist voll"
+# As browsers do it: a value that is no longer than the one before always fits.
+FILL_STORAGE = """(spare) => {
+  const set = Storage.prototype.setItem;
+  const size = () => Object.values(localStorage).reduce((n, v) => n + v.length, 0);
+  const most = spare == null ? -1 : size() + spare;
+  Storage.prototype.setItem = function (k, v) {
+    const before = this.getItem(k)?.length ?? 0;
+    if (most < 0 || (v.length > before && size() - before + v.length > most)) throw new DOMException('full', 'QuotaExceededError');
+    set.call(this, k, v);
+  };
+}"""
+
+
+def fill_storage(page, spare=None):
+    """From now on nothing can be written to the page's storage; with spare, only so many characters more."""
+    page.wait_for_load_state("networkidle")
+    page.evaluate(FILL_STORAGE, spare)
+
+
+def no_connection(page):
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/**", lambda route: route.abort())  # Home Assistant out of reach, the page still loads
+
+
+def connection_back(page):
+    page.unroute("**/api/**")
+    back_online(page)
+
+
+def sent_changes(page):
+    """The changes the page sends from now on, as (path, body)."""
+    out = []
+    page.on("request", lambda r: out.append((r.url.split("/api/")[1], r.post_data_json))
+            if r.method in ("PUT", "DELETE") or r.url.endswith("/bulk") else None)
+    return out
+
+
+def stored(page, key):
+    return page.evaluate("(k) => JSON.parse(localStorage['nutrition_tracker.local.' + k] || 'null')", key)
+
+
+def enter_oats(page, amount=60):
+    open_oats(page)
+    page.locator("#fa").fill(str(amount))
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator("#dlg")).not_to_be_visible()
+
+
+def scan_unknown(page):
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_role("button", name="Strichcode scannen").click()
+    page.locator("#se").fill("40084060")
+    page.locator("#dlg").get_by_role("button", name="Suchen").click()
+    page.locator("#pa").fill("250")
+    page.locator("#fs").select_option("morning")
+    page.get_by_role("button", name="Merken").click()
+    expect(page.locator("#dlg")).not_to_be_visible()
+
+
+def entries(local):
+    return [(e["name"], e["grams"]) for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]]
+
+
+# What is changed: opens its page, makes the change; the row that shows it, the success toast, what the server has then.
+CHANGES = {
+    "weight": ("Bericht", lambda page: save_weight(page, TODAY, 85), ".row.measure", "Gewicht gespeichert",
+               lambda local: weights(local) == [(TODAY, 85)]),
+    "entry": ("Tagebuch", enter_oats, ".row.entry:not(.parked)", "Haferflocken eingetragen", lambda local: entries(local) == [("Haferflocken", 60)]),
+    "barcode": ("Tagebuch", scan_unknown, ".row.parked", "Gemerkt, wird mit Verbindung eingetragen",
+                lambda local: entries(local) == [("Vollmilch", 250)]),
+}
+
+
+def open_for_change(page, local, monkeypatch, kind):
+    """Opens the page of a change with its copies on the phone, the connection and the storage as usual."""
+    stub_milk(monkeypatch)
+    seed_product(local)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    tab, change, row, message, on_server = CHANGES[kind]
+    page.get_by_role("button", name=tab).click()
+    page.wait_for_load_state("networkidle")
+    return change, page.locator(row), message, on_server
+
+
+@pytest.mark.parametrize("kind", ["weight", "entry"])
+def test_with_a_full_storage_a_change_is_sent(page, local, monkeypatch, kind):
+    """BUG-105: with a connection the change is on the server and the success toast is true, also when nothing at all
+    can be stored; the page shows it as sent, and it goes out once."""
+    change, row, message, on_server = open_for_change(page, local, monkeypatch, kind)
+    fill_storage(page)
+    sent = sent_changes(page)
+    change(page)
+    expect(page.locator("#toast")).to_contain_text(message)
+    assert on_server(local), "the toast says it is saved, but the server doesn't have it"
+    expect(page.locator("#toast")).not_to_contain_text(STORAGE_FULL)
+    page.wait_for_load_state("networkidle")
+    expect(row).to_have_count(1)
+    expect(row.locator(".pending")).to_have_count(0)
+    expect(page.locator(".status")).to_have_count(0)
+    page.wait_for_timeout(300)
+    assert len(sent) == 1
+
+
+def test_with_a_full_storage_an_entry_can_be_changed_again(page, local, monkeypatch):
+    """BUG-105: the phone's copy of the days goes on in the page: the state the next change starts from is right, so
+    the server doesn't take it for a change from another device; other days load as well."""
+    p = seed_product(local)
+    yesterday = (date.today() - timedelta(days=30)).isoformat()
+    seed_entry(local, p["id"], day=yesterday, amount=20)
+    change, row, _, _ = open_for_change(page, local, monkeypatch, "entry")
+    fill_storage(page)
+    change(page)
+    expect(row).to_contain_text("60 g")
+    for amount in (70, 80):
+        row.click()
+        page.locator("#fa").fill(str(amount))
+        page.get_by_role("button", name="Speichern").click()
+        expect(page.locator("#toast")).to_contain_text("Gespeichert")
+        expect(row).to_contain_text(f"{amount} g")
+        page.wait_for_load_state("networkidle")
+    assert entries(local) == [("Haferflocken", 80)]
+    pick_day(page, yesterday)
+    expect(row).to_contain_text("20 g")
+    expect(page.locator("#app")).not_to_contain_text("nicht auf dem Handy gespeichert")
+
+
+@pytest.mark.parametrize("kind", ["weight", "entry", "barcode"])
+def test_a_full_storage_makes_room_for_a_change(page, local, monkeypatch, kind):
+    """BUG-105: the copies Home Assistant can send again make room: offline the change is stored, waits over a reload
+    and goes out later. Another person's waiting changes stay, and the page keeps its copies until it is closed."""
+    change, row, message, on_server = open_for_change(page, local, monkeypatch, kind)
+    theirs = json.dumps([{"id": "b1", "req": {"path": f"measurements/hip/{TODAY}", "method": "PUT", "body": {"value": 90}},
+                          "effects": [], "owner": "u-ben"}])
+    page.evaluate("(q) => { localStorage['nutrition_tracker.u-ben.queue'] = q; }", theirs)
+    no_connection(page)
+    fill_storage(page, 0)
+    change(page)
+    expect(page.locator("#toast")).to_contain_text(message)
+    expect(page.locator("#toast")).not_to_contain_text(STORAGE_FULL)
+    expect(page.locator(".status")).to_contain_text("Einträge werden auf dem Handy gespeichert.")
+    assert len(stored(page, "parked" if kind == "barcode" else "queue") or []) == 1, "the change isn't on the phone"
+    page.get_by_role("button", name="Tagebuch").click()
+    open_oats(page)  # the search still finds what was on the phone
+    page.get_by_role("button", name="Abbrechen").click()
+    expect(page.locator("#dlg")).not_to_be_visible()
+    page.wait_for_timeout(300)  # the sheet's history entry is gone: a reload during that step is aborted
+    page.reload()
+    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    connection_back(page)
+    expect(page.locator(".status")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
+    assert on_server(local)
+    assert not stored(page, "queue") and not stored(page, "parked")
+    assert page.evaluate("localStorage['nutrition_tracker.u-ben.queue']") == theirs
+
+
+def test_the_days_make_room_for_a_change_when_the_cached_reads_are_not_enough(page, local):
+    """BUG-105: the days leave the storage for a change, too, but not the page."""
+    p = seed_product(local)
+    seed_entry(local, p["id"])
+    page.reload()
+    no_connection(page)
+    page.evaluate("Object.keys(localStorage).filter((k) => k.includes('.get:')).forEach((k) => localStorage.removeItem(k))")
+    fill_storage(page, 0)
+    page.locator(".row.entry").click()
+    page.locator("#fa").fill("80")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast")).to_have_text("Gespeichert")
+    expect(page.locator(".row.entry")).to_contain_text("80 g")
+    assert len(stored(page, "queue") or []) == 1 and stored(page, "entries") is None
+    connection_back(page)
+    expect(page.locator(".status")).to_have_count(0)
+    expect(page.locator(".row.entry .pending")).to_have_count(0)
+    assert entries(local) == [("Haferflocken", 80)]
+
+
+def test_a_day_whose_entries_did_not_fit_is_not_shown_as_empty_later(page, local):
+    """BUG-105: a day loaded with the storage nearly full shows, and after a reload without connection it is „nicht auf
+    dem Handy gespeichert“, not a day with nothing eaten."""
+    p = seed_product(local)
+    day = (date.today() - timedelta(days=30)).isoformat()
+    for n in range(4):
+        seed_entry(local, p["id"], day=day, amount=20 + n)
+    page.reload()
+    fill_storage(page, 500)  # the list of the known days fits, the entries don't
+    pick_day(page, day)
+    expect(page.locator(".row.entry")).to_have_count(4)
+    no_connection(page)
+    page.reload()
+    pick_day(page, day)
+    expect(page.locator("#app")).to_contain_text("nicht auf dem Handy gespeichert")
+
+
+@pytest.mark.parametrize("kind", ["weight", "entry", "barcode"])
+def test_a_change_only_the_page_has_says_so_and_is_sent_later(page, local, monkeypatch, kind):
+    """BUG-105: without connection and without any room the change stays in the page: the toast and the status line say
+    that it is kept only until the app is closed; back online it goes out once."""
+    change, row, message, on_server = open_for_change(page, local, monkeypatch, kind)
+    no_connection(page)
+    fill_storage(page)
+    change(page)
+    expect(page.locator("#toast")).to_contain_text(
+        f"{message}. {STORAGE_FULL}: Die Änderung bleibt nur erhalten, bis die App geschlossen wird.")
+    expect(page.locator(".status")).to_contain_text(f"{STORAGE_FULL}: Neue Änderungen bleiben nur, bis die App geschlossen wird.")
+    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(row).to_have_count(1)
+    if kind != "barcode":
+        expect(row.locator(".pending")).to_have_count(1)
+        expect(page.locator("#toast").get_by_role("button", name="Rückgängig")).to_be_visible()
+    sent = sent_changes(page)
+    connection_back(page)
+    expect(page.locator(".status")).to_have_count(0)
+    expect(page.locator(".row .pending")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(300)
+    assert on_server(local)
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("stored_before", [False, True], ids=["only in the page", "stored before"])
+def test_undo_of_changes_only_the_page_has(page, local, stored_before):
+    """BUG-105: „Rückgängig“ works for a change that is only in the page, also where it has to wait for the answer (a
+    day before the shown period); so does the waiting undo of a stored change, if only the undo doesn't fit."""
+    before_period = (date.today() - timedelta(days=60)).isoformat()
+    local.put(f"/api/measurements/weight/{before_period}", json={"value": 85})
+    local.put(f"/api/measurements/weight/{TODAY}", json={"value": 86})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
+    no_connection(page)
+    if not stored_before:
+        fill_storage(page)
+    save_weight(page, before_period, 87)
+    expect(page.locator("#toast")).to_contain_text("Gewicht gespeichert" + ("" if stored_before else f". {STORAGE_FULL}"))
+    if stored_before:
+        fill_storage(page)
+    undo_that_waits(page)
+    expect(page.locator(".status")).to_contain_text(STORAGE_FULL)
+    save_weight(page, TODAY, 88)
+    expect(page.locator(".row.measure")).to_contain_text("88,0 kg")
+    expect(page.locator("#toast")).to_contain_text(STORAGE_FULL)
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
+    sent = sent_changes(page)
+    connection_back(page)
+    expect(page.locator(".status")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
+    assert [body["value"] for _, body in sent] == [87, 85, 88, 86]  # the undo that waited right after its change
+    assert weights(local) == [(before_period, 85), (TODAY, 86)]
+
+
+def test_success_of_a_change_only_the_page_has_waits_for_the_answer(page, local):
+    """BUG-105: while the change is on its way it could still be lost, so the success toast comes with the answer; if
+    the connection breaks instead, the toast says that the change is only in the page."""
+    page.get_by_role("button", name="Bericht").click()
+    fill_storage(page)
+    held = hold(page, "**/api/measurements/**", "PUT")
+    save_weight(page, TODAY, 85)
+    answer = arrived(page, held)
+    expect(page.locator(".row.measure .pending")).to_have_count(1)
+    page.wait_for_timeout(300)
+    expect(page.locator("#toast")).not_to_be_visible()
+    answer.abort()
+    expect(page.locator("#toast")).to_contain_text(f"Gewicht gespeichert. {STORAGE_FULL}")
+    page.unroute("**/api/measurements/**")
+    back_online(page)
+    expect(page.locator(".row.measure .pending")).to_have_count(0)
+    assert weights(local) == [(TODAY, 85)]
+
+
+def test_a_refused_change_only_the_page_has_says_so(page, local):
+    """BUG-105: refused by the server it is gone and „Nicht gespeichert“ shows, not the success toast."""
+    page.get_by_role("button", name="Bericht").click()
+    fill_storage(page)
+    page.route("**/api/measurements/**", lambda route: route.fulfill(status=400, json={"detail": "Abgelehnt."}))
+    save_weight(page, TODAY, 85)
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Abgelehnt.")
+    expect(page.locator(".row.measure")).to_have_count(0)
+    expect(page.locator(".status")).to_have_count(0)
+    page.wait_for_timeout(300)
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Abgelehnt.")
+
+
+@pytest.mark.parametrize("stored_before", [True, False], ids=["stored", "only in the page"])
+def test_a_failing_change_is_given_up_with_a_full_storage(page, local, stored_before):
+    """BUG-105: the tries of a change the server fails on are counted although they can't be stored, so it isn't sent
+    without end; one that is on the phone stays there until then."""
+    page.get_by_role("button", name="Bericht").click()
+    page.wait_for_load_state("networkidle")
+    if not stored_before:
+        fill_storage(page)
+    page.route("**/api/measurements/**", lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    sent = sent_changes(page)
+    save_weight(page, TODAY, 85)
+    expect(page.locator("#toast")).to_contain_text("Gewicht gespeichert" + ("" if stored_before else f". {STORAGE_FULL}"))
+    if stored_before:
+        fill_storage(page)
+    for n in range(2, 6):
+        assert len(sent) == n - 1
+        if stored_before:
+            assert len(stored(page, "queue")) == 1
+        with page.expect_response("**/api/measurements/**"):
+            back_online(page)
+        page.wait_for_timeout(100)
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert")
+    back_online(page)
+    page.wait_for_timeout(300)
+    assert len(sent) == 5
+    expect(page.locator(".status")).to_have_count(0)
+
+
+def test_stored_changes_go_out_once_when_the_storage_takes_nothing_any_more(page, local):
+    """BUG-105: a sent change that can't be taken out of the stored queue isn't sent again and again."""
+    page.get_by_role("button", name="Bericht").click()
+    no_connection(page)
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    for day, value in ((yesterday, 86), (TODAY, 85)):
+        save_weight(page, day, value)
+    expect(page.locator(".status")).to_contain_text("2 Änderungen warten")
+    fill_storage(page)
+    sent = sent_changes(page)
+    connection_back(page)
+    page.wait_for_timeout(1000)
+    assert [body["value"] for _, body in sent] == [86, 85]
+    expect(page.locator(".status")).to_have_count(0)
+    assert weights(local) == [(yesterday, 86), (TODAY, 85)]
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    assert len(sent) == 2
+
+
+def test_a_barcode_stays_parked_until_its_entry_is_sent(page, local, monkeypatch):
+    """BUG-105: the parked barcode is looked up, but its entry fits only into the page and the connection breaks: a
+    reload loses the entry, not the barcode, which is then entered once."""
+    stub_milk(monkeypatch)
+    no_connection(page)
+    scan_unknown(page)
+    expect(page.locator(".row.parked")).to_have_count(1)
+    fill_storage(page)
+    page.unroute("**/api/**")
+    page.route("**/api/entries/*", lambda route: route.abort())
+    back_online(page)
+    expect(page.locator(ENTRY)).to_contain_text("Vollmilch")
+    expect(page.locator(".row.parked")).to_have_count(0)  # shown once: as the entry
+    expect(page.locator(".status")).to_contain_text("1 Änderung")
+    page.unroute("**/api/entries/*")
+    page.reload()
+    expect(page.locator(".row.parked")).to_have_count(0)
+    expect(page.locator(ENTRY)).to_contain_text("Vollmilch")
+    expect(page.locator(".row .pending")).to_have_count(0)
+    wait_until_sent(page)
+    page.wait_for_load_state("networkidle")
+    assert entries(local) == [("Vollmilch", 250)]
+    assert stored(page, "parked") == []
+
+
+def test_a_barcode_not_found_is_entered_by_hand_with_a_full_storage(page, local, monkeypatch):
+    """BUG-105: the entry of a barcode completed by hand is sent, and the barcode is gone with it."""
+    monkeypatch.setattr(products, "lookup_off", lambda ean: None)
+    park_barcode(page)
+    assert sync_parked(page) == [True]
+    fill_storage(page)
+    page.locator(".row.parked").click()
+    page.get_by_role("button", name="Von Hand").click()
+    page.locator("#pn").fill("Hofmilch")
+    page.locator("#pv-kcal").fill("64")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast")).to_have_text("Hofmilch eingetragen")
+    assert entries(local) == [("Hofmilch", 250)]
+    expect(page.locator(".row.parked")).to_have_count(0)
+    expect(page.locator(".row.entry")).to_have_count(1)
+    expect(page.locator(".status")).to_have_count(0)
+
+
+def test_a_change_only_one_tab_has_goes_out_after_the_shared_queue(two_tabs, local):
+    """BUG-105: the other tab doesn't know the change; the tab that has it sends what waits before it first."""
+    one, two = two_tabs
+    for pg in (one, two):
+        pg.get_by_role("button", name="Bericht").click()
+        no_connection(pg)
+    fill_storage(one)
+    save_weight(two, TODAY, 87)
+    save_weight(one, TODAY, 88)
+    expect(one.locator("#toast")).to_contain_text(STORAGE_FULL)
+    expect(one.locator(".status")).to_contain_text("2 Änderungen warten")
+    sent_one, sent_two = sent_changes(one), sent_changes(two)
+    connection_back(one)
+    expect(one.locator(".status")).to_have_count(0)
+    connection_back(two)
+    expect(two.locator(".status")).to_have_count(0)
+    two.wait_for_load_state("networkidle")
+    assert [body["value"] for _, body in sent_one] == [87, 88] and sent_two == []
+    assert weights(local) == [(TODAY, 88)]
+
+
+def test_a_change_made_before_the_person_is_known_goes_to_that_person_with_a_full_storage(browser, base_url):
+    """BUG-105, SEC-4: the page can't store whose phone it is; the change made meanwhile still goes out, as the person
+    Home Assistant names."""
+    context = browser.new_context(viewport=PHONE, locale="de-DE", extra_http_headers={
+        "X-Remote-User-Id": "u-anna", "X-Remote-User-Name": "anna", "X-Remote-User-Display-Name": "Anna"})
+    context.add_init_script(f"({FILL_STORAGE})(null)")
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route("**/api/**", lambda route: route.abort())
+    page.goto(base_url)
+    page.evaluate("""async (day) => {
+      (await import('./js/store.js')).change({ path: 'measurements/weight/' + day, method: 'PUT', body: { value: 61.5 } });
+    }""", TODAY)
+    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    connection_back(page)
+    expect(page.locator(".status")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
+    anna = TestClient(main.app, headers={"X-Remote-User-Id": "u-anna", "X-Remote-User-Name": "anna"})
+    assert anna.get("/api/report?kind=weight").json()["latest"]["value"] == 61.5
+    context.close()
+    assert errors == []
+
+
 # --- Phase 6: sensors in Home Assistant (decision 0043) ---------------------------------------------
 
 def test_sensors_switched_on_and_off_in_the_profile(browser, base_url, monkeypatch):

@@ -4,7 +4,7 @@
 // no quick entry). Offline (decision 0041) search, favourites, recipes and recent items come from the copy on the
 // phone, and an unknown barcode is parked with its amount.
 import { api } from '../api.js';
-import { $, choose, closeDialog, on, once, openDialog, render, renderChanged, segmented, sheetHeader, spinner, toast } from '../core.js';
+import { $, choose, closeDialog, on, once, openDialog, render, renderChanged, segmented, sheetHeader, spinner, toastKept } from '../core.js';
 import { html, newId, nowTime, slotAt, slotName, today } from '../format.js';
 import { icon } from '../icons.js';
 import { basisOf, cached, copyOf, isOnline, park, profile, searchCopy, unitGrams } from '../store.js';
@@ -302,10 +302,11 @@ on('parkEntry', async () => {
   const amount = decimal($('#pa').value);
   if (!(amount > 0)) return ($('#fm').textContent = 'Bitte eine Menge eingeben.');
   if (!$('#ft').value) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
-  park({ id: newId(), ean: parkEan, day: ctx.day, time: $('#ft').value, slot: $('#fs').value, amount, unknown: false });
+  const id = newId();
+  park({ id, ean: parkEan, day: ctx.day, time: $('#ft').value, slot: $('#fs').value, amount, unknown: false });
   closeDialog();
   await render();
-  toast('Gemerkt, wird mit Verbindung eingetragen');
+  toastKept([id], 'Gemerkt, wird mit Verbindung eingetragen');
 });
 
 // "+" on a recent item: the same amount again, now, without a dialog. When the item no longer has that unit (its

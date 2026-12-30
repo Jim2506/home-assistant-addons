@@ -12,6 +12,7 @@
 // the page asks Home Assistant first (review 2026-12-22 SEC-4): until a fresh profile named the person,
 // nothing is sent, and a copy is shown only when Home Assistant can't be asked. Each change carries its
 // owner, and the cached reads of another person are removed.
+// With the storage full, a change comes before the copies, and what still doesn't fit is kept in this page (BUG-105).
 import { api, refused, RETRIES } from './api.js';
 import { addDays, iso, monday, newId, slotAt, today } from './format.js';
 
@@ -22,20 +23,79 @@ export const NUTRIENTS = ['kcal', 'protein', 'carbs', 'fat', 'saturated_fat', 's
 
 let person = localStorage.getItem(ROOT + 'person') || 'local';
 const key = (k) => `${ROOT}${person}.${k}`;
+
+// --- Storage ------------------------------------------------------------------------------------
+// It may be full (BUG-105): the browser gives about 5 MB per address, shared with Home Assistant's own pages and the
+// Essensplaner. What doesn't fit is kept in this page, so the app works on until it is closed.
+const memory = new Map(); // storage key -> JSON of a copy (cached reads, days) that is missing or older in the storage
+const unsaved = new Map(); // storage key -> { items, over }: the end of a list (queue, parked) as only this page has it
 const get = (k, fallback) => {
   try {
-    return JSON.parse(localStorage.getItem(key(k))) ?? fallback;
+    return JSON.parse(memory.get(key(k)) ?? localStorage.getItem(key(k))) ?? fallback;
   } catch {
     return fallback;
   }
 };
-const put = (k, value) => {
+const write = (full, text) => {
   try {
-    localStorage.setItem(key(k), JSON.stringify(value));
+    if (localStorage.getItem(full) !== text) localStorage.setItem(full, text);
+    return true;
   } catch (e) {
-    console.warn('Speicher auf dem Handy voll', e); // the app still works online
+    console.warn('Speicher auf dem Handy voll', e);
+    return false;
   }
 };
+// A copy of what Home Assistant has; returns whether it is in the storage.
+const put = (k, value) => {
+  const text = JSON.stringify(value);
+  const fits = write(key(k), text);
+  if (fits) memory.delete(key(k));
+  else memory.set(key(k), text);
+  return fits;
+};
+// What only the phone has comes before the copies: they make room for it, first the cached reads, then the days. This
+// page keeps them.
+const COPIES = [/^get:/, /^(entries|fetched)$/];
+function dropCopies(which) {
+  if (confirmed) forgetOthers();
+  for (const full of Object.keys(localStorage)) {
+    if (!full.startsWith(key('')) || !which.test(full.slice(key('').length))) continue;
+    if (!memory.has(full)) memory.set(full, localStorage.getItem(full));
+    localStorage.removeItem(full);
+  }
+}
+const writeFirst = (full, text) => write(full, text) || COPIES.some((which) => {
+  dropCopies(which);
+  return write(full, text);
+});
+
+// The lists of what isn't sent yet, as this page sees them: the stored items, those it couldn't store at the end. An
+// item it only changed (over: the ids of those) counts as changed here, and is gone once another tab sent it.
+const hasItem = (items, x) => items.some((y) => sameOp(x, y));
+function kept(k) {
+  const stored = get(k, []);
+  const { items, over } = unsaved.get(key(k)) || { items: [], over: [] };
+  return [...stored.filter((x) => !hasItem(items, x)), ...items.filter((x) => !over.includes(x.id) || hasItem(stored, x))];
+}
+// Always counts for this page, so a sent change never comes back. Without room the stored items stay as they are,
+// except those not in the list any more.
+function keep(k, items) {
+  const full = key(k);
+  unsaved.delete(full);
+  if (writeFirst(full, JSON.stringify(items))) return;
+  let stored = get(k, []).filter((x) => hasItem(items, x));
+  if (!write(full, JSON.stringify(stored))) {
+    localStorage.removeItem(full);
+    stored = [];
+  }
+  let same = 0;
+  while (same < stored.length && JSON.stringify(items[same]) === JSON.stringify(stored[same])) same++;
+  unsaved.set(full, { items: items.slice(same), over: stored.slice(same).map((x) => x.id) });
+}
+// Whether the change or parked barcode with this id is lost when the app is closed; anyOnlyHere: whether anything
+// is, also an undo that waits with a stored change.
+export const onlyHere = (id) => ownLists.some((k) => kept(k).some((x) => x.id === id) && !get(k, []).some((x) => x.id === id));
+export const anyOnlyHere = () => ownLists.some((k) => unsaved.get(key(k))?.items.length);
 
 let online = true;
 let flushing = null;
@@ -122,18 +182,18 @@ function fromServer(p) {
 
 const ownLists = ['queue', 'parked']; // a person's changes, kept until they open the app again
 function become(id) {
-  const mineHere = (k) => get(k, []).filter((x) => x.page === PAGE);
+  const mineHere = (k) => kept(k).filter((x) => x.page === PAGE);
   if (id !== person) {
     const moving = Object.fromEntries(ownLists.map((k) => [k, mineHere(k)]));
-    for (const k of ownLists) if (moving[k].length) put(k, get(k, []).filter((x) => x.page !== PAGE));
+    for (const k of ownLists) if (moving[k].length) keep(k, kept(k).filter((x) => x.page !== PAGE));
     person = id;
-    localStorage.setItem(ROOT + 'person', person);
-    for (const k of ownLists) if (moving[k].length) put(k, [...get(k, []), ...moving[k]]);
+    // No room for it: the next start doesn't show another person's copies while Home Assistant can't be asked.
+    if (!writeFirst(ROOT + 'person', person)) localStorage.removeItem(ROOT + 'person');
+    for (const k of ownLists) if (moving[k].length) keep(k, [...kept(k), ...moving[k]]);
     updated();
   }
   for (const k of ownLists) {
-    const list = get(k, []);
-    if (list.some((x) => x.page === PAGE)) put(k, list.map((x) => (x.page === PAGE ? { ...x, owner: id, page: undefined } : x)));
+    if (mineHere(k).length) keep(k, kept(k).map((x) => (x.page === PAGE ? { ...x, owner: id, page: undefined } : x)));
   }
 }
 // Removes what the phone keeps of other persons, except their changes not sent yet.
@@ -141,6 +201,7 @@ function forgetOthers() {
   const own = ROOT + person + '.';
   const others = Object.keys(localStorage).filter((k) => k.startsWith(ROOT) && k !== ROOT + 'person' && !k.startsWith(own));
   for (const k of others) if (!ownLists.some((x) => k.endsWith('.' + x))) localStorage.removeItem(k);
+  for (const k of memory.keys()) if (!k.startsWith(own)) memory.delete(k);
 }
 const ownedHere = (op) => !op.owner || op.owner === person;
 
@@ -176,7 +237,7 @@ export async function profile() {
 }
 
 // --- Entries ------------------------------------------------------------------------------------
-export const queue = () => get('queue', []);
+export const queue = () => kept('queue');
 const known = () => get('fetched', {});
 
 function allEntries() {
@@ -213,8 +274,8 @@ async function fetchRange(from, to) {
       delete fetched[d];
     }
   }
-  put('entries', entries);
-  put('fetched', fetched);
+  if (put('entries', entries)) put('fetched', fetched);
+  else memory.set(key('fetched'), JSON.stringify(fetched)); // stored without its entries, a day would show as empty
   return oldSig !== JSON.stringify(days(from, to).map((d) => entries[d]));
 }
 
@@ -322,17 +383,17 @@ export function reslotted(moved) {
 // Each change has an id (two tabs remove what they sent by id, review FE-12) and its owner.
 // Returns a promise of the server's answer once the change is sent (null when it is refused); offline it
 // waits. It lives in this page only: a change sent after a reload or by another tab leaves it open (BUG-016);
-// an undo that has to wait for the answer is kept with the change instead (undoWhenSent).
+// an undo that has to wait for the answer is kept with the change instead (undoWhenSent). Its tried: a promise
+// that resolves once sending the change was tried, whether it worked or not.
 const answers = new Map(); // change id -> resolve of the promise change() returned
 const answered = (op, answer) => { answers.get(op.id)?.(answer); answers.delete(op.id); };
 export function change(req, effects = []) {
   const who = confirmed ? { owner: person } : { page: PAGE };
   const id = newId();
   const answer = Object.assign(new Promise((resolve) => answers.set(id, resolve)), { id });
-  put('queue', [...queue(), { id, req, effects, ...who }]);
+  keep('queue', [...queue(), { id, req, effects, ...who }]);
   // A flush that is ending may be past the queue already (a change made when an answer came): send after it.
-  if (flushing) flushing.then(flush, flush);
-  else flush();
+  answer.tried = flushing ? flushing.then(flush, flush) : flush();
   return answer;
 }
 
@@ -379,7 +440,7 @@ export function flush() {
         const undo = queue().find((o) => sameOp(o, op))?.undo; // marked while it was being sent, too
         if (undo) { // right after its change, so before later ones: an edit made since then wins (BUG-074)
           const back = measureUndo(op.req, answer.was, undo.from_value).map((req) => ({ id: newId(), req, effects: [], owner: person }));
-          put('queue', queue().flatMap((o) => (sameOp(o, op) ? [o, ...back] : [o])));
+          keep('queue', queue().flatMap((o) => (sameOp(o, op) ? [o, ...back] : [o])));
         }
       } catch (e) {
         if (e.offline) {
@@ -392,7 +453,7 @@ export function flush() {
         }
         const tries = (op.tries || 0) + 1;
         if (!refused(e) && tries < RETRIES) { // a server error: keep the change, try again later (FE-1)
-          put('queue', queue().map((o) => (sameOp(o, op) ? { ...o, tries } : o)));
+          keep('queue', queue().map((o) => (sameOp(o, op) ? { ...o, tries } : o)));
           break;
         }
         rejectedFn(op, e);
@@ -401,7 +462,8 @@ export function flush() {
       } finally {
         sent++; // after the answer: a fetch answered before it may miss it (review FE-11)
       }
-      put('queue', queue().filter((o) => !sameOp(o, op)));
+      keep('queue', queue().filter((o) => !sameOp(o, op)));
+      dropParked(op.req.path.replace(/^entries\//, '')); // the entry of a parked barcode (enterParked)
       did = true;
     }
     if (did) updated();
@@ -457,9 +519,8 @@ export function measureUndo(req, was, fromValue = null) {
 // change needs none. The Bericht shows the change as undone from now on (withWaiting). False when the change
 // isn't waiting here any more (sent, or by another tab).
 export function undoWhenSent(id, fromValue = null) {
-  const list = queue();
-  if (!list.some((o) => o.id === id)) return false;
-  put('queue', list.map((o) => (o.id === id ? { ...o, undo: { from_value: fromValue } } : o)));
+  if (!queue().some((o) => o.id === id)) return false;
+  keep('queue', queue().map((o) => (o.id === id ? { ...o, undo: { from_value: fromValue } } : o)));
   updated();
   return true;
 }
@@ -515,9 +576,17 @@ export function withWaiting(r, ops, startWeight = null) {
 // --- Barcodes scanned offline ---------------------------------------------------------------------
 // { id (the entry id to use), ean, day, time, slot, amount, unknown (Open Food Facts doesn't know it),
 //   tries (failed lookups so far) }
-export const parked = () => get('parked', []);
-export const park = (item) => { put('parked', [...parked(), { ...item, ...(confirmed ? { owner: person } : { page: PAGE }) }]); updated(); };
-export const unpark = (id) => { put('parked', parked().filter((x) => x.id !== id)); updated(); };
+// One whose entry waits in the queue isn't listed, but kept until that is sent: the entry may be in this page only.
+export const parked = () => {
+  const paths = new Set(queue().map((op) => op.req.path));
+  return kept('parked').filter((x) => !paths.has('entries/' + x.id));
+};
+export const park = (item) => { keep('parked', [...kept('parked'), { ...item, ...(confirmed ? { owner: person } : { page: PAGE }) }]); updated(); };
+function dropParked(id) {
+  const items = kept('parked');
+  if (items.some((x) => x.id === id)) keep('parked', items.filter((x) => x.id !== id));
+}
+export const unpark = (id) => { dropParked(id); updated(); };
 
 // Enters parked barcodes: the product from Open Food Facts (saved for everyone), then the entry.
 // One lookup at a time: two syncs at once would look up a barcode twice and could enter it twice. Two tabs
@@ -559,7 +628,7 @@ async function lookUpParked() {
       // error) keeps it for the next sync, up to RETRIES tries as in the queue.
       const tries = (x.tries || 0) + 1;
       const unknown = refused(e) || tries >= RETRIES;
-      put('parked', parked().map((p) => (p.id === x.id ? { ...p, ...(unknown ? { unknown: true } : { tries }) } : p)));
+      keep('parked', kept('parked').map((p) => (p.id === x.id ? { ...p, ...(unknown ? { unknown: true } : { tries }) } : p)));
       updated();
       if (unknown) continue;
       return;
@@ -568,10 +637,12 @@ async function lookUpParked() {
     else updated();
   }
 }
+// Returns change()'s promise; the barcode is taken off the list once the entry is sent (flush).
 export function enterParked(x, product) {
   const body = { day: x.day, time: x.time, slot: x.slot, product_id: product.id, amount: x.amount, unit: 'g', portion: null };
-  change({ path: 'entries/' + x.id, method: 'PUT', body }, [{ set: entryOf(x.id, body, { ...product, basis: basisOf(product) }) }]);
-  unpark(x.id);
+  const saved = change({ path: 'entries/' + x.id, method: 'PUT', body }, [{ set: entryOf(x.id, body, { ...product, basis: basisOf(product) }) }]);
+  updated();
+  return saved;
 }
 
 // --- Sync ---------------------------------------------------------------------------------------
