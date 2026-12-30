@@ -60,6 +60,8 @@ None.
 | [BUG-087](BUG-087-missing-portions-sheet-omits-list-note.md) | Essensplaner | The „Portionen fehlen“ sheet doesn't say the shopping list changes when the cook day is in the previous week |
 | [BUG-088](BUG-088-undo-plan-removal-loses-list-servings.md) | Essensplaner | Undoing the removal of a planned meal loses the portions set on the shopping list |
 | [BUG-089](BUG-089-decision-0078-broken-link.md) | Essensplaner (docs) | Decision 0078 links a file that doesn't exist |
+| [BUG-123](BUG-123-invalid-portions-replaced-silently.md) | Essensplaner | An invalid number in „Portionen“ is replaced without a word when a meal is planned or changed |
+| [BUG-124](BUG-124-focus-lost-when-sheet-replaces-sheet.md) | both (shared) | Keyboard focus is lost when one sheet replaces another |
 
 ## Not a bug?
 

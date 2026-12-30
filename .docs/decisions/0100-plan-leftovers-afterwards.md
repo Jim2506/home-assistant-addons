@@ -23,5 +23,5 @@ User feedback: today's dish lasted for the next day too, but the planner had no 
 ## Consequences
 
 - No change to the schema, the API or the shared files.
-- Meal Prep planned for today with too few portions no longer shows the chip on today's cook day. Its leftover days still show what they lack.
+- Meal Prep planned in one go is not affected: the household eats its fill on the cook day first, and the chip is on the later days. The rule matters when leftovers are planned afterwards, or when portions or the household size change.
 - `eats` in `GET api/plan` is unchanged: a cook day's servings without its leftover days. Only the planner's warning reads it differently for today.
