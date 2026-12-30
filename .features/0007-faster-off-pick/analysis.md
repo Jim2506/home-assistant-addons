@@ -142,6 +142,8 @@ Not done here (no outside calls). Two checks on the real service, by hand and wi
 
 ## Open questions
 
+Answered by the user on 2026-12-30: the proposed default for all three.
+
 1. How long may the answer wait for the picture? Proposed default: at most 1.5 s, so a quick picture is there at once and a slow one comes later. The alternative is not to wait at all: a little faster, but the placeholder shows first nearly every time.
 2. May a picture be lost for good if the add-on restarts in those seconds? Proposed default: yes, as with a failed download today; „Foto“ in the product form adds one.
 3. Start implementing only after the `/bugfix` run, with BUG-078, is on `main`? Proposed default: yes.

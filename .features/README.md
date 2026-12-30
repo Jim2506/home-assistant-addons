@@ -22,7 +22,7 @@ Status: `proposed` (written by the `addon-review` or `feedback` skill: only `req
 | [0004](0004-recently-entered-all-meals/) | „Eintragen“ shows what was entered recently in any meal | done | Ernährungstagebuch | [0095](../.docs/decisions/0095-recent-from-other-meals.md) |
 | [0005](0005-reslot-entries-on-slot-times/) | Changing „Mittag ab“ / „Abend ab“ moves the existing entries | done | Ernährungstagebuch | [0096](../.docs/decisions/0096-slot-times-move-entries.md) |
 | [0006](0006-off-pick-loading-indicator/) | A visible „lädt“ state while an Open Food Facts product is added (and other slow actions) | done | both (shared UI) | [0098](../.docs/decisions/0098-busy-state-on-slow-actions.md) |
-| [0007](0007-faster-off-pick/) | A faster Open Food Facts pick | analysed | both | |
+| [0007](0007-faster-off-pick/) | A faster Open Food Facts pick | approved | both | |
 | [0008](0008-move-meal-day-tiles/) | Moving a planned meal: tap the day instead of a long dropdown | proposed | Essensplaner | |
 | [0009](0009-plan-leftovers-afterwards/) | Plan a meal's leftovers for another day afterwards | proposed | Essensplaner | |
 | [0010](0010-mark-completed-days/) | Mark completed days in color, e.g. green when the kcal goal was kept | proposed | Ernährungstagebuch | |

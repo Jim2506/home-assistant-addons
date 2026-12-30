@@ -1,6 +1,6 @@
 # 0007: A faster Open Food Facts pick
 
-- **Status:** analysed
+- **Status:** approved
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** feature/0007-faster-off-pick
@@ -35,10 +35,15 @@ Open points for the analysis:
 
 ## Decisions by the user
 
-(none yet)
+2026-12-30, approved as the analysis proposed, criteria AC-1 to AC-7 unchanged:
+
+1. The answer waits at most 1.5 s for the picture; a later one is added in the background.
+2. A picture still loading when the add-on restarts may be lost.
+3. Tests and implementation start only once the `/bugfix` run with BUG-078 is on `main`; `main` is merged into this branch first.
 
 ## Log
 
 - 2026-12-28: proposed at Gate A of feature 0006.
 - 2026-12-30: branch created from main at 4616df0, analysis started.
 - 2026-12-30: analysed (feature-analyst); recommendation: go, implemented only after the /bugfix run with BUG-078 is on main. No new bugs.
+- 2026-12-30: approved by the user with the proposed defaults; waiting for BUG-078 on main before the tests.
