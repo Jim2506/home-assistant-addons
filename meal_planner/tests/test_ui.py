@@ -1782,10 +1782,34 @@ def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch
     expect(pg.locator("#dlg .hint")).to_contain_text("1 Rezept ohne vollständige Zeiten, Nährwerte oder Saison")
     pg.click("#dlg >> text=Schließen")
     expect(pg.locator("#dlg")).to_be_hidden()
-    pg.wait_for_timeout(300)  # the dialog's history entry goes first
-    pg.reload()
-    pg.wait_for_timeout(500)
+    layers_open(pg, 0)  # the dialog's history entry goes first: it would abort the reload
+    with pg.expect_response("**/api/facts") as answer:
+        pg.reload()
+    assert answer.value.json()["missing"] == 1  # the hint is known again
     expect(dot).to_be_hidden()  # seen: comes back only when more recipes are missing
+
+
+def test_a_fill_run_that_ends_before_its_start_is_answered_still_shows_the_result(open_page, client, monkeypatch, claude_key):
+    # BUG-069: a quick run (here: forced) is over when POST api/facts answers; the result toast still shows
+    from app import importer, jobs
+    monkeypatch.setattr(importer, "estimate_facts", lambda r, page=None: {"prep_minutes": 10, "cook_minutes": 0, "seasons": []})
+    monkeypatch.setattr(importer, "estimate_ingredients", lambda items: {
+        i["name"].casefold(): {"name": i["name"], "kcal": 80, "protein": 2, "carbs": 15, "fat": 1, "unit_grams": {}} for i in items})
+    start = jobs.FactsFiller.start
+
+    def start_and_finish(self, batch=False):
+        start(self, batch)
+        self.join()
+    monkeypatch.setattr(jobs.FactsFiller, "start", start_and_finish)
+    seed_recipe(client, "Suppe")
+    pg = open_page()
+    expect(pg.locator("#more-dot")).to_be_visible()  # the hint has arrived
+    pg.click("[aria-label=Mehr]")
+    pg.click("#dlg .hint >> text=Ermitteln")
+    pg.click("#dlg .actions >> text=Jetzt")
+    expect(pg.locator("#toast")).to_contain_text("Zeiten, Nährwerte und Saison für 1 Rezept ermittelt.")
+    pg.click("[data-name='*']")
+    expect(pg.locator(".card")).to_contain_text("10 Min.")  # drawn again with the new times
 
 
 # --- Products (decision 0034) -----------------------------------------------------------
