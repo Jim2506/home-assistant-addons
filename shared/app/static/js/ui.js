@@ -87,7 +87,12 @@ let dlgLayer = null;
 export function openDialog(markup, { cls = '' } = {}) {
   const d = $('#dlg');
   d.className = cls;
+  const toastShown = d.open && d.querySelector('#toast:popover-open'); // in the sheet: it stays its time (BUG-079)
   d.innerHTML = String(markup);
+  if (toastShown) {
+    d.append(toastShown);
+    toastShown.showPopover(); // taking it out of the page closed it
+  }
   const heading = nameAfterHeading(d, 'dlg-title');
   if (d.open) return;
   d.showModal();
