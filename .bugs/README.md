@@ -64,6 +64,7 @@ None.
 | [BUG-095](BUG-095-closed-recipe-reopens-after-facts.md) | Essensplaner | A recipe closed while „Zeiten und Nährwerte ermitteln“ runs opens again by itself |
 | [BUG-096](BUG-096-enter-again-without-kcal-lost.md) | Ernährungstagebuch | „+“ on a recent product that no longer has kcal says „eingetragen“, but nothing is saved |
 | [BUG-099](BUG-099-connection-lost-while-reading-answer.md) | both (shared) | A connection lost while an answer is being read shows English browser text instead of „offline“ |
+| [BUG-100](BUG-100-page-toast-covered-by-new-sheet.md) | both (shared) | A toast on the page is covered and can't be tapped once a sheet opens |
 
 ## Not a bug?
 

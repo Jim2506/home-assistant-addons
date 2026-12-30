@@ -1,0 +1,22 @@
+# BUG-100 — A toast on the page is covered and can't be tapped once a sheet opens
+
+- **Add-on:** both (shared)
+- **Severity:** low
+- **Status:** open (confirmed in code)
+- **Found:** 2026-12-30, during `/bugfix` (the verifier of BUG-079, reproduced by calling the functions of ui.js; checked in the code by the session)
+- **Test cases:** none yet
+
+## What happens
+A toast shown while no sheet is open sits on the page. When a sheet opens, the toast is behind it and can't be tapped, while its time runs out: „Rückgängig“ is lost.
+
+## Steps to reproduce
+Ernährungstagebuch: delete an entry („Eintrag gelöscht · Rückgängig“), then open any sheet within 5 s.
+
+## Expected
+The toast stays visible and usable above the sheet for its time.
+
+## Cause
+`shared/app/static/js/ui.js`, `openDialog()`: `d.showModal()` makes everything outside the dialog inert. Only `toast()` itself chooses where the toast sits, when it is shown. [BUG-079](BUG-079-toast-lost-when-sheet-redrawn.md) covers only a toast inside a sheet that is already open.
+
+## Fix idea
+After `d.showModal()`, move a toast that is showing on the page into the dialog and call `showPopover()` again. Two things to decide: it must not cover the sheet's buttons for long, and whether it goes back to the page when the sheet closes (else the undo is lost then). `ask()` opens its dialog the same way. A JS test like the one of BUG-079. Release: patch of both add-ons.
