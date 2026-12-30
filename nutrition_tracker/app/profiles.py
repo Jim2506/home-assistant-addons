@@ -3,6 +3,8 @@ from app import config, ha_sensors, llm, products, state  # noqa: F401  (config 
 from app.db import q, run, tx
 from app.models import DEFAULT_SLOT_START
 
+SLOT_TIME = {"morning": "08:00", "noon": "12:30", "evening": "19:00"}  # for days other than today
+
 
 def profile_of(pid):
     rows = q("SELECT * FROM profiles WHERE person_id=?", pid)
@@ -31,6 +33,17 @@ def profile_answer(me):
 def slot_at(clock, profile):
     """The meal slot a time of day falls into."""
     return "evening" if clock >= profile["evening_from"] else "noon" if clock >= profile["noon_from"] else "morning"
+
+
+def default_time(slot, profile):
+    """A time inside the slot, for entries on other days than today: the usual one if it lies in the slot, else
+    half an hour after the slot's start, or the start itself if the slot is shorter (defaultTime in entry-form.js)."""
+    if slot_at(SLOT_TIME[slot], profile) == slot:
+        return SLOT_TIME[slot]
+    start = {"morning": "00:00", "noon": profile["noon_from"], "evening": profile["evening_from"]}[slot]
+    minutes = int(start[:2]) * 60 + int(start[3:]) + 30
+    later = f"{minutes // 60:02}:{minutes % 60:02}"
+    return later if minutes < 24 * 60 and slot_at(later, profile) == slot else start
 
 
 def save_profile(me, b):

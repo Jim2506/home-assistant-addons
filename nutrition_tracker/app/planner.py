@@ -10,7 +10,6 @@ from app import link, products, state
 from app.nutrition import portion_basis
 
 MEAL_SLOTS = {"Frühstück": "morning", "Mittag": "noon", "Abend": "evening"}  # the Essensplaner's meals
-SLOT_TIME = {"morning": "08:00", "noon": "12:30", "evening": "19:00"}  # for days other than today
 
 
 def planner_image(thumbnail):

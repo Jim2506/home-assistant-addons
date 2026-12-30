@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db, main, models, products, sensor_feed, state
+from app import db, main, models, products, profiles, sensor_feed, state
 
 pytestmark = pytest.mark.ui
 playwright_api = pytest.importorskip("playwright.sync_api")
@@ -258,6 +258,21 @@ def test_changing_the_time_picks_the_slot(page, local):
     page.locator("#ft").fill("19:30")
     page.locator("#ft").dispatch_event("change")
     expect(page.locator("#fs")).to_have_value("evening")
+
+
+def test_an_entry_for_yesterday_gets_a_time_inside_its_meal(page, local):
+    """BUG-077: with „Mittag ab“ 13:00 the fixed 12:30 is Frühstück, so Mittag takes 13:30."""
+    assert local.put("/api/profile", json={"noon_from": "13:00", "evening_from": "17:00"}).status_code == 200
+    seed_product(local)
+    page.reload()
+    page.get_by_role("button", name="Tag davor").click()
+    expect(page.locator(".period-pick")).to_contain_text("Gestern")
+    page.get_by_role("button", name="Mittag eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+    expect(page.locator("#ft")).to_have_value("13:30")
+    page.locator("#ft").dispatch_event("change")
+    expect(page.locator("#fs")).to_have_value("noon")
 
 
 def test_edit_mode_moves_and_deletes_several(page, local):
@@ -2028,6 +2043,25 @@ def test_js_amounts_slots_and_search(js):
     foods = [{"name": "Tomate"}, {"name": "Möhre/Karotte"}, {"name": "Ei"}]
     check_table(js, "store.js", "searchCopy", [  # a plural finds the singular, other names after "/" count (0079)
         (foods, "Tomaten", foods[:1]), (foods, "karotten", foods[1:2]), (foods, "eier", [])])
+
+
+def test_js_the_default_time_lies_inside_the_meal(js):
+    """BUG-077: the fixed time if it lies in the meal, else half an hour after its start; the server gives the same."""
+    def times(noon, evening):
+        return {"noon_from": noon, "evening_from": evening}
+    usual, late, short = times("11:00", "15:00"), times("13:00", "20:00"), times("13:00", "13:20")
+    cases = [
+        ("morning", usual, "08:00"), ("noon", usual, "12:30"), ("evening", usual, "19:00"),
+        ("morning", late, "08:00"), ("noon", late, "13:30"), ("evening", late, "20:30"),
+        ("noon", times("12:30", "19:00"), "12:30"), ("evening", times("12:30", "19:00"), "19:00"),  # its first minute
+        ("morning", times("08:00", "12:30"), "00:30"), ("noon", times("08:00", "12:30"), "08:30"),
+        ("noon", short, "13:00"), ("noon", times("13:00", "13:30"), "13:00"), ("noon", times("13:00", "13:31"), "13:30"),
+        ("morning", times("00:20", "15:00"), "00:00"),
+        ("evening", times("11:00", "23:29"), "23:59"), ("evening", times("11:00", "23:30"), "23:30"),
+        ("evening", times("11:00", "23:59"), "23:59")]
+    check_table(js, "views/entry-form.js", "defaultTime", cases)
+    assert [profiles.default_time(slot, t) for slot, t, _ in cases] == [want for *_, want in cases]
+    assert [profiles.slot_at(want, t) for _, t, want in cases] == [slot for slot, *_ in cases]
 
 
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
