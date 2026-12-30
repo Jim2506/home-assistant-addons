@@ -1,6 +1,6 @@
 # 0009: Plan a meal's leftovers for another day afterwards
 
-- **Status:** analysed
+- **Status:** approved
 - **Kind:** feature
 - **Requested:** 2026-12-30
 - **Branch:** feature/0009-plan-leftovers-afterwards
@@ -35,10 +35,15 @@ German original: „hatten jetzt die Situation, dass das heutige essen, doch noc
 
 ## Decisions by the user
 
-(none yet)
+2026-12-30, all as the analysis proposed, criteria AC-1 to AC-9 unchanged:
+
+1. A cook day that is today doesn't warn about missing portions because of leftovers planned from it; later cook days keep the warning.
+2. Leftovers are planned only from the ⋮ of the meal; „+“ on a day stays as it is.
+3. Entries without recipe don't get „Reste einplanen“.
 
 ## Log
 
 - 2026-12-30: proposed from user feedback.
 - 2026-12-30: branch created from main at 4616df0, analysis started.
 - 2026-12-30: analysed (feature-analyst); recommendation: go, „Reste einplanen“ in the ⋮ dialog. Bugs filed along the way: BUG-086 to BUG-089.
+- 2026-12-30: approved by the user with the proposed defaults.

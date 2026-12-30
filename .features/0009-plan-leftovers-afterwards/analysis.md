@@ -115,6 +115,8 @@ Left out on purpose: leftovers of entries without recipe (0035 gives them no por
 
 ## Open questions
 
+Answered by the user on 2026-12-30: the proposed default for all three (see `request.md`).
+
 1. May today's cook day stop warning about missing portions once more leftovers are planned than were left over? Proposed default: yes; later cook days keep the warning.
 2. Should „+“ on a day offer recent meals' leftovers too? Proposed default: no, only the ⋮ of the meal; add it later if it is missed.
 3. Should entries without recipe („Pizza bestellen“) get it as well? Proposed default: no.
