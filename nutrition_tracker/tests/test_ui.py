@@ -1507,6 +1507,57 @@ def test_a_week_that_fails_to_load_isnt_called_not_on_the_phone(page, local):
     expect(page.locator('.wday[aria-label$="nicht auf dem Handy gespeichert"]')).to_have_count(0)
 
 
+def test_a_profile_that_fails_with_a_server_error_isnt_called_offline(page, local):
+    """BUG-067: when the profile answers with a server error before the person is confirmed, a day the phone
+    never loaded says it couldn't be loaded, with the add-on's message, not "nicht auf dem Handy gespeichert"."""
+    page.wait_for_load_state("networkidle")  # the copy on the phone is loaded
+    page.route("**/api/profile", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    page.reload()
+    page.get_by_role("button", name="Übersicht").click()
+    pick_day(page, (date.today() - timedelta(days=40)).isoformat())
+    expect(page.locator("#app")).to_contain_text("Dieser Tag konnte nicht geladen werden: Kaputt")
+    expect(page.locator("#app")).not_to_contain_text("auf dem Handy gespeichert")
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator("#app")).to_contain_text("Dieser Tag konnte nicht geladen werden: Kaputt")
+    expect(page.locator('.wday[aria-label$="nicht auf dem Handy gespeichert"]')).to_have_count(0)
+
+
+def test_a_server_error_after_an_offline_spell_ends_offline(page, local):
+    """BUG-067: a server error proves Home Assistant is reachable again: the status line and the week texts
+    leave the offline wording at once, not only after a request that succeeds."""
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/**", lambda route: route.abort())  # out of reach without an "online" event that would sync
+    pick_day(page, (date.today() - timedelta(days=40)).isoformat())
+    expect(page.locator(".status")).to_contain_text("Offline")
+    expect(page.locator("#app p.off")).to_contain_text("nicht auf dem Handy gespeichert")
+    page.unroute("**/api/**")
+    page.route("**/api/**", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    pick_day(page, (date.today() - timedelta(days=50)).isoformat())
+    expect(page.locator("#app")).to_contain_text("Dieser Tag konnte nicht geladen werden: Kaputt")
+    expect(page.locator(".status")).to_have_count(0)
+    expect(page.locator('.wday[aria-label$=": konnte nicht geladen werden"]').first).to_be_visible()
+    expect(page.locator('.wday[aria-label$="nicht auf dem Handy gespeichert"]')).to_have_count(0)
+
+
+def test_an_answer_that_cannot_be_read_does_not_end_offline(page, local):
+    """BUG-067: an answer without a readable body (a cut connection, a captive portal's page) doesn't prove Home
+    Assistant is reachable: the status line stays, and an unloaded day still speaks of the phone."""
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/**", lambda route: route.abort())
+    pick_day(page, (date.today() - timedelta(days=40)).isoformat())
+    expect(page.locator(".status")).to_contain_text("Offline")
+    page.unroute("**/api/**")
+    page.route("**/api/**", lambda route: route.fulfill(status=200, content_type="text/html", body="<html>Anmelden</html>"))
+    with page.expect_response("**/api/entries?*"):
+        pick_day(page, (date.today() - timedelta(days=50)).isoformat())
+    page.wait_for_timeout(300)  # a redraw after the answer would take the line away
+    expect(page.locator(".status")).to_contain_text("Offline")
+    page.reload()  # the person isn't confirmed now: the profile's answer can't be read either
+    pick_day(page, (date.today() - timedelta(days=50)).isoformat())
+    expect(page.locator("#app p.off")).to_contain_text("Dieser Tag ist nicht auf dem Handy gespeichert")
+    expect(page.locator("#app")).not_to_contain_text("Dieser Tag konnte nicht geladen werden")
+
+
 def test_a_failed_load_at_start_still_sends_the_waiting_changes(page, local):
     """BUG-056: a server error in the start's loading doesn't skip the sync that sends waiting changes."""
     seed_product(local)
