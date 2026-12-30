@@ -9,6 +9,7 @@ from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
 from app import bls, claude, config, db, llm, main, persons, products
+from app.routes import products as product_routes
 from conftest import REAL_CALL_TOOL
 
 DAY = "2026-12-21"
@@ -200,6 +201,25 @@ def test_two_saves_of_one_open_food_facts_product_at_once_get_the_same_product(c
     assert [r.status_code for r in answers] == [200, 200], [r.text for r in answers]
     assert answers[0].json()["id"] == answers[1].json()["id"]
     assert len(client.get("/api/products", params={"q": "Vollmilch"}).json()) == 1
+
+
+def test_two_picks_of_one_bls_food_at_once_get_the_same_product(client, ben, monkeypatch):
+    """BUG-084: both requests hold the food's draft before either saves it; the later one gets the product the
+    other one saved, not a second one."""
+    both_there, product_in = threading.Barrier(2, timeout=10), product_routes.ProductIn
+
+    def product(**draft):
+        both_there.wait()
+        return product_in(**draft)
+    food = client.get("/api/products/bls", params={"text": "Gulasch"}).json()[0]
+    monkeypatch.setattr(product_routes, "ProductIn", product)
+    with ThreadPoolExecutor(2) as pool:
+        picks = [pool.submit(c.post, "/api/products/bls", json={"code": food["bls_code"]}) for c in (client, ben)]
+        answers = [p.result() for p in picks]
+    assert [r.status_code for r in answers] == [200, 200], [r.text for r in answers]
+    assert answers[0].json()["id"] == answers[1].json()["id"]
+    assert [(r["name"], r["bls_code"]) for r in db.q("SELECT name, bls_code FROM products WHERE name=?", food["name"])] == [
+        (food["name"], food["bls_code"])]
 
 
 def test_unusable_open_food_facts_data_is_refused_not_a_failure(client, monkeypatch):
