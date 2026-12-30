@@ -74,6 +74,7 @@ None.
 | [BUG-107](BUG-107-slow-product-save-reports-tracker-unreachable.md) | Essensplaner | A product save can report the Ernährungstagebuch as unreachable although it saves the product |
 | [BUG-112](BUG-112-publisher-wake-test-flaky.md) | both (shared test) | The test of the sensor publisher waking on a change fails under load |
 | [BUG-113](BUG-113-swipe-touch-action-test-flaky.md) | Ernährungstagebuch (tests) | The UI test of short and vertical drags sometimes reads an empty `touchAction` |
+| [BUG-114](BUG-114-undo-of-a-move-test-flaky.md) | Ernährungstagebuch (tests) | The UI test of undoing a moved weight sometimes reads the server before the undo has arrived |
 
 ## Not a bug?
 
