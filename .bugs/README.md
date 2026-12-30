@@ -67,6 +67,7 @@ None.
 | [BUG-100](BUG-100-page-toast-covered-by-new-sheet.md) | both (shared) | A toast on the page is covered and can't be tapped once a sheet opens |
 | [BUG-101](BUG-101-toast-lost-when-question-replaced.md) | both (shared) | A question that replaces an open question drops the toast in it |
 | [BUG-102](BUG-102-enter-again-recipe-in-grams-without-weight.md) | Ernährungstagebuch | „+“ on an own recipe last entered in grams is refused once the recipe has no weight any more |
+| [BUG-104](BUG-104-cook-day-undo-ui-test-flaky.md) | Essensplaner | The UI test of undoing the removal of a cook day failed once under load |
 
 ## Not a bug?
 
