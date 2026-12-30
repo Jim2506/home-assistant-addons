@@ -81,6 +81,7 @@ None.
 | [BUG-118](BUG-118-eaten-hidden-after-tracker-was-away.md) | Essensplaner | „Gegessen“ in the cooking mode stays hidden until a reload if the Ernährungstagebuch wasn't running at the first check |
 | [BUG-119](BUG-119-batch-failing-at-once-says-nothing.md) | Essensplaner | A batch run that fails at once says nothing |
 | [BUG-120](BUG-120-body-value-save-database-locked.md) | Ernährungstagebuch | Saving a body value can fail with a 500 (`database is locked`) when something else writes at the same moment |
+| [BUG-121](BUG-121-older-refusal-covered-by-new-success.md) | Ernährungstagebuch | The refusal of an older waiting change is covered by the success toast of a new one |
 
 ## Not a bug?
 
