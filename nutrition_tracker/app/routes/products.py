@@ -111,12 +111,15 @@ def save_bls_product(b: BlsPickIn, me: Person):
     one, else saved (source "generic", like the general foods, with its BLS code)."""
     if not (draft := bls.food(b.code)):
         raise HTTPException(404, "Lebensmittel nicht gefunden")
-    if same := q("SELECT id FROM products WHERE bls_code=? OR (ean IS NULL AND name=?) ORDER BY bls_code IS NULL",
-                 b.code, draft["name"]):
-        return get_product(same[0]["id"], me)
     draft.pop("bls_code")
-    pid = insert_product(ProductIn(**draft))
-    q("UPDATE products SET bls_code=? WHERE id=?", b.code, pid)
+    product = ProductIn(**draft)
+    with tx(immediate=True) as c:  # checked and inserted in one: someone may pick the same food right now (BUG-084)
+        if same := run(c, "SELECT id FROM products WHERE bls_code=? OR (ean IS NULL AND name=?) ORDER BY bls_code IS NULL",
+                       b.code, product.name):
+            pid = same[0]["id"]
+        else:
+            pid = write_product(c, product, None)
+            run(c, "UPDATE products SET bls_code=? WHERE id=?", b.code, pid)
     return get_product(pid, me)
 
 
