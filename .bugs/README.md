@@ -56,6 +56,7 @@ None.
 | [BUG-078](BUG-078-slow-off-pick-reported-as-no-connection.md) | both | A slow Open Food Facts pick or product save is reported as „Keine Verbindung zu Home Assistant“ |
 | [BUG-081](BUG-081-tracker-check-ui-test-flaky.md) | Essensplaner | The UI test of asking the tracker again after a failed check fails often under load |
 | [BUG-082](BUG-082-import-ui-tests-time-out-on-slow-sdk-import.md) | Essensplaner | UI tests of failed imports time out where importing the Anthropic SDK is slow |
+| [BUG-083](BUG-083-enter-again-deleted-portion-refused.md) | Ernährungstagebuch | „+“ on a recent item whose portion was deleted is refused and shows an entry with 0 kcal |
 
 ## Not a bug?
 
