@@ -26,5 +26,8 @@ await answer; // sent, or by another tab (then this page never hears the answer)
 ```
 `undoWhenSent` returns false when the change is no longer in the queue, and `answer` (store.js `answers`) only resolves for changes sent from this page.
 
+## Decision by the user (2026-12-30)
+Say that it can't be undone: a toast such as „Rückgängig ist hier nicht mehr möglich.“ when another tab sent the change. No storage shared between the tabs for this, no real undo.
+
 ## Fix idea
 When `sent === undefined` and `undoWhenSent` returns false: load the day's value (or the change's answer) and undo from it, or show a toast such as „Rückgängig ist hier nicht mehr möglich.“ Never await forever. Release: Ernährungstagebuch patch.
