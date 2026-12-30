@@ -448,3 +448,20 @@
 - 6: The sensor lists the leftover meals as leftovers (no thaw hints).
 - 7: The sheet says „Ohne Haushaltsgröße (Sammlungen → ⋮ → Haushalt) plant jeder Tag ein ganzes Rezept.“; a fill plans a whole recipe on every free day, no Reste-Tag.
 **Automated:** partial: `meal_planner/tests/test_ideas.py::test_the_surplus_of_three_days_becomes_a_leftover_day` and the other feature-0002 tests there, `meal_planner/tests/test_ui.py::test_fill_the_week_with_a_leftover_day_and_undo`, `meal_planner/tests/test_ui.py::test_fill_the_week_without_a_household_says_so` (steps 5, 6 and the phone layout: manual only)
+
+### MP-PLAN-032 — „Reste einplanen“ from a planned meal (feature 0009)
+**Priority:** P2   **Type:** Functional
+**Preconditions:** Household 3. Today „Abend“: a recipe planned with 3 portions. Tomorrow free. Phone with the Companion app, 390 px. For step 4 the HA sensors are on; for step 5 the Ernährungstagebuch is installed and linked.
+**Steps:**
+1. Planer → ⋮ on today's meal: look at the whole dialog, scroll to its end.
+2. Tap **Reste einplanen**, look at the sheet, then use the back gesture once.
+3. Open it again and tap **Einplanen**.
+4. Check the sensors „Heute“ / „Morgen“ in HA.
+5. On the next day answer **Gegessen?** on the leftover card.
+**Expected:**
+- 1: **Reste einplanen** stands above **Anderes Rezept** in the same style; **Entfernen**, **Abbrechen** and **Speichern** are reachable; nothing is cut off sideways.
+- 2: All 14 day tiles, both fields and the buttons fit the width; tomorrow is chosen. One back gesture closes the sheet, the planner stays open.
+- 3: Toast „Reste von „<Titel>“ eingeplant für <Wochentag, Tag. Monat>“ with **Rückgängig**, readable in full. Tomorrow's card says „Reste vom <heute>“, without cart chip. No „Portionen fehlen“ on either day.
+- 4: „Morgen“ lists the meal as leftovers, without thaw hints.
+- 5: The leftover portion is booked in the tracker like any meal-prep leftover.
+**Automated:** partial: `meal_planner/tests/test_ui.py::test_leftovers_are_planned_for_the_chosen_day`, `meal_planner/tests/test_ui.py::test_a_dish_that_lasted_is_not_short_today` and the other feature-0009 tests there, `meal_planner/tests/test_api.py::test_leftovers_planned_afterwards_link_to_the_cook_day_and_buy_nothing` (steps 4, 5 and the phone layout: manual only)
