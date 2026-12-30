@@ -113,6 +113,8 @@ def seed(api, photo=None):
         enter(api, products["Vollkornbrot"], day, "12:30", 3, "portion", "Scheibe")
         enter(api, products["Basmatireis"], day, "19:00", 80 + 30 * (days_ago % 3))
         enter(api, products["Lachsfilet"], day, "19:00", 125)
+        if days_ago % 3:  # these days keep the goal (green, decision 0101)
+            enter(api, products["Haferflocken"], day, "16:00", 120)
     for name, time_, amount, unit, portion in TODAYS_ENTRIES:
         enter(api, products[name], TODAY, time_, amount, unit, portion)
     for days_ago, kg in WEIGHTS:

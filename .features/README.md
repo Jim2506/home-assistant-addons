@@ -25,4 +25,4 @@ Status: `proposed` (written by the `addon-review` or `feedback` skill: only `req
 | [0007](0007-faster-off-pick/) | A faster Open Food Facts pick | proposed | both | |
 | [0008](0008-move-meal-day-tiles/) | Moving a planned meal: tap the day instead of a long dropdown | done | Essensplaner | [0102](../.docs/decisions/0102-move-a-meal-by-tiles.md) |
 | [0009](0009-plan-leftovers-afterwards/) | Plan a meal's leftovers for another day afterwards | done | Essensplaner | [0100](../.docs/decisions/0100-plan-leftovers-afterwards.md) |
-| [0010](0010-mark-completed-days/) | Mark completed days in color, e.g. green when the kcal goal was kept | proposed | Ernährungstagebuch | |
+| [0010](0010-mark-completed-days/) | Mark completed days in color, e.g. green when the kcal goal was kept | done | Ernährungstagebuch | [0101](../.docs/decisions/0101-mark-kept-days.md) |
