@@ -121,15 +121,20 @@ h4 .chip { margin: 0 0 0 8px; vertical-align: middle; min-height: 28px; }
 /* Plan dialog: days as toggle chips, meal prep option */
 .daypick { border: 0; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .daypick legend { font-size: 13px; color: var(--secondary-text-color); padding: 0; margin-bottom: 6px; }
-dialog .daypick label {
+dialog .daypick > label {
   position: relative; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 6px 0; min-height: var(--tap);
   border: 1px solid var(--divider-color); border-radius: 8px; font-size: 12px; cursor: pointer;
 }
-.daypick label b { font-size: 15px; font-weight: 500; color: var(--primary-text-color); }
+.daypick > label b { font-size: 15px; font-weight: 500; color: var(--primary-text-color); }
 .daypick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
-.daypick label:has(input:checked) { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color); }
-.daypick label:has(input:checked) b { color: var(--text-primary-color); }
+.daypick > label:has(input:checked) { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color); }
+.daypick > label:has(input:checked) b { color: var(--text-primary-color); }
 .daypick label:has(input:focus-visible) { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+/* The question with the chosen day beside it, which opens the calendar */
+.daypick legend:has(.day-date) { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 0; }
+dialog .day-date { position: relative; display: flex; align-items: center; gap: 6px; min-height: var(--tap); margin: 0 -8px 0 0; padding: 0 8px; border-radius: 8px; color: var(--primary-color); font-weight: 500; }
+.daypick .day-date:has(input:focus-visible) { outline-offset: -2px; }
+.day-date .i { width: 18px; height: 18px; }
 
 /* Cooking mode: full screen, one step in large type */
 #dlg.cooking[open] {
