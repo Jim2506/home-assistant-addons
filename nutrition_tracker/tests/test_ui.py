@@ -1841,6 +1841,153 @@ def test_a_parked_barcode_with_unusable_data_is_marked_not_found_and_the_next_is
     expect(page.locator(".row.parked")).to_contain_text("Nicht gefunden: antippen zum Anlegen")
 
 
+class HeldLookups:
+    """Keeps the lookups of parked barcodes (POST api/products/off) waiting until the test lets them go."""
+    def __init__(self, context):
+        self.held, self.eans = [], []
+        context.route("**/api/products/off", self._hold)
+
+    def _hold(self, route):
+        self.eans.append(route.request.post_data_json["ean"])
+        self.held.append(route)
+
+    def wait(self, page, count=1):
+        deadline = time.monotonic() + 10
+        while len(self.held) < count:
+            assert time.monotonic() < deadline, f"{len(self.held)} of {count} lookups"
+            page.wait_for_timeout(20)
+
+    def go(self):
+        self.held.pop(0).continue_()
+
+
+def stub_milk(monkeypatch):
+    draft = {"name": "Vollmilch", "brand": None, "quantity": None, "package_grams": None,
+             "piece_grams": None, "portions": [], "image_url": None, "thumb_url": None, "source": "openfoodfacts",
+             **products.nutrients_of({"kcal": 64, "protein": 3.4, "carbs": 4.8, "fat": 3.5})}
+    monkeypatch.setattr(products, "lookup_off", lambda ean: {**draft, "ean": ean})
+
+
+def back_online(*pages):
+    for pg in pages:
+        pg.evaluate("window.dispatchEvent(new Event('online'))")
+
+
+def test_syncs_at_once_look_up_a_parked_barcode_once(page, local, monkeypatch):
+    """BUG-075: syncs started while a parked barcode is being looked up don't look it up again."""
+    stub_milk(monkeypatch)
+    lookups = HeldLookups(page.context)
+    park_barcode(page)
+    page.context.set_offline(False)
+    back_online(page)
+    lookups.wait(page)
+    back_online(page, page)  # nothing to send and online: these get to the parked barcodes at once
+    page.wait_for_timeout(500)
+    assert lookups.eans == ["40084060"]
+    lookups.go()
+    expect(page.locator(".row.parked")).to_have_count(0)
+    expect(page.locator(ENTRY)).to_contain_text("Vollmilch")
+    assert lookups.eans == ["40084060"]
+
+
+@pytest.fixture
+def two_tabs(browser, base_url):
+    context = browser.new_context(viewport=PHONE, locale="de-DE")
+    tabs = [context.new_page(), context.new_page()]
+    errors = []
+    for pg in tabs:
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.goto(base_url)
+        pg.wait_for_load_state("networkidle")
+    yield tabs
+    context.close()
+    assert errors == [], f"JavaScript errors: {errors}"
+
+
+def test_two_tabs_look_up_a_parked_barcode_once(two_tabs, local, monkeypatch):
+    """BUG-075: while one tab looks up the parked barcodes the other doesn't, still sends its changes, and
+    shows the entries afterwards."""
+    stub_milk(monkeypatch)
+    one, two = two_tabs
+    lookups = HeldLookups(one.context)
+    park_barcode(one)
+    one.evaluate("""() => {
+      const key = 'nutrition_tracker.local.parked';
+      const [x] = JSON.parse(localStorage[key]);
+      localStorage[key] = JSON.stringify([x, { ...x, id: crypto.randomUUID(), ean: '4006040000013' }]);
+    }""")
+    one.context.set_offline(False)
+    back_online(one, two)
+    lookups.wait(one)
+    back_online(one, two)
+    one.wait_for_timeout(500)
+    assert lookups.eans == ["40084060"]
+    for n, pg in enumerate((one, two)):  # a slow lookup holds back the changes of neither tab
+        with pg.expect_response(lambda r: "/api/measurements/" in r.url, timeout=5000) as sent:
+            pg.evaluate("""async ([day, value]) => {
+              (await import('./js/store.js')).change({ path: 'measurements/weight/' + day, method: 'PUT', body: { value } });
+            }""", [(date.today() - timedelta(days=n)).isoformat(), 80 + n])
+        assert sent.value.ok
+    lookups.go()
+    lookups.wait(one)
+    lookups.go()
+    for pg in (one, two):
+        expect(pg.locator(".row.parked")).to_have_count(0)
+        expect(pg.locator(ENTRY)).to_have_count(2)
+        expect(pg.locator(".row.entry .pending")).to_have_count(0)
+    assert lookups.eans == ["40084060", "4006040000013"]
+    assert [e["grams"] for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == [250, 250]
+
+
+def test_two_tabs_count_a_failed_lookup_once(two_tabs, local):
+    """BUG-075: the tab that waited doesn't try again what just failed in the other one."""
+    one, two = two_tabs
+    lookups = HeldLookups(one.context)
+    park_barcode(one)
+    one.context.set_offline(False)
+    back_online(one, two)
+    lookups.wait(one)
+    back_online(one, two)
+    one.wait_for_timeout(500)
+    for route in lookups.held:
+        route.fulfill(status=500, body="Internal Server Error")
+    one.wait_for_timeout(500)
+    assert lookups.eans == ["40084060"]
+    assert [x["tries"] for x in one.evaluate("JSON.parse(localStorage['nutrition_tracker.local.parked'])")] == [1]
+
+
+def test_two_tabs_without_web_locks_enter_a_parked_barcode_once(browser, base_url, local, monkeypatch):
+    """BUG-075: over plain HTTP there are no Web Locks, so both tabs may look a barcode up, but the one
+    answered second finds it entered already and doesn't queue it again."""
+    stub_milk(monkeypatch)
+    context = browser.new_context(viewport=PHONE, locale="de-DE")
+    context.add_init_script("Object.defineProperty(navigator, 'locks', { value: undefined })")
+    one, two = context.new_page(), context.new_page()
+    for pg in (one, two):
+        pg.goto(base_url)
+        pg.wait_for_load_state("networkidle")
+    lookups = HeldLookups(context)
+    puts = []
+    context.on("request", lambda r: puts.append(r.url) if r.method == "PUT" and "/api/entries/" in r.url else None)
+    park_barcode(one)
+    context.set_offline(False)
+    back_online(one, two)
+    lookups.wait(one, 2)
+    lookups.go()
+    deadline = time.monotonic() + 10
+    while one.evaluate("JSON.parse(localStorage['nutrition_tracker.local.parked']).length"):
+        assert time.monotonic() < deadline
+        one.wait_for_timeout(20)
+    with context.expect_event("response", predicate=lambda r: r.url.endswith("/api/products/off")):
+        lookups.go()
+    for pg in (one, two):
+        expect(pg.locator(".row.parked")).to_have_count(0)
+        expect(pg.locator(ENTRY)).to_have_count(1)
+    one.wait_for_timeout(300)
+    assert len(puts) == 1
+    context.close()
+
+
 # --- Phase 6: sensors in Home Assistant (decision 0043) ---------------------------------------------
 
 def test_sensors_switched_on_and_off_in_the_profile(browser, base_url, monkeypatch):

@@ -511,12 +511,30 @@ export const park = (item) => { put('parked', [...parked(), { ...item, ...(confi
 export const unpark = (id) => { put('parked', parked().filter((x) => x.id !== id)); updated(); };
 
 // Enters parked barcodes: the product from Open Food Facts (saved for everyone), then the entry.
-// One lookup at a time: two syncs at once would look up a barcode twice and could enter it twice.
+// One lookup at a time: two syncs at once would look up a barcode twice and could enter it twice. Two tabs
+// share the list (BUG-075): with Web Locks one tab looks up, the other waits for it and shows the result;
+// what is left then waits for the next sync. The lock is not flush()'s, so a slow lookup holds back no change.
 let resolving = null;
-const resolveParked = () => (resolving ||= lookUpParked().finally(() => { resolving = null; }));
+const resolveParked = () => (resolving ||= resolveInOneTab().finally(() => { resolving = null; }));
+async function resolveInOneTab() {
+  if (!navigator.locks) return lookUpParked();
+  const name = ROOT + 'parked';
+  const mine = await navigator.locks.request(name, { ifAvailable: true }, async (lock) => {
+    if (lock) await lookUpParked();
+    return !!lock;
+  });
+  if (mine) return;
+  await navigator.locks.request(name, () => {});
+  await flush(); // the other tab's new entries are sent, so they aren't drawn as waiting
+  updated();
+}
 async function lookUpParked() {
   if (!confirmed) return;
-  for (const x of parked().filter((p) => !p.unknown && ownedHere(p))) {
+  const open = () => parked().filter((p) => !p.unknown && ownedHere(p));
+  for (const { id } of open()) {
+    const still = () => open().find((p) => p.id === id); // not entered by another tab or discarded meanwhile
+    const x = still();
+    if (!x) continue;
     let product;
     try {
       product = await api('products/off', 'POST', { ean: x.ean }, { timeout: 20000 });
@@ -534,7 +552,8 @@ async function lookUpParked() {
       if (unknown) continue;
       return;
     }
-    enterParked(x, product);
+    if (still()) enterParked(x, product);
+    else updated();
   }
 }
 export function enterParked(x, product) {
