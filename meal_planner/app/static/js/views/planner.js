@@ -7,7 +7,7 @@ import { defaultServings, household, householdNow, portions } from '../household
 import { icon } from '../icons.js';
 import { checkDialog, fold } from './check.js';
 import { cookedText, ratingStars } from './collections.js';
-import { MEALS, mealSelect, planForm } from '../plan-form.js';
+import { MEALS, leftoverForm, mealSelect, planForm } from '../plan-form.js';
 
 const dayName = (d) => d.toLocaleDateString('de-DE', { weekday: 'long' });
 const dayDate = (d) => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
@@ -55,8 +55,9 @@ const freeMeal = (p) => html`
   </div>`;
 
 // Portions a meal is short of the household (decision 0078), per entry id: the meals of a day are grouped by
-// slot (no slot is a group too); an entry without recipe covers its group; past days don't count. The chip
-// goes on the group's last recipe entry.
+// slot (no slot is a group too); an entry without recipe covers its group; past days don't count. A cook day
+// that is today counts with all it cooks: leftovers planned from it mean the dish lasted (decision 0100). The
+// chip goes on the group's last recipe entry.
 export function missingPortions(meals, persons, today) {
   const out = {};
   if (!persons) return out;
@@ -68,7 +69,8 @@ export function missingPortions(meals, persons, today) {
   }
   for (const group of groups.values()) {
     if (group.some((p) => p.recipe_id == null)) continue;
-    const eats = group.reduce((s, p) => s + Math.max(0, p.eats ?? p.servings), 0);
+    const has = (p) => (p.day === today && !p.leftover_of ? p.servings : Math.max(0, p.eats ?? p.servings));
+    const eats = group.reduce((s, p) => s + has(p), 0);
     if (eats < persons) out[group[group.length - 1].id] = persons - eats;
   }
   return out;
@@ -231,6 +233,7 @@ async function mealMenu(id) {
     </div>
     <label>Mahlzeit${mealSelect('mm', p.meal || '')}</label>
     ${recipe ? freezerPicker(p, recipe) : ''}
+    ${p.recipe_id != null ? html`<button class="btn secondary block" data-act="planLeftovers" data-id="${p.id}">${icon('leftovers')}Reste einplanen</button>` : ''}
     ${recipe ? html`<button class="btn secondary block" data-act="swapMeal" data-id="${p.id}">${icon('shuffle')}Anderes Rezept</button>` : ''}
     <p id="mme" class="err" role="status"></p>
     <div class="actions">
@@ -239,6 +242,8 @@ async function mealMenu(id) {
       <button class="btn" data-act="saveMeal" data-id="${p.id}">Speichern</button>
     </div>`);
 }
+
+on('planLeftovers', (el) => leftoverForm(byId(el.dataset.id)));
 
 // "Anderes Rezept" (decision 0064): the next suggestion for this week, not one offered before for this
 // entry; leftover days and the shopping list follow on the server. The menu stays open for another tap.

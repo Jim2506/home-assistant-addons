@@ -1,13 +1,13 @@
 # 0009: Plan a meal's leftovers for another day afterwards
 
-- **Status:** tests-written
+- **Status:** implementing
 - **Kind:** feature
 - **Requested:** 2026-12-30
 - **Branch:** feature/0009-plan-leftovers-afterwards
 - **Worktree:** ../home-assistant-addon-meal-0009
 - **Base commit:** 4616df0
 - **QA commit:** c76241a
-- **Decision record:** (not yet)
+- **Decision record:** [0100](../../.docs/decisions/0100-plan-leftovers-afterwards.md)
 
 ## Request
 
@@ -48,3 +48,4 @@ German original: „hatten jetzt die Situation, dass das heutige essen, doch noc
 - 2026-12-30: analysed (feature-analyst); recommendation: go, „Reste einplanen“ in the ⋮ dialog. Bugs filed along the way: BUG-086 to BUG-089.
 - 2026-12-30: approved by the user with the proposed defaults.
 - 2026-12-30: tests written (feature-qa), commit c76241a; only the new tests fail.
+- 2026-12-30: test plan approved by the user, implementation started.

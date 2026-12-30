@@ -1,8 +1,8 @@
 // The plan form: one or several days, optionally as meal prep (decisions 0028, 0078); from the recipe
-// sheet and the planner.
+// sheet and the planner. A planned meal's leftovers for one more day have a shorter one (decision 0100).
 import { api } from './api.js';
-import { $, choose, closeDialog, on, once, openDialog, render, segmented, state } from './core.js';
-import { SLOTS, addDays, html, iso, monday } from './format.js';
+import { $, choose, closeDialog, on, once, openDialog, render, segmented, state, toast } from './core.js';
+import { SLOTS, addDays, dayShort, html, iso, monday } from './format.js';
 import { icon } from './icons.js';
 import { defaultServings, householdNow, portions, shares } from './household.js';
 
@@ -14,14 +14,23 @@ export const mealSelect = (id, selected = '') => html`
 const longDay = (d) => d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 const weekday = (d) => d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
 
+// Two weeks as tiles, seven in a row, from start on; selected: the ISO day chosen first. One day can be chosen
+// (radio inputs), or several with multiple; change: the data-change action.
+export function dayTiles({ id, legend, start, selected, multiple = false, change = '' }) {
+  const today = iso(new Date());
+  return html`
+    <fieldset class="daypick" id="${id}"><legend>${legend}</legend>${Array.from({ length: PLAN_DAYS }, (_, i) => addDays(start, i)).map((d) => html`
+      <label title="${longDay(d)}"><input type="${multiple ? 'checkbox' : 'radio'}" name="${id}" value="${iso(d)}" aria-label="${longDay(d)}"
+        ${change ? html`data-change="${change}"` : ''} ${iso(d) === selected ? html`checked` : ''}><span>${iso(d) === today ? 'Heute' : weekday(d)}</span><b>${d.getDate()}.</b></label>`)}
+    </fieldset>`;
+}
+
 // recipes: a recipe select (planner); else recipeId. start: first day offered; day: preselected.
 // after: 'planner' re-renders the planner, else a confirmation offers to open it. back: markup
 // of the cancel button. From the planner, "Ohne Rezept" plans an own text instead (decision 0035);
 // free: start with it (no recipes yet). meal: preselected slot. fixed: servings stay when another recipe
 // is chosen ("Etwas dazu einplanen" for the portions missing, decision 0078).
 export function planForm({ recipeId, servings, recipes, start = new Date(), day = iso(start), back, after = '', free = false, meal = '', fixed = false }) {
-  const days = Array.from({ length: PLAN_DAYS }, (_, i) => addDays(start, i));
-  const today = iso(new Date());
   openDialog(html`
     <h3>Einplanen</h3>
     ${recipes ? html`${segmented([{ value: 'recipe', label: 'Rezept', icon: 'food', disabled: !recipes.length }, { value: 'free', label: 'Ohne Rezept', icon: 'note' }],
@@ -35,10 +44,7 @@ export function planForm({ recipeId, servings, recipes, start = new Date(), day 
       <label>Mahlzeit${mealSelect('pml', meal)}</label>
     </div>
     <p id="ph" class="mut small-print for-recipe" aria-live="polite" ${free ? html`hidden` : ''}></p>
-    <fieldset class="daypick" id="pd"><legend>An welchen Tagen?</legend>${days.map((d) => html`
-      <label title="${longDay(d)}"><input type="checkbox" value="${iso(d)}" aria-label="${longDay(d)}" data-change="planDaysChanged"
-        ${iso(d) === day ? html`checked` : ''}><span>${iso(d) === today ? 'Heute' : weekday(d)}</span><b>${d.getDate()}.</b></label>`)}
-    </fieldset>
+    ${dayTiles({ id: 'pd', legend: 'An welchen Tagen?', start, selected: day, multiple: true, change: 'planDaysChanged' })}
     <label class="row toggle" id="pm-row" hidden><input type="checkbox" id="pm" data-change="planHint">
       <span>Meal Prep<small>Einmal am ersten Tag kochen, an den anderen Tagen gibt es, was übrig bleibt. Eingekauft wird nur für den Kochtag.</small></span></label>
     <p id="pe" class="err" role="status"></p>
@@ -123,6 +129,45 @@ on('savePlan', async (el) => {
       <button class="btn secondary" data-act="closeDialog">OK</button>
       <button class="btn" data-act="openPlannerAt" data-day="${days[0]}">Zum Planer</button>
     </div>`);
+});
+
+// "Reste einplanen" (decision 0100): the dish of a planned entry p lasts for one more day. The new entry belongs to
+// the cook day, also when p eats leftovers itself; the cook day's servings and the shopping list stay as they are.
+// Chosen first: the day after p, or today if that is later and among the tiles; what the household eats, else
+// what p's own day does.
+export function leftoverForm(p) {
+  const start = new Date(p.day + 'T12:00');
+  const [next, today, last] = [iso(addDays(start, 1)), iso(new Date()), iso(addDays(start, PLAN_DAYS - 1))];
+  openDialog(html`
+    <h3>Reste einplanen</h3>
+    <p class="mut">${p.title}, Kochtag ${dayShort(p.leftover_day ?? p.day)}<br>Reste kommen nicht auf die Einkaufsliste.</p>
+    <div class="two">
+      <label>Portionen<input id="ps" inputmode="numeric" value="${householdNow() || Math.max(1, p.eats ?? p.servings)}" data-input="planHint"></label>
+      <label>Mahlzeit${mealSelect('pml', p.meal || '')}</label>
+    </div>
+    <p id="ph" class="mut small-print" aria-live="polite"></p>
+    ${dayTiles({ id: 'pd', legend: 'An welchem Tag?', start, selected: today > next && today <= last ? today : next })}
+    <div class="actions">
+      <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
+      <button class="btn" data-act="saveLeftovers" data-id="${p.recipe_id}" data-of="${p.leftover_of ?? p.id}" data-title="${p.title}">${icon('plan')}Einplanen</button>
+    </div>`);
+  planHint();
+}
+on('saveLeftovers', async (el) => {
+  const day = $('#pd input:checked').value;
+  const planned = await once(el, () => api('plan', 'POST', {
+    days: [day], recipe_id: +el.dataset.id, servings: +$('#ps').value || null, meal: $('#pml').value || null, leftover_of: +el.dataset.of,
+  }));
+  if (!planned) return; // a second tap while the first was sent
+  closeDialog();
+  await render();
+  toast(`Reste von „${el.dataset.title}“ eingeplant für ${longDay(new Date(day + 'T12:00'))}`, {
+    action: 'Rückgängig',
+    run: async () => {
+      await api('plan/' + planned.id, 'DELETE');
+      return render();
+    },
+  });
 });
 
 on('openPlannerAt', (el) => {
