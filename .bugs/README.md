@@ -79,6 +79,7 @@ None.
 | [BUG-116](BUG-116-hint-dot-back-after-early-menu.md) | Essensplaner | Opening the ⋮ menu before the hints have loaded brings the dot back |
 | [BUG-117](BUG-117-more-stale-manual-test-cases.md) | both (manual test cases) | More manual test cases still describe bugs that are already fixed |
 | [BUG-118](BUG-118-eaten-hidden-after-tracker-was-away.md) | Essensplaner | „Gegessen“ in the cooking mode stays hidden until a reload if the Ernährungstagebuch wasn't running at the first check |
+| [BUG-119](BUG-119-batch-failing-at-once-says-nothing.md) | Essensplaner | A batch run that fails at once says nothing |
 
 ## Not a bug?
 
