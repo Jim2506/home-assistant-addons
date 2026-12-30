@@ -2342,6 +2342,19 @@ def test_a_change_only_the_page_has_says_so_and_is_sent_later(page, local, monke
     assert len(sent) == 1
 
 
+def test_the_note_of_the_full_storage_follows_a_message_with_a_dot(page, local):
+    """BUG-105: a date ends with a dot already („Sa., 2.1.“)."""
+    p = seed_product(local)
+    seed_entry(local, p["id"])
+    page.reload()
+    no_connection(page)
+    fill_storage(page)
+    copy = refused_copy(page)
+    page.locator("#bd").fill((date.today() + timedelta(days=3)).isoformat())
+    copy.click()
+    expect(page.locator("#toast")).to_contain_text(re.compile(rf"^1 kopiert nach .*\d\. {STORAGE_FULL}: "))
+
+
 @pytest.mark.parametrize("stored_before", [False, True], ids=["only in the page", "stored before"])
 def test_undo_of_changes_only_the_page_has(page, local, stored_before):
     """BUG-105: „Rückgängig“ works for a change that is only in the page, also where it has to wait for the answer (a
@@ -2515,6 +2528,86 @@ def test_a_change_only_one_tab_has_goes_out_after_the_shared_queue(two_tabs, loc
     two.wait_for_load_state("networkidle")
     assert [body["value"] for _, body in sent_one] == [87, 88] and sent_two == []
     assert weights(local) == [(TODAY, 88)]
+
+
+def wait_for_queue(page, ready):
+    """Until ready(tries) for the counted tries of the waiting changes as this page sees them, also what only it has."""
+    deadline = time.monotonic() + 10
+    while not ready(tries := page.evaluate("async () => (await import('./js/store.js')).queue().map((op) => op.tries || 0)")):
+        assert time.monotonic() < deadline, f"still waiting, with these tries: {tries}"
+        page.wait_for_timeout(20)
+
+
+CHANGE_URLS = ("**/api/measurements/**", "**/api/entries/*")
+
+
+def changes_fail(page, answer):
+    for url in CHANGE_URLS:
+        page.route(url, answer)
+
+
+def changes_pass(page):
+    for url in CHANGE_URLS:
+        page.unroute(url)
+    back_online(page)
+
+
+def count_a_try_in_one_tab_only(one, two, local, kind):
+    """The second tab stores a change it can't send; the first one, whose storage takes nothing, sends it and gets a
+    server error, so only that page knows of the try."""
+    seed_product(local)
+    for pg in (one, two):
+        pg.reload()
+        pg.get_by_role("button", name=CHANGES[kind][0]).click()
+        pg.wait_for_load_state("networkidle")
+    changes_fail(two, lambda route: route.abort())
+    changes_fail(one, lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    fill_storage(one)
+    if kind == "weight":
+        save_weight(two, TODAY, 86)
+    else:
+        enter_oats(two)
+    back_online(one)
+    wait_for_queue(one, lambda tries: len(tries) == 1 and tries[0] > 0)
+    assert [op.get("tries") for op in stored(one, "queue")] == [None]
+
+
+@pytest.mark.parametrize("kind", ["weight", "entry"])
+def test_a_try_only_one_tab_counted_keeps_the_order_of_both_tabs(two_tabs, local, kind):
+    """BUG-105: what the other tab changes later (the same day's value, the entry deleted) goes out after the change
+    this tab counted a try for, so the last change counts."""
+    one, two = two_tabs
+    count_a_try_in_one_tab_only(one, two, local, kind)
+    if kind == "weight":
+        save_weight(two, TODAY, 88)
+        expect(two.locator("#toast")).to_contain_text("Gewicht gespeichert")
+    else:
+        two.locator(".row.entry").click()
+        two.get_by_role("button", name="Löschen").click()
+        expect(two.locator("#toast")).to_contain_text("Eintrag gelöscht")
+    assert len(stored(two, "queue")) == 2
+    sent = sent_changes(one)
+    changes_pass(one)
+    wait_for_queue(one, lambda tries: not tries)
+    if kind == "weight":
+        assert [body["value"] for _, body in sent] == [86, 88]
+        assert weights(local) == [(TODAY, 88)]
+    else:
+        assert len(sent) == 2
+        assert entries(local) == [], "the deleted entry is back"
+
+
+def test_the_full_storage_is_not_named_when_nothing_is_only_in_the_page(two_tabs, local):
+    """BUG-105: the other tab sent the change this tab counted a try for; without connection the status line then
+    doesn't warn of changes that are lost with the page."""
+    one, two = two_tabs
+    count_a_try_in_one_tab_only(one, two, local, "weight")
+    changes_pass(two)
+    wait_for_queue(two, lambda tries: not tries)
+    assert weights(local) == [(TODAY, 86)]
+    no_connection(one)
+    one.get_by_role("button", name="Tagebuch").click()
+    expect(one.locator(".status")).to_have_text("Offline. Einträge werden auf dem Handy gespeichert.")
 
 
 def test_a_change_made_before_the_person_is_known_goes_to_that_person_with_a_full_storage(browser, base_url):

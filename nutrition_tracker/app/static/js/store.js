@@ -28,7 +28,7 @@ const key = (k) => `${ROOT}${person}.${k}`;
 // It may be full (BUG-105): the browser gives about 5 MB per address, shared with Home Assistant's own pages and the
 // Essensplaner. What doesn't fit is kept in this page, so the app works on until it is closed.
 const memory = new Map(); // storage key -> JSON of a copy (cached reads, days) that is missing or older in the storage
-const unsaved = new Map(); // storage key -> { items, over }: the end of a list (queue, parked) as only this page has it
+const unsaved = new Map(); // storage key -> { items, seen }: the end of a list (queue, parked) as only this page has it
 const get = (k, fallback) => {
   try {
     return JSON.parse(memory.get(key(k)) ?? localStorage.getItem(key(k))) ?? fallback;
@@ -69,13 +69,16 @@ const writeFirst = (full, text) => write(full, text) || COPIES.some((which) => {
   return write(full, text);
 });
 
-// The lists of what isn't sent yet, as this page sees them: the stored items, those it couldn't store at the end. An
-// item it only changed (over: the ids of those) counts as changed here, and is gone once another tab sent it.
+// The lists of what isn't sent yet, as this page sees them: what was stored when it last wrote (seen: the ids), its own
+// items, then what another tab stored since, which is later. An item that was stored and that this page only changed
+// (a counted try, a waiting undo) counts as changed here, and is gone once another tab sent it.
 const hasItem = (items, x) => items.some((y) => sameOp(x, y));
 function kept(k) {
   const stored = get(k, []);
-  const { items, over } = unsaved.get(key(k)) || { items: [], over: [] };
-  return [...stored.filter((x) => !hasItem(items, x)), ...items.filter((x) => !over.includes(x.id) || hasItem(stored, x))];
+  const { items, seen } = unsaved.get(key(k)) || { items: [], seen: [] };
+  const wasStored = (x) => seen.includes(x.id);
+  const rest = stored.filter((x) => !hasItem(items, x));
+  return [...rest.filter(wasStored), ...items.filter((x) => !wasStored(x) || hasItem(stored, x)), ...rest.filter((x) => !wasStored(x))];
 }
 // Always counts for this page, so a sent change never comes back. Without room the stored items stay as they are,
 // except those not in the list any more.
@@ -90,12 +93,12 @@ function keep(k, items) {
   }
   let same = 0;
   while (same < stored.length && JSON.stringify(items[same]) === JSON.stringify(stored[same])) same++;
-  unsaved.set(full, { items: items.slice(same), over: stored.slice(same).map((x) => x.id) });
+  unsaved.set(full, { items: items.slice(same), seen: stored.map((x) => x.id) });
 }
-// Whether the change or parked barcode with this id is lost when the app is closed; anyOnlyHere: whether anything
-// is, also an undo that waits with a stored change.
+// Whether the change or parked barcode with this id is lost when the app is closed; anyOnlyHere: whether the storage
+// lacks anything of the lists, also an undo that waits with a stored change.
 export const onlyHere = (id) => ownLists.some((k) => kept(k).some((x) => x.id === id) && !get(k, []).some((x) => x.id === id));
-export const anyOnlyHere = () => ownLists.some((k) => unsaved.get(key(k))?.items.length);
+export const anyOnlyHere = () => ownLists.some((k) => JSON.stringify(kept(k)) !== JSON.stringify(get(k, [])));
 
 let online = true;
 let flushing = null;

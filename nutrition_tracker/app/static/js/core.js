@@ -44,7 +44,7 @@ export const { registerView, render } = createRenderer({
 // The success toast of changes or parked barcodes (their ids), which says so if they are lost with the page (BUG-105).
 export function toastKept(ids, message, options) {
   if (!ids.some(onlyHere)) return toast(message, options);
-  return toast(`${message}. ${FULL} Die Änderung bleibt nur erhalten, bis die App geschlossen wird.`, { ...options, ms: 8000 });
+  return toast(`${message.replace(/\.$/, '')}. ${FULL} Die Änderung bleibt nur erhalten, bis die App geschlossen wird.`, { ...options, ms: 8000 });
 }
 
 // After queued changes (the promise or promises change() returned): draws the page again, then the success
