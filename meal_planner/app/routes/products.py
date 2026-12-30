@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from app import claude, config, importer, products, state
 from app.db import q, run, tx
 from app.models import BarcodePhotoIn, LooseIn, ProductLinkIn, ProductPhotosIn
+from app.off import OFF_DEADLINE_S
 from app.product_data import ProductIn, jpeg_of, write_product
 from app.product_store import local_products, product_out
 from app.routes.imports import claude_action
@@ -14,6 +15,10 @@ from app.names import name_key
 from app.recipes import ingredient_list
 
 router = APIRouter()
+
+# For the tracker's answers that may wait for Open Food Facts: longer than its deadline, shorter than the app's wait
+# (LOOKUP_MS in product-form.js; BUG-078).
+TRACKER_OFF_S = OFF_DEADLINE_S + 10
 
 
 def with_links(p, tracker):
@@ -50,7 +55,7 @@ def lookup_product(ean: str, request: Request):
     if not products.valid_ean(ean):
         raise HTTPException(400, "Ungültige EAN-Nummer. Bitte die Ziffern unter dem Strichcode prüfen.")
     if in_tracker():
-        found = tracker_json("GET", "/api/link/products/lookup", request, params={"ean": ean}, timeout=20)
+        found = tracker_json("GET", "/api/link/products/lookup", request, params={"ean": ean}, timeout=TRACKER_OFF_S)
         if not isinstance(found, dict) or not ("product" in found or isinstance(found.get("draft"), dict)):
             raise HTTPException(502, "Das Ernährungstagebuch hat unlesbar geantwortet.")
         if "product" in found:
@@ -98,7 +103,7 @@ def read_barcode_photo(b: BarcodePhotoIn, request: Request):
 @router.post("/api/products")
 def create_product(b: ProductIn, request: Request):
     if in_tracker():
-        made = tracker_json("POST", "/api/link/products", request, json=b.model_dump(), timeout=30)
+        made = tracker_json("POST", "/api/link/products", request, json=b.model_dump(), timeout=TRACKER_OFF_S)
         state.tracker_products.changed()
         return with_links(tracker_product(made), True)
     data = jpeg_of(b)
@@ -115,7 +120,7 @@ def product(pid: int, request: Request):
 @router.put("/api/products/{pid}")
 def update_product(pid: int, b: ProductIn, request: Request):
     if in_tracker():
-        changed = tracker_json("PUT", f"/api/link/products/{pid}", request, json=b.model_dump(), timeout=30)
+        changed = tracker_json("PUT", f"/api/link/products/{pid}", request, json=b.model_dump(), timeout=TRACKER_OFF_S)
         state.tracker_products.changed()
         return with_links(tracker_product(changed), True)
     get_product(pid)
