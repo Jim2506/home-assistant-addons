@@ -9,7 +9,7 @@ import { decimal, html, num, placeholder } from './format.js';
 import { icon } from './icons.js';
 import { shrinkPhoto, toBase64 } from './photos.js';
 
-export const LOOKUP_MS = 20000; // Open Food Facts
+export const LOOKUP_MS = 45000; // Open Food Facts; more than the server waits for it (OFF_DEADLINE_S in off.py, BUG-078)
 export const MODEL_MS = 90000; // reading photos, estimating with the model
 const PHOTO_PX = 1600;
 const NUTRIENTS = [

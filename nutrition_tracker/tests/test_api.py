@@ -1,6 +1,8 @@
 """API: persons, profile, products, diary, favourites and recent items."""
+import io
 import logging
 import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -8,7 +10,7 @@ import pytest
 from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
-from app import bls, claude, config, db, llm, main, persons, products
+from app import bls, claude, config, db, llm, main, off, persons, product_data, products
 from app.routes import products as product_routes
 from conftest import REAL_CALL_TOOL
 
@@ -184,6 +186,26 @@ def test_picking_an_open_food_facts_result_saves_it_once(client, monkeypatch):
     again = client.post("/api/products/off", json={"ean": "40084060"}).json()
     assert first["id"] == again["id"] and first["name"] == "Vollmilch" and first["kcal"] == 64
     assert calls == ["40084060"]
+
+
+def test_a_pick_with_a_slow_picture_is_saved_without_it(client, monkeypatch):
+    """BUG-078: lookup and picture share one deadline, below the app's wait; a picture that misses it is left off."""
+    monkeypatch.setattr(off, "OFF_DEADLINE_S", 1, raising=False)
+
+    def lookup(ean):
+        time.sleep(0.7)
+        return {"ean": ean, "name": "Vollmilch", "source": "openfoodfacts", "kcal": 64,
+                "image_url": "https://images.openfoodfacts.org/milch.jpg"}
+
+    def picture(url, **k):  # quick enough for a deadline of its own, too slow for what the lookup left
+        time.sleep(0.7)
+        r = product_data.requests.Response()
+        r.status_code, r.raw = 200, io.BytesIO(b"\xff\xd8\xff\xe0fake")
+        return r
+    monkeypatch.setattr(products, "lookup_off", lookup)
+    monkeypatch.setattr(product_data.requests, "get", picture)
+    r = client.post("/api/products/off", json={"ean": "40084060"})
+    assert r.status_code == 200 and (r.json()["name"], r.json()["image"]) == ("Vollmilch", None)
 
 
 def test_two_saves_of_one_open_food_facts_product_at_once_get_the_same_product(client, ben, monkeypatch):

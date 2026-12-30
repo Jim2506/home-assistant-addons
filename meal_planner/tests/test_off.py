@@ -1,7 +1,10 @@
 """Outside input from Open Food Facts and the model's photo readings (app/off.py, review ARCH-4 and TEST-3):
 broken shapes are repaired into drafts the models accept, or refused. The same file in both add-ons
 (tests/test_shared.py)."""
+import re
+import time
 import types
+from pathlib import Path
 
 import pytest
 
@@ -195,3 +198,25 @@ def test_the_cache_keeps_only_the_latest(monkeypatch):
     for text in ("eins", "zwei", "drei", "eins"):
         off.search_off(text, get=get)
     assert len(calls) == 4 and len(off._cache) == 2
+
+
+# --- One deadline for the whole work, below the app's wait (BUG-078) -----------------------------------------
+
+@pytest.mark.parametrize("ask", [lambda get: off.lookup_off(EAN, get=get), lambda get: off.search_off("Skyr", get=get)])
+def test_an_answer_that_misses_the_deadline_counts_as_unreachable(monkeypatch, ask):
+    """requests' timeout counts per read and per address: only the deadline ends the wait for certain."""
+    monkeypatch.setattr(off, "OFF_DEADLINE_S", 0.2, raising=False)
+
+    def slow(*a, **k):
+        time.sleep(1.5)
+        return answer({"status": 1, "product": GOOD, "products": []})
+    started = time.monotonic()
+    with pytest.raises(RuntimeError, match="Open Food Facts nicht erreichbar"):
+        ask(slow)
+    assert time.monotonic() - started < 1
+
+
+def test_the_app_waits_longer_than_the_servers_deadline():
+    """Else it says "Keine Verbindung zu Home Assistant" while the server still works; 15 s: a busy database."""
+    js = (Path(off.__file__).parent / "static/js/product-form.js").read_text(encoding="utf-8")
+    assert int(re.search(r"LOOKUP_MS = (\d+);", js)[1]) >= (off.OFF_DEADLINE_S + 15) * 1000
