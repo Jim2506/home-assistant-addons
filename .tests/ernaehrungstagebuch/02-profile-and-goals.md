@@ -5,7 +5,7 @@
 **Preconditions / test data**
 - Person Anna, no profile saved yet (fresh DB or new HA user).
 - Number input in German format („1,5“, „1.500“) and English („1.5“) are both accepted by `decimal()`.
-- Server limits (models.py): kcal goal > 0 and ≤ 20000; protein/carbs/fat 0–2000; height 50–260 cm; start/target weight 20–400 kg; times `HH:MM` 00:00–23:59.
+- Server limits (models.py): kcal goal ≤ 20000, protein/carbs/fat ≤ 2000, none negative; a goal of 0 is stored as no goal; height 50–260 cm; start/target weight 20–400 kg; times `HH:MM` 00:00–23:59.
 - Validation errors from the server appear as „Ungültige Eingabe: <Feld>“ under the form (e.g. „Ungültige Eingabe: Ziele kcal“).
 
 ### NT-GOAL-001 — Defaults of a new profile
@@ -52,25 +52,26 @@
 - Macros show „kein Ziel“ and no „/goal“ part; kcal line uses 1800.
 **Automated:** none (manual only)
 
-### NT-GOAL-005 — kcal goal 0 is refused
-**Priority:** P2   **Type:** Negative
-**Preconditions:** none
+### NT-GOAL-005 — kcal goal 0 saves as no goal
+**Priority:** P2   **Type:** Edge case
+**Preconditions:** kcal goal 2000 saved.
 **Steps:**
 1. Enter kcal „0“; **Speichern**.
+2. Open **Tagebuch**; then reload and open **Profil**.
 **Expected:**
-- Error under the form „Ungültige Eingabe: Ziele kcal“; nothing saved (reload shows previous value).
-- Clearing the field instead saves „no kcal goal“ (diary shows „Ziel festlegen“).
-**Automated:** none (manual only)
-**Note:** The form gives no hint that 0 is not allowed; users may expect 0 = no goal.
+- Step 1: toast „Profil gespeichert“, no error under the form; the week text becomes „Das Wochenziel ist 7 × das Tagesziel.“
+- Step 2: the diary shows „Ziel festlegen“; the kcal field in **Profil** is empty.
+- Clearing the field instead does the same.
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_a_kcal_goal_of_0_saves_as_no_goal`, `nutrition_tracker/tests/test_api.py::test_a_goal_of_0_is_no_goal`
 
-### NT-GOAL-006 — Macro goal 0 is accepted
+### NT-GOAL-006 — Macro goal 0 saves as no goal
 **Priority:** P3   **Type:** Edge case
 **Preconditions:** none
 **Steps:**
 1. Enter Fett „0“; **Speichern**; open **Tagebuch** with 10 g fat eaten.
 **Expected:**
-- Saved (0 allowed for macros). The diary treats 0 as no goal: Fett shows „kein Ziel“.
-**Automated:** none (manual only)
+- Saved as no goal, as for kcal: the diary shows „kein Ziel“ for Fett, and after a reload the field in **Profil** is empty.
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_a_kcal_goal_of_0_saves_as_no_goal`, `nutrition_tracker/tests/test_api.py::test_a_goal_of_0_is_no_goal` (saving)
 
 ### NT-GOAL-007 — Non-numeric and negative input
 **Priority:** P2   **Type:** Negative
@@ -189,8 +190,9 @@
 **Steps:**
 1. Open **Profil**.
 **Expected:**
-- No row „KI-Nutzung und Kosten“; note „Ohne Anthropic-API-Key in der Add-on-Konfiguration lassen sich Packungsfotos nicht auslesen und allgemeine Lebensmittel nicht schätzen. Scannen und Open Food Facts gehen auch so.“
-**Automated:** none (manual only)
+- The row „KI-Nutzung und Kosten“ is there as with a key, so past calls and costs stay visible.
+- Note at the bottom „Ohne Anthropic-API-Key in der Add-on-Konfiguration lassen sich Packungsfotos nicht auslesen und allgemeine Lebensmittel nicht schätzen. Scannen und Open Food Facts gehen auch so.“
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_usage_page_from_profil` (the row)
 
 ### NT-GOAL-019 — Undo of moved entries (feature 0005)
 **Priority:** P2   **Type:** Functional

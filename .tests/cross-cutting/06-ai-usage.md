@@ -4,7 +4,7 @@
 
 **Preconditions / test data**
 - Both add-ons with a valid API key and default models (`model` empty, `model_simple` = `claude-haiku-5-5`).
-- Location: Essensplaner → Sammlungen → ⋮ → „KI-Nutzung und Kosten“; Tracker → Profil → „KI-Nutzung und Kosten“ (only with a key).
+- Location: Essensplaner → Sammlungen → ⋮ → „KI-Nutzung und Kosten“; Tracker → Profil → „KI-Nutzung und Kosten“ (both also without a key).
 - Ways to cause calls: Essensplaner recipe import (purpose recipe), „Zeiten und Nährwerte“ (facts), ingredient values (ingredients), package photo (product), barcode photo (barcode), tidy, categories; tracker package photo (product), barcode photo, estimate a general food (food).
 - `sqlite3` access to `/data/<db>` to seed `claude_calls` rows for edge cases.
 - List prices in code (USD per million tokens, input/output): `claude-sonnet-5-5` 2.00/10.00, `claude-haiku-5-5` 0.10/0.50.
