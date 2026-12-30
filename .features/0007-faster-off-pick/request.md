@@ -1,10 +1,11 @@
 # 0007: A faster Open Food Facts pick
 
-- **Status:** proposed
+- **Status:** analysed
 - **Kind:** improvement
 - **Requested:** 2026-12-28
-- **Branch:** (not yet)
-- **Base commit:** (not yet)
+- **Branch:** feature/0007-faster-off-pick
+- **Worktree:** ../home-assistant-addon-meal-0007
+- **Base commit:** 4616df0
 - **QA commit:** (not yet)
 - **Decision record:** (not yet)
 
@@ -39,3 +40,5 @@ Open points for the analysis:
 ## Log
 
 - 2026-12-28: proposed at Gate A of feature 0006.
+- 2026-12-30: branch created from main at 4616df0, analysis started.
+- 2026-12-30: analysed (feature-analyst); recommendation: go, implemented only after the /bugfix run with BUG-078 is on main. No new bugs.
