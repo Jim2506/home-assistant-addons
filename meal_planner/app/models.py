@@ -150,7 +150,7 @@ class PlanIn(BaseModel):
     servings: int | None = Field(None, ge=1, le=100)
     meal_prep: bool = False
     meal: Literal[MEALS] | None = None
-    leftover_of: int | None = None  # one day only: eats the leftovers of this entry (undo of a delete)
+    leftover_of: int | None = None  # one day only: eats the leftovers of this entry ("Reste einplanen", undo of a delete)
 
 
 class PlanMoveIn(BaseModel):

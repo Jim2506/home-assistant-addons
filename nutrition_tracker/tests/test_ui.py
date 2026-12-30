@@ -659,6 +659,289 @@ def test_week_strip_and_overview(page, local):
     expect(page.locator(".summary")).to_contain_text("240 kcal zu viel")  # the same day stays chosen
 
 
+# --- Kept days (feature 0010): a past day from 80 % of the kcal goal up to the goal is green --------
+# The browser's clock is set to a Wednesday, so the week always has past days, today and days to come.
+
+WEDNESDAY = datetime(2026, 12, 23, 12, 0)
+MON, TUE, WED, THU, FRI, SAT, SUN = (f"2026-12-{d}" for d in range(21, 28))
+LAST_WEEK = [f"2026-12-{d}" for d in range(14, 21)]
+SUCCESS, ERROR, PRIMARY = "var(--success-color)", "var(--error-color)", "var(--primary-color)"
+
+STATES = """(sel) => [...document.querySelectorAll(sel)].map((el) =>
+    ['kept', 'over', 'missing', 'nogoal'].filter((c) => el.classList.contains(c)).join(' '))"""
+
+
+def open_tab(page, name):
+    """Switches the tab and waits until it is drawn: both tabs have a week strip, so the strip alone doesn't tell."""
+    page.get_by_role("button", name=name).click()
+    expect(page.locator("#app h2")).to_have_text(name)
+
+
+def open_week(page, local, kcal_by_day, goal=2000, now=WEDNESDAY, **goals):
+    """The app opened at `now` (the browser's clock) with a quick entry per (day, kcal), on the Übersicht."""
+    r = local.put("/api/profile", json={"goals": {"kcal": goal, **goals}})
+    assert r.status_code == 200, r.text
+    for day, kcal in kcal_by_day.items():
+        seed_quick(local, "Tagesessen", "08:00", day=day, kcal=kcal)
+    page.clock.install(time=now)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    open_tab(page, "Übersicht")
+    expect(page.locator(f'.wday.today[data-day="{now.date().isoformat()}"]')).to_have_count(1)
+
+
+def choose_day(page, day):
+    page.locator(f'.wday[data-day="{day}"]').click()
+    expect(page.locator(f'.wday.on[data-day="{day}"]')).to_have_count(1)
+
+
+def ring_states(page):
+    return page.evaluate(STATES, ".wday .ring")
+
+
+def bar_states(page):
+    """The bars of „Deine Woche“; a day not on the phone has its mark on the column."""
+    return page.evaluate(STATES, ".chart .bar")
+
+
+def marks(page, day):
+    """The state of all four marks for one day, chosen in the strip: ring, bar, gauge and the Tagebuch's bar."""
+    open_tab(page, "Übersicht")
+    choose_day(page, day)
+    i = date.fromisoformat(day).weekday()
+    expect(page.locator(".gauge .fill")).to_have_count(1)
+    found = {"ring": ring_states(page)[i], "bar": bar_states(page)[i], "gauge": page.evaluate(STATES, ".gauge .fill")[0]}
+    open_tab(page, "Tagebuch")
+    expect(page.locator(".summary .bar-track span")).to_have_count(1)
+    assert ring_states(page)[i] == found["ring"]  # the same strip in both tabs
+    return {**found, "diary": page.evaluate(STATES, ".summary .bar-track span")[0]}
+
+
+def all_marks(value):
+    return dict.fromkeys(("ring", "bar", "gauge", "diary"), value)
+
+
+def drawn(page, selector, prop, want):
+    """Whether the element's computed color is the one `want` (a CSS color, may use theme variables) gives."""
+    got, wanted = page.locator(selector).evaluate("""(el, [prop, want]) => {
+        const probe = document.createElement('i');
+        probe.style.color = want;
+        document.body.append(probe);
+        const colors = [getComputedStyle(el)[prop], getComputedStyle(probe).color];
+        probe.remove();
+        return colors;
+    }""", [prop, want])
+    assert got == wanted, f"{selector}: {prop} is {got}, not {wanted} ({want})"
+
+
+def test_kept_days_are_green_in_the_strip_and_the_week_chart(page, local):
+    """AC-1, AC-2, AC-4: exactly 80 % and exactly the goal are kept; today and days to come aren't."""
+    open_week(page, local, {MON: 1600, TUE: 2000, WED: 1700, THU: 1700})
+    want = ["kept", "kept", "", "", "", "", ""]
+    assert ring_states(page) == want
+    assert bar_states(page) == want
+    fills = page.locator(".wday .ring .fill")
+    expect(fills.nth(0)).to_have_attribute("stroke-dasharray", "80.0 100")  # the fill still shows the share
+    expect(fills.nth(1)).to_have_attribute("stroke-dasharray", "100.0 100")
+    open_tab(page, "Tagebuch")
+    expect(page.locator(".summary")).to_be_visible()
+    assert ring_states(page) == want
+
+
+def test_kept_days_of_a_past_week_by_the_rounded_percentage(page, local):
+    """AC-1, AC-2, AC-4: 79,6 % shows as 80 % and is kept, 79,4 % isn't; nor a day with 0 kcal or no entries."""
+    kcal = dict(zip(LAST_WEEK, [1592, 1588, 0, 2400, 500, 1999.5], strict=False))  # nothing on Sunday
+    open_week(page, local, kcal)
+    pick_day(page, LAST_WEEK[0])
+    want = ["kept", "", "", "over", "", "kept", ""]
+    assert ring_states(page) == want
+    assert bar_states(page) == want
+    percent = page.locator("table.days tr td:last-child")
+    expect(percent.nth(0)).to_have_text("80 %")
+    expect(percent.nth(1)).to_have_text("79 %")
+
+
+def test_kept_marks_are_drawn_in_the_themes_success_color(page, local):
+    """AC-1, AC-4, AC-5: the color comes from --success-color, as Home Assistant's theme sets it; a bar of a day
+    that isn't chosen is paler, like the primary one."""
+    open_week(page, local, {MON: 1700, TUE: 1500, WED: 1700})
+    page.evaluate("document.documentElement.style.setProperty('--success-color', 'rgb(1, 2, 3)')")
+    drawn(page, f'.wday[data-day="{MON}"] .ring .fill', "stroke", SUCCESS)
+    drawn(page, ".chart .col:nth-of-type(1) .bar", "backgroundColor", f"color-mix(in srgb, {SUCCESS} 55%, transparent)")
+    drawn(page, f'.wday[data-day="{TUE}"] .ring .fill', "stroke", PRIMARY)
+    drawn(page, f'.wday[data-day="{WED}"] .ring .fill', "stroke", PRIMARY)
+    drawn(page, ".gauge .fill", "stroke", PRIMARY)  # today
+    choose_day(page, MON)
+    drawn(page, ".chart .col.on .bar", "backgroundColor", SUCCESS)
+    drawn(page, ".gauge .fill", "stroke", SUCCESS)
+    open_tab(page, "Tagebuch")
+    drawn(page, ".summary .bar-track span", "backgroundColor", SUCCESS)
+
+
+def test_only_the_marks_of_a_kept_day_change_their_color(page, local):
+    """AC-5: with a kept day chosen, macro bars, texts, table and week sums look as before."""
+    open_week(page, local, {}, fat=50, carbs=300, protein=100)
+    seed_quick(local, "Pizza", "12:00", day=MON, kcal=1700, fat=60, carbs=200, protein=70)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    open_tab(page, "Übersicht")
+    choose_day(page, MON)
+    expect(page.locator(".gauge .fill")).to_have_class(re.compile(r"\bkept\b"))
+    expect(page.locator(".gauge-left")).to_have_text("noch 300 kcal")
+    expect(page.locator("#app .kept")).to_have_count(3)  # ring, bar and gauge, nothing else
+    drawn(page, ".gauge-left", "color", "var(--primary-text-color)")
+    drawn(page, ".mbar .fat", "backgroundColor", ERROR)  # over its own goal
+    drawn(page, ".mbar .carbs", "backgroundColor", SUCCESS)
+    drawn(page, ".mbar .protein", "backgroundColor", "var(--info-color)")
+    drawn(page, "table.days tr:nth-of-type(2) td:nth-of-type(3)", "color", "var(--primary-text-color)")
+    drawn(page, ".week-sum span:nth-of-type(3) b", "color", "var(--primary-text-color)")
+    open_tab(page, "Tagebuch")
+    expect(page.locator(".summary .bar-track span")).to_have_class(re.compile(r"\bkept\b"))
+    expect(page.locator("#app .kept")).to_have_count(2)  # ring and kcal bar
+    expect(page.locator(".kcal-line")).to_contain_text("noch 300 kcal")
+    expect(page.locator(".macros em.over")).to_have_text("10 g zu viel")
+
+
+def test_the_gauge_and_the_diary_bar_are_green_only_for_a_kept_day(page, local):
+    """AC-5: a kept past day is green in both; today and a day to come with the same kcal aren't."""
+    open_week(page, local, {MON: 1700, WED: 1700, THU: 1700})
+    assert marks(page, MON) == all_marks("kept")
+    assert marks(page, WED) == all_marks("")
+    assert marks(page, THU) == all_marks("")
+
+
+def test_the_labels_of_the_week_strip_say_kept_and_over(page, local):
+    """AC-6: aria-label and title; a past day below 80 %, today and days to come within the goal as before."""
+    open_week(page, local, {MON: 1850, TUE: 2400, WED: 1223, THU: 1700, FRI: 2100})
+    want = ["Montag, 21. Dezember: 1.850 kcal, Ziel eingehalten", "Dienstag, 22. Dezember: 2.400 kcal, über dem Ziel",
+            "Mittwoch, 23. Dezember: 1.223 kcal", "Donnerstag, 24. Dezember: 1.700 kcal",
+            "Freitag, 25. Dezember: 2.100 kcal, über dem Ziel", "Samstag, 26. Dezember: nichts eingetragen",
+            "Sonntag, 27. Dezember: nichts eingetragen"]
+    for tab in ("Übersicht", "Tagebuch"):
+        open_tab(page, tab)
+        for attr in ("aria-label", "title"):
+            assert page.locator(".wday").evaluate_all("(els, a) => els.map((el) => el.getAttribute(a))", attr) == want
+    pick_day(page, LAST_WEEK[0])
+    expect(page.locator(".wday").first).to_have_attribute("aria-label", "Montag, 14. Dezember: nichts eingetragen")
+
+
+def test_the_label_of_a_past_day_below_80_percent_is_unchanged(page, local):
+    """AC-6 (guard): no „Ziel eingehalten“ for a day with only a breakfast."""
+    open_week(page, local, {MON: 500})
+    expect(page.locator(".wday").first).to_have_attribute("aria-label", "Montag, 21. Dezember: 500 kcal")
+    expect(page.locator(".wday").first).to_have_attribute("title", "Montag, 21. Dezember: 500 kcal")
+
+
+def test_a_day_over_the_goal_is_red_in_all_marks(page, local):
+    """AC-3 (guard): past, today and to come."""
+    open_week(page, local, {TUE: 2400, WED: 2400, THU: 2400})
+    assert ring_states(page) == bar_states(page) == ["", "over", "over", "over", "", "", ""]
+    for day in (TUE, WED, THU):
+        assert marks(page, day) == all_marks("over"), day
+        drawn(page, f'.wday[data-day="{day}"] .ring .fill', "stroke", ERROR)
+        drawn(page, ".summary .bar-track span", "backgroundColor", ERROR)
+
+
+def test_without_a_kcal_goal_no_day_is_marked_as_kept(page, local):
+    """AC-2, AC-6 (guard): grey rings, plain bars and labels."""
+    open_week(page, local, {MON: 1700, WED: 1700}, goal=None)
+    assert ring_states(page) == ["nogoal"] * 7
+    assert bar_states(page) == [""] * 7
+    choose_day(page, MON)
+    expect(page.locator(".gauge .fill")).to_have_count(0)
+    expect(page.locator("#app .kept")).to_have_count(0)
+    expect(page.locator(".wday").first).to_have_attribute("aria-label", "Montag, 21. Dezember: 1.700 kcal")
+
+
+@pytest.mark.parametrize("goal, kcal, state", [
+    (370, 370.3, "kept"),   # AC-7: "noch 0 kcal", so not over in any mark (BUG-093)
+    (370, 370.7, "over"),   # rounds to 1 kcal too much
+    (2000, 1600, "kept"),
+    (2000, 1580, ""),       # 79 %
+])
+def test_all_marks_agree_on_a_past_day(page, local, goal, kcal, state):
+    """AC-7: ring, bar, gauge and the Tagebuch's bar, by the rounded difference and the rounded percentage."""
+    open_week(page, local, {MON: kcal}, goal=goal)
+    assert marks(page, MON) == all_marks(state)
+
+
+def test_all_marks_agree_on_a_day_half_a_kcal_over_the_goal(page, local):
+    """AC-7: exactly at the rounding limit the criteria leave open which state it is, but it is one for all marks."""
+    open_week(page, local, {MON: 370.5}, goal=370)
+    found = marks(page, MON)
+    assert len(set(found.values())) == 1, found
+
+
+@pytest.mark.parametrize("kcal, text, diff", [(370.3, "noch 0 kcal", "0"), (370.5, "1 kcal zu viel", "+1")])
+def test_texts_and_table_say_what_the_marks_show_near_the_goal(page, local, kcal, text, diff):
+    """Feature 0010, decision 0101: whole kcal count, as shown; half a kcal too much is shown and counted as one."""
+    open_week(page, local, {MON: kcal}, goal=370)
+    choose_day(page, MON)
+    expect(page.locator(".gauge-left")).to_have_text(text)
+    expect(page.locator("table.days tr").nth(1).locator("td").nth(2)).to_have_text(diff)
+    assert (ring_states(page)[0] == "over") == (diff != "0")
+    open_tab(page, "Tagebuch")
+    expect(page.locator(".kcal-line")).to_contain_text(text)
+
+
+def test_all_marks_agree_on_today_just_over_the_goal(page, local):
+    """AC-3, AC-7: less than half a kcal too much today is red in no mark."""
+    open_week(page, local, {WED: 370.3}, goal=370)
+    assert marks(page, WED) == all_marks("")
+
+
+def test_js_a_day_not_on_the_phone_is_never_kept(js):
+    """Feature 0010, AC-2: an entry waiting for a day that isn't on the phone doesn't make it a kept day; the
+    Tagebuch's kcal bar has no "missing" mark of its own."""
+    day = {"day": "2020-01-06", "count": 1, "kcal": 1800}
+    check_table(js, "week.js", "goalMark", [({**day, "known": True}, 2000, "kept"), ({**day, "known": False}, 2000, "")])
+
+
+def test_offline_kept_days_follow_the_phones_copy_and_its_waiting_changes(page, local):
+    """AC-1, AC-2: offline too; a day not on the phone stays dashed, a change not sent yet counts at once."""
+    open_week(page, local, {MON: 1700, TUE: 1700})
+    seed_quick(local, "Kuchen", "16:00", day=TUE, kcal=700)
+    page.reload()
+    go_offline(page)
+    forget_day(page, date.fromisoformat(MON))
+    open_tab(page, "Übersicht")
+    choose_day(page, TUE)
+    assert ring_states(page)[:2] == ["missing", "over"]
+    open_tab(page, "Tagebuch")
+    page.locator(".row.entry", has_text="Kuchen").click()
+    page.get_by_role("button", name="Löschen").click()
+    expect(page.locator(".row.entry")).to_have_count(1)
+    expect(page.locator(".summary")).to_contain_text("noch 300 kcal")
+    assert ring_states(page) == ["missing", "kept", "", "", "", "", ""]
+    expect(page.locator(".wday").nth(0)).to_have_attribute("aria-label", "Montag, 21. Dezember: nicht auf dem Handy gespeichert")
+    expect(page.locator(".wday").nth(1)).to_have_attribute("aria-label", "Dienstag, 22. Dezember: 1.700 kcal, Ziel eingehalten")
+
+
+def test_today_turns_green_at_midnight_in_an_open_page(page, local):
+    """AC-1, AC-2: today isn't kept yet; after midnight it is, without loading the page again."""
+    open_week(page, local, {WED: 1700}, now=WEDNESDAY.replace(hour=23, minute=59, second=0))
+    assert ring_states(page)[2] == ""
+    page.clock.run_for(120_000)  # the check runs every 15 s
+    expect(page.locator(f'.wday.today[data-day="{THU}"]')).to_have_count(1)
+    expect(page.locator(f'.wday[data-day="{WED}"] .ring')).to_have_class(re.compile(r"\bkept\b"))
+    assert bar_states(page)[2] == "kept"
+
+
+def test_a_new_kcal_goal_judges_past_days_again(page, local):
+    """AC-1, AC-3: goals aren't stored per day, so past days follow the current one."""
+    open_week(page, local, {MON: 1700, TUE: 1300})
+    assert ring_states(page)[:2] == ["kept", ""]
+    page.get_by_role("button", name="Profil").click()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(200)  # a fresh profile after the copy redraws the page
+    page.locator("#g-kcal").fill("1500")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast")).to_contain_text("Profil gespeichert")
+    open_tab(page, "Übersicht")
+    expect(page.locator(".gauge-text")).to_contain_text("von 1.500 kcal")
+    assert ring_states(page)[:2] == bar_states(page)[:2] == ["over", "kept"]
+
+
 def item(page, n, field):
     """A field of ingredient row n in the recipe editor (js/recipe-form.js): in, ia, iu, ik."""
     return page.locator(f'#ri .row[data-i="{n}"] .{field}')

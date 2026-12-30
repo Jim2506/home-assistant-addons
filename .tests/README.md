@@ -6,10 +6,10 @@ Manual and exploratory test cases for both add-ons. Written for Essensplaner 0.4
 
 | Folder | Covers | Files | Cases | P1 | Not automated |
 |---|---|---|---|---|---|
-| [essensplaner/](essensplaner/) | Essensplaner (`meal_planner/`) | 10 | 240 | 68 | 32 |
-| [ernaehrungstagebuch/](ernaehrungstagebuch/) | Ernährungstagebuch (`nutrition_tracker/`) | 11 | 261 | 78 | 77 |
+| [essensplaner/](essensplaner/) | Essensplaner (`meal_planner/`) | 10 | 241 | 68 | 32 |
+| [ernaehrungstagebuch/](ernaehrungstagebuch/) | Ernährungstagebuch (`nutrition_tracker/`) | 11 | 262 | 78 | 75 |
 | [cross-cutting/](cross-cutting/) | Both add-ons and the platform: installation, upgrade, security, the link between the add-ons, backup, KI-Nutzung, shared UI | 7 | 137 | 52 | 18 |
-| **Total** | | **28** | **638** | **198** | **127** |
+| **Total** | | **28** | **640** | **198** | **125** |
 
 Many more cases are only partly automated (`partial:`), for example because an API test exists but the UI flow does not, or because a check is static.
 
@@ -22,7 +22,7 @@ Many more cases are only partly automated (`partial:`), for example because an A
 | [03-collections.md](essensplaner/03-collections.md) | MP-COL | 18 |
 | [04-cook-and-timers.md](essensplaner/04-cook-and-timers.md) | MP-COOK | 21 |
 | [05-ingredients-and-cleanup.md](essensplaner/05-ingredients-and-cleanup.md) | MP-ING | 23 |
-| [06-planner.md](essensplaner/06-planner.md) | MP-PLAN | 31 |
+| [06-planner.md](essensplaner/06-planner.md) | MP-PLAN | 32 |
 | [07-shopping-list.md](essensplaner/07-shopping-list.md) | MP-SHOP | 30 |
 | [08-todo-sync.md](essensplaner/08-todo-sync.md) | MP-TODO | 16 |
 | [09-products-and-nutrition.md](essensplaner/09-products-and-nutrition.md) | MP-PROD | 22 |
@@ -38,7 +38,7 @@ Many more cases are only partly automated (`partial:`), for example because an A
 | [04-adding-food.md](ernaehrungstagebuch/04-adding-food.md) | NT-ADD | 31 |
 | [05-products-and-bls.md](ernaehrungstagebuch/05-products-and-bls.md) | NT-PROD | 22 |
 | [06-recipes.md](ernaehrungstagebuch/06-recipes.md) | NT-REC | 23 |
-| [07-overview.md](ernaehrungstagebuch/07-overview.md) | NT-OVW | 25 |
+| [07-overview.md](ernaehrungstagebuch/07-overview.md) | NT-OVW | 26 |
 | [08-body-and-report.md](ernaehrungstagebuch/08-body-and-report.md) | NT-BODY, NT-REP | 29 |
 | [09-offline.md](ernaehrungstagebuch/09-offline.md) | NT-OFF | 29 |
 | [10-planner.md](ernaehrungstagebuch/10-planner.md) | NT-PLAN | 13 |
