@@ -12,7 +12,7 @@ annotated-types==0.8.0
     # via
     #   -c requirements.txt
     #   pydantic
-anthropic==2.22.0
+anthropic==2.24.0
     # via
     #   -c requirements.txt
     #   -r requirements.in
@@ -53,7 +53,7 @@ extruct==0.18.0
     # via
     #   -c requirements.txt
     #   recipe-scrapers
-fastapi==0.168.3
+fastapi==0.168.4
     # via
     #   -c requirements.txt
     #   -r requirements.in
