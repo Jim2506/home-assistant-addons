@@ -152,8 +152,7 @@ export function amountForm({ product = null, recipe = null, entry = null, keep =
   const basis = entry ? entry.basis : recipe ? recipe.basis : product;
   const isRecipe = entry ? !!entry.recipe_id : !!recipe;
   const isNew = !entry;
-  const last = item && item.last_amount != null ? { amount: item.last_amount, unit: item.last_unit, portion: item.last_portion } : null;
-  const current = entry || last || (basis.source === 'generic' && basis.piece_grams ? { amount: 1, unit: 'piece' } // "1 Apfel"
+  const current = entry || (basis.source === 'generic' && basis.piece_grams ? { amount: 1, unit: 'piece' } // "1 Apfel"
     : { amount: basis.portions?.length ? 1 : 100, unit: basis.portions?.length ? 'portion' : 'g', portion: basis.portions?.[0]?.name });
   // A kept unit the product no longer offers (its portion deleted meanwhile) takes the default amount (BUG-058).
   const kept = keep && unitOptions(basis, isRecipe).some(([k]) => k === keep.unit) ? keep : null;

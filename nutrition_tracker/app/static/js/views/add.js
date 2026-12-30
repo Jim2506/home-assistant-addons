@@ -7,7 +7,7 @@ import { api } from '../api.js';
 import { $, choose, closeDialog, on, once, openDialog, render, segmented, sheetHeader, spinner, toast } from '../core.js';
 import { html, newId, nowTime, slotAt, slotName, today } from '../format.js';
 import { icon } from '../icons.js';
-import { basisOf, cached, copyOf, isOnline, park, profile, searchCopy } from '../store.js';
+import { basisOf, cached, copyOf, isOnline, park, profile, searchCopy, unitGrams } from '../store.js';
 import { LOOKUP_MS, MODEL_MS, kcalText, productForm, productLabel, productThumb, scanDialog } from './products.js';
 import { decimal } from '../recipe-form.js';
 import { amountForm, amountText, ctx, defaultTime, deleteEntryNow, recipeNote, saveEntryOf, whenFields } from './entry-form.js';
@@ -271,12 +271,14 @@ on('estimateFood', async (el) => {
   }
 });
 
-on('pickProduct', async (el) => chosen(await fetchOr('products/' + el.dataset.id, 'products', el.dataset.id)));
+const pickProduct = async (id) => chosen(await fetchOr('products/' + id, 'products', id));
+const pickRecipe = async (id) => amountForm({ recipe: await fetchOr('recipes/' + id, 'recipes', id) });
+on('pickProduct', (el) => pickProduct(el.dataset.id));
 on('pickSearched', async (el) => {
   remember(el.dataset.id);
-  return chosen(await fetchOr('products/' + el.dataset.id, 'products', el.dataset.id));
+  return pickProduct(el.dataset.id);
 });
-on('pickRecipe', async (el) => amountForm({ recipe: await fetchOr('recipes/' + el.dataset.id, 'recipes', el.dataset.id) }));
+on('pickRecipe', (el) => pickRecipe(el.dataset.id));
 on('pickPlanner', async (el) => amountForm({ recipe: await fetchOr('planner/recipes/' + el.dataset.id, 'planner/recipes', el.dataset.id) }));
 on('addScan', () => scanDialog({ onProduct: chosen, onUnknownOffline: ctx.pick ? null : parkDialog }));
 
@@ -306,14 +308,18 @@ on('parkEntry', async () => {
   toast('Gemerkt, wird mit Verbindung eingetragen');
 });
 
-// "+" on a recent item: the same amount again, now, without a dialog.
+// "+" on a recent item: the same amount again, now, without a dialog. When the item no longer has that unit (its
+// portion deleted, its piece or package weight removed), the amount form opens as on a tap on the item (BUG-083);
+// an Essensplaner recipe always has it, its values come from that entry.
 on('enterAgain', async (el) => {
   const p = recent[el.dataset.key];
+  const basis = p.recipe || p.planner ? p.basis : basisOf(p);
+  if (!unitGrams(basis, p.last_unit, p.last_portion)) return once(el, () => (p.recipe ? pickRecipe(p.id) : pickProduct(p.id)));
   const id = newId();
   const time = ctx.day === today() ? nowTime() : defaultTime(ctx.slot);
   const kind = p.planner ? 'planner_recipe_id' : p.recipe ? 'recipe_id' : 'product_id';
   saveEntryOf(id, { day: ctx.day, time, slot: ctx.slot, [kind]: p.id,
-    amount: p.last_amount, unit: p.last_unit, portion: p.last_portion }, { ...p, basis: p.recipe || p.planner ? p.basis : basisOf(p) });
+    amount: p.last_amount, unit: p.last_unit, portion: p.last_portion }, { ...p, basis });
   el.disabled = true;
   await render();
   toast(`${p.name} eingetragen`, { action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); } });

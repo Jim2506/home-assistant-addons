@@ -884,6 +884,35 @@ def test_other_meals_and_plus_work_offline_from_the_copy(page, local):
     assert entries_today(local, 2) == [("evening", 3, "portion", "Esslöffel"), ("morning", 3, "portion", "Esslöffel")]
 
 
+@pytest.mark.parametrize("offline", [False, True])
+@pytest.mark.parametrize("unit", [{"unit": "portion", "portion": "Scheibe"}, {"unit": "piece"}, {"unit": "package"}])
+def test_plus_on_an_item_whose_unit_was_removed_opens_the_amount_form(page, local, unit, offline):
+    """BUG-083: „+“ sent the last amount in a portion (or Stück, Packung) the product no longer has; it was refused
+    and the Tagebuch showed an entry with 0 kcal."""
+    brot = seed_product(local, "Brot", kcal=250, portions=[{"name": "Scheibe", "grams": 40}], piece_grams=60, package_grams=500)
+    seed_entry(local, brot["id"], amount=2, slot="morning", **unit)
+    local.put(f"/api/favorites/{brot['id']}")
+    assert local.put(f"/api/products/{brot['id']}", json={"name": "Brot", "kcal": 250, "protein": 13.5, "carbs": 58.7, "fat": 7}).is_success
+    page.reload()
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    expect(page.get_by_role("button", name="Noch einmal eintragen")).to_have_count(1)
+    if offline:
+        go_offline(page)
+    sent = []
+    page.on("request", lambda r: sent.append(r.method) if "/api/entries/" in r.url else None)
+    page.get_by_role("button", name="Noch einmal eintragen").click()
+    # The default amount, as when the item itself is tapped (with its heart).
+    expect(page.locator("#fa")).to_have_value("100")
+    expect(page.locator("#fu")).to_have_value("g")
+    expect(page.locator("#fs")).to_have_value("morning")
+    if not offline:
+        expect(page.locator("#dlg").get_by_role("button", name="Favorit")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".row.entry")).to_have_count(1)
+    assert sent == []
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".row.entry", has_text="100 g")).to_contain_text("250 kcal")
+
+
 def test_an_old_copy_of_the_recent_items_without_others_still_shows(page, local):
     """Feature 0004 AC-6: a copy saved by the version before has no „others“: the meal's list and „Zuletzt
     gesucht“ show, without an error (the page fixture fails on one)."""
