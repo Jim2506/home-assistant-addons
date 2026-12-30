@@ -7,7 +7,7 @@ import { defaultServings, household, householdNow, portions } from '../household
 import { icon } from '../icons.js';
 import { checkDialog, fold } from './check.js';
 import { cookedText, ratingStars } from './collections.js';
-import { MEALS, leftoverForm, mealSelect, planForm } from '../plan-form.js';
+import { MEALS, dayTiles, leftoverForm, mealSelect, planForm } from '../plan-form.js';
 
 const dayName = (d) => d.toLocaleDateString('de-DE', { weekday: 'long' });
 const dayDate = (d) => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
@@ -218,25 +218,25 @@ function freezerPicker(p, recipe) {
       <label class="chip toggle"><input type="checkbox" value="${i.name}" ${marked.has(fold(i.name)) ? html`checked` : ''}>${i.name}</label>`)}</div>`;
 }
 
+// The ⋮ of a meal. Its day: the shown week and the next as tiles, other days through the calendar (decision 0102).
 on('mealMenu', (el) => mealMenu(el.dataset.id));
 async function mealMenu(id) {
   const p = byId(id);
   const recipe = p.recipe_id != null && !p.leftover_of ? await api('recipes/' + p.recipe_id) : null;
-  const days = Array.from({ length: 28 }, (_, i) => addDays(state.week, i - 7));
   openDialog(html`
     <h3>${p.title}</h3>
     ${p.leftover_of ? html`<p class="mut">Reste vom ${dayShort(p.leftover_day)}.</p>` : ''}
+    ${p.recipe_id == null ? html`<label>Was gibt es?<input id="mt" maxlength="100" value="${p.title}"></label>` : ''}
     <div class="two">
-      <label>Tag<select id="md">${days.map((d) => html`<option value="${iso(d)}" ${iso(d) === p.day ? html`selected` : ''}>${long(d)}</option>`)}</select></label>
-      ${p.recipe_id == null ? html`<label>Was gibt es?<input id="mt" maxlength="100" value="${p.title}"></label>`
-        : html`<label>Portionen<input id="mp" inputmode="numeric" enterkeyhint="done" value="${p.servings}"></label>`}
+      ${p.recipe_id == null ? '' : html`<label>Portionen<input id="mp" inputmode="numeric" enterkeyhint="done" value="${p.servings}"></label>`}
+      <label>Mahlzeit${mealSelect('mm', p.meal || '')}</label>
     </div>
-    <label>Mahlzeit${mealSelect('mm', p.meal || '')}</label>
+    ${dayTiles({ id: 'md', legend: 'An welchem Tag?', start: state.week, selected: p.day, calendar: true })}
     ${recipe ? freezerPicker(p, recipe) : ''}
     ${p.recipe_id != null ? html`<button class="btn secondary block" data-act="planLeftovers" data-id="${p.id}">${icon('leftovers')}Reste einplanen</button>` : ''}
     ${recipe ? html`<button class="btn secondary block" data-act="swapMeal" data-id="${p.id}">${icon('shuffle')}Anderes Rezept</button>` : ''}
     <p id="mme" class="err" role="status"></p>
-    <div class="actions">
+    <div class="actions sticky">
       <button class="btn danger" data-act="deletePlan" data-id="${p.id}">${icon('delete')}Entfernen</button>
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="saveMeal" data-id="${p.id}">Speichern</button>
@@ -306,12 +306,13 @@ on('runFillWeek', async () => {
 
 on('saveMeal', async (el) => {
   const p = byId(el.dataset.id);
-  const day = $('#md').value;
+  const day = $('#md input:checked').value;
   const free = p.recipe_id == null;
   if (free && !$('#mt').value.trim()) return ($('#mme').textContent = 'Bitte eintragen, was es gibt.');
   const thaw = $('#mz') ? [...document.querySelectorAll('#mz input:checked')].map((b) => b.value) : undefined;
-  await api('plan/' + p.id, 'PUT', free ? { day, title: $('#mt').value.trim(), meal: $('#mm').value }
-    : { day, servings: +$('#mp').value || null, meal: $('#mm').value, thaw });
+  const saved = await once(el, () => api('plan/' + p.id, 'PUT', free ? { day, title: $('#mt').value.trim(), meal: $('#mm').value }
+    : { day, servings: +$('#mp').value || null, meal: $('#mm').value, thaw }));
+  if (!saved) return; // a second tap while the first was sent
   closeDialog();
   await render();
   if (day !== p.day) toast(`„${p.title}“ verschoben auf ${long(fromIso(day))}`);

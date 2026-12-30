@@ -1414,6 +1414,21 @@ def test_the_redrawn_tiles_work_like_the_first(open_page, client):
     assert move_entries(client)[pid]["day"] == "2026-12-31"
 
 
+def test_a_date_can_be_typed(open_page, client):
+    """Feature 0008, decision 0102: a year typed digit by digit is a date after each digit. The tiles wait for the whole
+    year, and drawing them again leaves the focus in the field."""
+    move_plan(client, MOVE_TODAY, recipe_id=seed_recipe(client, "Chili"))
+    pg = move_planner(open_page)
+    move_menu(pg, "Chili")
+    pg.locator(MOVE_CALENDAR).focus()
+    for typed in ("0002-01-20", "0202-01-20"):
+        pick_move_date(pg, typed)
+        expect_move_tiles(pg, MOVE_MONDAY, MOVE_TODAY)
+    pick_move_date(pg, "2027-01-20")
+    expect_move_tiles(pg, date(2027, 1, 18), date(2027, 1, 20))
+    expect(pg.locator(MOVE_CALENDAR)).to_be_focused()
+
+
 def test_clearing_the_date_changes_nothing(open_page, client):
     """Feature 0008, AC-4: the picker's „Löschen“ keeps the tiles and the choice."""
     pid = move_plan(client, MOVE_TODAY, recipe_id=seed_recipe(client, "Chili"))

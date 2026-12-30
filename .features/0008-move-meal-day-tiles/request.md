@@ -7,7 +7,7 @@
 - **Worktree:** ../home-assistant-addon-meal-0008
 - **Base commit:** 4616df0
 - **QA commit:** 6564738
-- **Decision record:** (not yet)
+- **Decision record:** [0102](../../.docs/decisions/0102-move-a-meal-by-tiles.md)
 
 ## Request
 
