@@ -41,7 +41,7 @@ green   red     blue    empty
  88 %   full    58 %
 ```
 
-- The fill keeps showing the share. A day with only a breakfast is therefore a short green arc, not a full green ring.
+- The fill keeps showing the share. A day with only a breakfast is below 80 % of the goal and keeps the primary color.
 - Label and tooltip of a day (`week.js:56`): „Montag, 21. Dezember: 1.850 kcal, Ziel eingehalten“, „Dienstag, 22. Dezember: 2.400 kcal, über dem Ziel“. Today below the goal keeps „…: 1.223 kcal“.
 - Color isn't the only sign: an over-goal ring is full, today is marked in the strip, the label says it, and the table has the sign.
 
@@ -61,7 +61,7 @@ Frontend only. The views compute days on the phone (`js/store.js:236-260`), so i
 1. a kcal goal is set;
 2. the day is before today;
 3. the day is on the phone (not `unknownDay`, `week.js:36`);
-4. it has entries with more than 0 kcal;
+4. it reaches at least 80 % of the goal, by the rounded percentage the table of „Deine Woche“ shows (user's decision, 2026-12-30);
 5. it is not over the goal.
 
 *Over* applies as today: at once, also today and on days to come.
@@ -78,9 +78,9 @@ Goals aren't stored per day, so past days are judged by the current goal, as red
 
 ## Options considered
 
-1. **Every day before today is completed; kept = not over the goal** (chosen). No extra step for the person, works for past weeks and offline, and matches "over is red".
+1. **Every day before today is completed; kept = not over the goal** (chosen, with the lower limit of option 3 added by the user). No extra step for the person, works for past weeks and offline, and matches "over is red".
 2. **The person closes a day** („Tag abschließen“). This would show whether the diary is complete. It needs a new table, route, offline queue entry, backup field and button, plus a daily tap; a forgotten tap leaves the day unmarked. Too much for a color.
-3. **A range around the goal**, e.g. green only from 80 to 100 %. This avoids green for a day with only a breakfast, but the limit is arbitrary and depends on whether the goal is a maximum or a target. See question 1; adding a lower limit later is one condition in one function.
+3. **A range around the goal**, e.g. green only from 80 to 100 %. This avoids green for a day with only a breakfast, but the limit is arbitrary and depends on whether the goal is a maximum or a target. The user chose this with 80 % (question 1).
 4. **Week strip only.** Smallest change, but the same day would have two colors on one screen.
 
 Left out on purpose:
@@ -93,15 +93,15 @@ Left out on purpose:
 
 ## Acceptance criteria
 
-"Kept day" below means: before today, on the phone, more than 0 kcal, not over the kcal goal.
+"Kept day" below means: before today, on the phone, at least 80 % of the kcal goal (rounded to whole percent, as the table shows it) and not over it.
 
-- **AC-1** In Übersicht and Tagebuch, the week strip ring of a kept day is drawn in `--success-color` (class `kept`), and its fill still shows the share of the goal. A day exactly at the goal is kept.
-- **AC-2** These days are not marked as kept: today and days to come (primary color up to the goal), past days without entries or with 0 kcal, any day when no kcal goal is set (grey as before), and days not on the phone (dashed as before).
+- **AC-1** In Übersicht and Tagebuch, the week strip ring of a kept day is drawn in `--success-color` (class `kept`), and its fill still shows the share of the goal. A day exactly at the goal and a day at exactly 80 % are kept.
+- **AC-2** These days are not marked as kept: today and days to come (primary color up to the goal), past days below 80 % of the goal, which includes days without entries or with 0 kcal (primary color, as before), any day when no kcal goal is set (grey as before), and days not on the phone (dashed as before).
 - **AC-3** A day over the goal stays red in all marks, whether past, today or to come.
 - **AC-4** In „Deine Woche“, the bar of a kept day is drawn in the success color, with the same days marked as in the strip.
 - **AC-5** With a kept day chosen, the gauge in Übersicht and the kcal bar in the Tagebuch are drawn in the success color. Macro bars, texts, table and week sums keep their colors.
-- **AC-6** The `aria-label` and `title` of a day in the strip end with „, Ziel eingehalten“ for a kept day and „, über dem Ziel“ for a day over the goal. All other labels are unchanged.
-- **AC-7** All marks agree on "over", using the difference rounded to whole kcal: with goal 370 and 370,3 kcal on a past day, ring, bar and gauge are all green and none is red.
+- **AC-6** The `aria-label` and `title` of a day in the strip end with „, Ziel eingehalten“ for a kept day and „, über dem Ziel“ for a day over the goal. All other labels are unchanged, also that of a past day below 80 %.
+- **AC-7** All marks agree on "over", using the difference rounded to whole kcal: with goal 370 and 370,3 kcal on a past day, ring, bar and gauge are all green and none is red. They also agree on the lower limit: with goal 2.000, 1.600 kcal is kept in all of them and 1.580 kcal (79 %) in none.
 
 Notes for QA: on a Monday the current week has no past day, so use last week through the date picker. `test_week_strip_and_overview` and NT-OVW-003, 011 and 016 in `.tests/ernaehrungstagebuch/07-overview.md` cover the area; the last three need updating.
 
@@ -113,7 +113,7 @@ Notes for QA: on a Monday the current week has no past day, so use last week thr
 
 ## Risks
 
-- **A half-entered day looks good.** The short arc and the kcal in the label soften this; question 1 decides.
+- **A half-entered day looks good.** Settled by the 80 % limit; a day with most meals entered can still pass it.
 - **Themes.** In an HA theme whose primary color is green, kept and not yet completed look alike. The labels and the table still tell them apart.
 - **Recoloring after a goal change.** Existing behaviour, now more visible; to be said in `DOCS.md`.
 - **Security, data loss, cost, performance:** none; seven comparisons per redraw.
@@ -125,6 +125,8 @@ Notes for QA: on a Monday the current week has no past day, so use last week thr
   - Features 0008 and 0009 are Essensplaner only; just the index `.features/README.md` overlaps.
 
 ## Open questions
+
+Answered by the user on 2026-12-30: question 1 with a lower limit of 80 % of the goal, question 2 with the default (all four marks).
 
 1. Should a past day far below the goal, e.g. with only a breakfast entered, be green too? Proposed default: yes, every past day with entries that isn't over the goal; the short arc shows how little was entered. Alternative: green only from a lower limit, e.g. 50 % of the goal, and below that the color stays as today.
 2. Should the gauge and the Tagebuch's kcal bar turn green too when a past day is chosen, or only the week strip and the week's bars? Proposed default: all four, as with red.

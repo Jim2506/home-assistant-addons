@@ -1,6 +1,6 @@
 # 0010: Mark completed days in color, e.g. green when the kcal goal was kept
 
-- **Status:** analysed
+- **Status:** approved
 - **Kind:** improvement
 - **Requested:** 2026-12-30
 - **Branch:** feature/0010-mark-completed-days
@@ -32,10 +32,14 @@ German original: „abgeschlossene Tage farblich markieren, zum Beispiel grün w
 
 ## Decisions by the user
 
-(none yet)
+2026-12-30, scope as the analysis proposed, with one change to the rule:
+
+1. A past day counts as kept only from **80 % of the kcal goal** up to the goal (the analysis had proposed any day with entries). Below 80 % it keeps today's color and label.
+2. All four marks turn green: week strip ring, bars of „Deine Woche“, gauge, the Tagebuch's kcal bar.
 
 ## Log
 
 - 2026-12-30: proposed from user feedback.
 - 2026-12-30: branch created from main at 4616df0, analysis started.
 - 2026-12-30: analysed (feature-analyst); recommendation: go, a fourth state of the existing marks. Bugs filed along the way: BUG-093, BUG-094.
+- 2026-12-30: approved by the user; kept only from 80 % of the goal, criteria AC-1, AC-2, AC-6 and AC-7 adapted.
