@@ -16,6 +16,7 @@ These cases tell the tester to expect or record behaviour that Essensplaner 0.42
 - NT-OVW-025, note: the Übersicht shows 0 kcal without a notice (BUG-019).
 - X-INST-008: attempts without an API key count towards the daily limit (BUG-001).
 - NT-OFF-009: saving the profile offline shows a toast; per NT-GOAL-015 the form shows its own text.
+- X-BAK-012, expected 3 and note: a restore with the Ernährungstagebuch stopped puts the products into the Essensplaner's own table. Once the products have moved it is refused with 424 (BUG-030, decision 0091; found by the verifier of BUG-076).
 
 ## Steps to reproduce
 Follow the cases against the current versions.
@@ -24,7 +25,7 @@ Follow the cases against the current versions.
 The cases match the app.
 
 ## Cause
-The cases in `.tests/ernaehrungstagebuch/07-overview.md`, `08-body-and-report.md`, `09-offline.md` and `.tests/cross-cutting/01-installation-and-config.md` weren't updated with those fixes.
+The cases in `.tests/ernaehrungstagebuch/07-overview.md`, `08-body-and-report.md`, `09-offline.md` and `.tests/cross-cutting/01-installation-and-config.md`, `05-backup-and-restore.md` weren't updated with those fixes.
 
 ## Fix idea
 Check each against the code, rewrite it and name the tests that cover it now. No release (test documentation only).
