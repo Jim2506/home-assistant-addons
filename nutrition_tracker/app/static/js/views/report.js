@@ -106,9 +106,9 @@ function chart(r, unit) {
 }
 
 // Values entered offline that are not on the server yet (decision 0041); the card, chart and list show them
-// already, marked as waiting.
+// already, marked as waiting. A change whose undo waits too is left out, as there (withWaiting, BUG-074).
 function waitingValues(kind, unit) {
-  const ops = steps(queue()).filter((op) => op.req.path.startsWith(`measurements/${kind}/`));
+  const ops = steps(queue()).filter((op) => !op.undo && op.req.path.startsWith(`measurements/${kind}/`));
   if (!ops.length) return '';
   return html`<p class="notice">${icon('pending')}<span>Noch nicht übertragen: ${ops.map((op) => {
     const day = op.req.path.split('/').pop();

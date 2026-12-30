@@ -1190,7 +1190,7 @@ def test_undo_says_it_is_not_possible_when_another_tab_sent_the_value(browser, b
     expect(undo).to_be_visible()
     with two.expect_response(lambda r: f"/api/measurements/weight/{day}" in r.url):
         two.evaluate("window.dispatchEvent(new Event('online'))")
-    one.wait_for_function("!Object.keys(localStorage).some((k) => k.endsWith('.queue') && localStorage[k].includes('measurements/'))")
+    one.wait_for_function("() => !Object.keys(localStorage).some((k) => k.endsWith('.queue') && localStorage[k].includes('measurements/'))")
     undo.click()
     expect(one.locator("#toast")).to_contain_text("Rückgängig ist hier nicht mehr möglich.")
     values = local.get("/api/report?kind=weight&days=90").json()["values"]
@@ -1320,8 +1320,12 @@ def test_an_undone_move_keeps_a_later_edit_of_the_old_day(page, local, before, u
     undo_that_waits(page)
     expect(page.locator(".row.measure")).to_contain_text("86,0 kg")  # undone here at once, still to be sent
     expect(page.locator(".row.measure .pending")).to_have_count(1)
+    notice = page.locator(".notice", has_text="Noch nicht übertragen")
+    expect(notice).to_have_count(0)  # as the list: the move isn't named any more
     save_weight(page, day_a, 90)
     expect(page.locator(".row.measure")).to_contain_text("90,0 kg")
+    expect(notice).to_contain_text("90,0 kg")
+    expect(notice).not_to_contain_text("gelöscht")
     if undo_later:
         page.locator("#toast").get_by_role("button", name="Rückgängig").click()
         expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
