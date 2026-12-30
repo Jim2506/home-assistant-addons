@@ -524,6 +524,9 @@ export const unpark = (id) => { put('parked', parked().filter((x) => x.id !== id
 // share the list (BUG-075): with Web Locks one tab looks up, the other waits for it and shows the result;
 // what is left then waits for the next sync. The lock is not flush()'s, so a slow lookup holds back no change.
 let resolving = null;
+// As LOOKUP_MS in product-form.js, which can't be imported here (it imports core.js, core.js this file): more
+// than the server waits for Open Food Facts (OFF_DEADLINE_S in off.py, BUG-078; tests/test_frontend.py).
+const LOOKUP_MS = 45000;
 const resolveParked = () => (resolving ||= resolveInOneTab().finally(() => { resolving = null; }));
 async function resolveInOneTab() {
   if (!navigator.locks) return lookUpParked();
@@ -546,7 +549,7 @@ async function lookUpParked() {
     if (!x) continue;
     let product;
     try {
-      product = await api('products/off', 'POST', { ean: x.ean }, { timeout: 20000 });
+      product = await api('products/off', 'POST', { ean: x.ean }, { timeout: LOOKUP_MS });
     } catch (e) {
       if (e.offline) return offline(e);
       // Open Food Facts not reachable, or the add-on's limit a minute reached (429): the barcodes wait for
