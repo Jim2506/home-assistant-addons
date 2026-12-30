@@ -56,6 +56,10 @@ None.
 | [BUG-078](BUG-078-slow-off-pick-reported-as-no-connection.md) | both | A slow Open Food Facts pick or product save is reported as „Keine Verbindung zu Home Assistant“ |
 | [BUG-081](BUG-081-tracker-check-ui-test-flaky.md) | Essensplaner | The UI test of asking the tracker again after a failed check fails often under load |
 | [BUG-082](BUG-082-import-ui-tests-time-out-on-slow-sdk-import.md) | Essensplaner | UI tests of failed imports time out where importing the Anthropic SDK is slow |
+| [BUG-086](BUG-086-cook-day-lacks-meal-prep-across-weeks.md) | Essensplaner | A Sunday cook day lacks „Meal Prep“ when its leftovers are in the next week |
+| [BUG-087](BUG-087-missing-portions-sheet-omits-list-note.md) | Essensplaner | The „Portionen fehlen“ sheet doesn't say the shopping list changes when the cook day is in the previous week |
+| [BUG-088](BUG-088-undo-plan-removal-loses-list-servings.md) | Essensplaner | Undoing the removal of a planned meal loses the portions set on the shopping list |
+| [BUG-089](BUG-089-decision-0078-broken-link.md) | Essensplaner (docs) | Decision 0078 links a file that doesn't exist |
 
 ## Not a bug?
 
