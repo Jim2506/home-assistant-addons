@@ -1125,6 +1125,57 @@ def test_undo_waiting_for_the_answer_is_kept_over_a_reload(page, local):
     assert [(v["day"], v["value"]) for v in values] == [(day_b, 85), (day_a, 86)]
 
 
+def test_undo_says_it_is_not_possible_when_another_tab_sent_the_value(browser, base_url, local):
+    """BUG-073: a value saved onto a day before the shown period and sent by another tab can't be undone here
+    (this page never hears the answer with the day's earlier value): Rückgängig says so and changes nothing."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    local.put(f"/api/measurements/weight/{day}", json={"value": 85})
+    context = browser.new_context(viewport=PHONE, locale="de-DE")
+    one, two = context.new_page(), context.new_page()
+    for pg in (one, two):
+        pg.goto(base_url)
+        pg.wait_for_load_state("networkidle")
+    one.get_by_role("button", name="Bericht").click()
+    one.wait_for_load_state("networkidle")
+    one.route("**/api/**", lambda route: route.abort())  # this tab can't send, the other one can
+    one.get_by_role("button", name="Gewicht für einen anderen Tag").click()
+    one.locator("#md").fill(day)
+    one.locator("#mx").fill("87")
+    one.locator("#dlg").get_by_role("button", name="Speichern").click()
+    undo = one.locator("#toast").get_by_role("button", name="Rückgängig")
+    expect(undo).to_be_visible()
+    with two.expect_response(lambda r: f"/api/measurements/weight/{day}" in r.url):
+        two.evaluate("window.dispatchEvent(new Event('online'))")
+    one.wait_for_function("!Object.keys(localStorage).some((k) => k.endsWith('.queue') && localStorage[k].includes('measurements/'))")
+    undo.click()
+    expect(one.locator("#toast")).to_contain_text("Rückgängig ist hier nicht mehr möglich.")
+    values = local.get("/api/report?kind=weight&days=90").json()["values"]
+    assert [(v["day"], v["value"]) for v in values] == [(day, 87)]
+    context.close()
+
+
+def test_undo_while_this_tab_is_sending_the_value_still_undoes_it(page, local):
+    """BUG-073, BUG-059: the change is on its way from this tab when Rückgängig is tapped: it is undone once
+    the answer arrives, not reported as impossible."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    local.put(f"/api/measurements/weight/{day}", json={"value": 85})
+    page.get_by_role("button", name="Bericht").click()
+    page.wait_for_load_state("networkidle")
+    held = []
+    page.route("**/api/measurements/**", lambda route: route.continue_() if held else held.append(route))
+    page.get_by_role("button", name="Gewicht für einen anderen Tag").click()
+    page.locator("#md").fill(day)
+    page.locator("#mx").fill("87")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator("#toast")).to_contain_text("Wird rückgängig gemacht")
+    assert len(held) == 1
+    with page.expect_response(lambda r: "/api/measurements/" in r.url and (r.request.post_data_json or {}).get("value") == 85):
+        held[0].continue_()
+    values = local.get("/api/report?kind=weight&days=90").json()["values"]
+    assert [(v["day"], v["value"]) for v in values] == [(day, 85)]
+
+
 def test_undo_of_a_move_offline_is_queued_at_once_and_kept_over_a_reload(page, local):
     """BUG-045: offline, the undo of a move within the shown period is queued at once (the phone knows both
     days), shows at once, and is still sent after a reload."""

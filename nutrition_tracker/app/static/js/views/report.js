@@ -153,7 +153,7 @@ async function saveMeasure(day, value, from = null) {
   let sent;
   const req = { path: `measurements/${kind}/${day}`, method: 'PUT', body: moved ? { value, from_day: from.day } : { value } };
   const queued = change(req);
-  const answer = queued.then((a) => (sent = a));
+  queued.then((a) => { sent = a; });
   closeDialog();
   await render();
   if (sent === null) return; // refused while the page was drawn: its "Nicht gespeichert" toast stays (BUG-055)
@@ -164,10 +164,11 @@ async function saveMeasure(day, value, from = null) {
       return render();
     }
     // Before the period the answer says what the day had: the undo waits for it in the queue, kept over a reload.
-    if (sent === undefined && undoWhenSent(queued.id, from?.value)) {
-      return toast('Wird rückgängig gemacht, sobald Home Assistant erreichbar ist.');
+    // Sent by another tab, this page never hears the answer: it can't be undone here (BUG-073).
+    if (sent === undefined) {
+      return toast(undoWhenSent(queued.id, from?.value)
+        ? 'Wird rückgängig gemacht, sobald Home Assistant erreichbar ist.' : 'Rückgängig ist hier nicht mehr möglich.');
     }
-    await answer; // sent, or by another tab (then this page never hears the answer)
     if (!sent) return render(); // refused: nothing changed
     undo(sent.was);
     return render();
