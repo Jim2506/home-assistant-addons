@@ -105,9 +105,9 @@
 **Steps:**
 1. Tap „Gegessen?“ on each; check the tracker diary.
 **Expected:**
-- Yesterday Frühstück → slot morning, time 08:00; yesterday no meal → evening, 19:00; Mittag → 12:30.
+- Yesterday Frühstück → slot morning, time 08:00; yesterday no meal → evening, 19:00; Mittag → 12:30; if that time isn't in the meal by the person's slot times, half an hour after the meal's start (the start itself if the meal is shorter), e.g. Mittag 13:30 with „Mittag ab“ 13:00.
 - Today without meal → current time, slot by the person's slot times („Mittag ab“/„Abend ab“).
-**Automated:** `nutrition_tracker/tests/test_planner.py::test_gegessen_on_another_day_uses_the_meal_or_the_evening`
+**Automated:** `nutrition_tracker/tests/test_planner.py::test_gegessen_on_another_day_uses_the_meal_or_the_evening`, `nutrition_tracker/tests/test_planner.py::test_gegessen_on_another_day_gets_a_time_inside_the_meal`
 
 ### X-LINK-009 — „Gegessen“ in cooking mode
 **Priority:** P2   **Type:** Integration

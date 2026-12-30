@@ -20,7 +20,7 @@
 **Expected:**
 - Step 1: title „Abend eintragen“.
 - Step 2: title „Mittag eintragen“ (by the current time).
-- Step 3: title „Mittag eintragen“ (other days use 12:00 for the choice); the amount form later shows „Für <Tag>“ and default time 12:30 (Frühstück 08:00, Mittag 12:30, Abend 19:00 on other days).
+- Step 3: title „Mittag eintragen“ (other days use 12:00 for the choice); the amount form later shows „Für <Tag>“ and default time 12:30 (Frühstück 08:00, Mittag 12:30, Abend 19:00 on other days; if that time isn't in the meal by the person's slot times, half an hour after the meal's start (the start itself if the meal is shorter), e.g. Mittag 13:30 with „Mittag ab“ 13:00).
 **Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_enter_a_product_from_the_search`
 
 ### NT-ADD-002 — Search and enter an own product in grams
@@ -204,9 +204,9 @@
 1. Tap a result; enter 150 g.
 2. Search and pick the same result again.
 **Expected:**
-- The product is saved once (source Open Food Facts, with picture from openfoodfacts.org if JPEG) and the amount form opens; it now appears under own products and in „Zuletzt gesucht“.
+- The product is saved once (source Open Food Facts, with picture from openfoodfacts.org if it is a JPEG and arrives within the 25 s for lookup and picture) and the amount form opens; it now appears under own products and in „Zuletzt gesucht“.
 - Second pick reuses the saved product (no duplicate EAN).
-**Automated:** `nutrition_tracker/tests/test_api.py::test_picking_an_open_food_facts_result_saves_it_once`, `nutrition_tracker/tests/test_ui.py::test_open_food_facts_search_saves_the_picked_product`
+**Automated:** `nutrition_tracker/tests/test_api.py::test_picking_an_open_food_facts_result_saves_it_once`, `nutrition_tracker/tests/test_api.py::test_a_pick_with_a_slow_picture_is_saved_without_it`, `nutrition_tracker/tests/test_ui.py::test_open_food_facts_search_saves_the_picked_product`
 
 ### NT-ADD-018 — Open Food Facts rate limit and outage
 **Priority:** P2   **Type:** Negative

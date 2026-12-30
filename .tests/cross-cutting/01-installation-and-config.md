@@ -122,8 +122,7 @@
 - Scanning, Open Food Facts and diary work.
 - Profil still shows the „KI-Nutzung und Kosten“ row, so past calls and costs stay visible (BUG-033).
 - No Claude call is made; any AI action that is reachable answers with „Kein Anthropic-API-Key in der Add-on-Konfiguration eingetragen“.
-**Automated:** partial: `nutrition_tracker/tests/test_api.py::test_without_api_key_the_model_is_not_called`
-**Note:** DOCS.md („KI-Nutzung und Kosten“: „Unter Profil → KI-Nutzung und Kosten …“) doesn't say the row is hidden without a key.
+**Automated:** partial: `nutrition_tracker/tests/test_api.py::test_without_api_key_the_model_is_not_called`, `nutrition_tracker/tests/test_ui.py::test_usage_page_from_profil` (the row)
 
 ### X-INST-010 — Invalid API key gives a German message
 **Priority:** P2   **Type:** Negative
