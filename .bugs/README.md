@@ -42,6 +42,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-097](BUG-097-double-tap-remove-breaks-cook-day-undo.md) | Essensplaner | A double tap on „Entfernen“ breaks the undo of a cook day |
 | [BUG-108](BUG-108-clear-checked-undo-replaced-by-tick.md) | Essensplaner | „Rückgängig“ after „Erledigte entfernen“ can undo the wrong thing |
 | [BUG-126](BUG-126-error-line-hidden-below-sticky-buttons.md) | both (shared) | In long sheets an error message stands below the visible part, so „Speichern“ seems to do nothing |
+| [BUG-132](BUG-132-change-before-person-known-goes-to-last-person.md) | Ernährungstagebuch | On a shared phone, a change made before the person is known can land in another person's diary |
 
 ### Low
 
