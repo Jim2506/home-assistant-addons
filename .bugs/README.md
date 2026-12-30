@@ -83,6 +83,7 @@ None.
 | [BUG-120](BUG-120-body-value-save-database-locked.md) | Ernährungstagebuch | Saving a body value can fail with a 500 (`database is locked`) when something else writes at the same moment |
 | [BUG-121](BUG-121-older-refusal-covered-by-new-success.md) | Ernährungstagebuch | The refusal of an older waiting change is covered by the success toast of a new one |
 | [BUG-122](BUG-122-waiting-edit-of-first-value-wrong-change.md) | Ernährungstagebuch | A waiting edit of the very first body value shows a wrong change on the first row of the period |
+| [BUG-125](BUG-125-undone-body-value-back-after-lost-answer.md) | Ernährungstagebuch | After a lost answer, an undone body value shows again and can become the "earlier value" of the next undo |
 
 ## Not a bug?
 
