@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** not a bug? (no user can get there; checked 2026-12-30 during `/bugfix`, see the end)
 - **Found:** 2026-12-28, during `/bugfix` (the fixer of BUG-058; checked in the code by the session)
 - **Test cases:** NT-ADD-005 in .tests/ernaehrungstagebuch/04-adding-food.md (closest)
 
@@ -28,3 +28,10 @@ const unitKey = keep ? keep.unit : current.unit === 'portion' ? `portion:${curre
 
 ## Fix idea
 In `amountForm`, when `unitKey` from `current` is not among `unitOptions(...)`: for `last`, fall back to the default (as without `last`); for `entry`, show the entry's grams with unit g. Use the same check as BUG-058's fix. A UI test next to BUG-058's `test_a_kept_portion_deleted_in_the_product_falls_back_to_the_default_amount`. Release: Ernährungstagebuch patch.
+
+## Checked again (2026-12-30)
+A UI test of both cases passed without any change to the app:
+- **Fresh form:** it starts with the default amount (100 g), not „2 g“. `last_*` only come with `GET api/recent`, and `pickProduct`, `pickRecipe` and `pickPlanner` (`add.js:274-280`) fetch the item again by its id, without them. The `last` branch in `amountForm` is never used.
+- **Edited entry:** it keeps „2 Scheibe“, because its units come from the entry's own copy of the product (`entry.basis`), which still has the portion.
+
+The same steps do lead to a real bug in „+“ (Noch einmal eintragen): [BUG-083](BUG-083-enter-again-deleted-portion-refused.md).

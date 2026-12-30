@@ -40,7 +40,6 @@ None.
 
 | Bug | Add-on | Title |
 |---|---|---|
-| [BUG-066](BUG-066-remembered-portion-deleted-becomes-grams.md) | Ernährungstagebuch | A remembered or entered portion that was deleted from the product turns the amount into grams |
 | [BUG-067](BUG-067-server-error-read-as-offline-in-store.md) | Ernährungstagebuch | A server error from the profile, or right after an offline spell, is still shown as "not on the phone" |
 | [BUG-069](BUG-069-fill-times-ui-test-flaky.md) | Essensplaner | The UI test of filling times and nutrition for all recipes failed once |
 | [BUG-070](BUG-070-parallel-off-save-same-ean-500.md) | Ernährungstagebuch | Two saves of the same Open Food Facts product at once end in a server error |
@@ -67,6 +66,7 @@ None.
 | [BUG-011](BUG-011-tick-undo-toast-short-and-replaced.md) | Essensplaner | The undo after ticking lasts 5 s; only the last tick can be undone | Intended by decision 0067 |
 | [BUG-026](BUG-026-recipe-search-umlauts.md) | Ernährungstagebuch | Recipe search doesn't match „kase“ to „Käsespätzle“ | No search in the tracker folds umlauts; a feature, if wanted |
 | [BUG-027](BUG-027-off-busy-message-says-10-searches.md) | both (shared) | „10 Suchen pro Minute“ when the automatic cap of 6 is hit | The text is wrong, but no user sees it |
+| [BUG-066](BUG-066-remembered-portion-deleted-becomes-grams.md) | Ernährungstagebuch | A remembered or entered portion that was deleted from the product turns the amount into grams | No user gets there: the form never starts from the last amount, and an entry keeps its own portions; the real bug is BUG-083 |
 
 ## Fixed
 
