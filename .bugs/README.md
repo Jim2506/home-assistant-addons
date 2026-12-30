@@ -62,6 +62,7 @@ None.
 | [BUG-091](BUG-091-queued-change-server-error-stays-offline.md) | Ernährungstagebuch | After an offline spell, a waiting change answered with a server error leaves the app on „Offline“ |
 | [BUG-092](BUG-092-parallel-manual-product-save-same-ean-500.md) | both | Two manual saves of a product with the same EAN at once can end in a server error |
 | [BUG-095](BUG-095-closed-recipe-reopens-after-facts.md) | Essensplaner | A recipe closed while „Zeiten und Nährwerte ermitteln“ runs opens again by itself |
+| [BUG-096](BUG-096-enter-again-without-kcal-lost.md) | Ernährungstagebuch | „+“ on a recent product that no longer has kcal says „eingetragen“, but nothing is saved |
 
 ## Not a bug?
 
