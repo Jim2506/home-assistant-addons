@@ -71,6 +71,7 @@ None.
 | [BUG-102](BUG-102-enter-again-recipe-in-grams-without-weight.md) | Ernährungstagebuch | „+“ on an own recipe last entered in grams is refused once the recipe has no weight any more |
 | [BUG-104](BUG-104-cook-day-undo-ui-test-flaky.md) | Essensplaner | The UI test of undoing the removal of a cook day failed once under load |
 | [BUG-106](BUG-106-restore-accepts-evening-before-noon.md) | Ernährungstagebuch | Restoring a backup accepts „Abend ab“ before „Mittag ab“ |
+| [BUG-107](BUG-107-slow-product-save-reports-tracker-unreachable.md) | Essensplaner | A product save can report the Ernährungstagebuch as unreachable although it saves the product |
 
 ## Not a bug?
 
