@@ -33,6 +33,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | Bug | Add-on | Title |
 |---|---|---|
 | [BUG-105](BUG-105-full-phone-storage-loses-change.md) | Ernährungstagebuch | With the phone's storage full, a change is lost while the app says it was saved |
+| [BUG-130](BUG-130-full-phone-storage-loses-shopping-changes.md) | Essensplaner | With the phone's storage full, items added to the shopping list and ticks are lost |
 
 ### Medium
 
