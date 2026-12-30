@@ -1,6 +1,6 @@
 # 0009: Plan a meal's leftovers for another day afterwards
 
-- **Status:** implementing
+- **Status:** verifying
 - **Kind:** feature
 - **Requested:** 2026-12-30
 - **Branch:** feature/0009-plan-leftovers-afterwards
@@ -49,3 +49,4 @@ German original: „hatten jetzt die Situation, dass das heutige essen, doch noc
 - 2026-12-30: approved by the user with the proposed defaults.
 - 2026-12-30: tests written (feature-qa), commit c76241a; only the new tests fail.
 - 2026-12-30: test plan approved by the user, implementation started.
+- 2026-12-30: implemented, commit 069e7c4; verification started.
