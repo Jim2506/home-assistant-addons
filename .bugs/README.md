@@ -34,7 +34,9 @@ None.
 
 ### Medium
 
-None.
+| Bug | Add-on | Title |
+|---|---|---|
+| [BUG-097](BUG-097-double-tap-remove-breaks-cook-day-undo.md) | Essensplaner | A double tap on „Entfernen“ breaks the undo of a cook day |
 
 ### Low
 
@@ -56,6 +58,7 @@ None.
 | [BUG-078](BUG-078-slow-off-pick-reported-as-no-connection.md) | both | A slow Open Food Facts pick or product save is reported as „Keine Verbindung zu Home Assistant“ |
 | [BUG-081](BUG-081-tracker-check-ui-test-flaky.md) | Essensplaner | The UI test of asking the tracker again after a failed check fails often under load |
 | [BUG-082](BUG-082-import-ui-tests-time-out-on-slow-sdk-import.md) | Essensplaner | UI tests of failed imports time out where importing the Anthropic SDK is slow |
+| [BUG-098](BUG-098-toggle-chips-stacked-in-sheets.md) | both (shared CSS) | Chips with a checkbox are stacked in sheets instead of on one line |
 
 ## Not a bug?
 

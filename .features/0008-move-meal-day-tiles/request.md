@@ -1,10 +1,11 @@
 # 0008: Moving a planned meal: tap the day instead of a long dropdown
 
-- **Status:** proposed
+- **Status:** analysed
 - **Kind:** improvement
 - **Requested:** 2026-12-30
-- **Branch:** (not yet)
-- **Base commit:** (not yet)
+- **Branch:** feature/0008-move-meal-day-tiles
+- **Worktree:** ../home-assistant-addon-meal-0008
+- **Base commit:** 4616df0
 - **QA commit:** (not yet)
 - **Decision record:** (not yet)
 
@@ -38,3 +39,5 @@ The wording was ambiguous, so the user was asked what is meant; the answer is un
 ## Log
 
 - 2026-12-30: proposed from user feedback.
+- 2026-12-30: branch created from main at 4616df0, analysis started.
+- 2026-12-30: analysed (feature-analyst); recommendation: go, 14 single-choice tiles plus a calendar. Bugs filed along the way: BUG-097, BUG-098.
