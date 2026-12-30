@@ -16,7 +16,7 @@ Between the `SELECT` and the `INSERT` of the PUT, let a second connection commit
 The PUT waits briefly for the other write and then saves.
 
 ## Cause
-`set_measurement` in `nutrition_tracker/app/routes/body.py` reads and then writes inside a plain `with tx():`. In WAL mode a transaction that has read can't write any more once another connection has committed; SQLite refuses at once.
+`put_measurement` in `nutrition_tracker/app/routes/body.py` reads and then writes inside a plain `with tx():`. In WAL mode a transaction that has read can't write any more once another connection has committed; SQLite refuses at once.
 
 ## Fix idea
 `tx(immediate=True)`, as `profiles.py` and `diary.py` do. Test: a second connection writes between the read and the write. `routes/products.py` `update_product` also reads first (`refuse_kcal_gone`); check it, `catalog.py`'s product save and the Essensplaner's plain `tx()` blocks for the same. Release: Ernährungstagebuch patch.
