@@ -290,7 +290,7 @@ function parkDialog(ean) {
     <h3>Unbekanntes Produkt</h3>
     <p class="mut">EAN ${ean} ist nicht auf dem Handy, und ohne Verbindung lässt es sich nicht nachschlagen. Die Menge wird gemerkt; sobald Home Assistant erreichbar ist, wird das Produkt bei Open Food Facts gesucht und eingetragen.</p>
     <label>Menge (g)<input enterkeyhint="done" id="pa" inputmode="decimal" autocomplete="off" value="100" data-enter="parkEntry"></label>
-    ${whenFields(ctx.slot, ctx.day === today() ? nowTime() : defaultTime(ctx.slot))}
+    ${whenFields(ctx.slot, ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times))}
     <p class="err" id="fm" role="status"></p>
     <div class="actions sticky">
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
@@ -316,7 +316,7 @@ on('enterAgain', async (el) => {
   const basis = p.recipe || p.planner ? p.basis : basisOf(p);
   if (!unitGrams(basis, p.last_unit, p.last_portion)) return once(el, () => (p.recipe ? pickRecipe(p.id) : pickProduct(p.id)));
   const id = newId();
-  const time = ctx.day === today() ? nowTime() : defaultTime(ctx.slot);
+  const time = ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times);
   const kind = p.planner ? 'planner_recipe_id' : p.recipe ? 'recipe_id' : 'product_id';
   saveEntryOf(id, { day: ctx.day, time, slot: ctx.slot, [kind]: p.id,
     amount: p.last_amount, unit: p.last_unit, portion: p.last_portion }, { ...p, basis });

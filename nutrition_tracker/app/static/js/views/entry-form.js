@@ -37,8 +37,17 @@ export function saveEntryOf(id, body, from) {
 }
 export const deleteEntryNow = (id) => change({ path: 'entries/' + id, method: 'DELETE' }, [{ remove: id }]);
 
-// A time inside the slot, for entries on other days than today.
-export const defaultTime = (slot) => ({ morning: '08:00', noon: '12:30', evening: '19:00' })[slot];
+// A time inside the slot, for entries on other days than today: the usual one if it lies in the slot, else half an
+// hour after the slot's start, or the start itself if the slot is shorter (default_time in profiles.py).
+export function defaultTime(slot, times) {
+  const usual = { morning: '08:00', noon: '12:30', evening: '19:00' }[slot];
+  if (slotAt(usual, times) === slot) return usual;
+  const start = { morning: '00:00', noon: times.noon_from, evening: times.evening_from }[slot];
+  const [h, m] = start.split(':').map(Number);
+  const minutes = h * 60 + m + 30;
+  const later = [Math.floor(minutes / 60), minutes % 60].map((n) => String(n).padStart(2, '0')).join(':');
+  return minutes < 24 * 60 && slotAt(later, times) === slot ? later : start;
+}
 
 // --- Amount form --------------------------------------------------------------------------------
 // New entry: { product } or { recipe }. Existing entry: { entry } (values from its copy, entry.basis).
@@ -82,7 +91,7 @@ export async function enterItems(recipe) {
       ...(i.quick ? { extra: html`<span class="mut">×</span>` } : { units: unitOptions(i.basis).map(([k, label]) => [k, label]), unit: i.unit === 'portion' ? `portion:${i.portion}` : i.unit }),
     }))}</div>
     <div class="values" id="iv"></div>
-    ${whenFields(ctx.slot, ctx.day === today() ? nowTime() : defaultTime(ctx.slot))}
+    ${whenFields(ctx.slot, ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times))}
     <p class="err" id="fm" role="status"></p>
     <div class="actions sticky">
       <button class="btn secondary" data-act="backToRecipe">Abbrechen</button>
@@ -157,7 +166,7 @@ export function amountForm({ product = null, recipe = null, entry = null, keep =
   // A kept unit the product no longer offers (its portion deleted meanwhile) takes the default amount (BUG-058).
   const kept = keep && unitOptions(basis, isRecipe).some(([k]) => k === keep.unit) ? keep : null;
   const unitKey = kept ? kept.unit : current.unit === 'portion' ? `portion:${current.portion}` : current.unit;
-  const time = keep ? keep.time : entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot);
+  const time = keep ? keep.time : entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times);
   form = {
     id: entry ? entry.id : newId(), basis, entry, isRecipe, favorite: !!item?.favorite,
     productId: entry ? entry.product_id : product?.id ?? null, recipeId: entry ? entry.recipe_id : recipe && !recipe.planner ? recipe.id : null,
@@ -273,7 +282,7 @@ export function quickForm(entry = null) {
     <h3>Schnelleintrag</h3>
     <label>Was?<input id="qn" maxlength="200" value="${entry?.name || ''}" placeholder="z. B. Stück Kuchen beim Bäcker"></label>
     <div class="grid2">${field('qk', 'kcal', entry?.kcal)}${field('qf', 'Fett (g)', entry?.fat)}${field('qc', 'Kohlenhydrate (g)', entry?.carbs)}${field('qp', 'Eiweiß (g)', entry?.protein)}</div>
-    ${whenFields(entry ? entry.slot : ctx.slot, entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot))}
+    ${whenFields(entry ? entry.slot : ctx.slot, entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times))}
     <p class="err" id="fm" role="status"></p>
     <div class="actions sticky">
       ${entry ? html`<button class="btn danger" data-act="deleteEntry" data-id="${entry.id}">${icon('delete')}Löschen</button>` : ''}

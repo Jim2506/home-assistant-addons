@@ -19,8 +19,8 @@ from app.diary import entry_out, insert_entry, own_entry, stamp
 from app.models import EatenIn, MoveIn
 from app.nutrition import PORTION, portion_basis
 from app.persons import Person
-from app.planner import MEAL_SLOTS, SLOT_TIME, planner_image
-from app.profiles import profile_of, slot_at
+from app.planner import MEAL_SLOTS, planner_image
+from app.profiles import default_time, profile_of, slot_at
 from app.routes import diary as diary_routes
 from app.routes import products as product_routes
 
@@ -52,7 +52,7 @@ def record_eaten(b: EatenIn, me: Person):
         slot = MEAL_SLOTS.get(b.meal) or slot_at(clock, profile_of(me["id"]))
     else:
         slot = MEAL_SLOTS.get(b.meal, "evening")
-        clock = SLOT_TIME[slot]
+        clock = default_time(slot, profile_of(me["id"]))
     basis = portion_basis({k: getattr(b, k) for k in products.MACROS})
     v = dict(person_id=me["id"], day=b.day.isoformat(), time=clock, slot=slot, product_id=None, recipe_id=None,
              planner_recipe_id=b.recipe_id, plan_id=b.plan_id, name=b.name, brand=None, image=planner_image(b.thumbnail),

@@ -244,6 +244,22 @@ def test_gegessen_on_another_day_uses_the_meal_or_the_evening(planner):
     assert (e["slot"], e["time"]) == ("evening", "19:00")
 
 
+@pytest.mark.parametrize("noon, evening, meal, slot, time", [
+    ("13:00", "17:00", "Mittag", "noon", "13:30"),  # 12:30 would be Frühstück
+    ("07:30", "15:00", "Frühstück", "morning", "00:30"),
+    ("11:00", "20:00", "Abend", "evening", "20:30"),
+    ("11:00", "20:00", None, "evening", "20:30"),
+    ("13:00", "13:20", "Mittag", "noon", "13:00"),  # shorter than half an hour: its start
+    ("11:00", "23:45", "Abend", "evening", "23:45"),  # not past midnight
+])
+def test_gegessen_on_another_day_gets_a_time_inside_the_meal(planner, noon, evening, meal, slot, time):
+    """BUG-077: the fixed time of a meal only while it lies in it by the person's „Mittag ab“ / „Abend ab“."""
+    anna = TestClient(main.app, headers=ANNA)
+    assert anna.put("/api/profile", json={"noon_from": noon, "evening_from": evening}).status_code == 200
+    e = eaten(day="2026-12-01", meal=meal).json()
+    assert (e["slot"], e["time"]) == (slot, time)
+
+
 def test_gegessen_without_recipe_is_a_portion_of_the_given_kcal(planner):
     e = eaten(plan_id=13, recipe_id=None, name="Pizza beim Italiener", thumbnail=None, protein=None, carbs=None, fat=None,
               kcal=900, portions=2).json()
