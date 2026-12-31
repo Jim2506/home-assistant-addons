@@ -16,6 +16,11 @@ In `nutrition_tracker/tests/test_ui.py`:
 | `test_undo_of_a_move_onto_a_day_with_a_value_puts_both_back` | reads the server after `networkidle`, before the undo's request is answered |
 | `test_a_failing_change_is_given_up_with_a_full_storage` | counts one try too many if the 15 s tick falls into its loop: `4 == 3` |
 
+Two more remarks from the check of BUG-155:
+
+- `test_changes_without_an_id_keep_their_order_with_a_full_storage` no longer notices a change sent again at once after a server error; other tests do. It could also assert the number of aborted tries.
+- `sent_changes()` can still miss a request that starts within milliseconds of `unroute()` (1 of 152 runs with the timing forced): Playwright reports no events for it. Recording on the server's side would close that.
+
 ## Steps to reproduce
 Run them repeatedly while the machine is busy, or force the timing.
 
