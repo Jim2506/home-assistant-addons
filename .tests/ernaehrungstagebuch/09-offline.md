@@ -244,10 +244,10 @@
 4. Repeat with an Essensplaner recipe that is deleted in the Essensplaner before the phone is back online.
 **Expected:**
 - The Test-Müsli entry is kept with the name, amount and values the phone had, like an older entry of a deleted product; no "Nicht gespeichert" for it.
-- "Kuchen" is refused: it disappears from the diary and the toast "Nicht gespeichert: Ungültige Eingabe: kcal" shows for 8 s.
+- "Kuchen" is refused: it disappears from the diary and the toast "Nicht gespeichert: Ungültige Eingabe: kcal" shows for 8 s; something entered at that moment shows its "… eingetragen" with "Rückgängig" after it.
 - "Apfel" is still sent and stored: a refused change doesn't hold up the ones behind it.
 - Step 4: the recipe's entry is kept the same way.
-**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_an_offline_entry_of_a_product_deleted_meanwhile_is_kept`, `nutrition_tracker/tests/test_ui.py::test_an_offline_entry_of_an_essensplaner_recipe_deleted_meanwhile_is_kept`, `nutrition_tracker/tests/test_api.py::test_an_entry_of_a_product_deleted_meanwhile_is_saved_with_the_phones_values` (the refused change: manual)
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_an_offline_entry_of_a_product_deleted_meanwhile_is_kept`, `nutrition_tracker/tests/test_ui.py::test_an_offline_entry_of_an_essensplaner_recipe_deleted_meanwhile_is_kept`, `nutrition_tracker/tests/test_api.py::test_an_entry_of_a_product_deleted_meanwhile_is_saved_with_the_phones_values`, `nutrition_tracker/tests/test_ui.py::test_the_refusal_of_an_older_change_comes_before_the_success_of_a_new_one` (the refused kcal: manual)
 
 ### NT-OFF-021 — Reload or close with unsent changes
 **Priority:** P1   **Type:** Edge case

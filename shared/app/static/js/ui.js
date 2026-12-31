@@ -218,13 +218,23 @@ function watchSizes() {
 window.addEventListener('resize', keepClear);
 document.addEventListener('scroll', keepClear, { capture: true, passive: true }); // of a sheet; it doesn't bubble
 
+// Resolves once the toast that shows now goes: true when its time was up or its button tapped, false when another one took
+// its place (BUG-121).
+let whenGone = [];
+export const toastGone = () => (toastShows() ? new Promise((resolve) => whenGone.push(resolve)) : Promise.resolve(true));
+function gone(byItself) {
+  whenGone.forEach((resolve) => resolve(byItself));
+  whenGone = [];
+}
+
 export function toast(message, { action, run, ms = 5000 } = {}) {
   const t = (toastEl ||= $('#toast'));
   clearTimeout(toastTimer);
+  gone(false);
   if (toastShows()) t.hidePopover();
   t.innerHTML = String(html`<span>${message}</span>${action ? html`<button>${action}</button>` : ''}`);
   placeToast();
-  const hide = () => { if (toastShows()) t.hidePopover(); };
+  const hide = () => { if (toastShows()) t.hidePopover(); gone(true); };
   if (action) t.querySelector('button').onclick = () => { hide(); Promise.resolve().then(run).catch(report); };
   toastTimer = setTimeout(hide, ms);
 }

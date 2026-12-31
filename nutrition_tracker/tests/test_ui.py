@@ -5184,6 +5184,73 @@ def test_a_refusal_before_the_redraw_is_not_covered_by_success(page, local, prep
     expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Abgelehnt.")
 
 
+def test_the_refusal_of_an_older_change_comes_before_the_success_of_a_new_one(page, local):
+    """BUG-121: an entry made offline is refused while the page is drawn for a new one: the refusal stays for its 8 s, then
+    the success shows, and its „Rückgängig“ works."""
+    seed_product(local)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/entries/*", lambda route: route.abort() if route.request.method == "PUT" else route.fallback())
+    open_oats(page)
+    with page.expect_event("requestfailed", predicate=lambda r: r.method == "PUT"):
+        page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator("#toast")).to_contain_text("Haferflocken eingetragen")
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    page.unroute("**/api/entries/*")
+    answers = []
+
+    def refuse_the_first(route):
+        if route.request.method != "PUT":
+            return route.fallback()
+        answers.append(route.request.url)
+        return route.fulfill(status=400, json={"detail": "Abgelehnt."}) if len(answers) == 1 else route.fallback()
+    page.route("**/api/entries/*", refuse_the_first)
+    open_oats(page)
+    slow_reads(page)
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    toast = page.locator("#toast")
+    expect(toast).to_contain_text("Nicht gespeichert: Abgelehnt.")
+    refused_at = time.monotonic()
+    page.wait_for_function("() => window.reads === 0 && performance.now() - window.lastRead > 400")
+    expect(toast).to_have_text("Nicht gespeichert: Abgelehnt.")
+    assert len(local.get(f"/api/diary?day={TODAY}").json()["entries"]) == 1
+    expect(toast).to_contain_text("Haferflocken eingetragen", timeout=10000)
+    assert time.monotonic() - refused_at > 7
+    with page.expect_response(lambda r: r.request.method == "DELETE"):
+        toast.get_by_role("button", name="Rückgängig").click()
+    assert local.get(f"/api/diary?day={TODAY}").json()["entries"] == []
+
+
+def test_refusals_and_success_toasts_take_turns(page):
+    """BUG-121: what the toast says at once and after each refusal's 8 s: a covered success comes again, also after a
+    second refusal; its own refusal or a newer toast ends it."""
+    page.wait_for_load_state("networkidle")
+    page.clock.install()
+    page.clock.pause_at(page.evaluate("Date.now()") + 1000)
+
+    def says(steps):
+        page.evaluate("""async (steps) => {
+            const core = await import('./js/core.js');
+            for (const [fn, ...args] of steps) core[fn](...args);
+        }""", steps)
+        seen = []
+        for _ in range(4):
+            page.evaluate("() => Promise.resolve()")
+            seen.append(page.evaluate("document.querySelector('#toast:popover-open')?.textContent"))
+            page.clock.run_for(8000)
+        return [text for text in seen if text]
+    refused_a, refused_b = ["toastRefused", "a", "Nein A"], ["toastRefused", "b", "Nein B"]
+    ok_a, ok_c, ok_d = [["toastKept", [i], f"Ok {i.upper()}", {}] for i in "acd"]
+    assert says([refused_a, ok_c]) == ["Nein A", "Ok C"]
+    assert says([ok_c, refused_a]) == ["Nein A", "Ok C"]
+    assert says([refused_a, ok_c, refused_b]) == ["Nein B", "Ok C"]
+    assert says([refused_a, ok_c, ok_d]) == ["Nein A", "Ok D"]  # as without a refusal: the newer one replaces the older
+    assert says([ok_a, refused_a]) == ["Nein A"]
+    assert says([refused_b, ok_a, refused_a]) == ["Nein A"]
+    assert says([refused_a, ok_c, ["toast", "Neu"]]) == ["Neu"]
+    assert says([ok_c]) == ["Ok C"]  # nothing is left of the ones before
+
+
 def test_success_shows_before_a_slow_answer_and_a_late_refusal_replaces_it(page, local):
     """BUG-071: without an answer yet the success toast comes at once, with „Rückgängig“."""
     seed_product(local)

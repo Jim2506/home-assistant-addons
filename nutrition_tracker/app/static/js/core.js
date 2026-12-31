@@ -2,7 +2,7 @@
 // other add-on, decision 0083).
 import { html, today } from './format.js';
 import { anyOnlyHere, isOnline, onlyHere, waiting } from './store.js';
-import { createRenderer, offlineNotice, statusLine, on as onAction, toast } from './ui.js';
+import { createRenderer, offlineNotice, statusLine, on as onAction, toast, toastGone } from './ui.js';
 
 // Views import all of it from here.
 export { $, ask, choose, closeDialog, fab, installActions, menuRow, once, openDialog, periodNav, segmented, setApp, sheetHeader, spinner, toast } from './ui.js';
@@ -41,8 +41,38 @@ export const { registerView, render } = createRenderer({
   offline: () => offlineNotice('Home Assistant ist gerade nicht erreichbar, und diese Seite ist nicht auf dem Handy gespeichert.'),
 });
 
+// "Nicht gespeichert" of the refused change id stays for its time. The success toast of other changes that is due meanwhile,
+// or that it covers, comes after it with its "Rückgängig" (BUG-121), unless a newer toast takes its place.
+let success = null; // the success toast that shows: { ids, show }
+let next = null; // the one that comes after the refusal
+let refusal = null; // the refusal that shows
+export async function toastRefused(id, message) {
+  const mine = {};
+  const other = next || success;
+  next = other?.ids.includes(id) ? null : other;
+  success = null;
+  refusal = mine;
+  toast(message, { ms: 8000 });
+  const over = await toastGone();
+  if (refusal !== mine) return; // another refusal took its place, and what comes next
+  refusal = null;
+  const then = next;
+  next = null;
+  if (over && then) toastSuccess(then);
+}
+function toastSuccess(it) {
+  if (refusal) {
+    next = it;
+    return;
+  }
+  success = it;
+  it.show();
+  toastGone().then(() => { if (success === it) success = null; });
+}
+
 // The success toast of changes or parked barcodes (their ids), which says so if they are lost with the page (BUG-105).
-export function toastKept(ids, message, options) {
+export const toastKept = (ids, message, options) => toastSuccess({ ids, show: () => showKept(ids, message, options) });
+function showKept(ids, message, options) {
   if (!ids.some(onlyHere)) return toast(message, options);
   return toast(`${message.replace(/\.$/, '')}. ${FULL} Die Änderung bleibt nur erhalten, bis die App geschlossen wird.`, { ...options, ms: 8000 });
 }
