@@ -106,6 +106,8 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-147](BUG-147-entry-save-asks-essensplaner-under-lock.md) | Ernährungstagebuch | Saving an entry can ask the Essensplaner while it holds the write lock |
 | [BUG-148](BUG-148-photo-for-deleted-recipe-left-behind.md) | Essensplaner | Saving a photo for a recipe that is deleted meanwhile answers "saved" and leaves the picture behind |
 | [BUG-149](BUG-149-mark-or-share-deleted-item-leaves-row.md) | Ernährungstagebuch | Marking or sharing something that is deleted at the same moment leaves a row pointing nowhere |
+| [BUG-150](BUG-150-tenths-rounded-differently-on-server.md) | Ernährungstagebuch | A value at exactly x,x5 changes by up to 1 kcal once it is sent |
+| [BUG-151](BUG-151-removing-photo-deletes-newer-one.md) | Essensplaner | Removing a recipe's photo while another device saves a new one deletes the new picture |
 
 ## Not a bug?
 

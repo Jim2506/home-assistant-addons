@@ -37,7 +37,8 @@ export const unknownDay = (d) => d.day <= today() && !d.known;
 // Why such a day is unknown: online, Home Assistant answered with an error (BUG-062); else offline.
 export const unknownText = () => (isOnline() ? 'konnte nicht geladen werden' : 'nicht auf dem Handy gespeichert');
 
-// What is left of the kcal goal, in the whole kcal the app shows; below 0: too much.
+// What is left of a kcal goal (a day's or the week's), in the whole kcal the app shows; below 0: too much. The
+// grams of the macros count the same way (BUG-127).
 export const kcalLeft = (kcal, goal) => Math.round(goal) - Math.round(kcal);
 export const pct = (v, goal) => Math.round((v / goal) * 100);
 const KEPT_FROM = 80; // percent of the goal; less looks like a day that wasn't entered completely
