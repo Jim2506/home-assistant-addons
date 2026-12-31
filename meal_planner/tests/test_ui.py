@@ -1091,6 +1091,33 @@ def test_undoing_the_removal_of_a_cook_day_relinks_its_leftovers(open_page, clie
     assert [r["title"] for r in client.get("/api/shopping").json()["recipes"]] == ["Chili"]
 
 
+def test_a_double_tap_on_remove_keeps_the_undo_of_a_cook_day(open_page, client):
+    """BUG-097: a second tap on „Entfernen“ sends nothing, so "Rückgängig" still links the leftover day again."""
+    rid = seed_recipe(client, "Chili", servings=4)
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    days = [(monday + timedelta(days=d)).isoformat() for d in range(2)]
+    _, left = client.post("/api/plan", json={"days": days, "recipe_id": rid, "servings": 4, "meal_prep": True}).json()["ids"]
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.locator("[aria-label='Chili ändern oder entfernen']").first.click()
+    held = hold(pg, "**/api/plan/*", "DELETE")
+    remove = pg.locator("#dlg .actions button", has_text="Entfernen")
+    remove.evaluate("b => { b.click(); b.click(); }")
+    request = arrived(pg, held)
+    pg.wait_for_timeout(400)  # past the 300 ms after which the button shows that it works
+    assert held == []  # the second tap sent nothing
+    expect_busy(remove)
+    request.continue_()
+    expect(pg.locator("#dlg")).to_be_hidden()
+    expect(pg.locator(".card.meal")).to_have_count(1)
+
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.meal")).to_have_count(2)
+    expect(pg.locator(".leftover")).to_have_text([re.compile("^Reste vom Mo")])
+    assert [e["id"] for e in client.get(f"/api/plan?start={days[0]}&days=7").json() if e["leftover_of"]] == [left]
+
+
 def test_move_a_meal_and_take_over_last_week(open_page, client):
     rid = seed_recipe(client, "Linsensuppe")
     monday = date.today() - timedelta(days=date.today().weekday())
@@ -1652,6 +1679,137 @@ def test_fill_the_week_and_swap_a_day(open_page, client):
     expect(pg.locator("#toast")).to_contain_text("Kein weiterer Vorschlag für diese Woche.")
     pg.click("dialog >> text=Abbrechen")
     expect(pg.locator(".card.meal")).to_have_count(3)
+
+
+def test_a_double_tap_on_another_recipe_swaps_once(open_page, client):
+    """BUG-110: a second tap on „Anderes Rezept“ while the first runs sends nothing, so no suggestion passes unseen."""
+    seed_recipe(client, "Ratatouille", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse")))
+    seed_recipe(client, "Hähnchencurry", ingredients=ings(("Hähnchenbrust", 400, "g", "Fleisch & Fisch")))
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": seed_recipe(client, "Chili")})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    held = hold(pg, "**/api/plan/*/swap")
+    swap = pg.locator("#dlg button", has_text="Anderes Rezept")
+    swap.evaluate("b => { b.click(); b.click(); }")
+    request = arrived(pg, held)
+    pg.wait_for_timeout(400)  # past the 300 ms after which the button shows that it works
+    assert held == []  # the second tap sent nothing
+    expect_busy(swap)
+    request.continue_()
+    expect(pg.locator("dialog h3")).to_have_text(re.compile("Ratatouille|Hähnchencurry"))
+    expect_idle(swap)  # the menu of the new recipe, ready for another tap
+    first = pg.locator("dialog h3").inner_text()
+    swap.click()
+    arrived(pg, held).continue_()
+    expect(pg.locator("dialog h3")).to_have_text("Ratatouille" if first == "Hähnchencurry" else "Hähnchencurry")
+
+
+def test_a_double_tap_on_cook_more_adds_the_portions_once(open_page, client):
+    """BUG-136: a second tap on „2 mehr kochen“ sends nothing: 2 + 2 portions, planned and on the shopping list."""
+    client.put("/api/household", json={"persons": 4})
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    rid = seed_recipe(client, "Chili", servings=2)
+    pid = client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": rid, "servings": 2}).json()["id"]
+    client.post("/api/shopping/recipes", json={"plan_id": pid})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click(".chip.warn")
+    held = hold(pg, "**/api/plan/*/more")
+    cook = pg.locator("#dlg button", has_text="2 mehr kochen")
+    cook.evaluate("b => { b.click(); b.click(); }")
+    request = arrived(pg, held)
+    pg.wait_for_timeout(400)  # past the 300 ms after which the button shows that it works
+    assert held == []  # the second tap sent nothing
+    expect_busy(cook)
+    request.continue_()
+    expect(pg.locator("#dlg")).to_be_hidden()
+    expect(pg.locator(".chip.warn")).to_have_count(0)
+    expect(pg.locator(".card.meal")).to_contain_text("4 Portionen")
+    assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == [4]
+
+
+def test_a_double_tap_on_fill_the_week_keeps_the_undo(open_page, client):
+    """BUG-137: a second tap on „Füllen“ sends nothing, so its toast doesn't replace "Rückgängig"; after a refused
+    number the button works again."""
+    seed_recipe(client, "Chili")
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("text=Woche füllen")
+    fill = pg.locator("#dlg .actions button", has_text="Füllen")
+    pg.fill("#fwp", "0")
+    fill.click()
+    expect(pg.locator("#fwe")).to_have_text("Portionen: eine Zahl von 1 bis 100.")
+    expect_idle(fill)
+    pg.fill("#fwp", "3")
+    held = hold(pg, "**/api/plan/fill")
+    fill.evaluate("b => { b.click(); b.click(); }")
+    request = arrived(pg, held)
+    pg.wait_for_timeout(400)  # past the 300 ms after which the button shows that it works
+    assert held == []  # the second tap sent nothing
+    expect_busy(fill)
+    request.continue_()
+    expect(pg.locator("#toast")).to_contain_text("1 Gericht eingeplant")
+    expect(pg.locator(".card.meal")).to_contain_text("3 Portionen")
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.meal")).to_have_count(0)
+
+
+def test_a_double_tap_on_the_week_to_the_list_keeps_the_undo(open_page, client):
+    """BUG-137: a second tap on „Woche auf die Einkaufsliste“ sends nothing, so "Rückgängig" stays."""
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": seed_recipe(client, "Chili")})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    held = hold(pg, "**/api/shopping/recipes/range")
+    to_list = pg.locator("button", has_text="Woche auf die Einkaufsliste")
+    to_list.evaluate("b => { b.click(); b.click(); }")
+    request = arrived(pg, held)
+    pg.wait_for_timeout(400)  # past the 300 ms after which the button shows that it works
+    assert held == []  # the second tap sent nothing
+    expect_busy(to_list)
+    request.continue_()
+    expect(pg.locator("#toast")).to_contain_text("1 Rezept auf die Liste")
+    with pg.expect_response(lambda r: r.request.method == "DELETE"):
+        pg.click("#toast >> text=Rückgängig")
+    assert client.get("/api/shopping").json()["recipes"] == []
+
+
+def test_a_double_tap_on_the_cart_chip_keeps_the_undo(open_page, client):
+    """BUG-137: a second tap on „Auf der Liste“ sends nothing, so "Rückgängig" puts the recipe back; a chip that
+    opens the check sheet isn't locked while the sheet is open."""
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": seed_recipe(client, "Chili")})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    cart = pg.locator(".card.meal .cart")
+    cart.click()
+    expect(pg.locator("#cl")).to_be_visible()
+    expect_idle(cart)
+    pg.click("dialog >> text=Abbrechen")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    cart.click()
+    pg.click("dialog button >> text=Auf die Liste")
+    on_list = pg.locator(".card.meal .cart.on")
+    expect(on_list).to_have_count(1)
+
+    held = hold(pg, "**/api/shopping/recipes/*", "DELETE")
+    on_list.evaluate("b => { b.click(); b.click(); }")
+    request = arrived(pg, held)
+    pg.wait_for_timeout(400)  # past the 300 ms after which the chip shows that it works
+    assert held == []  # the second tap sent nothing
+    expect_busy(on_list)
+    request.continue_()
+    expect(on_list).to_have_count(0)
+    pg.click("#toast >> text=Rückgängig")
+    expect(on_list).to_have_count(1)
+    assert [r["title"] for r in client.get("/api/shopping").json()["recipes"]] == ["Chili"]
 
 
 FILL_MAINS = (("Hähnchenbrust", "Fleisch & Fisch"), ("Rinderhack", "Fleisch & Fisch"), ("Lachsfilet", "Fleisch & Fisch"),
