@@ -1699,6 +1699,91 @@ def test_a_meal_planned_again_shows_although_the_list_refused_it(open_page, clie
     expect(pg.locator(".cart.on")).to_have_count(0)
 
 
+def remove_from_next_week(open_page, client, body, linked=False):
+    """Plans a meal on next Tuesday, thawed and on the list if it can be, and removes it in the Planer. linked: it eats
+    the leftovers of a cook day on Monday. The page, the days, the cook day's id and the requests the page sends from now on."""
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    day = (monday + timedelta(days=1)).isoformat()
+    cook = client.post("/api/plan", json={"day": monday.isoformat(), **body}).json()["id"] if linked else None
+    pid = client.post("/api/plan", json={"day": day, "leftover_of": cook, **body}).json()["id"]
+    if "recipe_id" in body and not linked:
+        client.put(f"/api/plan/{pid}", json={"thaw": ["Kartoffeln"]})
+        client.post("/api/shopping/recipes", json={"plan_id": pid})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.locator("[aria-label$='ändern oder entfernen']").last.click()
+    pg.click("dialog >> text=Entfernen")
+    expect(pg.locator(".card.meal")).to_have_count(1 if linked else 0)
+    sent = []
+    pg.on("request", lambda r: sent.append((r.method, r.url.split("/api/")[1])) if r.method != "GET" else None)
+    return pg, (monday.isoformat(), day), cook, sent
+
+
+def week_meals(client, monday):
+    return [(e["day"], e["title"], e["leftover_of"]) for e in client.get(f"/api/plan?start={monday}&days=7").json()]
+
+
+@pytest.mark.parametrize("kind", ["recipe", "text", "leftovers"])
+def test_undoing_a_removal_with_a_slow_answer_plans_the_meal_once(open_page, client, kind):
+    """BUG-216: the server saves the meal, but its answer comes after the app has given up: the message shows, and so does
+    the meal, once. What belongs to its unknown id isn't sent."""
+    body = {"title": "Pizza bestellen"} if kind == "text" else {"recipe_id": seed_recipe(client, "Chili")}
+    pg, (monday, day), cook, sent = remove_from_next_week(open_page, client, body, linked=kind == "leftovers")
+
+    def saved_but_not_answered(route):  # the first one; another one would get through
+        if len(sent) > 1:
+            return route.continue_()
+        route.fetch()
+        route.abort("timedout")
+    pg.route("**/api/plan", saved_but_not_answered)
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator("#toast")).to_contain_text("Keine Verbindung zu Home Assistant")
+    title = body.get("title", "Chili")
+    expect(pg.locator(".card.meal .title")).to_have_text([title] * (2 if cook else 1))
+    assert week_meals(client, monday) == ([(monday, title, None)] if cook else []) + [(day, title, cook)]
+    assert sent == [("POST", "plan")]
+
+
+@pytest.mark.parametrize("linked", [False, True], ids=["meal", "leftovers"])
+def test_undoing_a_removal_shows_a_server_error(open_page, client, linked):
+    """BUG-216: a server error says nothing about what was saved: the message shows, and the meal isn't sent again."""
+    pg, (monday, _), cook, sent = remove_from_next_week(open_page, client, {"recipe_id": seed_recipe(client, "Chili")}, linked)
+    pg.route("**/api/plan", lambda route: route.fulfill(status=500, json={"detail": "Datenbank gesperrt"}))
+    with pg.expect_response(lambda r: "/api/plan?" in r.url):  # the week is loaded again
+        pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator("#toast")).to_contain_text("Datenbank gesperrt")
+    expect(pg.locator(".card.meal")).to_have_count(1 if linked else 0)
+    assert week_meals(client, monday) == ([(monday, "Chili", None)] if linked else [])
+    assert sent == [("POST", "plan")]
+
+
+def test_undoing_a_removal_offline_sends_the_meal_once(open_page, client):
+    """BUG-216: without a connection the message shows; the meal isn't planned, also not when the connection is back."""
+    pg, (monday, _), _, sent = remove_from_next_week(open_page, client, {"recipe_id": seed_recipe(client, "Chili")})
+    pg.context.set_offline(True)
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator("#toast")).to_contain_text("Keine Verbindung zu Home Assistant")
+    assert sent == [("POST", "plan")]
+    pg.context.set_offline(False)
+    pg.click("#app [data-act=reload]")
+    expect(pg.locator(".day")).to_have_count(7)
+    expect(pg.locator(".card.meal")).to_have_count(0)
+    assert week_meals(client, monday) == []
+
+
+def test_undoing_the_removal_of_leftovers_whose_cook_day_is_gone(open_page, client):
+    """BUG-216: the server refuses the link to a cook day removed meanwhile: the meal is planned again as an ordinary one."""
+    pg, (monday, day), cook, sent = remove_from_next_week(open_page, client, {"recipe_id": seed_recipe(client, "Chili")}, linked=True)
+    client.delete(f"/api/plan/{cook}")
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".day").nth(1).locator(".card.meal .title")).to_have_text(["Chili"])
+    expect(pg.locator(".card.meal")).to_have_count(1)
+    expect(pg.locator(".leftover")).to_have_count(0)
+    assert week_meals(client, monday) == [(day, "Chili", None)]
+    assert sent == [("POST", "plan"), ("POST", "plan")]
+
+
 def test_a_double_tap_on_remove_keeps_the_undo_of_a_cook_day(open_page, client):
     """BUG-097: a second tap on „Entfernen“ sends nothing, so "Rückgängig" still links the leftover day again."""
     rid = seed_recipe(client, "Chili", servings=4)
