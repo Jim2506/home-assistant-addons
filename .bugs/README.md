@@ -118,6 +118,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-159](BUG-159-rename-ingredient-error-not-announced.md) | Essensplaner | The error in „Zutat umbenennen“ and „Zutaten zusammenführen“ isn't announced to screen readers |
 | [BUG-160](BUG-160-sent-change-shown-undone-until-list-fetched.md) | Essensplaner | A shopping list change just sent is shown as undone until the list is fetched again |
 | [BUG-161](BUG-161-flaky-test-tick-waiting-for-its-moment.md) | Essensplaner (tests) | The UI test of a tick waiting for its moment sometimes finds it already done |
+| [BUG-162](BUG-162-first-row-change-after-waiting-deletion.md) | Ernährungstagebuch | A waiting deletion of the last value before the period gives the first row of the Bericht a wrong change |
 
 ## Not a bug?
 
