@@ -3900,6 +3900,23 @@ def test_shopping_items_are_sorted_in_later_and_can_be_changed(open_page, client
     assert client.get(f"/api/recipes/{rid}").json()["ingredients"][0]["category"] == "Konserven & Vorräte"
 
 
+@pytest.mark.parametrize("width", [390, 320])
+def test_the_amount_of_a_shopping_item_can_be_read(open_page, client, width):
+    """BUG-165: the unit took the whole row, and the amount's field was 26 px wide, with nothing of it to see."""
+    rid = seed_recipe(client, "Brot", ingredients=[{"name": "Mehl", "amount": 1250.5, "unit": "g"}])
+    client.post("/api/shopping/recipes", json={"recipe_id": rid})
+    pg = open_page()
+    pg.set_viewport_size({"width": width, "height": 820})
+    pg.click("nav >> text=Einkaufsliste")
+    pg.locator("label.row", has_text="Mehl").locator("button.q").click()
+    amount, unit = pg.locator("#iq"), pg.locator("#iun")
+    expect(amount).to_have_value("1250,5")
+    a, u = amount.bounding_box(), unit.bounding_box()
+    assert abs(a["width"] - u["width"]) <= 1, (a, u)
+    assert abs(a["y"] - u["y"]) <= 1  # one row
+    assert amount.evaluate("el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth")  # all of the number is in view
+
+
 def test_js_the_general_food_of_an_ingredient(js):
     """Decision 0079: the general food the link dialog offers for an ingredient name."""
     check_table(js, "views/products.js", "sameFood", [

@@ -316,7 +316,7 @@ button.row.product { width: 100%; text-align: left; font: inherit; color: inheri
 #pimg > img, #pimg > .ph { display: grid; width: 96px; height: 96px; border-radius: 12px; object-fit: contain; background: var(--secondary-background-color); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
 .input-row { display: flex; gap: 8px; align-items: center; }
-.input-row input { flex: 1; min-width: 0; }
+.input-row :is(input, select) { flex: 1; min-width: 0; } /* equal shares: a select keeps 100 % of the row else (BUG-165) */
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
 .scan { position: relative; margin: 8px 0; border-radius: var(--radius); overflow: hidden; background: var(--secondary-background-color); aspect-ratio: 4 / 3; }
 .scan video { width: 100%; height: 100%; object-fit: cover; display: block; }

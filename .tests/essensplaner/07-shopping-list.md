@@ -204,7 +204,7 @@
 **Priority:** P2   **Type:** Functional
 **Preconditions:** „Milch“ row combining recipe items (ml and EL); hand item „Brot“ without amount.
 **Steps:**
-1. Tap the quantity of „Milch“. Read the dialog. Enter „1,5“, unit „l“, category „Getränke“ → **Speichern**.
+1. Tap the quantity of „Milch“. Read the dialog; amount and unit share the row equally. Enter „1,5“, unit „l“, category „Getränke“ → **Speichern**.
 2. Tap the pencil of „Brot“, enter „2“, unit „Stk.“ → **Speichern**.
 3. Enter „abc“ → **Speichern**.
 4. Add a recipe that needs more Milch.
@@ -215,7 +215,7 @@
 - „Die Menge ist keine Zahl.“ for non-numbers; dialog stays open.
 - Step 4: the recipe Milch item reappears next to the hand item because the recipes now ask for more.
 - Offline: tapping a quantity shows toast „Dafür ist eine Verbindung zu Home Assistant nötig.“
-**Automated:** `meal_planner/tests/test_categories.py::test_edit_an_item_category_everywhere_and_its_quantity`, `meal_planner/tests/test_ui.py::test_shopping_items_are_sorted_in_later_and_can_be_changed`
+**Automated:** `meal_planner/tests/test_categories.py::test_edit_an_item_category_everywhere_and_its_quantity`, `meal_planner/tests/test_ui.py::test_shopping_items_are_sorted_in_later_and_can_be_changed`, `meal_planner/tests/test_ui.py::test_the_amount_of_a_shopping_item_can_be_read`
 
 ### MP-SHOP-016 — Edit the quantity of an item that is still waiting for its category
 **Priority:** P3   **Type:** Regression
