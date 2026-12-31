@@ -32,8 +32,6 @@ New bugs go into a severity table here (High, Medium, Low).
 
 | Bug | Add-on | Title |
 |---|---|---|
-| [BUG-105](BUG-105-full-phone-storage-loses-change.md) | Ernährungstagebuch | With the phone's storage full, a change is lost while the app says it was saved |
-| [BUG-130](BUG-130-full-phone-storage-loses-shopping-changes.md) | Essensplaner | With the phone's storage full, items added to the shopping list and ticks are lost |
 
 ### Medium
 
@@ -125,6 +123,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-164](BUG-164-import-picture-replaces-own-photo.md) | Essensplaner | An import's picture replaces an own photo saved while it was loading |
 | [BUG-166](BUG-166-focused-field-hidden-behind-sticky-bar.md) | both (shared) | In a sheet with a sticky button bar, the focused field can lie hidden behind the bar |
 | [BUG-168](BUG-168-undo-of-removal-drops-waiting-mark.md) | Essensplaner | After „Rückgängig“, a removed item that was still waiting for its category is never sorted in |
+| [BUG-169](BUG-169-full-storage-changes-out-of-order-on-leaving.md) | Essensplaner | With the phone's storage full, the last changes to the shopping list can end up wrong when the page is left |
 
 ## Not a bug?
 
@@ -222,3 +221,5 @@ Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-onl
 | [BUG-083](BUG-083-enter-again-deleted-portion-refused.md) | Ernährungstagebuch | „+“ on a recent item whose portion was deleted is refused and shows an entry with 0 kcal | unreleased |
 | [BUG-084](BUG-084-parallel-bls-pick-saved-twice.md) | Ernährungstagebuch | Two picks of the same BLS food at once save it twice | unreleased |
 | [BUG-085](BUG-085-product-import-races-with-save.md) | Ernährungstagebuch | Moving products over or restoring a backup can fail when the same product is saved at that moment | unreleased |
+| [BUG-105](BUG-105-full-phone-storage-loses-change.md) | Ernährungstagebuch | With the phone's storage full, a change is lost while the app says it was saved | unreleased |
+| [BUG-130](BUG-130-full-phone-storage-loses-shopping-changes.md) | Essensplaner | With the phone's storage full, items added to the shopping list and ticks are lost | unreleased |
