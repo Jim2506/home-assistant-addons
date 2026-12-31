@@ -63,9 +63,10 @@ def create_recipe(b: RecipeIn, me: Person):
 @router.put("/api/recipes/{rid}")
 def update_recipe(rid: int, b: RecipeIn, me: Person):
     """Only the creator changes a recipe; diary entries keep the values they were entered with."""
+    get_recipe(rid, me, own=True)
     photo = recipe_photo(b)
     with tx(immediate=True) as c:
-        old = get_recipe(rid, me, own=True)
+        old = get_recipe(rid, me, own=True)  # again: changed or deleted since
         old_items = [{**i, "basis": json.loads(i["basis"])} for i in run(c, "SELECT * FROM recipe_items WHERE recipe_id=?", rid)]
         rows = item_rows(b, old_items)  # reads the products: none may change or go until the recipe is saved (BUG-145)
         run(c, "UPDATE recipes SET name=?, servings=?, total_grams=?, updated=? WHERE id=?",
@@ -115,9 +116,9 @@ def share_recipe(rid: int, b: SharingIn, me: Person):
 @router.post("/api/recipes/{rid}/copy")
 def copy_recipe(rid: int, me: Person):
     """"Als eigenes Rezept kopieren": a private copy to change; the own one gets "(Kopie)" in its name."""
-    r = get_recipe(rid, me)
     now = datetime.now().isoformat(timespec="seconds")
-    with tx() as c:
+    with tx(immediate=True) as c:  # read, then copied: its creator may delete or change it right now (BUG-146)
+        r = get_recipe(rid, me)
         new = run(c, "INSERT INTO recipes(owner_id,name,servings,total_grams,shared_all,created,updated) VALUES(?,?,?,?,0,?,?)",
                   me["id"], f"{r['name']} (Kopie)"[:200] if r["mine"] else r["name"], r["servings"], r["total_grams"], now, now)
         run(c, "INSERT INTO recipe_items(recipe_id,pos,product_id,name,brand,image,amount,unit,portion,grams,basis) "

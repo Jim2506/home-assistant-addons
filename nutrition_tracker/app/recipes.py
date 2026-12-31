@@ -4,7 +4,6 @@ import json
 from fastapi import HTTPException
 
 import os
-import shutil
 import time
 
 from app import config, products
@@ -99,8 +98,8 @@ def drop_recipe_image(c, rid):
 
 def copy_recipe_image(c, rid, new):
     if os.path.isfile(image_path(rid)):
-        shutil.copyfile(image_path(rid), image_path(new))
-        run(c, "UPDATE recipes SET image=? WHERE id=?", f"thumbs/r{new}.jpg?v={time.time_ns() // 1_000_000}", new)
+        with open(image_path(rid), "rb") as f:
+            store_recipe_image(c, new, f.read())
 
 
 def save_items(c, rid, rows):
