@@ -13,6 +13,8 @@ The first tap plans the recipe, and with a fast server the second one hits „Zu
 1. Open a recipe and tap „Einplanen“.
 2. Double-tap „Einplanen“ in the sheet (reproduced with two clicks 150 ms apart).
 
+The same kind, also reproduced: a double tap on „Fertig“ in the last step of the Kochmodus shows the recipe and hits its „Einplanen“, which is in the same place.
+
 ## Expected
 „Eingeplant für …“ stays with „OK“ and „Zum Planer“.
 
