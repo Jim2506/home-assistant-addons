@@ -106,6 +106,7 @@
   - [0100: A meal's leftovers can be planned for one more day afterwards](decisions/0100-plan-leftovers-afterwards.md)
   - [0101: A past day that kept the kcal goal is green](decisions/0101-mark-kept-days.md)
   - [0102: A meal is moved by tapping the day, not in a long dropdown](decisions/0102-move-a-meal-by-tiles.md)
+  - [0103: A queued shopping list change is applied once, however often it is sent](decisions/0103-shopping-changes-applied-once.md)
 
 ## Origin
 

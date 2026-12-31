@@ -222,7 +222,7 @@ class ChangeIn(BaseModel):
     change_id: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
 
 
-class ItemIn(BaseModel):
+class ItemIn(ChangeIn):
     name: str = Field(max_length=200)
 
 
@@ -275,7 +275,7 @@ class RestoreItemIn(BaseModel):
             raise ValueError("no such time in UTC") from e
 
 
-class RestoreIn(BaseModel):
+class RestoreIn(ChangeIn):
     """Undo of a removal from the shopping list (decision 0048)."""
     recipes: list[RestoreRecipeIn] = Field([], max_length=200)
     items: list[RestoreItemIn] = Field([], max_length=2000)
@@ -291,7 +291,7 @@ class CheckByKeyIn(ItemKeyIn, ChangeIn):
     checked: bool
 
 
-class ClearIn(BaseModel):
+class ClearIn(ChangeIn):
     """"Erledigte entfernen": the items the app showed as checked (BUG-167)."""
     items: list[ItemKeyIn] = Field(max_length=2000)
 

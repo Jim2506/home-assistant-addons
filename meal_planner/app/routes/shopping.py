@@ -78,7 +78,7 @@ def restore_list(b: RestoreIn):
     """Undo of a removal (decision 0048): recipes not on the list again (and whose plan entry and recipe
     still exist) come back, manual items not on the list come back, derived items get their state back."""
     with tx(immediate=True) as c:
-        restore_state(c, b.recipes, b.items)
+        service.once(c, b.change_id, lambda: restore_state(c, b.recipes, b.items))
     return {"ok": True}
 
 
@@ -89,8 +89,8 @@ def add_item(b: ItemIn):
     if not name:
         raise HTTPException(400, "Name fehlt")
     category = categories.known().get(name_key(name))
-    with tx() as c:
-        return {"id": add_manual(c, name, category)}
+    with tx(immediate=True) as c:
+        return service.once(c, b.change_id, lambda: {"id": add_manual(c, name, category)})
 
 
 @router.put("/api/shopping/item")
@@ -108,7 +108,7 @@ def clear_items(b: ClearIn):
     Manual ones are deleted; derived ones are hidden (see rebuild_list). The app keeps what it removed for
     undo (restore), also offline."""
     with tx(immediate=True) as c:
-        service.clear_checked(c, [(i.name, i.unit) for i in b.items])
+        service.once(c, b.change_id, lambda: service.clear_checked(c, [(i.name, i.unit) for i in b.items]))
     return {"ok": True}
 
 

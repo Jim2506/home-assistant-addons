@@ -180,9 +180,9 @@ export function enqueue(op) {
 // change_id: the server applies a change once, however often it is sent (decision 0103).
 const send = (op, request = api) =>
   op.k === 'check' ? request('shopping/check', 'POST', { name: op.name, unit: op.unit, checked: op.checked, change_id: op.id })
-    : op.k === 'add' ? request('shopping', 'POST', { name: op.name })
-      : op.k === 'restore' ? request('shopping/restore', 'POST', { items: op.items })
-        : op.items ? request('shopping/clear', 'POST', { items: op.items })
+    : op.k === 'add' ? request('shopping', 'POST', { name: op.name, change_id: op.id })
+      : op.k === 'restore' ? request('shopping/restore', 'POST', { items: op.items, change_id: op.id })
+        : op.items ? request('shopping/clear', 'POST', { items: op.items, change_id: op.id })
           : request('shopping/checked', 'DELETE');
 
 // Every tab knows the whole queue: where the browser has Web Locks (only over HTTPS) one sends at a time.

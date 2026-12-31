@@ -312,8 +312,8 @@
 - Status line „Offline. Die Liste zeigt den letzten Stand; Änderungen werden auf dem Handy gespeichert. (4 Änderungen warten)“.
 - Changes are visible at once; „Brot“ has a clock icon (title „noch nicht übertragen“) and sits under **Noch nicht einsortiert**.
 - Queue survives closing the app (`localStorage` `meal_planner.queue`); after reconnect: „4 Änderungen werden übertragen …“, then the status line disappears and phone B sees the result.
-- Order is kept: ticks, add, clear, restore are replayed in sequence.
-**Automated:** `meal_planner/tests/test_ui.py::test_offline_changes_are_queued_and_synced`, `meal_planner/tests/test_ui.py::test_js_shopping_queue_applies_to_the_cached_list`
+- Order is kept: ticks, add, clear, restore are replayed in sequence, each applied once: „Brot“ is there once, also with two tabs open over plain HTTP or when the app was closed before the answer (BUG-135, decision 0103).
+**Automated:** `meal_planner/tests/test_ui.py::test_offline_changes_are_queued_and_synced`, `meal_planner/tests/test_ui.py::test_js_shopping_queue_applies_to_the_cached_list`, `meal_planner/tests/test_ui.py::test_two_tabs_over_http_add_a_waiting_item_once`, `meal_planner/tests/test_ui.py::test_an_item_whose_answer_the_page_never_saw_is_added_once`
 
 ### MP-SHOP-024 — Offline: actions that need the server
 **Priority:** P2   **Type:** Negative

@@ -4,6 +4,7 @@ import logging
 import os
 import sqlite3
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from datetime import UTC, date, datetime, timedelta
 
@@ -354,6 +355,11 @@ def tick_change(client, change_id, checked=True):
     return r.json()
 
 
+def at_once(call, n=8):
+    with ThreadPoolExecutor(n) as pool:
+        return [f.result() for f in [pool.submit(call) for _ in range(n)]]
+
+
 @pytest.mark.parametrize("other", ["unticks", "clears and adds again"])
 def test_a_tick_sent_again_changes_nothing(client, other):
     """BUG-138: the phone never saw the answer, and another one has changed the item since. Also after a restart."""
@@ -369,6 +375,33 @@ def test_a_tick_sent_again_changes_nothing(client, other):
     assert items(client)["Milch"][2] == 0
     tick_change(client, "tick-2")
     assert items(client)["Milch"][2] == 1
+
+
+def test_an_added_item_sent_again_is_there_once(client):
+    """BUG-135: also when both requests come at once; the second one gets the first answer."""
+    add = lambda: client.post("/api/shopping", json={"name": "Brot", "change_id": "add-1"})
+    replies = at_once(add)
+    assert {r.status_code for r in replies} == {200}
+    [item] = client.get("/api/shopping").json()["items"]
+    assert {r.json()["id"] for r in replies} == {item["id"]}
+    assert db.q("SELECT count FROM manual_history") == [{"count": 1}]
+    client.delete("/api/shopping")
+    assert add().json() == {"id": item["id"]}
+    assert items(client) == {}  # removed since: it doesn't come back
+
+
+def test_a_clearing_and_its_undo_sent_again_change_nothing(client):
+    """BUG-135: what was done since stays."""
+    client.post("/api/shopping", json={"name": "Milch"})
+    check(client, "Milch")
+    clear = lambda: client.post("/api/shopping/clear", json={"items": [{"name": "Milch"}], "change_id": "clear-1"}).json()
+    undo = lambda: client.post("/api/shopping/restore", json={
+        "items": [{"name": "Milch", "checked": True, "manual": True}], "change_id": "undo-1"}).json()
+    assert clear() == {"ok": True} and items(client) == {}
+    assert undo() == {"ok": True} and list(items(client)) == ["Milch"]
+    assert clear() == {"ok": True} and list(items(client)) == ["Milch"]
+    client.delete("/api/shopping")
+    assert undo() == {"ok": True} and items(client) == {}
 
 
 def test_a_change_without_an_id_counts_every_time(client):

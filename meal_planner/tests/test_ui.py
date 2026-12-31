@@ -892,6 +892,34 @@ def test_two_tabs_back_online_at_once_send_each_change_once(open_page, client):
     assert on_server(client) == [("Brot", 0), ("Käse", 0), ("Milch", 0)]
 
 
+def times_added(name):
+    return db.q("SELECT count FROM manual_history WHERE name=?", name)[0]["count"]
+
+
+def test_two_tabs_over_http_add_a_waiting_item_once(open_page, client):
+    """BUG-135: without Web Locks both send the queue at once."""
+    context = open_page.new_context()
+    context.add_init_script("Object.defineProperty(navigator, 'locks', { value: undefined })")
+    tabs = [open_list(open_page, client, context) for _ in range(2)]
+    held = []
+    for pg in tabs:
+        pg.route("**/api/shopping", lambda route: held.append(route) if route.request.method == "POST" else route.fallback())
+        no_connection(pg)
+    add_to_list(tabs[0], "Brot")
+    for pg in tabs:
+        wait_for_waiting(pg, ["Brot"])
+        connection_back(pg)
+    while len(held) < 2:
+        tabs[0].wait_for_timeout(20)
+    for route in held:
+        route.continue_()
+    for pg in tabs:
+        wait_for_waiting(pg, [])
+        expect(row(pg, "Brot")).to_have_count(1)
+    assert on_server(client) == [("Brot", 0), ("Milch", 0)]
+    assert times_added("Brot") == 1
+
+
 def test_a_tab_opened_later_learns_of_a_change_only_the_other_page_has(open_page, client):
     """It would send its own later change first, and it still sends the first tab's when that one is closed."""
     context = open_page.new_context()
@@ -1151,6 +1179,34 @@ def test_a_tick_sent_on_leaving_waits_until_its_answer_is_known(open_page, clien
         page.reload()
         wait_for_waiting(page, [])
     assert on_server(client) == [("Eier", 0), ("Milch", 1)]
+
+
+@pytest.mark.parametrize("storage", ["normal", "full"])
+def test_an_item_whose_answer_the_page_never_saw_is_added_once(open_page, client, storage):
+    """BUG-135: the page is left in between. Stored, the item goes out again with the next opening; with a full storage
+    at once, as it would be lost with the page."""
+    page = open_list(open_page, client)
+    if storage == "full":
+        fill_storage(page)
+    arrived = []
+
+    def without_answer(route):
+        if route.request.method != "POST":
+            return route.fallback()
+        return arrived.append(route.fetch())  # the server has it, the page doesn't know
+    page.route("**/api/shopping", without_answer)
+    add_to_list(page, "Brot")
+    while not arrived:
+        page.wait_for_timeout(20)
+    page.unroute("**/api/shopping")
+    if storage == "full":
+        assert page_hidden(page) == ["Brot"]
+    else:
+        assert [op["name"] for op in stored_queue(page)] == ["Brot"]
+        page.reload()
+    wait_for_waiting(page, [])
+    assert on_server(client) == [("Brot", 0), ("Milch", 0)]
+    assert times_added("Brot") == 1
 
 
 def test_a_tick_behind_an_added_item_stays_queued_on_leaving(open_page, client):
