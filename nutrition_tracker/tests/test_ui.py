@@ -1211,7 +1211,7 @@ def test_other_meals_and_plus_work_offline_from_the_copy(page, local):
     go_offline(page)
     page.get_by_role("button", name="Abend eintragen").click()
     recent_section(page, "andere Mahlzeiten").get_by_role("button", name="Noch einmal eintragen").click()
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     expect(page.locator(".slot", has_text="Abend").locator(".row.entry .pending")).to_have_count(1)
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
@@ -1788,7 +1788,7 @@ def test_offline_entry_is_kept_and_sent_later(page, local):
     page.locator("#fa").fill("60")
     page.get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator(".status")).to_contain_text("Offline")
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     expect(page.locator(".row.entry")).to_contain_text("60 g")
     expect(page.locator(".row.entry .pending")).to_have_count(1)
     expect(page.locator(".summary")).to_contain_text("222 kcal gegessen")
@@ -2223,7 +2223,7 @@ def test_unknown_barcode_offline_is_entered_later(page, local, monkeypatch):
     page.locator("#fs").select_option("morning")
     page.get_by_role("button", name="Merken").click()
     expect(page.locator(".row.parked")).to_contain_text("EAN 40084060")
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
     expect(page.locator(".row.parked")).to_have_count(0)
@@ -2643,7 +2643,7 @@ def test_a_full_storage_makes_room_for_a_change(page, local, monkeypatch, kind):
     expect(page.locator("#dlg")).not_to_be_visible()
     page.wait_for_timeout(300)  # the sheet's history entry is gone: a reload during that step is aborted
     page.reload()
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     connection_back(page)
     expect(page.locator(".status")).to_have_count(0)
     page.wait_for_load_state("networkidle")
@@ -2700,7 +2700,7 @@ def test_a_change_only_the_page_has_says_so_and_is_sent_later(page, local, monke
     expect(page.locator("#toast")).to_contain_text(
         f"{message}. {STORAGE_FULL}: Die Änderung bleibt nur erhalten, bis die App geschlossen wird.")
     expect(page.locator(".status")).to_contain_text(f"{STORAGE_FULL}: Neue Änderungen bleiben nur, bis die App geschlossen wird.")
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     expect(row).to_have_count(1)
     if kind != "barcode":
         expect(row.locator(".pending")).to_have_count(1)
@@ -3124,7 +3124,7 @@ def test_a_change_made_before_the_person_is_known_goes_to_that_person_with_a_ful
       (await import('./js/store.js')).change({ path: 'measurements/weight/' + day, method: 'PUT', body: { value: 61.5 } });
       (await import('./js/core.js')).render(); // as the app's own actions do
     }""", TODAY)
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     connection_back(page)
     expect(page.locator(".status")).to_have_count(0)
     page.wait_for_load_state("networkidle")
@@ -3468,6 +3468,15 @@ def test_a_toast_stays_when_its_sheet_is_drawn_again(page):
     page.evaluate("import('./js/ui.js').then((ui) => ui.openDialog('<h3>Drei</h3>'))")
     expect(page.locator("#dlg h3")).to_have_text("Drei")
     expect(toast).to_be_hidden()
+
+
+def test_js_the_status_line_counts_the_waiting_changes(js):
+    """BUG-131: one change „wartet“, several „warten“."""
+    def line(waiting, online=False):
+        return {"online": online, "waiting": waiting, "offlineText": "Gespeichert."}
+    texts = {n: re.sub("<[^>]+>", "", js("ui.js", "statusLine", line(n))) for n in (0, 1, 2)}
+    assert texts == {0: "Offline. Gespeichert.", 1: "Offline. Gespeichert. (1 Änderung wartet)", 2: "Offline. Gespeichert. (2 Änderungen warten)"}
+    assert "1 Änderung wird übertragen …" in js("ui.js", "statusLine", line(1, online=True))
 
 
 def test_js_amounts_slots_and_search(js):
@@ -4298,7 +4307,7 @@ def test_a_waiting_offline_barcode_row_is_not_swiped_away(touch, local):
     swipe(page, -200, selector=".row.parked", click=False)
     page.wait_for_timeout(400)
     expect(page.locator(".row.parked")).to_have_count(1)
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     swipe(page, -200, index=0)
     expect(page.locator(ENTRY)).to_have_count(0)
     expect(page.locator(".row.parked")).to_have_count(1)
@@ -4314,7 +4323,7 @@ def test_a_swipe_delete_offline_waits_and_is_sent_later(touch, local):
     expect(page.locator(ENTRY)).to_have_count(1)
     expect(page.locator(".summary")).to_contain_text("185 kcal gegessen")
     expect(page.locator(".status")).to_contain_text("Offline")
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     assert len(server_entries(local)) == 2  # not sent yet
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
@@ -4339,7 +4348,7 @@ def test_a_swipe_delete_offline_can_be_undone_after_it_was_sent(touch, local):
     first, second = two_breakfast_entries(local, page)
     go_offline(page)
     swipe(page, -200, index=1)
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
     expect(page.locator(".status")).to_have_count(0)

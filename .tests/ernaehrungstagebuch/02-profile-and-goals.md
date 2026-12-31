@@ -209,7 +209,7 @@
 **Priority:** P2   **Type:** Offline
 **Preconditions:** Real phone in the Companion app; „Abend ab“ 15:00.
 **Steps:**
-1. Flight mode on; enter something at 15:00 (Abend); the status says „1 Änderung warten“.
+1. Flight mode on; enter something at 15:00 (Abend); the status says „1 Änderung wartet“.
 2. Flight mode off; before the status clears, open **Profil**, set „Abend ab“ 17:00, **Speichern**.
 **Expected:**
 - Snackbar „Profil gespeichert · 1 Eintrag neu zugeordnet“; the entry is in Mittag on this phone and on the server (another device after reload).

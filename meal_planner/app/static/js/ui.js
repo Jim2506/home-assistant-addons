@@ -352,7 +352,7 @@ export function createRenderer({ state, pageOf = () => state.tab, isRoot = () =>
 export function statusLine({ online, waiting, offlineText }) {
   const changes = waiting === 1 ? '1 Änderung' : `${waiting} Änderungen`;
   if (!online) {
-    return html`<div class="off status" role="status">${icon('offline')}<span>Offline. ${offlineText}${waiting ? html` <b>(${changes} warten)</b>` : ''}</span></div>`;
+    return html`<div class="off status" role="status">${icon('offline')}<span>Offline. ${offlineText}${waiting ? html` <b>(${changes} ${waiting === 1 ? 'wartet' : 'warten'})</b>` : ''}</span></div>`;
   }
   return waiting ? html`<div class="off status sending" role="status">${icon('pending')}<span>${changes} ${waiting === 1 ? 'wird' : 'werden'} übertragen …</span></div>` : '';
 }

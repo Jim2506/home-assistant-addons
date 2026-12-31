@@ -8,7 +8,7 @@
 - Products "Haferflocken" (370 kcal/100 g) and "Vollmilch" (EAN 40084060, 64 kcal/100 g, known to Open Food Facts but not yet a product, for the barcode case). An EAN unknown to Open Food Facts, e.g. a valid made-up 8-digit EAN.
 - Goal kcal 2000.
 - "Go offline" = open the app online, wait until the network is idle (copy loaded), then switch DevTools to Offline (or airplane mode on the phone with the app open).
-- Status texts: offline "Offline. Einträge werden auf dem Handy gespeichert." plus "(1 Änderung warten)" / "(n Änderungen warten)"; online with a queue "1 Änderung wird übertragen …" / "n Änderungen werden übertragen …". Rejected changes: toast "Nicht gespeichert: <reason>".
+- Status texts: offline "Offline. Einträge werden auf dem Handy gespeichert." plus "(1 Änderung wartet)" / "(n Änderungen warten)"; online with a queue "1 Änderung wird übertragen …" / "n Änderungen werden übertragen …". Rejected changes: toast "Nicht gespeichert: <reason>".
 
 ---
 
@@ -20,7 +20,7 @@
 2. Check the diary and **Übersicht**.
 3. Switch back online.
 **Expected:**
-- Status line: "Offline. Einträge werden auf dem Handy gespeichert. (1 Änderung warten)".
+- Status line: "Offline. Einträge werden auf dem Handy gespeichert. (1 Änderung wartet)".
 - Entry "60 g" with a small clock ("Noch nicht übertragen"); summary "222 kcal gegessen"; week strip ring and Übersicht include the 222 kcal.
 - Server has no entry until step 3; after step 3 the status line disappears, the clock goes, and `GET api/diary?day=<today>` has one entry of 60 g.
 **Automated:** `nutrition_tracker/tests/test_ui.py::test_offline_entry_is_kept_and_sent_later`
@@ -32,7 +32,7 @@
 1. Make 1 change, then 2 more.
 2. Go online with throttling "Slow 3G" and watch the line.
 **Expected:**
-- "(1 Änderung warten)", then "(3 Änderungen warten)"; parked barcodes count as well.
+- "(1 Änderung wartet)", then "(3 Änderungen warten)"; parked barcodes count as well.
 - While sending: "3 Änderungen werden übertragen …" … "1 Änderung wird übertragen …", then the line disappears.
 - The line is on top of every tab (Übersicht, Tagebuch, Rezepte, Bericht, Profil).
 **Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_offline_entry_is_kept_and_sent_later`
@@ -129,7 +129,7 @@
 3. Go online.
 **Expected:**
 - Dialog text: "EAN 40084060 ist nicht auf dem Handy, und ohne Verbindung lässt es sich nicht nachschlagen. …"; toast "Gemerkt, wird mit Verbindung eingetragen".
-- Diary row "Unbekanntes Produkt" with "EAN 40084060 · 250 g · <time>", "Wird ergänzt, sobald Home Assistant erreichbar ist", "? kcal"; status "(1 Änderung warten)".
+- Diary row "Unbekanntes Produkt" with "EAN 40084060 · 250 g · <time>", "Wird ergänzt, sobald Home Assistant erreichbar ist", "? kcal"; status "(1 Änderung wartet)".
 - After 3: the row is replaced by "Vollmilch" 250 g, summary "160 kcal gegessen"; the product now exists for everyone.
 **Automated:** `nutrition_tracker/tests/test_ui.py::test_unknown_barcode_offline_is_entered_later`
 

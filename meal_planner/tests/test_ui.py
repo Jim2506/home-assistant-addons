@@ -3524,6 +3524,15 @@ def test_js_amounts_and_formatting(js):
         (-0.3, "0"), (-0.5, "0"), (0, "0"), (-0.7, "-1"), (1850.4, "1.850"), (None, "–")])
 
 
+def test_js_the_status_line_counts_the_waiting_changes(js):
+    """BUG-131: one change „wartet“, several „warten“."""
+    def line(waiting, online=False):
+        return {"online": online, "waiting": waiting, "offlineText": "Gespeichert."}
+    texts = {n: re.sub("<[^>]+>", "", js("ui.js", "statusLine", line(n))) for n in (0, 1, 2)}
+    assert texts == {0: "Offline. Gespeichert.", 1: "Offline. Gespeichert. (1 Änderung wartet)", 2: "Offline. Gespeichert. (2 Änderungen warten)"}
+    assert "1 Änderung wird übertragen …" in js("ui.js", "statusLine", line(1, online=True))
+
+
 def test_js_planned_kcal_of_a_day_and_the_product_in_the_shared_list(js):
     """Decision 0066: one portion of each meal; "mind." when a meal has no values."""
     check_table(js, "views/planner.js", "dayKcalText", [
