@@ -178,7 +178,7 @@ export function amountForm({ product = null, recipe = null, entry = null, keep =
   };
   const p = entry ? { name: entry.name, brand: entry.brand, image: entry.image } : item;
   form.name = p.name;
-  form.from = { name: p.name, brand: p.brand, image: p.image, basis: basisOf(basis) };
+  form.from = { name: p.name, brand: p.brand, image: p.image, basis: basisOf(basis), plan_id: entry?.plan_id };
   const favId = form.productId ?? form.recipeId;
   // Without kcal the server refuses the entry (BUG-020): said here, and nothing is sent.
   form.refused = basis.kcal == null ? `Für „${p.name}“ sind keine kcal bekannt. Bitte im Produkt ergänzen.` : null;

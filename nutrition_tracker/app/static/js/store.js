@@ -391,7 +391,7 @@ const BASIS_KEYS = [...NUTRIENTS, 'portions', 'piece_grams', 'package_grams', 'p
 export const basisOf = (p) => Object.fromEntries(BASIS_KEYS.map((k) => [k, p[k] ?? null]));
 
 // The entry an entry body (PUT api/entries/{id}) gives. from: { name, brand, image, basis } of the
-// product or recipe (or the entry being changed); none for a quick entry.
+// product or recipe (or the entry being changed, with its plan_id); none for a quick entry.
 export function entryOf(id, body, from = null) {
   const p = copyOf('profile');
   const base = { id, day: body.day, time: body.time, slot: body.slot || slotAt(body.time, p || { noon_from: '11:00', evening_from: '15:00' }),
@@ -402,7 +402,7 @@ export function entryOf(id, body, from = null) {
   }
   const grams = r1(body.amount * unitGrams(from.basis, body.unit, body.portion));
   // per_portion (an Essensplaner recipe): its "100 g" are a portion, whose weight isn't known.
-  return { ...base, planner_recipe_id: body.planner_recipe_id ?? null, name: from.name, brand: from.brand ?? null, image: from.image ?? null,
+  return { ...base, planner_recipe_id: body.planner_recipe_id ?? null, plan_id: from.plan_id ?? null, name: from.name, brand: from.brand ?? null, image: from.image ?? null,
     amount: body.amount, unit: body.unit, portion: body.unit === 'portion' ? body.portion : null,
     grams: from.basis.per_portion ? null : grams, basis: from.basis,
     ...Object.fromEntries(NUTRIENTS.map((k) => [k, from.basis[k] == null ? null : r1((from.basis[k] * grams) / 100)])) };

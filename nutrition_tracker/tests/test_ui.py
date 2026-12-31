@@ -1178,6 +1178,26 @@ def test_the_entry_form_says_where_a_recipe_without_weight_is_from(page, local, 
         expect(page.locator("#dlg")).to_be_hidden()
 
 
+def test_a_planned_meal_changed_offline_is_still_from_the_essensplaner(page, local):
+    """BUG-154: the phone's copy of a changed entry had no plan_id, so a planned meal without a recipe, opened again
+    before it was sent, no longer said where it was from."""
+    eid = seed_entry(local, None, name="Resteessen", kcal=650, amount=None)
+    basis = {"kcal": 650, "portions": [{"name": "Portion", "grams": 100}], "per_portion": True}
+    with db.tx() as c:  # as POST api/link/eaten records it
+        db.run(c, "UPDATE entries SET plan_id=7, amount=1, unit='portion', portion='Portion', basis=? WHERE id=?", json.dumps(basis), eid)
+    page.reload()
+    entry = page.locator(".row.entry", has_text="Resteessen")
+    expect(entry).to_be_visible()
+    page.context.set_offline(True)
+    entry.click()
+    expect(page.locator("#dlg .dlg-hd + small")).to_have_text("Aus dem Essensplaner")
+    page.locator("#fa").fill("2")
+    page.get_by_role("button", name="Speichern", exact=True).click()
+    expect(entry).to_contain_text("1300 kcal")
+    entry.click()
+    expect(page.locator("#dlg .dlg-hd + small")).to_have_text("Aus dem Essensplaner")
+
+
 # --- Recently entered at the other meals (feature 0004) ---------------------------------------------
 
 def recent_section(page, heading):
