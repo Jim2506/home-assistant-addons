@@ -238,7 +238,9 @@ class RestoreRecipeIn(BaseModel):
 
 
 class RestoreItemIn(BaseModel):
-    """An item that was on the list. manual=False: derived from a recipe, only its state is restored."""
+    """An item that was on the list. manual=False: derived from a recipe, only its state is restored. if_gone: that
+    state is for an item not on the list now; one that is keeps the state it has, though the restored recipes need
+    more of it (the undo of removing a planned meal, BUG-171)."""
     name: RequiredText
     amount: float | None = Field(None, ge=0, le=1_000_000)
     unit: Text | None = None
@@ -248,6 +250,7 @@ class RestoreItemIn(BaseModel):
     checked: bool = False
     manual: bool = False
     cleared: bool = False
+    if_gone: bool = False
 
 
 class RestoreIn(BaseModel):
@@ -411,6 +414,7 @@ FIELD_LABELS = {
     "fiber": "Ballaststoffe", "salt": "Salz", "portions": "Portionen", "grams": "Gramm", "image_url": "Bild",
     "photo": "Foto", "product_id": "Produkt", "thaw": "Im Tiefkühler", "image": "Foto", "products": "Produkte", "links": "Zutaten",
     "eid": "Eintrag", "items": "Artikel", "to_taste": "Nach Belieben", "manual": "Von Hand", "cleared": "Entfernt",
+    "if_gone": "Nur wenn nicht auf der Liste",
     "id": "Nummer", "version": "Version", "plan": "Plan", "shopping": "Einkaufsliste", "estimates": "Nährwert-Schätzungen",
     "unit_grams": "Gramm pro Einheit", "manual_history": "Häufig von Hand", "count": "Anzahl",
     "servings_guessed": "Portionen geschätzt", "collections": "Sammlungen", "persons": "Personen", "seasons": "Saison",

@@ -11,7 +11,8 @@ from app.models import MEALS, unique_names
 from app.names import name_key
 from app.nutrition import known_values, with_nutrition
 from app.recipes import parse_recipe
-from app.shopping import LIST_RECIPE_COLUMNS, excluded_json, pantry_names, rebuild_list, removed_recipes
+from app.shopping import (ITEM_COLUMNS, LIST_RECIPE_COLUMNS, excluded_json, needs_more, pantry_names, rebuild_list,
+                          removed_recipes)
 
 # Within a day: Frühstück, Mittag, Abend, then entries without a slot.
 MEAL_ORDER = "CASE p.meal " + " ".join(f"WHEN '{m}' THEN {n}" for n, m in enumerate(MEALS)) + f" ELSE {len(MEALS)} END"
@@ -160,15 +161,21 @@ def cook_more(c, pid, servings):
 
 
 def delete_entry(c, pid):
-    """Deletes an entry; leftover entries of a deleted cook day become ordinary meals → their ids, and the list
-    recipe of the entry with the list's own servings and left-off ingredients, if it had one (both for undo)."""
+    """Deletes an entry; leftover entries of a deleted cook day become ordinary meals. → what the undo needs: their
+    ids; the list recipe of the entry with the list's own servings and left-off ingredients, if it had one; and the
+    ticked or hidden items that are gone with it, or of which less is needed now (the undo needs more again, which
+    alone would untick them)."""
     leftovers = [r["id"] for r in run(c, "SELECT id FROM plan WHERE leftover_of=? ORDER BY id", pid)]
     listed = run(c, f"SELECT {LIST_RECIPE_COLUMNS} FROM shopping_recipes WHERE plan_id=?", pid)
+    items = run(c, f"SELECT {ITEM_COLUMNS} FROM shopping WHERE manual=0 AND (checked=1 OR cleared=1)")
     run(c, "DELETE FROM shopping_recipes WHERE plan_id=?", pid)
     run(c, "DELETE FROM plan WHERE id=?", pid)
     run(c, "UPDATE plan SET leftover_of=NULL WHERE leftover_of=?", pid)
     rebuild_list(c)
-    return leftovers, removed_recipes(listed)
+    left = {(name_key(r["name"]), r["unit"]): r["amount"] for r in run(c, "SELECT name,unit,amount FROM shopping WHERE manual=0")}
+    lost = [{**i, "if_gone": True} for i in items
+            if (key := (name_key(i["name"]), i["unit"])) not in left or needs_more(left[key], i["amount"])]
+    return leftovers, removed_recipes(listed), lost
 
 
 def set_thaw(c, pid, names, old):

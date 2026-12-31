@@ -1036,6 +1036,67 @@ def test_removing_a_planned_meal_answers_its_list_recipe_for_undo(client, make_r
     assert items(client) == before == {"Zwiebel": (2, "Stk.", 0)}
 
 
+def ticked(client):
+    """{name: (amount, ticked, hidden by "Erledigte entfernen")} of the derived items."""
+    return {r["name"]: (r["amount"], r["checked"], r["cleared"])
+            for r in db.q("SELECT name,amount,checked,cleared FROM shopping WHERE manual=0")}
+
+
+def undo_removal(client, rid, removed):
+    again = plan(client, rid)
+    body = {"recipes": [{**r, "plan_id": again} for r in removed["recipes"]], "items": removed["items"]}
+    assert client.post("/api/shopping/restore", json=body).status_code == 200
+
+
+def chili_and_soup(client, make_recipe):
+    """Chili (onions, flour, milk, planned) and a soup (onions, flour) on the list, onions, flour and milk ticked, the
+    milk hidden; → (the chili's recipe id, its plan id)."""
+    rid = make_recipe("Chili", 2, [ONION, FLOUR, MILK, ("Bohnen", 1, "Dose", "Konserven")])
+    pid, soup = plan(client, rid), plan(client, make_recipe("Suppe", 2, [ONION, ("Brühe", 1, "l", "Sonstiges")]))
+    for p in (pid, soup):
+        client.post("/api/shopping/recipes", json={"plan_id": p})
+    check(client, "Milch")
+    client.delete("/api/shopping/checked")
+    for name in ("Zwiebel", "Mehl", "Brühe"):
+        check(client, name)
+    return rid, pid
+
+
+def test_undoing_the_removal_of_a_meal_brings_back_its_ticks(client, make_recipe):
+    """BUG-171: gone with the meal (flour, the hidden milk), or still needed by the soup, but less of it (onions: more
+    again after the undo). What the removal didn't touch isn't answered."""
+    rid, pid = chili_and_soup(client, make_recipe)
+    before = ticked(client)
+    assert before == {"Zwiebel": (2, 1, 0), "Mehl": (500, 1, 0), "Milch": (1000, 1, 1), "Bohnen": (1, 0, 0), "Brühe": (1000, 1, 0)}
+    removed = client.delete(f"/api/plan/{pid}").json()
+    assert {(i["name"], i["checked"], i["cleared"]) for i in removed["items"]} == {("Zwiebel", 1, 0), ("Mehl", 1, 0), ("Milch", 1, 1)}
+    assert ticked(client) == {"Zwiebel": (1, 1, 0), "Brühe": (1000, 1, 0)}
+    undo_removal(client, rid, removed)
+    assert ticked(client) == before
+
+
+def test_undoing_the_removal_of_a_meal_keeps_ticks_changed_meanwhile(client, make_recipe):
+    """BUG-171: another phone unticked the onions and the stock, and put on a recipe that needs more flour, before
+    the undo: all three stay open. The milk nobody touched is ticked again."""
+    rid, pid = chili_and_soup(client, make_recipe)
+    removed = client.delete(f"/api/plan/{pid}").json()
+    check(client, "Zwiebel", False)
+    check(client, "Brühe", False)
+    client.post("/api/shopping/recipes", json={"recipe_id": make_recipe("Brot", 2, [FLOUR])})
+    undo_removal(client, rid, removed)
+    assert ticked(client) == {"Zwiebel": (2, 0, 0), "Mehl": (1000, 0, 0), "Milch": (1000, 1, 1), "Bohnen": (1, 0, 0),
+                              "Brühe": (1000, 0, 0)}
+
+
+def test_undoing_the_removal_of_a_meal_keeps_bought_items_hidden(client, make_recipe):
+    """BUG-171: another phone cleared the ticked onions away meanwhile: they were bought for both, and stay hidden."""
+    rid, pid = chili_and_soup(client, make_recipe)
+    removed = client.delete(f"/api/plan/{pid}").json()
+    client.delete("/api/shopping/checked")
+    undo_removal(client, rid, removed)
+    assert ticked(client)["Zwiebel"] == (2, 1, 1)
+
+
 def test_a_meal_becomes_the_leftovers_of_a_cook_day_again(client, make_recipe):
     """BUG-004: the undo of removing a cook day links its former leftover days again, keeping their ids."""
     rid = make_recipe()

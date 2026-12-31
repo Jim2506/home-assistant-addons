@@ -1649,6 +1649,34 @@ def test_undoing_a_removal_leaves_a_meal_off_the_list_it_was_taken_from_meanwhil
     assert client.get("/api/shopping").json()["recipes"] == []
 
 
+def test_undoing_a_removal_brings_back_the_ticks(open_page, client):
+    """BUG-171: what was ticked for the meal is ticked again after „Rückgängig“; what another phone unticked meanwhile
+    and what was open stays open."""
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    for title, items in (("Chili", (("Bohnen", 1, "Dose", "Sonstiges"), ("Linsen", 100, "g", "Sonstiges"), ("Mais", 1, "Dose", "Sonstiges"))),
+                         ("Suppe", (("Linsen", 200, "g", "Sonstiges"),))):
+        rid = seed_recipe(client, title, ingredients=ings(*items))
+        pid = client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": rid}).json()["id"]
+        client.post("/api/shopping/recipes", json={"plan_id": pid})
+    for name, unit in (("Bohnen", "Dose"), ("Linsen", "g")):
+        client.post("/api/shopping/check", json={"name": name, "unit": unit, "checked": True})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+
+    def undo_after(meanwhile):
+        pg.click("[aria-label='Chili ändern oder entfernen']")
+        pg.click("dialog >> text=Entfernen")
+        expect(pg.locator(".card.meal")).to_have_count(1)
+        meanwhile()
+        pg.click("#toast >> text=Rückgängig")
+        expect(pg.locator(".card.meal")).to_have_count(2)
+        return {i["name"]: (i["amount"], i["checked"]) for i in client.get("/api/shopping").json()["items"]}
+    assert undo_after(lambda: None) == {"Bohnen": (1, 1), "Linsen": (300, 1), "Mais": (1, 0)}
+    untick = {"name": "Linsen", "unit": "g", "checked": False}
+    assert undo_after(lambda: client.post("/api/shopping/check", json=untick)) == {"Bohnen": (1, 1), "Linsen": (300, 0), "Mais": (1, 0)}
+
+
 def test_a_double_tap_on_remove_keeps_the_undo_of_a_cook_day(open_page, client):
     """BUG-097: a second tap on „Entfernen“ sends nothing, so "Rückgängig" still links the leftover day again."""
     rid = seed_recipe(client, "Chili", servings=4)

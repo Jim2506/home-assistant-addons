@@ -117,6 +117,8 @@ def restore_state(c, recipes, items):
     """Bring back list recipes (RestoreRecipeIn) not on the list again, whose plan entry and recipe still
     exist; manual items (RestoreItemIn) not on the list; the checked state of derived items. Used by undo
     (decision 0048) and by the backup file (decision 0065). Returns the number of recipes added."""
+    now = {(name_key(r["name"]), r["unit"]): (r["checked"], r["cleared"])
+           for r in run(c, "SELECT name,unit,checked,cleared FROM shopping WHERE manual=0")}
     added = 0
     for r in recipes:
         if not run(c, "SELECT 1 FROM recipes WHERE id=?", r.recipe_id):
@@ -136,8 +138,9 @@ def restore_state(c, recipes, items):
                 run(c, "INSERT INTO shopping(name,amount,unit,category,note,to_taste,checked,manual) VALUES(?,?,?,?,?,?,?,1)",
                     i.name, i.amount, i.unit, category, i.note, int(i.to_taste), int(i.checked))
         else:
+            kept = now.get((name_key(i.name), i.unit)) if i.if_gone else None  # someone may have changed it since
             run(c, "UPDATE shopping SET checked=?, cleared=? WHERE manual=0 AND name=? COLLATE NOCASE AND unit IS ?",
-                int(i.checked), int(i.cleared), i.name, i.unit)
+                *(kept or (int(i.checked), int(i.cleared))), i.name, i.unit)
     return added
 
 
