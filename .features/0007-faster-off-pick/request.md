@@ -1,12 +1,12 @@
 # 0007: A faster Open Food Facts pick
 
-- **Status:** approved
+- **Status:** tests-written
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** feature/0007-faster-off-pick
 - **Worktree:** ../home-assistant-addon-meal-0007
 - **Base commit:** 646dc21 (main merged on 2026-12-31; the analysis was made at 4616df0)
-- **QA commit:** (not yet)
+- **QA commit:** dfe81c3
 - **Decision record:** (not yet)
 
 ## Request
@@ -48,3 +48,4 @@ Open points for the analysis:
 - 2026-12-30: analysed (feature-analyst); recommendation: go, implemented only after the /bugfix run with BUG-078 is on main. No new bugs.
 - 2026-12-30: approved by the user with the proposed defaults; waiting for BUG-078 on main before the tests.
 - 2026-12-31: the user asked to start; the /bugfix runs with BUG-078 are on main, main (646dc21) merged into this branch. Tests first.
+- 2026-12-31: tests and test plan written (feature-qa), QA commit dfe81c3; checked: only the new tests fail. BUG-221 (product ids reused in the Essensplaner) found and filed on bugfix/2026-12-31-4; waiting for the user's approval (Gate B).
