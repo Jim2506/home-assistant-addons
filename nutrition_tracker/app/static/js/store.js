@@ -135,7 +135,7 @@ const reachable = () => {
   }
 };
 // An error with an HTTP status is an answer too: Home Assistant is reachable (BUG-067). One with neither
-// offline nor status (the connection broke in the body, or it isn't JSON) says nothing about that.
+// offline nor status (the answer isn't JSON) says nothing about that.
 const answeredWithError = (e) => { if (e.status) reachable(); };
 const offline = (e) => {
   if (!e.offline) {
