@@ -4804,6 +4804,49 @@ BUSY_LOOK = """async () => {
 }"""
 
 
+def test_js_only_the_second_tap_of_a_double_tap_is_ignored(js):
+    """BUG-139: the action redraws its button at once. A second click within 400 ms counts only if it is another action,
+    has other arguments at another place, or doesn't run through once()."""
+    got = js.page.evaluate("""async () => {
+        const { installActions, on, once } = await import('./js/ui.js');
+        let log = [];
+        const button = (act, n, left) => `<button data-act="${act}" data-n="${n}" style="position:fixed;top:0;left:${left}px">x</button>`;
+        const draw = () => { document.body.innerHTML = button('slow', 1, 0) + button('slow', 2, 100) + button('other', 1, 200)
+            + button('fast', 1, 300) + button('turned', log.length, 400) + button('kept', 1, 500); };
+        const run = (name) => (el) => once(el, async () => { log.push(name + el.dataset.n); draw(); });
+        ['slow', 'other', 'turned'].forEach((name) => on(name, run(name)));
+        on('fast', (el) => { log.push('fast' + el.dataset.n); draw(); });
+        on('kept', (el) => once(el, async () => { log.push('kept' + el.dataset.n); }));
+        installActions();
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const click = (sel, detail, x) => document.querySelector(sel)
+            .dispatchEvent(new MouseEvent('click', { bubbles: true, detail, clientX: x, clientY: 5 }));
+        const taps = async (list, pause = 0) => {
+            await wait(450);
+            log = [];
+            draw();
+            for (const [sel, detail, x] of list) { click(sel, detail, x); await wait(pause); }
+            return log;
+        };
+        const slow = (n) => `[data-act=slow][data-n="${n}"]`, act = (name) => `[data-act=${name}]`;
+        return {
+            double: await taps([[slow(1), 1, 5], [slow(1), 2, 8]]),
+            keyboard: await taps([[slow(1), 0, 0], [slow(1), 0, 0]]),
+            changedArguments: await taps([[act('turned'), 1, 405], [act('turned'), 2, 405]]),
+            twoButtons: await taps([[slow(1), 1, 5], [slow(2), 1, 105]]),
+            twoByKeyboard: await taps([[slow(1), 0, 0], [slow(2), 0, 0]]),
+            twoActions: await taps([[slow(1), 1, 5], [act('other'), 1, 205]]),
+            later: await taps([[slow(1), 1, 5], [slow(1), 1, 5]], 450),
+            withoutOnce: await taps([[act('fast'), 1, 305], [act('fast'), 2, 305], [act('fast'), 3, 305]]),
+            notRedrawn: await taps([[act('kept'), 1, 505], [act('kept'), 2, 505]], 20),
+        };
+    }""")
+    assert got == {
+        "double": ["slow1"], "keyboard": ["slow1"], "changedArguments": ["turned0"], "twoButtons": ["slow1", "slow2"],
+        "twoByKeyboard": ["slow1", "slow2"], "twoActions": ["slow1", "other1"], "later": ["slow1", "slow1"],
+        "withoutOnce": ["fast1", "fast1", "fast1"], "notRedrawn": ["kept1", "kept1"]}
+
+
 def test_js_a_busy_element_is_shown_at_full_opacity_with_a_visible_spinner(js):
     """AC-3: full opacity while disabled; the spinner's color is currentColor (so it shows on a primary .btn),
     it takes the icon's place on a text or icon button (no wider), and sits at the end of a result row."""

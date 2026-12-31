@@ -216,9 +216,11 @@
 **Preconditions:** Slow network throttling.
 **Steps:**
 1. Double-tap buttons that create something (plan a recipe, copy a slot, favourite heart, „Gegessen?“).
+2. Without throttling: double-tap „Anderes Rezept“ in the ⋮ of a planned meal, and the chip „Auf der Liste“.
 **Expected:**
 - The button is disabled while its request runs; only one item is created; after a failure the button is usable again and unchanged.
-**Automated:** `nutrition_tracker/tests/test_ui.py::test_failed_requests_leave_the_heart_and_buttons_as_they_were`
+- 2: a double tap counts as one tap, although the button was drawn again in between: one swap; the recipe is off the list with „Rückgängig“, „Was brauchst du?“ doesn't open.
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_failed_requests_leave_the_heart_and_buttons_as_they_were`, `nutrition_tracker/tests/test_ui.py::test_js_only_the_second_tap_of_a_double_tap_is_ignored`, `meal_planner/tests/test_ui.py::test_a_double_tap_with_a_quick_answer_swaps_once`, `meal_planner/tests/test_ui.py::test_a_double_tap_with_a_quick_answer_takes_the_recipe_off_the_list`
 
 ### X-UI-019 — German everywhere, including validation errors
 **Priority:** P1   **Type:** UX

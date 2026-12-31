@@ -2203,6 +2203,7 @@ def test_fill_the_week_and_swap_a_day(open_page, client):
     pasta.locator("[data-act='mealMenu']").click()
     pg.click("dialog >> text=Anderes Rezept")
     expect(pg.locator("dialog h3")).to_have_text("Penne all'arrabbiata" if first.startswith("Spaghetti") else "Spaghetti Carbonara")
+    pg.wait_for_timeout(450)  # sooner it would be the second tap of a double tap (BUG-139)
     pg.click("dialog >> text=Anderes Rezept")  # both pasta dishes offered; curry and ratatouille are in the week
     expect(pg.locator("#toast")).to_contain_text("Kein weiterer Vorschlag für diese Woche.")
     pg.click("dialog >> text=Abbrechen")
@@ -2233,6 +2234,68 @@ def test_a_double_tap_on_another_recipe_swaps_once(open_page, client):
     swap.click()
     arrived(pg, held).continue_()
     expect(pg.locator("dialog h3")).to_have_text("Ratatouille" if first == "Hähnchencurry" else "Hähnchencurry")
+
+
+def double_tap(pg, button):
+    """Two real clicks on the same place 150 ms apart by the page's clock, which stands still meanwhile, so it doesn't
+    matter how long the answer and the redraw take: the second one hits the redrawn button."""
+    pg.clock.install()
+    pg.clock.pause_at(pg.evaluate("Date.now()") + 1000)
+    box = button.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    pg.evaluate("([x, y]) => { window.tapped = document.elementFromPoint(x, y).closest('button'); }", [x, y])
+    pg.mouse.click(x, y)
+    pg.wait_for_function("() => !window.tapped.isConnected", polling=20)
+    pg.clock.run_for(150)
+    pg.mouse.click(x, y)
+    pg.clock.resume()
+
+
+def test_a_double_tap_with_a_quick_answer_swaps_once(open_page, client):
+    """BUG-139: the second tap hits the button of the redrawn sheet; it counts with the first. A later tap swaps again."""
+    seed_recipe(client, "Ratatouille", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse")))
+    seed_recipe(client, "Hähnchencurry", ingredients=ings(("Hähnchenbrust", 400, "g", "Fleisch & Fisch")))
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, "Chili")})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    swaps = []
+    pg.on("request", lambda r: swaps.append(r.url) if r.url.endswith("/swap") else None)
+    swap = pg.locator("#dlg button", has_text="Anderes Rezept")
+    double_tap(pg, swap)
+    pg.wait_for_timeout(600)
+    assert len(swaps) == 1
+    first = pg.locator("#dlg h3").inner_text()
+    assert first in ("Ratatouille", "Hähnchencurry")
+    swap.click()
+    expect(pg.locator("#dlg h3")).to_have_text("Ratatouille" if first == "Hähnchencurry" else "Hähnchencurry")
+
+
+def test_a_double_tap_with_a_quick_answer_takes_the_recipe_off_the_list(open_page, client):
+    """BUG-139: the second tap on „Auf der Liste“ doesn't open „Was brauchst du?“ over „Rückgängig“; the chip of another
+    meal works at once."""
+    ids = [client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, title)}).json()["id"]
+           for title in ("Chili", "Suppe")]
+    for pid in ids:
+        client.post("/api/shopping/recipes", json={"plan_id": pid})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    on_list = pg.locator(".card.meal .cart.on")
+    expect(on_list).to_have_count(2)
+    double_tap(pg, on_list.first)
+    pg.wait_for_timeout(600)
+    expect(pg.locator("#dlg")).to_be_hidden()
+    expect(on_list).to_have_count(1)
+    pg.click("#toast >> text=Rückgängig")
+    expect(on_list).to_have_count(2)
+    pg.evaluate("""async () => {
+        const chips = () => document.querySelectorAll('.card.meal .cart');
+        const first = chips()[0];
+        first.click();
+        while (first.isConnected) await new Promise((r) => setTimeout(r, 5));
+        chips()[1].click();
+    }""")
+    expect(on_list).to_have_count(0)
 
 
 def test_a_double_tap_on_cook_more_adds_the_portions_once(open_page, client):

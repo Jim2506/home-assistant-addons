@@ -252,6 +252,7 @@ export const spinner = () => html`<span class="spinner small" aria-hidden="true"
 // row), and screen readers hear "Lädt …".
 export async function once(el, fn, { busy = el } = {}) {
   if (el.disabled) return undefined;
+  if (taps.has(el)) ran = taps.get(el);
   el.disabled = true;
   const timer = setTimeout(() => showBusy(busy), LOADING_MS);
   try {
@@ -261,6 +262,22 @@ export async function once(el, fn, { busy = el } = {}) {
     el.disabled = false;
     hideBusy(busy);
   }
+}
+
+// With a quick answer the page or sheet is drawn again before the second tap of a double tap, which then hits the new
+// button (BUG-139). It is ignored if the action is the same and the arguments or the place on the screen too (a chip
+// may have other arguments after its action). Only for actions that run through once(), so plus, minus and ticks
+// can be tapped as fast as one likes.
+const DOUBLE_TAP_MS = 400;
+const SAME_PLACE = 24; // px
+const taps = new WeakMap(); // element -> its last tap
+let ran = null; // the last tap whose action ran through once()
+function secondTap(el, event) {
+  const tap = { el, args: JSON.stringify(el.dataset), x: event.clientX, y: event.clientY, pointer: event.detail > 0, at: event.timeStamp };
+  const again = ran && !ran.el.isConnected && tap.at - ran.at < DOUBLE_TAP_MS && el.dataset.act === ran.el.dataset.act
+    && (tap.args === ran.args || (tap.pointer && ran.pointer && Math.hypot(tap.x - ran.x, tap.y - ran.y) < SAME_PLACE));
+  if (!again) taps.set(el, tap);
+  return again;
 }
 
 const busySpinners = new Map(); // element -> its spinner, while busy
@@ -314,6 +331,7 @@ function dispatch(attr) {
       if (space && el.getAttribute('role') !== 'button') return;
       if (space) event.preventDefault(); // no scrolling
     }
+    if (attr === 'act' && secondTap(el, event)) return;
     const fn = actions[el.dataset[attr]];
     if (!fn) return report(new Error(`unknown action ${el.dataset[attr]}`));
     Promise.resolve()
