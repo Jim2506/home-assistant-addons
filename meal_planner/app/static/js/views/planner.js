@@ -230,7 +230,10 @@ async function mealMenu(id, { swapped = false } = {}) {
   let recipeId, recipe;
   do {
     const entry = byId(id);
-    if (!entry) return; // gone meanwhile
+    if (!entry) { // gone meanwhile, e.g. removed on another device
+      if (swapped && menuOpenFor(id)) closeDialog();
+      return;
+    }
     recipeId = entry.recipe_id;
     recipe = recipeId != null && !entry.leftover_of ? await api('recipes/' + recipeId) : null;
   } while (byId(id)?.recipe_id !== recipeId);

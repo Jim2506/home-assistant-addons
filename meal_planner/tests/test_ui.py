@@ -2459,6 +2459,19 @@ def test_a_meal_sheet_still_loading_at_a_swap_shows_the_new_recipe(open_page, cl
     assert entry["thaw"] == chips.all_inner_texts()
 
 
+def test_a_meal_sheet_closes_when_the_meal_is_gone_after_a_swap(open_page, client):
+    """BUG-140: another device removes the meal between the swap's answer and the week: its buttons would do nothing."""
+    pg, _, pid = swap_next_week(open_page, client)
+    week, week_open = gate(pg, r"/api/plan\?")
+    pg.click("#dlg >> text=Anderes Rezept")
+    request = arrived(pg, week)
+    client.delete(f"/api/plan/{pid}")
+    week_open.append(True)
+    request.continue_()
+    expect(pg.locator(".card.meal .title")).to_have_text(["Pizza"])
+    expect(pg.locator("#dlg")).to_be_hidden()
+
+
 def test_saving_the_old_sheet_after_a_swap_stores_no_freezer_marks(open_page, client):
     """BUG-140: the swap has answered, the week still loads, so the sheet shows the old recipe: its freezer marks
     are not the new recipe's. The portions are saved."""
