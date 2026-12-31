@@ -3468,6 +3468,46 @@ def test_a_dialog_is_named_after_its_heading_and_starts_there(open_page):
     expect(heading).to_be_focused()
 
 
+def test_a_toast_moves_into_a_sheet_and_back(open_page):
+    """BUG-100: whatever opens or closes, a toast sits where it can be tapped: in the topmost sheet or question, on the
+    page when all are closed. Its time runs on."""
+    pg = open_page()
+    pg.evaluate("""async () => {
+        window.ui = await import('./js/ui.js');
+        window.undone = 0;
+        window.show = (ms) => window.ui.toast('Gelöscht', { action: 'Rückgängig', run: () => { window.undone++; }, ms });
+    }""")
+    toast = pg.locator("#toast")
+
+    def usable_in(host):
+        expect(pg.locator(f"{host} > #toast")).to_be_visible(timeout=2000)
+        toast.get_by_role("button", name="Rückgängig").click(trial=True, timeout=2000)  # nothing covers it, it isn't inert
+    pg.evaluate("window.show(60000)")
+    usable_in("body")
+    pg.evaluate("window.ui.openDialog('<h3>Blatt</h3>')")
+    usable_in("#dlg")
+    expect(pg.locator("#dlg h3")).to_be_focused()  # as without a toast
+    pg.evaluate("void window.ui.ask('Sicher?')")
+    usable_in("#ask")
+    pg.locator("#ask").get_by_role("button", name="Abbrechen").click()
+    usable_in("#dlg")
+    pg.keyboard.press("Escape")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    usable_in("body")
+    pg.evaluate("void window.ui.ask('Sicher?')")
+    usable_in("#ask")
+    toast.get_by_role("button", name="Rückgängig").click()
+    expect(toast).to_be_hidden()
+    assert pg.evaluate("window.undone") == 1
+    pg.keyboard.press("Escape")
+    expect(pg.locator("#ask")).to_be_hidden()
+    expect(toast).to_be_hidden()  # one that has gone doesn't come back
+
+    pg.evaluate("window.show(1500); window.ui.openDialog('<h3>Blatt</h3>'); window.ui.closeDialog();")
+    usable_in("body")
+    expect(toast).to_be_hidden(timeout=3000)
+
+
 def test_a_toast_stays_when_its_question_is_replaced(open_page):
     """BUG-101: a second ask() keeps the toast that shows in the first one, with its button."""
     pg = open_page()

@@ -88,11 +88,12 @@ export function openDialog(markup, { cls = '' } = {}) {
   const d = $('#dlg');
   d.className = cls;
   const keepToast = toastShows();
+  const redrawn = d.open;
   d.innerHTML = String(markup);
-  if (keepToast) placeToast();
   const heading = nameAfterHeading(d, 'dlg-title');
-  if (d.open) return;
-  d.showModal();
+  if (!redrawn) d.showModal();
+  if (keepToast) placeToast();
+  if (redrawn) return;
   if (heading && !d.querySelector('[autofocus]')) {
     heading.tabIndex = -1;
     heading.focus();
@@ -122,7 +123,6 @@ export function ask(message, { ok = 'OK', danger = false } = {}) {
       <button class="btn secondary" value="">Abbrechen</button>
       <button class="btn ${danger ? 'destructive' : ''}" value="ok">${ok}</button>
     </div>`);
-  if (keepToast) placeToast();
   return new Promise((resolve) => {
     const before = asked;
     asked = { resolve, layer: before?.layer ?? null };
@@ -147,24 +147,27 @@ export function ask(message, { ok = 'OK', danger = false } = {}) {
         d.close('');
       });
     }
+    if (keepToast) placeToast();
     d.querySelector('[value=ok]').focus();
   });
 }
 
 // Snackbar above the navigation, e.g. "Entfernt · Rückgängig". A new one replaces the old one.
 // A popover, so it shows above an open modal dialog. Everything outside a modal dialog is inert,
-// so while one is open the snackbar is moved into it (and closes with it).
+// so the snackbar sits in the topmost one: it moves in when a sheet or question opens and out again when it closes,
+// for the rest of its time (BUG-100).
 // The element is kept here: replacing a dialog's content may remove it from the page.
 let toastTimer, toastEl;
 const toastShows = () => !!toastEl?.matches(':popover-open');
-// Where it can be seen and tapped. What replaces a dialog's content asks toastShows() before and calls this after it, so
-// the toast stays for its time (BUG-079, BUG-101).
+// Where it can be seen and tapped. What opens a dialog or replaces its content asks toastShows() before and calls this
+// after it, so the toast stays for its time (BUG-079, BUG-101).
 function placeToast() {
   const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body; // #ask is after #dlg
   if (toastShows() && toastEl.parentNode === host) return;
   host.append(toastEl); // closes the popover if it was open
   toastEl.showPopover();
 }
+document.addEventListener('close', () => { if (toastShows()) placeToast(); }, true); // of a dialog; it doesn't bubble
 export function toast(message, { action, run, ms = 5000 } = {}) {
   const t = (toastEl ||= $('#toast'));
   clearTimeout(toastTimer);

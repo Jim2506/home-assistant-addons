@@ -112,12 +112,13 @@
 2. Tap „Rückgängig“ within 5 s; repeat and wait > 5 s.
 3. Trigger two toasts in a row.
 4. Open a sheet and trigger a toast from within it.
+5. Delete something, open any sheet within the 5 s and tap „Rückgängig“; again, but close the sheet first.
 **Expected:**
 - Snackbar above the navigation with the message and „Rückgängig“; tapping restores the item and hides the toast.
 - Default display 5 s (errors 8 s); a new toast replaces the old.
-- With a sheet open the toast shows above it and is clickable.
+- With a sheet open the toast shows above it and is clickable; it moves into a sheet or question that opens and back to the page when that closes, for the rest of its time.
 - Screen readers announce it (`role="status"`, `aria-live="polite"`).
-**Automated:** `meal_planner/tests/test_ui.py::test_remove_planned_meal_and_undo`, `nutrition_tracker/tests/test_ui.py::test_quick_entry_edit_and_delete_with_undo`
+**Automated:** `meal_planner/tests/test_ui.py::test_remove_planned_meal_and_undo`, `nutrition_tracker/tests/test_ui.py::test_quick_entry_edit_and_delete_with_undo`, `nutrition_tracker/tests/test_ui.py::test_a_deletion_can_be_undone_with_a_sheet_open`, `meal_planner/tests/test_ui.py::test_a_toast_moves_into_a_sheet_and_back`, `nutrition_tracker/tests/test_ui.py::test_a_toast_moves_into_a_sheet_and_back`
 
 ### X-UI-010 — Loading, error and retry states
 **Priority:** P2   **Type:** UX

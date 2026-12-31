@@ -3496,6 +3496,64 @@ def test_a_toast_stays_when_its_sheet_is_drawn_again(page):
     expect(toast).to_be_hidden()
 
 
+def test_a_deletion_can_be_undone_with_a_sheet_open(page, local):
+    """BUG-100: „Rückgängig“ of a deleted entry works although another sheet was opened, and after it was closed."""
+    seed_entry(local, seed_product(local)["id"])
+    page.reload()
+    undo = page.locator("#toast").get_by_role("button", name="Rückgängig")
+    for close in (False, True):
+        page.locator(".row.entry").click()
+        page.locator("#dlg").get_by_role("button", name="Löschen").click()
+        expect(page.locator(".row.entry")).to_have_count(0)
+        page.get_by_role("button", name="Frühstück eintragen").click()
+        expect(page.locator("#aq")).to_be_visible()
+        if close:
+            page.keyboard.press("Escape")
+        undo.click(timeout=4000)
+        if not close:
+            page.keyboard.press("Escape")
+        expect(page.locator(".row.entry")).to_have_count(1)
+
+
+def test_a_toast_moves_into_a_sheet_and_back(page):
+    """BUG-100: whatever opens or closes, a toast sits where it can be tapped: in the topmost sheet or question, on the
+    page when all are closed. Its time runs on."""
+    page.evaluate("""async () => {
+        window.ui = await import('./js/ui.js');
+        window.undone = 0;
+        window.show = (ms) => window.ui.toast('Gelöscht', { action: 'Rückgängig', run: () => { window.undone++; }, ms });
+    }""")
+    toast = page.locator("#toast")
+
+    def usable_in(host):
+        expect(page.locator(f"{host} > #toast")).to_be_visible(timeout=2000)
+        toast.get_by_role("button", name="Rückgängig").click(trial=True, timeout=2000)  # nothing covers it, it isn't inert
+    page.evaluate("window.show(60000)")
+    usable_in("body")
+    page.evaluate("window.ui.openDialog('<h3>Blatt</h3>')")
+    usable_in("#dlg")
+    expect(page.locator("#dlg h3")).to_be_focused()  # as without a toast
+    page.evaluate("void window.ui.ask('Sicher?')")
+    usable_in("#ask")
+    page.locator("#ask").get_by_role("button", name="Abbrechen").click()
+    usable_in("#dlg")
+    page.keyboard.press("Escape")
+    expect(page.locator("#dlg")).to_be_hidden()
+    usable_in("body")
+    page.evaluate("void window.ui.ask('Sicher?')")
+    usable_in("#ask")
+    toast.get_by_role("button", name="Rückgängig").click()
+    expect(toast).to_be_hidden()
+    assert page.evaluate("window.undone") == 1
+    page.keyboard.press("Escape")
+    expect(page.locator("#ask")).to_be_hidden()
+    expect(toast).to_be_hidden()  # one that has gone doesn't come back
+
+    page.evaluate("window.show(1500); window.ui.openDialog('<h3>Blatt</h3>'); window.ui.closeDialog();")
+    usable_in("body")
+    expect(toast).to_be_hidden(timeout=3000)
+
+
 def test_a_toast_stays_when_its_question_is_replaced(page):
     """BUG-101: a second ask() keeps the toast that shows in the first one, with its button."""
     page.evaluate("""async () => {
