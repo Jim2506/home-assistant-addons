@@ -291,8 +291,8 @@ function parkDialog(ean) {
     <p class="mut">EAN ${ean} ist nicht auf dem Handy, und ohne Verbindung lässt es sich nicht nachschlagen. Die Menge wird gemerkt; sobald Home Assistant erreichbar ist, wird das Produkt bei Open Food Facts gesucht und eingetragen.</p>
     <label>Menge (g)<input enterkeyhint="done" id="pa" inputmode="decimal" autocomplete="off" value="100" data-enter="parkEntry"></label>
     ${whenFields(ctx.slot, ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times))}
-    <p class="err" id="fm" role="status"></p>
     <div class="actions sticky">
+      <p class="err" id="fm" role="status"></p>
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="parkEntry">Merken</button>
     </div>`);

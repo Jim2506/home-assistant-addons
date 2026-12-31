@@ -13,7 +13,6 @@ so every CHECK_S the loop asks HA whether they are still there and publishes the
 deletes them.
 """
 import logging
-import math
 import re
 import threading
 from datetime import date, datetime
@@ -21,6 +20,7 @@ from datetime import date, datetime
 import requests
 
 from app import ha_states
+from app.products import tenths, whole
 
 API = "http://supervisor/core/api"
 PUBLISH_S, CHECK_S = ha_states.PUBLISH_S, ha_states.CHECK_S
@@ -58,17 +58,12 @@ def unique_key(base, taken):
     return key
 
 
-def whole(v):
-    """A whole number as the app shows it: halves up, like JavaScript's Math.round (round() takes the even one; BUG-128)."""
-    return None if v is None else math.floor(v + 0.5)
-
-
 def sensor_states(key, name, d):
     """{entity_id: {state, attributes}} of one person. d: {day, totals {kcal, protein, carbs, fat}, goals
     {kcal, ...}, entries, weight: {value, day, bmi} or None}."""
     # The app's numbers: a day's sums in tenths (store.js), shown as whole ones; the rest from what is shown (kcalLeft()).
-    t = {k: whole(whole(v * 10) / 10) for k, v in d["totals"].items()}
-    goals = {k: whole(v) for k, v in d["goals"].items()}
+    t = {k: whole(tenths(v)) for k, v in d["totals"].items()}
+    goals = {k: None if v is None else whole(v) for k, v in d["goals"].items()}
     goal = goals.get("kcal")
     remaining = goal - t["kcal"] if d["goals"].get("kcal") else None  # 0 is no goal
     weight = d["weight"]

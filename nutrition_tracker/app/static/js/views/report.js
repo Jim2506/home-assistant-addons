@@ -194,8 +194,8 @@ function measureDialog(day, value) {
       <label>Tag<input id="md" type="date" value="${day}" max="${today()}"></label>
       <label>${label} (${unit})<input enterkeyhint="done" id="mx" inputmode="decimal" autocomplete="off" value="${value == null ? '' : dec(value)}" data-enter="saveMeasureDialog"></label>
     </div>
-    <p class="err" id="mm" role="status"></p>
     <div class="actions sticky">
+      <p class="err" id="mm" role="status"></p>
       ${value != null ? html`<button class="btn danger" data-act="deleteMeasure" data-day="${day}" data-value="${value}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="saveMeasureDialog" data-day="${value != null ? day : ''}" data-value="${value ?? ''}">Speichern</button>

@@ -427,6 +427,49 @@ def test_sending_an_entry_twice_changes_nothing(client, make_product):
     assert len(client.get("/api/diary", params={"day": DAY}).json()["entries"]) == 1
 
 
+def test_values_are_rounded_as_the_app_shows_them(client, make_product):
+    """BUG-150: exact halves of a tenth go up, as on the phone; the day's kcal changed by 1 once the entry was sent."""
+    assert enter(client, name="Kuchen", kcal=370.45, fat=12.25)["kcal"] == 370.5
+    day = client.get("/api/diary", params={"day": DAY}).json()
+    assert (day["totals"]["kcal"], day["totals"]["fat"]) == (370.5, 12.3)
+    p = make_product("Brot", kcal=149, protein=8, carbs=45, fat=2, portions=[{"name": "Krümel", "grams": 12.5}])
+    assert enter(client, p["id"], amount=25)["kcal"] == 37.3  # 37.25
+    assert enter(client, p["id"], amount=0.5, unit="portion", portion="Krümel")["grams"] == 6.3  # 6.25
+
+
+@pytest.mark.parametrize("quick", [True, False], ids=["quick", "product"])
+def test_an_entry_from_before_the_rounding_sent_again_is_still_the_same(client, make_product, quick):
+    """BUG-150: stored with round() (370.4), its change sent again after the update (the answer got lost): nothing
+    to do, not "changed on another device". A real change from the older state is still refused."""
+    if quick:
+        body, stored = {"name": "Kuchen", "kcal": 370.45, "fat": 12.25}, {"kcal": 370.4, "fat": 12.2}
+    else:
+        bread = make_product("Brot", kcal=149, protein=8, carbs=45, fat=2, portions=[{"name": "Krümel", "grams": 12.5}])
+        body = {"product_id": bread["id"], "amount": 0.5, "unit": "portion", "portion": "Krümel"}
+        stored = {"grams": 6.2, "kcal": 9.2}
+    first = enter(client, **{**body, "time": "07:00"})
+    sent = {**body, "eid": first["id"], "base": first["updated"]}
+    now = enter(client, **sent)
+    db.q(f"UPDATE entries SET {','.join(k + '=?' for k in stored)} WHERE id=?", *stored.values(), first["id"])
+    again = enter(client, **sent)
+    assert again == {**now, **stored}  # as it was stored, with its "updated"
+    unknown = {k: v for k, v in sent.items() if k != "base"}
+    assert enter(client, **unknown)["updated"] == now["updated"]
+    r = client.put(f"/api/entries/{first['id']}", json={"day": DAY, "time": "09:00", **body, "base": first["updated"]})
+    assert r.status_code == 409
+    # Entered anew from the current state: rounded as the phone shows it.
+    e = enter(client, **{**sent, "base": now["updated"]})
+    assert (e["kcal"], e["updated"] > now["updated"]) == (370.5 if quick else 9.4, True)
+
+
+def test_a_change_by_a_tenth_from_an_older_state_is_refused(client):
+    """BUG-150: 370.4 is not taken for 370.5 sent again."""
+    first = enter(client, name="Kuchen", kcal=300)
+    enter(client, eid=first["id"], name="Kuchen", kcal=370.4, base=first["updated"])
+    r = client.put(f"/api/entries/{first['id']}", json={"day": DAY, "time": "08:00", "name": "Kuchen", "kcal": 370.5, "base": first["updated"]})
+    assert r.status_code == 409
+
+
 def test_units_portion_piece_and_package(client, make_product):
     p = make_product("Brot", kcal=250, protein=8, carbs=45, fat=2, piece_grams=50, package_grams=500,
                      portions=[{"name": "Scheibe", "grams": 40}])

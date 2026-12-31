@@ -11,7 +11,6 @@ from app.catalog import get_product
 from app.db import run
 from app.models import EntryIn
 from app.nutrition import BASIS_KEYS
-from app.planner import planner_recipe
 from app.profiles import profile_of, slot_at
 from app.recipes import get_recipe
 
@@ -51,8 +50,12 @@ def insert_entry(c, eid, v, updated):
         eid, *(v[k] for k in ENTRY_COLUMNS), updated)
 
 
+class PlannerNeeded(Exception):
+    """The Essensplaner's recipe is needed after all; it is never asked while the write lock is held (BUG-147)."""
+
+
 def needs_planner(b: EntryIn, old):
-    """Whether entry_values() will ask the Essensplaner for the recipe: a recipe of it entered anew."""
+    """Whether entry_values() needs the recipe from the Essensplaner: a recipe of it entered anew."""
     return b.planner_recipe_id is not None and not (old and old["basis"] and old["planner_recipe_id"] == b.planner_recipe_id
                                                     and old["product_id"] is None and old["recipe_id"] is None)
 
@@ -60,8 +63,8 @@ def needs_planner(b: EntryIn, old):
 def entry_values(b: EntryIn, me, old, planner=None):
     """Column values of an entry. A product's values are copied when it is first entered; later changes
     of the amount scale this copy, so editing the product doesn't rewrite the diary. planner: the Essensplaner's
-    recipe, fetched before the transaction (review BE-3), or its 404 when there is a fallback; asked for here only
-    if it wasn't."""
+    recipe, fetched before the transaction (review BE-3), or its 404 when there is a fallback; PlannerNeeded if it
+    is needed and wasn't fetched."""
     slot = b.slot or slot_at(b.time, profile_of(me["id"]))
     source = (b.product_id, b.recipe_id, b.planner_recipe_id)
     if sum(x is not None for x in source) > 1:
@@ -75,7 +78,7 @@ def entry_values(b: EntryIn, me, old, planner=None):
         totals = {k: getattr(b, k, None) for k in products.NUTRIENTS}
         return dict(person_id=me["id"], day=b.day.isoformat(), time=b.time, slot=slot, product_id=None, recipe_id=None,
                     planner_recipe_id=None, plan_id=plan_id, name=b.name, brand=None, image=None, amount=None, unit=None,
-                    portion=None, grams=None, basis=None, **{k: None if v is None else round(v, 1) for k, v in totals.items()})
+                    portion=None, grams=None, basis=None, **{k: None if v is None else products.tenths(v) for k, v in totals.items()})
     if b.amount is None:
         raise HTTPException(400, "Bitte eine Menge angeben.")
     same = old and old["basis"] and (old["product_id"], old["recipe_id"], old["planner_recipe_id"]) == source
@@ -86,7 +89,9 @@ def entry_values(b: EntryIn, me, old, planner=None):
             if isinstance(planner, HTTPException):  # the Essensplaner's refusal, asked before the transaction
                 raise planner
             if b.planner_recipe_id is not None:
-                r = planner or planner_recipe(b.planner_recipe_id)
+                if planner is None:
+                    raise PlannerNeeded
+                r = planner
                 basis, name, brand, image = r["basis"], r["name"], None, r["image"]
             elif b.recipe_id is not None:
                 r = get_recipe(b.recipe_id, me)
@@ -109,12 +114,27 @@ def entry_values(b: EntryIn, me, old, planner=None):
     per_unit = products.unit_grams(basis, b.unit, b.portion)
     if not per_unit:
         raise HTTPException(400, "Für diese Einheit ist kein Gewicht bekannt.")
-    grams = round(b.amount * per_unit, 1)
+    grams = products.tenths(b.amount * per_unit)
     return dict(person_id=me["id"], day=b.day.isoformat(), time=b.time, slot=slot, product_id=b.product_id,
                 recipe_id=b.recipe_id, planner_recipe_id=b.planner_recipe_id, plan_id=plan_id, name=name, brand=brand,
                 image=image, amount=b.amount, unit=b.unit, portion=b.portion if b.unit == "portion" else None,
                 grams=None if basis.get("per_portion") else grams, basis=json.dumps(basis, ensure_ascii=False),
                 **products.values_of(basis, grams))
+
+
+def sent_again(b: EntryIn, v, old):
+    """Whether old holds what b gives (v). An entry stored before BUG-150 has its tenths from round(): one with a
+    basis is compared by what they are computed from, a quick entry with what round() made of the values sent."""
+    if v["basis"]:
+        return all(v[k] == old[k] for k in ENTRY_COLUMNS if k not in ("grams", *products.NUTRIENTS))
+    before = {k: round(x, 1) for k in products.NUTRIENTS if (x := getattr(b, k, None)) is not None}
+    return all(old[k] in (v[k], before.get(k, v[k])) for k in ENTRY_COLUMNS)
+
+
+def refuse_outdated(b: EntryIn, old):
+    if old and b.base is not None and b.base != old["updated"]:
+        raise HTTPException(409, "Der Eintrag wurde inzwischen auf einem anderen Gerät "
+                                 + ("gelöscht." if old["deleted"] else "geändert."))
 
 
 def save_entry(c, me, eid, b: EntryIn, planner=None):
@@ -125,12 +145,16 @@ def save_entry(c, me, eid, b: EntryIn, planner=None):
     if run(c, "SELECT 1 FROM entries WHERE id=? AND person_id<>?", eid, me["id"]):
         raise HTTPException(409, "Diese Eintrags-ID ist schon vergeben.")
     old = own_entry(c, me, eid)
-    v = entry_values(b, me, old, planner)
-    if old and not old["deleted"] and all(v[k] == old[k] for k in ENTRY_COLUMNS):
-        return entry_out(old)  # sent again (the answer got lost): nothing to do
-    if old and b.base is not None and b.base != old["updated"]:
-        raise HTTPException(409, "Der Eintrag wurde inzwischen auf einem anderen Gerät "
-                                 + ("gelöscht." if old["deleted"] else "geändert."))
+    try:
+        v = entry_values(b, me, old, planner)
+    except PlannerNeeded:
+        refuse_outdated(b, old)  # another item by now, so not the same entry sent again: no need to ask
+        raise
+    # Sent again (the answer got lost): nothing to do. A change made from the current state is none that was sent before.
+    if old and not old["deleted"] and (all(v[k] == old[k] for k in ENTRY_COLUMNS)
+                                       or b.base != old["updated"] and sent_again(b, v, old)):
+        return entry_out(old)
+    refuse_outdated(b, old)
     now = stamp()
     try:
         run(c, f"INSERT INTO entries(id,{','.join(ENTRY_COLUMNS)},deleted,updated) VALUES(?,{','.join('?' * len(ENTRY_COLUMNS))},0,?) "
