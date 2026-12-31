@@ -27,8 +27,9 @@ def favorites(me: Person):
 
 @router.put("/api/favorites/{pid}")
 def add_favorite(pid: int, me: Person):
-    get_product(pid)
-    q("INSERT OR IGNORE INTO favorites(person_id, product_id) VALUES(?,?)", me["id"], pid)
+    with tx(immediate=True) as c:  # checked, then marked: someone may delete the product right now (BUG-149)
+        get_product(pid)
+        run(c, "INSERT OR IGNORE INTO favorites(person_id, product_id) VALUES(?,?)", me["id"], pid)
     return {"ok": True}
 
 
@@ -41,8 +42,8 @@ def remove_favorite(pid: int, me: Person):
 @router.post("/api/searched")
 def add_searched(b: SearchedIn, me: Person):
     """A product chosen from a search, for "Zuletzt gesucht"; only the last few are kept."""
-    get_product(b.product_id)
-    with tx() as c:
+    with tx(immediate=True) as c:  # checked, then stored: someone may delete the product right now (BUG-149)
+        get_product(b.product_id)
         run(c, "INSERT OR REPLACE INTO searched(person_id, product_id, at) VALUES(?,?,?)",
             me["id"], b.product_id, datetime.now().isoformat(timespec="milliseconds"))
         run(c, "DELETE FROM searched WHERE person_id=? AND product_id NOT IN "

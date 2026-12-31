@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Path, Query
 
 from app import diary, products
 from app.db import q, tx
-from app.diary import entry_out, needs_planner, own_entry, stamp
+from app.diary import PlannerNeeded, entry_out, needs_planner, own_entry, stamp
 from app.planner import planner_recipe
 from app.models import SLOTS, BulkIn, EntryIn
 from app.nutrition import totals
@@ -18,6 +18,16 @@ router = APIRouter()
 ENTRIES_MAX_DAYS = 92
 
 
+def ask_planner(b: EntryIn):
+    """The Essensplaner's recipe for diary.save_entry, or its 404 when the phone's values take its place."""
+    try:
+        return planner_recipe(b.planner_recipe_id)
+    except HTTPException as e:  # deleted in the Essensplaner meanwhile: entry_values uses the phone's values (BUG-043)
+        if e.status_code != 404 or b.fallback is None:
+            raise
+        return e
+
+
 @router.put("/api/entries/{eid}")
 def put_entry(eid: Annotated[str, Path(pattern=r"^[A-Za-z0-9-]{8,64}$")], b: EntryIn, me: Person):
     """Create or change an entry; the id is made by the app. Sending the same entry again changes nothing.
@@ -27,12 +37,12 @@ def put_entry(eid: Annotated[str, Path(pattern=r"^[A-Za-z0-9-]{8,64}$")], b: Ent
     # wait for that call (review 2026-12-22 BE-3). The entry is read again inside the transaction.
     with tx() as c:
         before = own_entry(c, me, eid)
+    planner = ask_planner(b) if needs_planner(b, before) else None
     try:
-        planner = planner_recipe(b.planner_recipe_id) if needs_planner(b, before) else None
-    except HTTPException as e:  # deleted in the Essensplaner meanwhile: entry_values uses the phone's values (BUG-043)
-        if e.status_code != 404 or b.fallback is None:
-            raise
-        planner = e
+        with tx(immediate=True) as c:
+            return diary.save_entry(c, me, eid, b, planner)
+    except PlannerNeeded:  # the entry became another item in between: ask now, without the lock, and try once more (BUG-147)
+        planner = ask_planner(b)
     with tx(immediate=True) as c:
         return diary.save_entry(c, me, eid, b, planner)
 

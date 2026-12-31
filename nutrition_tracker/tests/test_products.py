@@ -54,6 +54,14 @@ def test_search_off_reports_a_failure_in_german():
         products.search_off("milch", get=get)
 
 
+@pytest.mark.parametrize("v, want", [
+    (370.45, 370.5), (12.25, 12.3), (12.35, 12.4), (37.25, 37.3), (0.05, 0.1), (0.049999999999999996, 0), (0, 0), (370, 370),
+    (370.44, 370.4), (-0.25, -0.2), (-0.35, -0.3), (-0.26, -0.3)])
+def test_tenths_are_rounded_as_in_the_app(v, want):
+    """BUG-150: halves up, also below 0, as Math.round(v * 10) / 10; round() takes the even digit or the binary value."""
+    assert products.tenths(v) == want
+
+
 def test_unit_grams_and_values():
     p = {"portions": [{"name": "Scheibe", "grams": 40}], "piece_grams": 55, "package_grams": None, "kcal": 250, "fat": None}
     assert [products.unit_grams(p, u, "Scheibe") for u in ("g", "ml", "portion", "piece", "package")] == [1, 1, 40, 55, None]

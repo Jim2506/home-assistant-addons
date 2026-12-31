@@ -116,21 +116,23 @@ async def set_photo(rid: int, request: Request):
 def store_photo(rid, data):
     if not data.startswith(b"\xff\xd8\xff"):
         raise HTTPException(415, "Das Foto muss ein JPEG-Bild sein.")
-    write_picture(f"{config.THUMBS}/{rid}.jpg", data)
     url = f"thumbs/{rid}.jpg?v={time.time_ns() // 1_000_000}"
-    q("UPDATE recipes SET thumbnail=? WHERE id=?", url, rid)
+    with tx(immediate=True) as c:
+        if not c.execute("UPDATE recipes SET thumbnail=? WHERE id=?", (url, rid)).rowcount:
+            raise HTTPException(404, "Rezept nicht gefunden")  # deleted while the photo was uploaded (BUG-148)
+        write_picture(f"{config.THUMBS}/{rid}.jpg", data)
     return {"thumbnail": url}
 
 
 @router.delete("/api/recipes/{rid}/photo")
 def del_photo(rid: int):
-    if not q("SELECT id FROM recipes WHERE id=?", rid):
-        raise HTTPException(404, "Rezept nicht gefunden")
-    q("UPDATE recipes SET thumbnail=NULL WHERE id=?", rid)
-    try:
-        os.remove(f"{config.THUMBS}/{rid}.jpg")
-    except OSError:
-        pass
+    with tx(immediate=True) as c:  # row and file in one: another device may save a new photo right now (BUG-151)
+        if not c.execute("UPDATE recipes SET thumbnail=NULL WHERE id=?", (rid,)).rowcount:
+            raise HTTPException(404, "Rezept nicht gefunden")
+        try:
+            os.remove(f"{config.THUMBS}/{rid}.jpg")
+        except OSError:
+            pass
     return {"thumbnail": None}
 
 

@@ -3542,6 +3542,58 @@ def test_js_values_of_an_entry_as_the_server_computes_them(js):
     assert (quick["slot"], quick["kcal"], quick["grams"], quick["basis"]) == ("evening", 412.4, None, None)
 
 
+def test_js_and_the_server_round_an_entrys_values_alike(js, local):
+    """BUG-150: every tenth and exact half of an amount, from the app's own entryOf() and from the server's arithmetic
+    (and for some of them from the API), so nothing changes once an entry is sent."""
+    basis = [{"kcal": k, "protein": 13.5, "carbs": 58.75, "fat": 0.35, "portions": [{"name": "Stück", "grams": 12.5}],
+              "piece_grams": 28.7, "package_grams": 125} for k in (0.05, 61.5, 149, 361, 899.9)]
+    amounts = [n / 4 for n in range(1, 1200)] + [n / 10 for n in range(1, 400)]
+    units = [("g", None), ("portion", "Stück"), ("piece", None), ("package", None)]
+    cases = [(b, a, u, p) for b in basis for a in amounts for u, p in units]
+    quick = [n / 100 for n in range(5, 100000, 10)] + [n / 1000 for n in range(0, 3000)]
+    app = js.page.evaluate("""async ([cases, quick]) => {
+      const { entryOf } = await import('./js/store.js');
+      const values = (e) => [e.grams, e.kcal, e.protein, e.carbs, e.fat];
+      const when = { day: '2026-12-21', time: '08:00' };
+      return [cases.map(([basis, amount, unit, portion]) =>
+          values(entryOf('e', { ...when, product_id: 1, amount, unit, portion }, { name: 'x', basis }))),
+        quick.map((kcal) => entryOf('e', { ...when, name: 'x', kcal }).kcal)];
+    }""", [cases, quick])
+
+    def server(b, amount, unit, portion):
+        grams = products.tenths(amount * products.unit_grams(b, unit, portion))
+        v = products.values_of(b, grams)
+        return [grams, *(v[k] for k in ("kcal", "protein", "carbs", "fat"))]
+    assert [(c, a) for c, a in zip(cases, app[0], strict=True) if server(*c) != a] == []
+    assert [(v, a) for v, a in zip(quick, app[1], strict=True) if products.tenths(v) != a] == []
+
+    made = seed_product(local, "Brot", **{k: v for k, v in basis[2].items() if k != "carbs"}, carbs=58.8)
+    for amount in (0.5, 1.5, 2.5, 25, 35, 45, 65):
+        for unit, portion in units:
+            body = {"day": TODAY, "time": "08:00", "product_id": made["id"], "amount": amount, "unit": unit, "portion": portion}
+            sent = local.put("/api/entries/00000000-test", json=body).json()
+            shown = js("store.js", "entryOf", "00000000-test", body, {"name": "Brot", "basis": made})
+            assert {k: sent[k] for k in ("grams", *products.NUTRIENTS)} == {k: shown[k] for k in ("grams", *products.NUTRIENTS)}, body
+
+
+def test_a_day_keeps_its_kcal_once_an_entry_is_sent(page, local):
+    """BUG-150: 370,45 kcal of 370 offline: „1 kcal zu viel“, which must not become „noch 0 kcal“ after sending."""
+    local.put("/api/profile", json={"goals": {"kcal": 370}})
+    page.reload()
+    page.context.set_offline(True)
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.locator("#dlg").get_by_role("button", name="Schnelleintrag (nur kcal)").click()
+    page.locator("#qn").fill("Kuchen")
+    page.locator("#qk").fill("370,45")
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator("#app")).to_contain_text("1 kcal zu viel")
+    page.context.set_offline(False)
+    expect(page.locator(".status")).to_have_count(0)
+    page.reload()
+    expect(page.locator("#app")).to_contain_text("1 kcal zu viel")
+    assert db.q("SELECT kcal FROM entries") == [{"kcal": 370.5}]
+
+
 def test_sticky_actions_flush_with_the_bottom(page):
     """Phones with a system bar below the page (theme.js sets --safe-bottom from HA's insets): the buttons
     at the bottom of a sheet sit on its lower edge, with the inset below them inside their own bar."""

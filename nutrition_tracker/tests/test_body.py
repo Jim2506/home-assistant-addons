@@ -59,6 +59,14 @@ def test_progress_is_clamped(client):
     assert client.get("/api/report").json()["progress"] == 100
 
 
+def test_the_bmi_is_rounded_as_the_app_does(client):
+    """BUG-150: 61 / 2² = 15.25: the report showed 15.3 while the value waited and 15.2 once it was sent."""
+    client.put("/api/profile", json={"height_cm": 200})
+    measure(client, "weight", ago(0), 61)
+    r = client.get("/api/report?kind=weight&days=30").json()
+    assert (r["bmi"], r["values"][0]["bmi"]) == (15.3, 15.3)
+
+
 def test_hip_and_waist_have_no_bmi_or_target(client):
     measure(client, "hip", ago(3), 104)
     measure(client, "hip", ago(0), 103)
