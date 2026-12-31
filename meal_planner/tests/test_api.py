@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import sqlite3
+import threading
 from pathlib import Path
 from datetime import date, timedelta
 
@@ -814,6 +815,25 @@ def test_an_imported_recipe_deleted_while_its_picture_loads_leaves_none(client, 
     r = client.post("/api/recipes/import", json={"caption": "Text"})
     assert r.status_code == 200, r.text
     assert not os.path.exists(f"{config.THUMBS}/{r.json()['id']}.jpg")
+
+
+def test_removing_a_photo_keeps_one_saved_meanwhile(client, make_recipe, monkeypatch):
+    """BUG-151: the file was removed after the row was free again, so a photo saved in between lost its file."""
+    rid, remove = make_recipe("Suppe"), os.remove
+    client.put(f"/api/recipes/{rid}/photo", content=JPEG)
+    new = threading.Thread(target=lambda: client.put(f"/api/recipes/{rid}/photo", content=JPEG + b"new"))
+
+    def save_first(path):
+        monkeypatch.setattr(recipe_routes.os, "remove", remove)
+        new.start()
+        new.join(0.5)  # done by then, unless it has to wait for the removal
+        remove(path)
+    monkeypatch.setattr(recipe_routes.os, "remove", save_first)
+    assert client.delete(f"/api/recipes/{rid}/photo").json() == {"thumbnail": None}
+    new.join(10)
+    assert client.get(f"/api/recipes/{rid}").json()["thumbnail"].startswith(f"thumbs/{rid}.jpg?v=")
+    assert Path(config.THUMBS, f"{rid}.jpg").exists()
+    assert Path(config.THUMBS, f"{rid}.jpg").read_bytes() == JPEG + b"new"
 
 
 def test_a_photo_is_cut_off_at_the_limit_without_its_length(client, make_recipe, monkeypatch):
