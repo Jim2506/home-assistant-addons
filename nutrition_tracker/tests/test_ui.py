@@ -138,6 +138,38 @@ def test_a_long_word_in_a_sheets_title_stays_beside_the_button(page, local, font
     assert text <= heart
 
 
+HEADER = """() => {
+    const h3 = document.querySelector('#dlg h3'), text = h3.firstChild, range = document.createRange(), broken = [];
+    for (const word of text.data.matchAll(/\\S+/g)) {
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) broken.push(word[0]);
+    }
+    range.selectNodeContents(h3);
+    const t = range.getBoundingClientRect(), buttons = [...document.querySelectorAll('#dlg .dlg-hd .icon-btn')].map((b) => b.getBoundingClientRect());
+    return { broken, covered: buttons.some((b) => b.left < t.right && b.right > t.left && b.top < t.bottom && b.bottom > t.top),
+      small: buttons.some((b) => b.width < 44 || b.height < 44), buttons: buttons.length }; }"""
+
+
+@pytest.mark.parametrize("width", [390, 360, 320])
+def test_ordinary_words_in_a_recipes_title_stay_whole(page, local, width):
+    """BUG-158: with the heart, the pencil and ✕ beside it, the title had 122 px at 390 px: „Gemüsesupp/e“, and at 320 px
+    it ran under the buttons. Only a word longer than the sheet breaks."""
+    long = "Donaudampfschifffahrtsgesellschaftskapitänskuchen"
+    for name in ("Gemüsesuppe", "Frühstücksbrot mit Marmelade", "Milch mit Proteinpulver", "Hähnchengeschnetzeltes", long):
+        local.post("/api/recipes", json={"name": name, "servings": 1, "items": [{"quick": {"name": "x", "kcal": 100}, "amount": 1}]})
+    page.set_viewport_size({"width": width, "height": 820})
+    page.get_by_role("button", name="Rezepte").click()
+    found = {}
+    for name in local.get("/api/recipes").json():
+        page.locator("#rl .row", has_text=name["name"]).click()
+        expect(page.locator("#dlg h3")).to_have_text(name["name"])
+        found[name["name"]] = page.evaluate(HEADER)
+        page.locator("#dlg .actions").get_by_role("button", name="Schließen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+    assert found == {name: {"broken": [long] if name == long else [], "covered": False, "small": False, "buttons": 3} for name in found}
+
+
 def test_a_product_without_kcal_is_not_entered_until_completed(page, local):
     """BUG-020: the amount form says the kcal are missing and sends nothing; „Produkt bearbeiten“ completes it."""
     seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None)
