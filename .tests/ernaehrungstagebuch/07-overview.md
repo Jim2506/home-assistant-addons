@@ -297,13 +297,15 @@
 **Priority:** P2   **Type:** Negative
 **Preconditions:** App opened online, then offline (DevTools "Offline"). A day 40 days ago that was never opened, with entries on the server.
 **Steps:**
-1. On **Tagebuch**, pick that day: note the notice.
+1. On **Tagebuch**, pick that day.
 2. Switch to **Übersicht** for the same day.
+3. Go back online.
 **Expected:**
-- Tagebuch shows "Dieser Tag ist nicht auf dem Handy gespeichert. Was schon eingetragen ist, erscheint, sobald Home Assistant erreichbar ist."
-- Übersicht should also make clear the data is missing rather than showing a normal day with 0 kcal and "noch 2.000 kcal".
-**Note:** `overview.js` ignores the result of `loadWeek()` (line 14), so Übersicht currently shows 0 kcal without any notice for such a day. Likely bug; record what is shown.
-**Automated:** none (manual only)
+- Steps 1 and 2: both pages show "Dieser Tag ist nicht auf dem Handy gespeichert. Was schon eingetragen ist, erscheint, sobald Home Assistant erreichbar ist."
+- Übersicht shows no gauge, no "Nährwertverteilung" and no "Deine Woche" (nothing of that week is on the phone), so no "0 kcal" and no "noch 2.000 kcal".
+- The rings of the week strip are dashed, and their labels say "…: nicht auf dem Handy gespeichert".
+- Step 3: the day's values appear.
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_offline_overview_of_a_day_not_on_the_phone_says_so`, `nutrition_tracker/tests/test_ui.py::test_offline_overview_week_sums_only_when_the_whole_week_is_on_the_phone`, `nutrition_tracker/tests/test_ui.py::test_offline_days_not_on_the_phone_are_marked_in_the_chart_and_the_strip`
 
 ### NT-OVW-026 — Kept days in Home Assistant's themes
 **Priority:** P2   **Type:** UX
