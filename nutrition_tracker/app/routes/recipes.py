@@ -48,10 +48,10 @@ def recipe_picture(rid: int, me: Person):
 @router.post("/api/recipes")
 def create_recipe(b: RecipeIn, me: Person):
     """A new recipe; private to its creator until shared."""
-    rows = item_rows(b, [])
     photo = recipe_photo(b)
     now = datetime.now().isoformat(timespec="seconds")
-    with tx() as c:
+    with tx(immediate=True) as c:
+        rows = item_rows(b, [])  # reads the products: none may change or go until the recipe is saved (BUG-145)
         rid = run(c, "INSERT INTO recipes(owner_id,name,servings,total_grams,shared_all,created,updated) VALUES(?,?,?,?,0,?,?)",
                   me["id"], b.name, b.servings, b.total_grams, now, now)
         save_items(c, rid, rows)
@@ -63,13 +63,11 @@ def create_recipe(b: RecipeIn, me: Person):
 @router.put("/api/recipes/{rid}")
 def update_recipe(rid: int, b: RecipeIn, me: Person):
     """Only the creator changes a recipe; diary entries keep the values they were entered with."""
-    old = get_recipe(rid, me, own=True)
-    old_items = [{**i, "basis": json.loads(i["basis"])} for i in q("SELECT * FROM recipe_items WHERE recipe_id=?", rid)]
-    rows = item_rows(b, old_items)
     photo = recipe_photo(b)
     with tx(immediate=True) as c:
-        if not run(c, "SELECT 1 FROM recipes WHERE id=?", rid):  # deleted meanwhile (by its creator on another device)
-            raise HTTPException(404, "Rezept nicht gefunden")
+        old = get_recipe(rid, me, own=True)
+        old_items = [{**i, "basis": json.loads(i["basis"])} for i in run(c, "SELECT * FROM recipe_items WHERE recipe_id=?", rid)]
+        rows = item_rows(b, old_items)  # reads the products: none may change or go until the recipe is saved (BUG-145)
         run(c, "UPDATE recipes SET name=?, servings=?, total_grams=?, updated=? WHERE id=?",
             b.name, b.servings, b.total_grams, datetime.now().isoformat(timespec="seconds"), old["id"])
         save_items(c, rid, rows)
