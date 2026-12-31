@@ -151,6 +151,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-192](BUG-192-shopping-list-vanishes-behind-loading.md) | Essensplaner | On a slow connection the Einkaufsliste appears, vanishes behind „Lädt …“ and comes back |
 | [BUG-195](BUG-195-shared-recipe-entry-says-own-recipe.md) | Ernährungstagebuch | Changing an entry of a recipe shared by someone else says „Eigenes Rezept“ |
 | [BUG-196](BUG-196-long-word-runs-out-of-plain-sheet-title.md) | both (shared) | A long word in the title of a sheet without buttons beside it runs out of the sheet |
+| [BUG-197](BUG-197-quick-item-kcal-unreadable-at-320.md) | Ernährungstagebuch | At 320 px, the kcal of an ingredient „Ohne Produkt“ can't be read in the recipe editor |
 
 ## Not a bug?
 
