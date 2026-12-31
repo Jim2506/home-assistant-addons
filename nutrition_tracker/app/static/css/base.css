@@ -270,6 +270,10 @@ dialog p { margin: 8px 0; }
   position: sticky; bottom: calc(-1 * var(--pad-end)); z-index: 1; margin: 20px calc(-1 * var(--pad)) calc(-1 * var(--pad-end));
   padding: 12px var(--pad) var(--pad-end); background: var(--card-background-color); border-top: 1px solid var(--divider-color);
 }
+/* The error line of the sheet, above the buttons: at the end of a long sheet nobody sees it (BUG-126). Empty it leaves
+   the row, so there is no gap, but it stays there for screen readers (no display: none), which announce the text set later */
+.actions.sticky > .err { flex: 0 0 100%; margin: 0; overflow-wrap: anywhere; }
+.actions.sticky > .err:empty { position: absolute; }
 .btn.destructive { background: var(--error-color); color: var(--text-primary-color); }
 .small-print { font-size: 13px; }
 /* Editor photo: preview and choose/remove */

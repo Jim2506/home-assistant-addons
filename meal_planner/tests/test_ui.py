@@ -4541,3 +4541,46 @@ def test_leftovers_of_a_later_dish_ask_to_cook_more(open_page, client):
     entries = planned(client)
     assert (entries.pop(cook)["servings"], [e["servings"] for e in entries.values()]) == (6, [3])
     assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == [6]
+
+
+def shows_above_the_buttons(page, line, text):
+    """The message is in view without scrolling, over the full width of the bar and above its buttons, and
+    the empty line leaves no gap there (BUG-126)."""
+    expect(page.locator(line)).to_have_text(text)
+    expect(page.locator(line)).to_be_in_viewport(ratio=0.99)
+    assert page.evaluate("document.querySelector('#dlg').scrollTop") == 0
+    message, buttons = page.locator(line).bounding_box(), page.locator("#dlg .actions.sticky .btn").all()
+    boxes = [b.bounding_box() for b in buttons]
+    assert message["y"] + message["height"] <= min(b["y"] for b in boxes)
+    assert message["width"] >= max(b["x"] + b["width"] for b in boxes) - min(b["x"] for b in boxes) - 1
+    empty, without = page.evaluate("""(line) => {
+        const p = document.querySelector(line), bar = p.closest('.actions.sticky'), height = () => bar.getBoundingClientRect().height;
+        p.textContent = '';
+        const empty = height();
+        p.remove();
+        return [empty, height()]; }""", line)
+    assert empty == without
+
+
+@pytest.mark.parametrize("width", [390, 320])
+def test_a_refused_value_shows_above_the_buttons_of_a_long_sheet(open_page, client, width):
+    """BUG-126: „Speichern“ at the top of the recipe editor or the product form seemed to do nothing: the message
+    stood at the end of the sheet."""
+    seed_recipe(client, "Linsensuppe")
+    client.post("/api/products", json={"name": "Skyr"})
+    pg = open_page()
+    pg.set_viewport_size({"width": width, "height": 640})
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    pg.fill("#et", "")
+    pg.click("#dlg .actions >> text=Speichern")
+    shows_above_the_buttons(pg, "#em", "Bitte einen Titel eingeben.")
+    pg.click("#dlg .actions >> text=Abbrechen")
+    pg.click("#dlg [aria-label=Schließen]")
+    pg.click("[aria-label=Zurück]")
+    more(pg, "Produkte")
+    pg.click(".row.product >> text=Skyr")
+    pg.fill("#pn", "")
+    pg.click("#dlg .actions >> text=Speichern")
+    shows_above_the_buttons(pg, "#pm", "Bitte einen Namen angeben.")

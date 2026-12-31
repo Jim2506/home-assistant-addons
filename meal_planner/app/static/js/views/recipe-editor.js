@@ -114,8 +114,8 @@ function showEditor() {
     <div class="two">${numberField('eft', 'Arbeitszeit (Min.)')}${numberField('efc', 'Koch-/Backzeit (Min.)')}</div>
     <div class="two">${numberField('efk', 'kcal')}${numberField('efp', 'Eiweiß (g)')}</div>
     <div class="two">${numberField('efh', 'Kohlenhydrate (g)')}${numberField('eff', 'Fett (g)')}</div>
-    <p id="em" class="err" role="status"></p>
     <div class="actions sticky">
+      <p class="err" id="em" role="status"></p>
       ${d.id ? html`<button class="btn danger" data-act="deleteRecipe" data-id="${d.id}" data-title="${d.title}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="${d.id ? 'showRecipe' : 'closeDialog'}" data-id="${d.id || ''}">Abbrechen</button>
       <button class="btn" data-act="saveRecipe">Speichern</button>
