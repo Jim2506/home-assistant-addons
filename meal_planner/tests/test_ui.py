@@ -1091,6 +1091,33 @@ def test_undoing_the_removal_of_a_cook_day_relinks_its_leftovers(open_page, clie
     assert [r["title"] for r in client.get("/api/shopping").json()["recipes"]] == ["Chili"]
 
 
+def test_a_double_tap_on_remove_keeps_the_undo_of_a_cook_day(open_page, client):
+    """BUG-097: a second tap on „Entfernen“ sends nothing, so "Rückgängig" still links the leftover day again."""
+    rid = seed_recipe(client, "Chili", servings=4)
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    days = [(monday + timedelta(days=d)).isoformat() for d in range(2)]
+    _, left = client.post("/api/plan", json={"days": days, "recipe_id": rid, "servings": 4, "meal_prep": True}).json()["ids"]
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.locator("[aria-label='Chili ändern oder entfernen']").first.click()
+    held = hold(pg, "**/api/plan/*", "DELETE")
+    remove = pg.locator("#dlg .actions button", has_text="Entfernen")
+    remove.evaluate("b => { b.click(); b.click(); }")
+    request = arrived(pg, held)
+    pg.wait_for_timeout(400)  # past the 300 ms after which the button shows that it works
+    assert held == []  # the second tap sent nothing
+    expect_busy(remove)
+    request.continue_()
+    expect(pg.locator("#dlg")).to_be_hidden()
+    expect(pg.locator(".card.meal")).to_have_count(1)
+
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.meal")).to_have_count(2)
+    expect(pg.locator(".leftover")).to_have_text([re.compile("^Reste vom Mo")])
+    assert [e["id"] for e in client.get(f"/api/plan?start={days[0]}&days=7").json() if e["leftover_of"]] == [left]
+
+
 def test_move_a_meal_and_take_over_last_week(open_page, client):
     rid = seed_recipe(client, "Linsensuppe")
     monday = date.today() - timedelta(days=date.today().weekday())

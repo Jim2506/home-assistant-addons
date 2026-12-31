@@ -320,7 +320,7 @@ on('saveMeal', async (el) => {
 
 // Removed at once; "Rückgängig" plans it again (and puts it back on the list if it was there).
 // A cook day's leftover days become ordinary meals; the undo links them to it again.
-on('deletePlan', async (el) => {
+on('deletePlan', (el) => once(el, async () => {
   const p = byId(el.dataset.id);
   const { leftovers } = await api('plan/' + p.id, 'DELETE');
   closeDialog();
@@ -340,7 +340,7 @@ on('deletePlan', async (el) => {
       return render();
     },
   });
-});
+}));
 
 // Cart chip: on the list after the check dialog (what's still at home stays off), or off it.
 on('toggleCart', async (el) => {
