@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
+from app import products
 from app.db import q, tx
 from app.models import Kind, MeasurementIn
 from app.nutrition import bmi
@@ -80,7 +81,7 @@ def report(me: Person, kind: Kind = "weight", days: Annotated[int, Query(ge=7, l
         current = latest["value"] if latest else None
         progress = None
         if start is not None and target is not None and current is not None and start != target:
-            progress = round(max(0.0, min(1.0, (start - current) / (start - target))) * 100)
+            progress = products.whole(max(0.0, min(1.0, (start - current) / (start - target))) * 100)
         out |= {"start": start, "target": target, "bmi": bmi(current, profile["height_cm"]),
                 "since_start": None if start is None or current is None else round(current - start, 2),
                 "to_target": None if target is None or current is None else round(current - target, 2),
