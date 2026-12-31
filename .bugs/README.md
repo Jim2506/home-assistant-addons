@@ -159,6 +159,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-210](BUG-210-long-word-in-ingredient-or-chip-widens-sheet.md) | Essensplaner | A very long word in an ingredient or a collection makes a sheet scroll sideways |
 | [BUG-212](BUG-212-focus-lost-in-ingredient-row-after-tidying.md) | Essensplaner | Typing in an ingredient row stops when the answer of „Aufräumen“ arrives |
 | [BUG-213](BUG-213-field-behind-button-bar-while-typing-on-small-screen.md) | both (shared) | When the phone's keyboard opens, a single-line field can stay hidden behind the buttons while you type |
+| [BUG-214](BUG-214-editor-message-gone-after-redraw.md) | Essensplaner | The message in the recipe editor disappears when the editor is drawn again |
 
 ## Not a bug?
 
