@@ -283,3 +283,12 @@
 **Expected:**
 - B gets the toast „Zutat nicht gefunden“ (the name no longer exists); after re-render B shows the merged list. No data loss.
 **Automated:** none (manual only)
+
+### MP-ING-024 — Type in the filter while the tidying ends
+**Priority:** P3   **Type:** Regression
+**Preconditions:** Phone (on-screen keyboard); older recipes to tidy; API key set.
+**Steps:**
+1. „Aufräumen“ → „Jetzt“, then type in „Zutaten filtern …“ until the toast shows.
+**Expected:**
+- The keyboard stays open, the text and the cursor stay where they are; the list and the suggestions show the new names at once.
+**Automated:** `meal_planner/tests/test_ui.py::test_the_ingredient_filter_keeps_the_focus_when_the_tidying_ends`

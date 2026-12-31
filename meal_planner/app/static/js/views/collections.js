@@ -1,6 +1,6 @@
 // Collections tab (decision 0011): grid overview, one collection, search across all recipes.
 import { api } from '../api.js';
-import { $, ask, closeDialog, fab, menuRow, on, once, openDialog, registerView, render, spinner, state, toast } from '../core.js';
+import { $, ask, closeDialog, fab, menuRow, on, once, openDialog, registerView, render, spinner, state, toast, typing } from '../core.js';
 import { html, minutes, placeholder, recipeCount, thumb, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
@@ -48,8 +48,10 @@ export const pickedAlsoIn = () => [...document.querySelectorAll('#eal input:chec
 export const pickedCollection = (id) => $(`#${id}`).value || $(`#${id}-new`).value.trim();
 export const NEW_COLLECTION_MISSING = 'Bitte einen Namen für die neue Sammlung eingeben.';
 
+const load = async () => { [recipes, collections] = await Promise.all([api('recipes'), api('collections')]); };
+
 registerView('rec', async () => {
-  [recipes, collections] = await Promise.all([api('recipes'), api('collections')]);
+  await load();
   checkImports();
   if (!factsPoll) refreshFacts().catch(() => {}); // only a hint: offline it just stays away
   refreshDuplicates().catch(() => {});
@@ -66,6 +68,17 @@ registerView('rec', async () => {
     <div id="rv">${overview()}</div>
     ${addRecipeButton()}`;
 });
+
+// Something that ran in the background changed the recipes (times, a rating): the page again, so the cards show it.
+// While someone types in the search only the cards are drawn (BUG-174). The other pages with a text field show
+// nothing of it; the shopping list draws itself.
+export async function refreshCards() {
+  if (state.tab === 'shop') return;
+  if (!typing() && await render({ unless: typing }) !== false) return;
+  if (!$('#rv')) return;
+  await load();
+  if ($('#rv')) $('#rv').innerHTML = String(overview());
+}
 
 // The ⋮ menu of the start page (decision 0072): the pages needed now and then, and the hints that wait
 // (missing times and nutrition, possible duplicates). A dot on ⋮ shows a hint not seen yet. The entries both
@@ -173,7 +186,7 @@ async function refreshFacts(start = null) {
   } else if (was.running || was.batch || (start && (start.batch ? facts.batch_result : facts.done + facts.failed > 0))) {
     const r = was.batch || start?.batch ? unseenBatch('facts', facts.batch_result) : facts; // a batch's: once per phone (0075)
     if (r) toast(resultText('facts', r), { ms: r.failed ? 15000 : 5000 });
-    await render(); // the cards show the times
+    await refreshCards(); // they show the times
   }
 }
 on('fillAllFacts', () => {

@@ -3167,6 +3167,172 @@ def test_a_fill_run_that_ends_before_its_start_is_answered_still_shows_the_resul
     expect(pg.locator(".card")).to_contain_text("10 Min.")  # drawn again with the new times
 
 
+def type_in(page, field):
+    """Types „Suppx“ and puts the caret before the x."""
+    page.click(field)
+    page.keyboard.type("Suppx")
+    page.keyboard.press("ArrowLeft")
+
+
+def expect_still_typing(page, field):
+    """The same field with the focus and the caret: what is typed next lands where it should."""
+    expect(page.locator(field)).to_have_value("Suppx")
+    expect(page.locator(field)).to_be_focused()
+    page.keyboard.press("Delete")
+    page.keyboard.type("e")
+    expect(page.locator(field)).to_have_value("Suppe")
+
+
+def mark(page, field):
+    """Marks the field, to see that it is never replaced (a phone's keyboard belongs to the element)."""
+    page.locator(field).evaluate("el => { el.dataset.mark = '1'; }")
+
+
+def test_the_search_keeps_the_focus_when_the_times_arrive(open_page, client):
+    """BUG-174: the page was drawn again, and the phone's keyboard closed. The cards show the times at once."""
+    rid = seed_recipe(client, "Suppx-Topf")
+    pg = open_page()
+    pg.fill("#q", "topf")
+    request = determine_times(pg, "Suppx-Topf")
+    close_sheet(pg, "Escape")
+    pg.fill("#q", "")
+    mark(pg, "#q")
+    type_in(pg, "#q")
+    db.q("UPDATE recipes SET facts=? WHERE id=?", TEN_MINUTES, rid)
+    request.fulfill(json={})
+    expect(pg.locator(".card")).to_contain_text("10 Min.")
+    expect(pg.locator("#q[data-mark]")).to_be_focused()
+    expect_still_typing(pg, "#q")
+
+
+def test_the_search_tapped_while_the_page_is_drawn_again_keeps_the_focus(open_page, client):
+    """BUG-174: nobody typed when the times arrived, but someone does when the page is ready."""
+    rid = seed_recipe(client, "Suppx-Topf")
+    pg = open_page()
+    pg.fill("#q", "topf")
+    request = determine_times(pg, "Suppx-Topf")
+    close_sheet(pg, "Escape")
+    pg.fill("#q", "")
+    pg.evaluate("document.activeElement.blur()")
+    db.q("UPDATE recipes SET facts=? WHERE id=?", TEN_MINUTES, rid)
+    held = []  # only the page's request waits, not the one for the cards alone
+    pg.route("**/api/recipes", lambda route: route.fallback() if held else held.append(route))
+    request.fulfill(json={})
+    for _ in range(100):  # route handlers run while Playwright waits
+        if held:
+            break
+        pg.wait_for_timeout(50)
+    type_in(pg, "#q")
+    held[0].continue_()
+    expect(pg.locator(".card")).to_contain_text("10 Min.")
+    expect_still_typing(pg, "#q")
+
+
+def test_a_new_item_keeps_the_focus_when_the_times_arrive(open_page, client):
+    """BUG-174: the same in „Artikel hinzufügen“ of the shopping list."""
+    seed_recipe(client, "Linsensuppe")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    request = determine_times(pg, "Linsensuppe")
+    close_sheet(pg, "Escape")
+    pg.click("nav >> text=Einkaufsliste")
+    type_in(pg, "#n")
+    with pg.expect_response("**/api/recipes/*/facts") as answer:
+        request.fulfill(json={})
+    answer.value.finished()
+    pg.evaluate("async () => { for (let i = 0; i < 3; i++) await (await fetch('api/health')).text(); }")
+    pg.wait_for_load_state("networkidle")
+    expect_still_typing(pg, "#n")
+
+
+@pytest.mark.parametrize("action", ["star, still saving", "editor"])
+def test_the_search_keeps_the_focus_when_a_closed_recipe_is_saved(open_page, client, action):
+    """BUG-174: the same after a star or „Speichern“ in the editor, since the sheet stays closed (BUG-170)."""
+    seed_recipe(client, "Suppe")
+    pg = open_page()
+    request = wait_for_the_recipe(pg, action)
+    close_sheet(pg, "Escape")
+    pg.click("#app [aria-label=Zurück]")
+    mark(pg, "#q")
+    type_in(pg, "#q")
+    answered(pg, request)
+    pg.wait_for_load_state("networkidle")
+    expect(pg.locator("#q[data-mark]")).to_be_focused()
+    expect_still_typing(pg, "#q")
+    if action != "editor":
+        expect(pg.locator(".card .rating")).to_have_attribute("aria-label", "4 von 5 Sternen")
+
+
+def run_until_released(page, path, **ended):
+    """Fakes a bulk run: starting it answers that it runs; the first question after that is held."""
+    held, run = [], {"started": False}
+    state_ = {"missing": 1, "running": True, "done": 0, "failed": 0, "total": 1, "batch": None, "batch_result": None}
+
+    def answer(route):
+        if route.request.method == "POST":
+            run["started"] = True
+            route.fulfill(json=state_)
+        elif run["started"] and not run.get("over"):
+            run["over"] = True
+            held.append(route)
+        elif run["started"]:
+            route.fulfill(json=over)
+        else:
+            route.fallback()
+    over = {**state_, "missing": 0, "running": False, "done": 1, **ended}
+    page.route(f"**/api/{path}", answer)
+    return held, over
+
+
+def test_the_search_keeps_the_focus_when_a_bulk_run_ends(open_page, client):
+    """BUG-174: the same at the end of „Ermitteln“ for all recipes."""
+    rid = seed_recipe(client, "Suppx-Topf")
+    pg = open_page()
+    expect(pg.locator("#more-dot")).to_be_visible()  # the hint has arrived
+    held, over = run_until_released(pg, "facts")
+    pg.click("[aria-label=Mehr]")
+    pg.click("#dlg .hint >> text=Ermitteln")
+    pg.click("#dlg .actions >> text=Jetzt")
+    expect(pg.locator("#factsfill")).to_contain_text("0 von 1")
+    mark(pg, "#q")
+    type_in(pg, "#q")
+    request = arrived(pg, held)
+    db.q("UPDATE recipes SET facts=? WHERE id=?", TEN_MINUTES, rid)
+    request.fulfill(json=over)
+    expect(pg.locator("#toast")).to_contain_text("für 1 Rezept ermittelt")
+    expect(pg.locator(".card")).to_contain_text("10 Min.")
+    expect(pg.locator("#factsfill")).to_be_empty()
+    expect(pg.locator("#q[data-mark]")).to_be_focused()
+    expect_still_typing(pg, "#q")
+
+
+def test_the_ingredient_filter_keeps_the_focus_when_the_tidying_ends(open_page, client):
+    """BUG-174: the same on the page of the ingredients; the new names and suggestions show at once."""
+    for name in ("Suppxgrün", "Zwiebel", "Zwiebeln"):
+        seed_recipe(client, f"Topf mit {name}", ingredients=[{"name": name, "amount": 1, "unit": "Stk."}])
+    db.q("UPDATE recipes SET tidied=0")
+    pg = open_page()
+    more(pg, "Zutaten und Vorrat")
+    expect(pg.locator(".suggestion")).to_have_count(1)
+    held, over = run_until_released(pg, "tidy", changed=1)
+    pg.click("#tidy button")
+    pg.click("#dlg .actions >> text=Jetzt")
+    expect(pg.locator("#tidy")).to_contain_text("0 von 1")
+    mark(pg, "#iq")
+    type_in(pg, "#iq")
+    request = arrived(pg, held)
+    client.post("/api/ingredients/merge", json={"names": ["Suppxgrün"], "target": "Suppxgemüse"})
+    client.post("/api/ingredients/merge", json={"names": ["Zwiebeln"], "target": "Zwiebel"})
+    request.fulfill(json=over)
+    expect(pg.locator("#toast")).to_contain_text("1 Rezept aufgeräumt, 1 Zutat geändert.")
+    expect(pg.locator("#il label")).to_have_count(1)
+    expect(pg.locator("#il")).to_contain_text("Suppxgemüse")
+    expect(pg.locator("#tidy")).to_be_empty()
+    expect(pg.locator(".suggestion")).to_have_count(0)
+    expect(pg.locator("#iq[data-mark]")).to_be_focused()
+    expect_still_typing(pg, "#iq")
+
+
 # --- Products (decision 0034) -----------------------------------------------------------
 
 EAN = "4006040000006"

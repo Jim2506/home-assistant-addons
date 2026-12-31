@@ -2,7 +2,7 @@
 // e.g. "Knoblauchzehen" into "Knoblauch". Also lists the pantry staples (decision 0027).
 // Opened from the collections overview.
 import { api } from '../api.js';
-import { $, closeDialog, on, openDialog, registerView, render, spinner, toast } from '../core.js';
+import { $, closeDialog, on, openDialog, registerView, render, spinner, toast, typing } from '../core.js';
 import { html, recipeCount } from '../format.js';
 import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
 import { icon } from '../icons.js';
@@ -20,7 +20,7 @@ const byName = (a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base
 const recipesDative = (n) => (n === 1 ? '1 Rezept' : `${n} Rezepten`); // after "von", "in"
 const recipesText = (n) => `in ${recipesDative(n)}`;
 
-registerView('ing', async () => {
+async function load() {
   let all;
   [ingredients, all, pantry, tidying] = await Promise.all([api('ingredients'), api('ingredients/suggestions'), api('pantry'), api('tidy')]);
   if ((tidying.running || tidying.batch) && !tidyPoll) tidyPoll = setTimeout(refreshTidy, pollAfter(tidying, TIDY_POLL_MS));
@@ -28,8 +28,19 @@ registerView('ing', async () => {
   const hidden = dismissed();
   suggestions = all.filter((s) => !hidden.includes(suggestionKey(s.names)));
   for (const name of [...selected]) if (!ingredients.some((i) => i.name === name)) selected.delete(name);
+}
+
+registerView('ing', async () => {
+  await load();
   return html`
     <div class="hd"><button class="icon-btn" data-act="tab" data-tab="rec" title="Zurück" aria-label="Zurück">${icon('back')}</button><h2>Zutaten</h2></div>
+    <div id="above">${aboveFilter()}</div>
+    <div class="search">${icon('search')}<input enterkeyhint="search" id="iq" type="search" aria-label="Zutaten filtern" placeholder="Zutaten filtern …" value="${filter}" data-input="filterIngredients"></div>
+    <div id="il">${rows()}</div>
+    <div id="ia" class="bar">${actionBar()}</div>`;
+}, 'rec');
+
+const aboveFilter = () => html`
     <h4>Habe ich immer da</h4>
     ${pantry.length ? html`<div class="chips pad" id="pantry">${pantry.map((n) => html`
       <span class="chip removable">${n}<button class="icon-btn" data-act="removePantry" data-name="${n}" title="Entfernen"
@@ -48,11 +59,17 @@ registerView('ing', async () => {
           <button class="icon-btn" data-act="dismissSuggestion" data-names="${JSON.stringify(s.names)}"
             title="Vorschlag ausblenden" aria-label="Vorschlag ausblenden">${icon('close')}</button>
         </div>`)}</div>
-      <h4>Alle Zutaten</h4>` : ''}
-    <div class="search">${icon('search')}<input enterkeyhint="search" id="iq" type="search" aria-label="Zutaten filtern" placeholder="Zutaten filtern …" value="${filter}" data-input="filterIngredients"></div>
-    <div id="il">${rows()}</div>
-    <div id="ia" class="bar">${actionBar()}</div>`;
-}, 'rec');
+      <h4>Alle Zutaten</h4>` : ''}`;
+
+// The page again after the tidying; while someone types in the filter only what is around it (BUG-174).
+async function refreshPage() {
+  if (!typing() && await render({ unless: typing }) !== false) return;
+  await load();
+  if (!$('#iq')) return; // another page meanwhile
+  $('#above').innerHTML = String(aboveFilter());
+  $('#il').innerHTML = String(rows());
+  $('#ia').innerHTML = String(actionBar());
+}
 
 // Older recipes with today's rules (decision 0068): names, variants, preparation and categories.
 function tidySection() {
@@ -87,7 +104,7 @@ async function refreshTidy(start = null) {
   else if (was.running || was.batch || (start && (start.batch ? tidying.batch_result : tidying.done + tidying.failed > 0))) {
     const r = was.batch || start?.batch ? unseenBatch('tidy', tidying.batch_result) : tidying; // a batch's: once per phone (0075)
     if (r) toast(resultText('tidy', r), { ms: r.failed ? 15000 : 5000 });
-    if (box) await render(); // new names in the list
+    if (box) await refreshPage(); // new names in the list
   }
 }
 on('tidyAll', () => {

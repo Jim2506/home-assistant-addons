@@ -8,7 +8,7 @@ import { shrinkPhoto } from '../photos.js';
 import { sheetWatch } from '../sheet.js';
 import { MODEL_MS, scanDialog } from '../product-form.js';
 import { ingredientActions, ingredientRow, photoField, rowField } from '../recipe-form.js';
-import { currentCollection, recipeCollections } from './collections.js';
+import { currentCollection, recipeCollections, refreshCards } from './collections.js';
 import { SEASONS, showRecipe } from './recipe.js';
 
 // --- Editor -------------------------------------------------------------------------------
@@ -359,7 +359,7 @@ on('saveRecipe', (el) => once(el, async () => {
       if (!e.offline) e.message = 'Rezept gespeichert, das Foto aber nicht: ' + e.message;
       throw e;
     }
-    await render();
+    await refreshCards();
     await showRecipe(saved.id, undefined, undefined, still);
   } catch (e) {
     if (e.offline || !still()) throw e;

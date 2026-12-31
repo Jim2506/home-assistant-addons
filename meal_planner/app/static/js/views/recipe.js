@@ -9,7 +9,7 @@ import { planForm } from '../plan-form.js';
 import { sheetWatch } from '../sheet.js';
 import { ingredientProductDialog } from './products.js';
 import { checkDialog } from './check.js';
-import { recipeCollections } from './collections.js';
+import { recipeCollections, refreshCards } from './collections.js';
 
 // --- Detail -------------------------------------------------------------------------------
 // Opened from the planner (data-servings set), amounts are scaled to the planned servings and
@@ -35,7 +35,7 @@ on('ingredientProduct', (el) => {
   const i = r.ingredients[+el.dataset.index];
   return ingredientProductDialog(i.name, i.product, async (still) => {
     await showRecipe(r.id, planned, servings, still);
-    return render();
+    return refreshCards();
   });
 });
 
@@ -122,7 +122,7 @@ on('rateRecipe', async (el) => {
   const rating = +el.dataset.rating === +el.dataset.current ? null : +el.dataset.rating;
   await api(`recipes/${el.dataset.id}/rating`, 'PUT', { rating });
   await showRecipe(+el.dataset.id, +el.dataset.servings || null, shown?.servings, still);
-  return render(); // cards show the rating
+  return refreshCards(); // they show the rating
 });
 
 // Working/cooking time and nutrition per serving (decision 0033): from the source or estimated by
@@ -173,7 +173,7 @@ on('fillFacts', async (el) => {
   }
   // Closed meanwhile, or something else open: the sheet stays as the person left it (BUG-095).
   if (still()) await showRecipe(shown.r.id, shown.planned, shown.servings);
-  return render(); // cards show the time
+  return refreshCards(); // they show the time
 });
 
 // The household's own notes, e.g. "nächstes Mal weniger Salz" (decision 0030).

@@ -26,3 +26,7 @@ export const { registerView, render } = createRenderer({
   offline: () => offlineNotice('Home Assistant ist gerade nicht erreichbar. Die Einkaufsliste funktioniert offline weiter.',
     html`<button class="btn" data-act="tab" data-tab="shop">${icon('shopping')}Zur Einkaufsliste</button>`),
 });
+
+// Someone types on the page: drawing it again in the background would replace the field, and the phone's keyboard
+// would close (BUG-174). Only what is around the field is drawn then. A field in a sheet isn't concerned.
+export const typing = () => !!document.activeElement?.matches('#app :is(input:not([type]), input[type=text], input[type=search], textarea)');
