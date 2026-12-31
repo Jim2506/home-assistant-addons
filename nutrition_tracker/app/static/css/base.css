@@ -272,7 +272,10 @@ dialog p { margin: 8px 0; }
 }
 /* What gets the focus is scrolled to above the bar, whose height ui.js measures (BUG-166). Not a scroll-padding of the
    dialog: that would also scroll the sheet for a button in the bar */
-dialog :not(.actions.sticky, .actions.sticky *) { scroll-margin-bottom: calc(var(--bar-h, 0px) + 8px); }
+dialog :not(textarea, .actions.sticky, .actions.sticky *) { scroll-margin-bottom: calc(var(--bar-h, 0px) + 8px); }
+/* In a textarea the browser scrolls to the cursor, not to the field, so its margin doesn't count: the padding, only while
+   one has the focus */
+dialog:has(textarea:focus) { scroll-padding-bottom: calc(var(--bar-h, 0px) + 8px); }
 /* The error line of the sheet, above the buttons: at the end of a long sheet nobody sees it (BUG-126). Empty it leaves
    the row, so there is no gap, but it stays there for screen readers (no display: none), which announce the text set later */
 .actions.sticky > .err { flex: 0 0 100%; margin: 0; overflow-wrap: anywhere; }

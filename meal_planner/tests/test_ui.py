@@ -4207,6 +4207,57 @@ def test_the_focused_field_is_never_behind_the_button_bar(open_page, client, siz
     assert hidden == []
 
 
+@pytest.mark.parametrize("size", [(390, 820), (320, 640), (1280, 720), (390, 400)])
+def test_no_field_of_the_recipe_editor_is_behind_the_button_bar(open_page, client, size):
+    """BUG-166: Tab through every field of the recipe editor, down and up again; „Zubereitung“, a textarea, stayed behind the
+    bar. Also while typing in it, and the bar's own buttons don't scroll the sheet."""
+    seed_recipe(client, "Chili")
+    pg = open_page()
+    pg.set_viewport_size({"width": size[0], "height": size[1]})
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    expect(pg.locator("#ez")).to_be_visible()
+    fields = pg.evaluate("""() => {
+        const d = document.querySelector('#dlg');
+        d.querySelectorAll('details').forEach((el) => { el.open = true; });
+        d.scrollTop = 0;
+        return [...d.querySelectorAll('input, select, textarea, summary, button')]
+            .filter((el) => !el.closest('.actions.sticky') && el.checkVisibility() && !el.disabled && el.type !== 'file')
+            .map((el, n) => { el.dataset.nr = n; return el.id || el.className || el.localName; });
+    }""")
+    look = """() => {
+        const el = document.activeElement, b = el.getBoundingClientRect(), sheet = document.querySelector('#dlg');
+        return { nr: el.dataset.nr, name: el.id || el.className || el.localName, top: b.top, bottom: b.bottom, scroll: sheet.scrollTop,
+            sheet: sheet.getBoundingClientRect().top, bar: sheet.querySelector('.actions.sticky').getBoundingClientRect().top };
+    }"""
+    # The browser centers the cursor's line of the textarea: 400 px are too low for the whole field, but its first lines show.
+    cut = 60 if size[1] == 400 else None
+
+    def free(at, first=None):
+        return (at["top"] + first if first else at["bottom"]) <= at["bar"] and at["top"] >= at["sheet"] - 1
+
+    for key in ("Tab", "Shift+Tab"):
+        seen, hidden = set(), []
+        for _ in range(len(fields) + 8):
+            pg.keyboard.press(key)
+            at = pg.evaluate(look)
+            if at["nr"] is None:
+                continue  # in the bar, or on the way round
+            seen.add(int(at["nr"]))
+            if not free(at, first=cut if at["name"] == "ez" else None):
+                hidden.append((key, at))
+        assert [name for n, name in enumerate(fields) if n not in seen] == []
+        assert hidden == []
+    pg.locator("#ez").focus()
+    pg.keyboard.press("Control+End")
+    pg.keyboard.type("\n".join(["", *"abcdefgh"]))
+    at = pg.evaluate(look)
+    assert at["name"] == "ez" and free(at), at
+    pg.locator("dialog .actions.sticky button", has_text="Speichern").focus()
+    assert pg.evaluate(look)["scroll"] == at["scroll"]
+
+
 @pytest.mark.parametrize("size", [(390, 820), (390, 400)])
 def test_the_buttons_of_a_bar_take_the_focus_without_scrolling(open_page, size):
     """BUG-166: the room kept for the bar doesn't scroll the sheet when a button in the bar gets the focus."""
