@@ -5,6 +5,7 @@ import { html, minutes, placeholder, recipeCount, thumb, totalMinutes } from '..
 import { icon } from '../icons.js';
 import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
 import { household, householdNow, portions, setHousehold } from '../household.js';
+import { sheetWatch } from '../sheet.js';
 import { checkImports, importEvents, runningImports } from '../imports.js';
 
 export const DEFAULT_COLLECTION = 'Unsortiert';
@@ -211,7 +212,7 @@ const dupeRecipe = (r) => html`<button class="dupe" data-act="showRecipe" data-i
 function duplicatesDialog() {
   if (!dupes.length) return closeDialog();
   openDialog(html`
-    <h3>Vielleicht doppelt</h3>
+    <h3 data-sheet="duplicates">Vielleicht doppelt</h3>
     <p class="mut">Ein Rezept antippen, um es anzusehen; löschen lässt es sich dort unter „Bearbeiten“.</p>
     <div class="list">${dupes.map((p) => html`
       <div class="row dupe-pair">
@@ -223,9 +224,16 @@ function duplicatesDialog() {
 }
 on('duplicatesDialog', duplicatesDialog);
 on('notDuplicate', async (el) => {
-  await api('recipes/duplicates/ignore', 'POST', { a: +el.dataset.a, b: +el.dataset.b });
-  await refreshDuplicates();
-  duplicatesDialog();
+  const still = sheetWatch();
+  const pair = el.closest('.dupe-pair');
+  pair.inert = true; // on its way out: its recipes don't open any more
+  try {
+    await api('recipes/duplicates/ignore', 'POST', { a: +el.dataset.a, b: +el.dataset.b });
+    await refreshDuplicates();
+  } finally {
+    pair.inert = false;
+  }
+  if (still()) duplicatesDialog(); // else a recipe was opened from it, or it was closed
 });
 
 // Only the results are redrawn while typing, so the search field keeps focus.

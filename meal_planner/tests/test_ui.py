@@ -3414,6 +3414,46 @@ def test_a_new_recipe_shows_after_the_editor_was_redrawn_during_the_save(open_pa
     expect(pg.locator("#dlg h3")).to_have_text("Testsuppe")
 
 
+def test_a_recipe_opens_from_the_duplicates_while_a_pair_goes(open_page, client):
+    """BUG-170: „Kein Duplikat“ draws the dialog again; a recipe tapped meanwhile never opened. Shown first, it isn't
+    replaced by the dialog, and the pair on its way out can't be tapped any more."""
+    for title in ("Suppe", "Suppe!"):
+        seed_recipe(client, title)
+    for title in ("Salat", "Salat!"):
+        seed_recipe(client, title, ingredients=[{"name": "Gurke", "amount": 1, "unit": "Stk."}])
+    pg = open_page()
+    expect(pg.locator("#more-dot")).to_be_visible()
+    pg.click("[aria-label=Mehr]")
+    pg.click("#dlg .hint >> text=Ansehen")
+    pairs = pg.locator("#dlg .dupe-pair")
+    expect(pairs).to_have_count(2)
+    ignored = hold(pg, "**/api/recipes/duplicates/ignore")
+    recipe = hold(pg, "**/api/recipes/3", method="GET")
+    suppe, salat = pairs.filter(has_text="Suppe"), pairs.filter(has_text="Salat")
+    suppe.locator("text=Kein Duplikat").click()
+    first = arrived(pg, ignored)
+    salat.locator(".dupe").first.click()
+    second = arrived(pg, recipe)
+    first.continue_()
+    expect(pairs).to_have_count(1)  # drawn again
+    second.continue_()
+    expect(pg.locator("#dlg .hero")).to_be_visible()
+    expect(pg.locator("#dlg h3")).to_have_text("Salat")
+
+    close_sheet(pg, "Escape")
+    pg.click("[aria-label=Mehr]")
+    pg.click("#dlg .hint >> text=Ansehen")
+    pg.click("#dlg >> text=Kein Duplikat")
+    request = arrived(pg, ignored)
+    assert pairs.evaluate("el => el.inert") is True
+    close_sheet(pg, "Escape")
+    pg.click("[aria-label='Rezept hinzufügen']")
+    expect(pg.locator("#dlg h3")).to_have_text("Rezept hinzufügen")
+    answered(pg, request)
+    pg.wait_for_load_state("networkidle")
+    expect(pg.locator("#dlg h3")).to_have_text("Rezept hinzufügen")
+
+
 # --- Products (decision 0034) -----------------------------------------------------------
 
 EAN = "4006040000006"
