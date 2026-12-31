@@ -7,10 +7,10 @@ import { api } from '../api.js';
 import { $, choose, closeDialog, on, once, openDialog, render, renderChanged, segmented, sheetHeader, spinner, toastKept } from '../core.js';
 import { html, newId, nowTime, slotAt, slotName, today } from '../format.js';
 import { icon } from '../icons.js';
-import { basisOf, cached, copyOf, isOnline, park, profile, searchCopy, unitGrams } from '../store.js';
+import { basisOf, cached, copyOf, isOnline, park, profile, searchCopy } from '../store.js';
 import { LOOKUP_MS, MODEL_MS, kcalText, productForm, productLabel, productThumb, scanDialog } from './products.js';
 import { decimal } from '../recipe-form.js';
-import { amountForm, amountText, ctx, defaultTime, deleteEntryNow, recipeNote, saveEntryOf, whenFields } from './entry-form.js';
+import { amountForm, amountText, ctx, defaultTime, deleteEntryNow, recipeNote, saveEntryOf, unitOptions, whenFields } from './entry-form.js';
 
 const SEARCH_DELAY = 250;
 // Open Food Facts is searched by itself (decision 0079) once typing has paused this long, when fewer than OFF_FEW
@@ -309,13 +309,17 @@ on('parkEntry', async () => {
   toastKept([id], 'Gemerkt, wird mit Verbindung eingetragen');
 });
 
-// "+" on a recent item: the same amount again, now, without a dialog. When the item no longer has that unit (its
-// portion deleted, its piece or package weight removed), the amount form opens as on a tap on the item (BUG-083);
-// an Essensplaner recipe always has it, its values come from that entry.
+// "+" on a recent item: the same amount again, now, without a dialog. When the server would refuse that, the amount
+// form opens as on a tap on the item: the item no longer has that unit (its portion deleted, its piece or package
+// weight removed, BUG-083; a recipe in g that has no weight any more, BUG-102) or no kcal (BUG-096). An Essensplaner
+// recipe always has both, its values come from that entry.
 on('enterAgain', async (el) => {
   const p = recent[el.dataset.key];
   const basis = p.recipe || p.planner ? p.basis : basisOf(p);
-  if (!unitGrams(basis, p.last_unit, p.last_portion)) return once(el, () => (p.recipe ? pickRecipe(p.id) : pickProduct(p.id)));
+  const unit = p.last_unit === 'portion' ? `portion:${p.last_portion}` : p.last_unit;
+  if (basis.kcal == null || !unitOptions(basis, p.recipe).some(([k]) => k === unit)) {
+    return once(el, () => (p.recipe ? pickRecipe(p.id) : pickProduct(p.id)));
+  }
   const id = newId();
   const time = ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times);
   const kind = p.planner ? 'planner_recipe_id' : p.recipe ? 'recipe_id' : 'product_id';
