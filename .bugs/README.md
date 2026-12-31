@@ -95,6 +95,12 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-135](BUG-135-two-tabs-over-http-send-shopping-change-twice.md) | Essensplaner | Over plain HTTP, two open tabs send the same waiting shopping list change twice |
 | [BUG-137](BUG-137-double-taps-in-planner-lose-undo.md) | Essensplaner | A double tap on three more buttons of the Planer loses „Rückgängig“ |
 | [BUG-138](BUG-138-tick-before-leaving-sent-at-next-opening.md) | Essensplaner | A tick made right before switching to another Home Assistant page is only sent at the next opening |
+| [BUG-139](BUG-139-second-tap-hits-redrawn-button.md) | both (shared) | With a fast server, the second tap of a double tap hits the button that was just redrawn |
+| [BUG-140](BUG-140-meal-sheet-reopens-after-swap.md) | Essensplaner | The ⋮ sheet of a meal opens again by itself after „Anderes Rezept“ |
+| [BUG-141](BUG-141-error-toast-covers-sheet-buttons.md) | both (shared) | An error toast covers the buttons of a sheet for 8 seconds |
+| [BUG-142](BUG-142-menu-row-text-jumps-while-busy.md) | both (shared) | The text of a menu row jumps to the left while it is busy |
+| [BUG-143](BUG-143-read-then-write-collisions.md) | Essensplaner | Changes that read first and then write can collide with another change at the same moment |
+| [BUG-144](BUG-144-product-change-while-deleted-500.md) | Ernährungstagebuch | Changing a product that someone deletes at the same moment ends in a server error |
 
 ## Not a bug?
 
