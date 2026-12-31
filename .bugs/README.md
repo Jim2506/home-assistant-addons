@@ -91,6 +91,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-131](BUG-131-offline-line-one-change-warten.md) | both (shared) | The offline status line says „1 Änderung warten“ |
 | [BUG-133](BUG-133-two-tabs-over-http-older-value-back.md) | Ernährungstagebuch | Two tabs over plain HTTP can bring back an older value (parked by the user) |
 | [BUG-134](BUG-134-full-phone-storage-two-tabs-gaps.md) | Ernährungstagebuch | With the phone's storage full, rare cases with two tabs or a closed page still go wrong (parked by the user) |
+| [BUG-135](BUG-135-two-tabs-over-http-send-shopping-change-twice.md) | Essensplaner | Over plain HTTP, two open tabs send the same waiting shopping list change twice |
 
 ## Not a bug?
 
