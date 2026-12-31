@@ -129,6 +129,16 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-172](BUG-172-cooking-mode-opens-after-recipe-was-closed.md) | Essensplaner | The Kochmodus opens by itself after the recipe was closed while it was loading |
 | [BUG-173](BUG-173-cooking-mode-cannot-be-left-without-connection.md) | Essensplaner | ✕ can't leave the Kochmodus without a connection or when the recipe was deleted |
 | [BUG-174](BUG-174-search-loses-focus-when-facts-arrive.md) | Essensplaner | The keyboard closes while typing when „Zeiten und Nährwerte ermitteln“ or a bulk run ends |
+| [BUG-175](BUG-175-undo-clearing-ticks-item-unticked-elsewhere.md) | Essensplaner | „Rückgängig“ after „Erledigte entfernen“ can tick a recipe's item again that another phone has just unticked |
+| [BUG-176](BUG-176-item-added-before-closing-sent-twice-full-storage.md) | Essensplaner | With the phone's storage full, an item added right before the app is closed can be added twice |
+| [BUG-177](BUG-177-refusal-covered-by-removal-toast.md) | Essensplaner | A refused change is covered by the toast of „Liste leeren“ or „Von der Liste nehmen“ |
+| [BUG-178](BUG-178-status-line-sending-while-barcode-waits-for-person.md) | Ernährungstagebuch | „1 Änderung wird übertragen …“ stays as long as a barcode waits for a tap |
+| [BUG-179](BUG-179-sheet-from-scrolled-sheet-starts-scrolled.md) | both (shared) | A sheet opened from a scrolled sheet starts scrolled, with its title out of view |
+| [BUG-180](BUG-180-double-tap-on-plan-skips-confirmation.md) | Essensplaner | A double tap on „Einplanen“ in a recipe jumps to the Planer, and the confirmation goes unseen |
+| [BUG-181](BUG-181-diary-asks-without-end-with-half-a-connection.md) | Ernährungstagebuch | The page redraws and asks again without end while one request loses its connection and another is answered |
+| [BUG-182](BUG-182-undo-only-in-page-test-misses-first-change.md) | Ernährungstagebuch (tests) | The UI test of an undo that only the page has sometimes misses the first change sent |
+| [BUG-183](BUG-183-recipe-kcal-per-portion-one-lower-than-editor.md) | Ernährungstagebuch | A recipe's kcal per portion can be 1 kcal lower than the recipe editor showed |
+| [BUG-184](BUG-184-ingredient-details-touch-their-frame.md) | Essensplaner | In the recipe editor, „Sorte, Zubereitung, Kategorie“ sticks to the edge of its frame |
 
 ## Not a bug?
 
