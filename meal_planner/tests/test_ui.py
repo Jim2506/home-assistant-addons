@@ -3333,6 +3333,71 @@ def test_the_ingredient_filter_keeps_the_focus_when_the_tidying_ends(open_page, 
     expect_still_typing(pg, "#iq")
 
 
+SAVE = "#dlg .actions >> text=Speichern"
+
+
+def open_editor(page, title):
+    """From „Alle Rezepte“: the editor of a recipe."""
+    page.locator(".card", has_text=title).click()
+    expect(page.locator("#dlg h3")).to_have_text(title)
+    page.click("#dlg [aria-label=Bearbeiten]")
+    expect(page.locator("#et")).to_have_value(title)
+
+
+def pick_photo(page):
+    page.set_input_files("#dlg .photo input[type=file]", files=[{"name": "suppe.png", "mimeType": "image/png", "buffer": png()}])
+    expect(page.locator(".photo-preview")).to_have_attribute("src", re.compile("^blob:"))
+
+
+def drop_photo(page):
+    page.click("#dlg .photo >> text=Entfernen")
+    expect(page.locator(".photo-preview")).to_have_count(0)
+
+
+def has_photo(client, title):
+    return next(r for r in client.get("/api/recipes").json() if r["title"] == title)["thumbnail"] is not None
+
+
+@pytest.mark.parametrize("held_path, before, then", [
+    ("recipes/1", None, pick_photo), ("recipes/1", pick_photo, drop_photo), ("recipes/1/photo", pick_photo, drop_photo)])
+def test_a_photo_changed_while_the_recipe_is_saved_counts(open_page, client, held_path, before, then):
+    """BUG-170: the photo was read at the tap: one picked meanwhile was lost without a word, one removed was uploaded."""
+    seed_recipe(client, "Suppe")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    open_editor(pg, "Suppe")
+    if before:
+        before(pg)
+    held = hold(pg, f"**/api/{held_path}", method="PUT")
+    pg.click(SAVE)
+    request = arrived(pg, held)
+    then(pg)
+    request.continue_()
+    expect(pg.locator("#dlg .hero")).to_be_visible()
+    assert has_photo(client, "Suppe") is (then is pick_photo)
+
+
+def test_photos_of_two_editors_stay_apart(open_page, client):
+    """BUG-170: closed while it is saved, and another recipe's editor with its own photo open: each keeps its own."""
+    seed_recipe(client, "Suppe")
+    seed_recipe(client, "Salat")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    open_editor(pg, "Suppe")
+    held = hold(pg, "**/api/recipes/1", method="PUT")
+    pg.click(SAVE)
+    request = arrived(pg, held)
+    close_sheet(pg, "Escape")
+    open_editor(pg, "Salat")
+    pick_photo(pg)
+    answered(pg, request)
+    pg.wait_for_load_state("networkidle")
+    assert not has_photo(client, "Suppe")
+    pg.click(SAVE)
+    expect(pg.locator("#dlg .hero")).to_be_visible()
+    assert has_photo(client, "Salat")
+
+
 # --- Products (decision 0034) -----------------------------------------------------------
 
 EAN = "4006040000006"

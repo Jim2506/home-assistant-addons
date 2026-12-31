@@ -152,14 +152,13 @@ async function editRecipe(id) {
   const v = r || { title: '', servings: householdNow() || 2, collection: currentCollection(), also_in: [], source_url: '', ingredients: [], steps: [], tags: [], thumbnail: null, seasons: null };
   const f = v.facts || {};
   const n = f.nutrition || {};
-  photoChange = null;
   editFacts = v.facts || null;
   draft = {
     id, title: v.title, servings: v.servings, servings_guessed: v.servings_guessed, source_url: v.source_url || '',
     allCollections: collections.map((c) => c.name), collections: recipeCollections(v).filter(Boolean), newCollection: '', mainBefore: v.collection,
     tags: [...v.tags], seasons: v.seasons, seasonsBefore: JSON.stringify(v.seasons), knownTags: [...new Set(all.flatMap((x) => x.tags))].sort((a, b) => a.localeCompare(b, 'de')),
     ingredients: (v.ingredients.length ? v.ingredients : [{}]).map((i) => ({ ...i, amount: i.amount == null ? '' : num(i.amount) })),
-    steps: v.steps.join('\n'), photoSrc: v.thumbnail, tidied: false, tidyNote: '',
+    steps: v.steps.join('\n'), photoSrc: v.thumbnail, photoChange: null, tidied: false, tidyNote: '',
     factsRaw: { eft: f.prep_minutes, efc: f.cook_minutes, efk: n.kcal, efp: n.protein, efh: n.carbs, eff: n.fat },
   };
   showEditor();
@@ -248,8 +247,7 @@ on('deleteRecipe', async (el) => {
 });
 
 // --- Photo: chosen in the editor, uploaded on save ----------------------------------------------
-// null: unchanged, a Blob: new photo, 'remove': delete the current one.
-let photoChange = null;
+// draft.photoChange: null: unchanged, a Blob: new photo, 'remove': delete the current one.
 const PHOTO_MAX_PX = 1600;
 const PHOTO_TIMEOUT_MS = 30000;
 
@@ -257,21 +255,26 @@ on('photoPicked', async (el) => {
   const file = el.files[0];
   el.value = ''; // the same file can be picked again
   if (!file) return;
-  captureEditor();
-  photoChange = await shrinkPhoto(file, PHOTO_MAX_PX);
-  draft.photoSrc = URL.createObjectURL(photoChange);
-  showEditor();
+  const [mine, still] = [draft, sheetWatch()];
+  const photo = await shrinkPhoto(file, PHOTO_MAX_PX);
+  mine.photoChange = photo;
+  mine.photoSrc = URL.createObjectURL(photo);
+  if (still()) redraw();
 });
 on('removePhoto', () => {
-  captureEditor();
-  photoChange = 'remove';
+  draft.photoChange = 'remove';
   draft.photoSrc = null;
-  showEditor();
+  redraw();
 });
 
-async function savePhoto(id, change) {
-  if (change instanceof Blob) await api(`recipes/${id}/photo`, 'PUT', change, { timeout: PHOTO_TIMEOUT_MS });
-  else if (change === 'remove') await api(`recipes/${id}/photo`, 'DELETE');
+// The photo of draft d; one picked or removed while this runs counts too.
+async function savePhoto(d) {
+  while (d.photoChange) {
+    const change = d.photoChange;
+    if (change === 'remove') await api(`recipes/${d.id}/photo`, 'DELETE');
+    else await api(`recipes/${d.id}/photo`, 'PUT', change, { timeout: PHOTO_TIMEOUT_MS });
+    if (d.photoChange === change) d.photoChange = null;
+  }
 }
 
 // Times and nutrition as opened in the editor; a value still the same keeps "geschätzt".
@@ -345,7 +348,7 @@ on('saveRecipe', (el) => once(el, async () => {
   const { body, error } = readEditor();
   if (error) return ($('#em').textContent = error);
   // Sorting in new ingredients takes a while: the editor may be closed or show another recipe by then (BUG-170).
-  const [saving, photo, open] = [draft, photoChange, sheetWatch()];
+  const [saving, open] = [draft, sheetWatch()];
   const still = () => open() && draft === saving;
   try {
     // Saving asks Claude for the categories of new ingredient names (0076): the model's timeout, not the
@@ -353,8 +356,7 @@ on('saveRecipe', (el) => once(el, async () => {
     const saved = await api(saving.id ? 'recipes/' + saving.id : 'recipes', saving.id ? 'PUT' : 'POST', body, { timeout: MODEL_MS });
     saving.id = saved.id; // saving again (photo upload failed) must not create a second recipe
     try {
-      await savePhoto(saved.id, photo);
-      if (draft === saving) photoChange = null;
+      await savePhoto(saving);
     } catch (e) {
       if (!e.offline) e.message = 'Rezept gespeichert, das Foto aber nicht: ' + e.message;
       throw e;
