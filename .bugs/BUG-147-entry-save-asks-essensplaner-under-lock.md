@@ -13,7 +13,7 @@ Everyone else's changes wait for that call, up to its timeout of 10 s. Rare: it 
 An entry holds a recipe of the Essensplaner. One device changes its amount; another turns the entry into a product between the first read and the transaction. `planner_recipe` is then called inside the open transaction.
 
 ## Expected
-No outside call while the write lock is held (decision [0085](../.docs/decisions/0085-review-backend-hardening.md)).
+No outside call while the write lock is held (decision [0081](../.docs/decisions/0081-review-bug-fixes.md), BE-3).
 
 ## Cause
 `put_entry` in `nutrition_tracker/app/routes/diary.py` decides with its first read that no call is needed. The entry read again inside differs, so `entry_values` (`nutrition_tracker/app/diary.py`, `planner or planner_recipe(…)`) makes the call itself.
