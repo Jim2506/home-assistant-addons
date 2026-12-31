@@ -101,6 +101,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-140](BUG-140-meal-sheet-reopens-after-swap.md) | Essensplaner | The ⋮ sheet of a meal opens again by itself after „Anderes Rezept“ |
 | [BUG-141](BUG-141-error-toast-covers-sheet-buttons.md) | both (shared) | An error toast covers the buttons of a sheet for 8 seconds |
 | [BUG-142](BUG-142-menu-row-text-jumps-while-busy.md) | both (shared) | The text of a menu row jumps to the left while it is busy |
+<<<<<<< HEAD
 | [BUG-143](BUG-143-read-then-write-collisions.md) | Essensplaner | Changes that read first and then write can collide with another change at the same moment |
 | [BUG-144](BUG-144-product-change-while-deleted-500.md) | Ernährungstagebuch | Changing a product that someone deletes at the same moment ends in a server error |
 | [BUG-145](BUG-145-recipe-saved-with-deleted-product.md) | Ernährungstagebuch | A recipe saved while one of its products is deleted keeps pointing to the deleted product |
@@ -145,6 +146,10 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-188](BUG-188-dialog-opens-after-recipe-was-closed.md) | Essensplaner | „Einkaufsliste“, an ingredient or the pencil opens its dialog although the recipe was closed meanwhile |
 | [BUG-189](BUG-189-imported-recipe-missing-while-searching.md) | Essensplaner | A recipe imported while someone types in the search doesn't appear until the page is drawn again |
 | [BUG-190](BUG-190-scanned-product-linked-after-closing.md) | both (shared) | A scanned product is used although the scan sheet was closed during the lookup |
+=======
+| [BUG-169](BUG-169-full-storage-changes-out-of-order-on-leaving.md) | Essensplaner | With the phone's storage full, the last changes to the shopping list can end up wrong when the page is left |
+| [BUG-191](BUG-191-long-name-from-ha-list-blocks-clearing.md) | Essensplaner | An item with a name over 200 characters from the HA to-do list can't be ticked in the app and blocks „Erledigte entfernen“ |
+>>>>>>> bugfix/2026-12-31-2
 
 ## Not a bug?
 
