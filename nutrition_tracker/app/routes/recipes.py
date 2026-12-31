@@ -100,12 +100,11 @@ def delete_recipe(rid: int, me: Person):
 @router.put("/api/recipes/{rid}/sharing")
 def share_recipe(rid: int, b: SharingIn, me: Person):
     """With everyone in this installation, with chosen persons, or private again. Never beyond this HA."""
-    get_recipe(rid, me, own=True)
     wanted = set(b.persons) - {me["id"]}
-    known = {p["id"] for p in other_persons(me)}
-    if wanted - known:
-        raise HTTPException(400, "Unbekannte Person.")
-    with tx() as c:
+    with tx(immediate=True) as c:  # checked, then shared: it may be deleted on another device right now (BUG-149)
+        get_recipe(rid, me, own=True)
+        if wanted - {p["id"] for p in other_persons(me)}:
+            raise HTTPException(400, "Unbekannte Person.")
         run(c, "UPDATE recipes SET shared_all=? WHERE id=?", int(b.all), rid)
         run(c, "DELETE FROM recipe_shares WHERE recipe_id=?", rid)
         for pid in sorted(wanted):
@@ -129,8 +128,9 @@ def copy_recipe(rid: int, me: Person):
 
 @router.put("/api/recipes/{rid}/favorite")
 def add_recipe_favorite(rid: int, me: Person):
-    get_recipe(rid, me)
-    q("INSERT OR IGNORE INTO recipe_favorites(person_id, recipe_id) VALUES(?,?)", me["id"], rid)
+    with tx(immediate=True) as c:  # checked, then marked: its creator may delete it right now (BUG-149)
+        get_recipe(rid, me)
+        run(c, "INSERT OR IGNORE INTO recipe_favorites(person_id, recipe_id) VALUES(?,?)", me["id"], rid)
     return {"ok": True}
 
 

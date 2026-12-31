@@ -6,7 +6,8 @@ import uuid
 
 import pytest
 
-from app import config, db, recipes
+from app import config, db, recipes, schema
+from app.routes import favorites as favorite_routes
 from app.routes import recipes as recipe_routes
 
 DAY = "2026-12-21"  # a Monday
@@ -412,6 +413,27 @@ def test_entry_of_a_deleted_product_or_recipe_can_still_be_changed(client, make_
                                                                    "unit": entry["unit"], "portion": entry["portion"]})
         assert changed.status_code == 200, changed.text
         assert changed.json()["kcal"] == pytest.approx(entry["kcal"] * 2, abs=0.2) and changed.json()["name"] == entry["name"]
+
+
+@pytest.mark.parametrize("module, check, method, path, kind", [
+    (favorite_routes, "get_product", "PUT", "/api/favorites/{pid}", "products"),
+    (favorite_routes, "get_product", "POST", "/api/searched", "products"),
+    (recipe_routes, "get_recipe", "PUT", "/api/recipes/{rid}/favorite", "recipes"),
+    (recipe_routes, "get_recipe", "PUT", "/api/recipes/{rid}/sharing", "recipes"),
+    (recipe_routes, "other_persons", "PUT", "/api/recipes/{rid}/sharing", "recipes"),
+], ids=["favorite", "searched", "recipe-favorite", "sharing", "sharing-persons"])
+def test_marking_or_sharing_something_deleted_meanwhile_leaves_no_row(client, ben, shake, monkeypatch, module, check, method, path, kind):
+    """BUG-149: checked before the write lock was taken, the mark or share was stored for what was gone by then."""
+    ben.get("/api/profile")
+    pid, rid = shake["items"][0]["product_id"], shake["id"]
+    gone = right_after(monkeypatch, module, check, lambda: client.delete(f"/api/{kind}/{pid if kind == 'products' else rid}"))
+
+    def send():
+        return client.request(method, path.format(pid=pid, rid=rid), json={"product_id": pid, "persons": ["u-ben"]}).status_code
+    assert send() in (200, 404) and gone().status_code == 200  # 404: deleted before the answer was read
+    with db.tx() as c:
+        assert db.orphans(c, schema.REFERENCES) == []
+    assert send() == 404
 
 
 # --- Pictures and quick items (decision 0075) --------------------------------------------------------
