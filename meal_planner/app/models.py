@@ -259,6 +259,15 @@ class RestoreItemIn(BaseModel):
         """The app marks an item it has added with 1 until it has fetched the list."""
         return datetime.now(UTC) if v == 1 else v
 
+    @field_validator("category_pending")
+    @classmethod
+    def _in_utc_and_past(cls, v):
+        """As it is stored; an item waiting since a time to come would never be sorted in."""
+        try:
+            return v and min(v.astimezone(UTC), datetime.now(UTC))
+        except OverflowError as e:
+            raise ValueError("no such time in UTC") from e
+
 
 class RestoreIn(BaseModel):
     """Undo of a removal from the shopping list (decision 0048)."""

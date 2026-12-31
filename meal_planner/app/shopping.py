@@ -3,7 +3,6 @@
 The list is driven by shopping_recipes; see .docs/decisions/0007-per-recipe-shopping-list.md.
 """
 import json
-from datetime import UTC
 
 from fastapi import HTTPException
 
@@ -123,7 +122,7 @@ def restored_category(i):
         return category, None
     if known := categories.known().get(name_key(i.name)):
         return known, None
-    return category, i.category_pending.astimezone(UTC).isoformat(timespec="seconds") if claude.available() else None
+    return category, i.category_pending.isoformat(timespec="seconds") if claude.available() else None
 
 
 def restore_state(c, recipes, items):

@@ -1528,6 +1528,24 @@ def test_restoring_a_plan_next_to_another_one(client, make_recipe):
     assert {"Zwiebel", "Reis", "Kaffee"} <= set(items(client))
 
 
+@pytest.mark.parametrize("path", ["shopping/restore", "backup"])
+@pytest.mark.parametrize("since, status", [
+    ("0001-01-01T00:00:00+14:00", 422), ("9999-12-31T23:59:59-10:00", 422),  # no such time in UTC
+    ("9999-12-31T23:59:59+00:00", 200), ("2026-12-31T10:00:00+14:00", 200)])
+def test_an_odd_time_of_waiting_is_refused_or_sorted_in(client, monkeypatch, claude_key, path, since, status):
+    """BUG-168: the first two ended in a server error, and an item waiting since a day to come was never sorted in."""
+    items = {"items": [{"name": "Grillanzünder", "category": "Sonstiges", "category_pending": since, "manual": True}]}
+    body = items if path == "shopping/restore" else {"format": "essensplaner", "version": 2, "recipes": [], "shopping": items}
+    r = client.post(f"/api/{path}", json=body)
+    assert r.status_code == status
+    if status == 422:
+        assert r.json()["detail"].startswith("Ungültige Eingabe: ") and r.json()["detail"].endswith("Artikel 1. Wartet auf Kategorie")
+    else:
+        stored = datetime.fromisoformat(waiting(client)["Grillanzünder"][1])
+        assert stored.utcoffset() == timedelta(0) and stored <= datetime.now(UTC)
+        assert sort_in(monkeypatch) == 1
+
+
 def test_an_item_waiting_for_its_category_still_waits_after_restoring_a_backup(client, monkeypatch, claude_key):
     """BUG-168: the backup file goes the same way as the undo."""
     client.post("/api/shopping", json={"name": "Grillanzünder"})
