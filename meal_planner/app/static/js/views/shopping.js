@@ -8,7 +8,12 @@ import { combineAmounts } from '../units.js';
 import { checkDialog } from './check.js';
 
 // A queued change the server refused (or that kept failing) is gone: say so, as the tracker does.
-list.onDropped((op, e) => toast(`Nicht gespeichert${op.name ? ` („${op.name}“)` : ''}: ${e.message}`, { ms: 8000 }));
+const dropped = new Set(); // their ids
+list.onDropped((op, e) => {
+  dropped.add(op.id);
+  toast(`Nicht gespeichert${op.name ? ` („${op.name}“)` : ''}: ${e.message}`, { ms: 8000 });
+});
+const FULL = 'Der Speicher auf dem Handy ist voll:'; // what is changed offline is only in this page (BUG-130)
 
 const POLL_MS = 5000;
 let shownSig = '';
@@ -72,7 +77,9 @@ function build() {
   const categories = [...new Set(sorted.map((i) => i.category))]; // server sorts in store order
 
   return html`
-    ${statusLine({ online: list.isOnline(), waiting: pending, offlineText: 'Die Liste zeigt den letzten Stand; Änderungen werden auf dem Handy gespeichert.' })}
+    ${statusLine({ online: list.isOnline(), waiting: pending, offlineText: list.anyOnlyHere()
+      ? `Die Liste zeigt den letzten Stand. ${FULL} Neue Änderungen bleiben nur, bis die App geschlossen wird.`
+      : 'Die Liste zeigt den letzten Stand; Änderungen werden auf dem Handy gespeichert.' })}
     <div class="hd"><h2>Einkaufsliste</h2>${open.length ? html`<button class="icon-btn" data-act="shareList" title="Liste teilen" aria-label="Liste teilen">${icon('share')}</button>` : ''}</div>
     ${recipes.length ? html`
       <details class="list" ${state.recipesOpen ? html`open` : ''} data-toggle="toggleListRecipes">
@@ -161,14 +168,24 @@ function groupItems(items) {
   });
 }
 
-// Offline-capable changes: show immediately, sync in the background.
+// Offline-capable changes: show immediately, sync in the background. Returns their ids.
 function change(...ops) {
-  ops.forEach(list.enqueue);
+  const ids = ops.map((op) => list.enqueue(op));
   if (state.tab === 'shop') {
     setApp(build());
     restoreTyping(); // a delayed tick can land while the user types in "Artikel hinzufügen" (BUG-060)
   }
   refreshQuietly();
+  return ids;
+}
+// The success toast of changes (their ids); without options only when they are lost with the page (BUG-130). One that is
+// only in the page is tried first, and a refused one keeps its "Nicht gespeichert".
+async function toastKept(ids, message, options) {
+  const onlyHere = () => ids.some(list.onlyHere);
+  if (onlyHere() && list.isOnline()) await list.flush();
+  if (ids.some((id) => dropped.has(id))) return;
+  if (onlyHere()) toast(`${message}. ${FULL} Die Änderung bleibt nur erhalten, bis die App geschlossen wird.`, { ...options, ms: 8000 });
+  else if (options) toast(message, options);
 }
 // A checked item stays where it is for a moment before it moves to "Erledigt", so rows don't shift under the
 // thumb during fast check-offs; ticking it again meanwhile takes it back without a change (review UX-13).
@@ -179,8 +196,8 @@ const checkOps = (el, checked) => JSON.parse(el.dataset.keys).map(([name, unit])
 // A tick that went through can be taken back from the toast, also a mistap noticed later (decision 0067).
 const checkNow = (el) => {
   const checked = el.checked;
-  change(...checkOps(el, checked));
-  if (checked) toast(`„${el.dataset.name}“ abgehakt`, { action: UNDO, run: () => change(...checkOps(el, false)) });
+  const ids = change(...checkOps(el, checked));
+  if (checked) toastKept(ids, `„${el.dataset.name}“ abgehakt`, { action: UNDO, run: () => change(...checkOps(el, false)) });
 };
 on('checkItem', (el) => {
   const id = el.dataset.keys;
@@ -207,22 +224,22 @@ const flushChecks = () => {
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushChecks(); });
 addEventListener('pagehide', flushChecks);
+const addByName = (name) => toastKept(change({ k: 'add', name }), `„${name}“ hinzugefügt`);
 on('addItem', () => {
   const name = $('#n').value.trim();
   if (!name) return;
   $('#n').value = '';
-  change({ k: 'add', name });
+  addByName(name);
   $('#n')?.focus(); // the keyboard stays open for the next item
 });
 // What "clear checked" removed is kept for undo, which works offline too (decision 0048).
 on('clearChecked', () => {
   const items = list.current().data.items.filter((i) => i.checked).map(({ id, pending, ...item }) => item);
-  change({ k: 'clear' });
-  toast(items.length === 1 ? '1 Artikel entfernt' : `${items.length} Artikel entfernt`, {
+  toastKept(change({ k: 'clear' }), items.length === 1 ? '1 Artikel entfernt' : `${items.length} Artikel entfernt`, {
     action: UNDO, run: () => change({ k: 'restore', items }),
   });
 });
-on('addFrequent', (el) => change({ k: 'add', name: el.dataset.name }));
+on('addFrequent', (el) => addByName(el.dataset.name));
 
 // An item's quantity and category (decision 0077): the category goes for the name everywhere, also in the
 // recipes; a new quantity replaces what the recipes ask for (all units of the row). Needs the server.

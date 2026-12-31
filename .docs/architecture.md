@@ -180,7 +180,8 @@ js/icons.js                Material Design Icons used by both apps: icon(name) â
 js/product-form.js         scanning, the unknown-product flow, the product form with portions and the products page (productListPage); app hooks via setProductHooks (shared, 0076, 0083)
 js/recipe-form.js          parts of the recipe editors: photo field, ingredient row, buttons under the rows (shared, 0076)
 js/theme.js                copies HA's theme variables from the parent page, sets data-theme dark/light
-js/shopping-store.js       offline cache + queue for the shopping list (no DOM)
+js/shopping-store.js       offline cache + queue for the shopping list (no DOM); with the storage full the queue comes before the cached list, and what
+                           still doesn't fit stays in the page; open tabs tell each other of it (BroadcastChannel) and send in the order made
 js/imports.js              background imports: announces this device's jobs (ids in localStorage, also after the app was closed), counts all running ones, polls, emits done/failed/changed (0026, 0090)
 js/units.js                combineAmounts(): one row's amounts, spoons folded into ml/g (0030)
 js/household.js            the household size (how many eat per meal), loaded at start; shares() like the server's for the plan form's hint (0074, 0078)
