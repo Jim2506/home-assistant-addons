@@ -293,13 +293,14 @@
 **Steps:**
 1. A ticks „Milch“; B waits.
 2. B adds „Eier“; A waits.
-3. A starts typing in the add field while B ticks something.
+3. A adds an item (the cursor stays in the add field), then starts typing the next one while B ticks something. A's list is scrolled down.
 4. A opens the edit dialog while B clears checked.
 **Expected:**
 - Each change appears on the other phone within ~5 s (polling every 5 s, also on return to the app and on `online`).
-- No redraw while typing in the add field, while a dialog is open, while a tick is waiting, or while another tab is shown; the update comes afterwards.
+- Step 3: B's tick shows on A within ~5 s too (BUG-193). The text, the cursor and the open keyboard stay, also in the middle of a word, and the rows on the screen don't jump.
+- No redraw while a dialog is open, while a tick is waiting, or while another tab is shown; the update comes afterwards.
 - Both tick the same item: no error, result checked.
-**Automated:** none (manual only)
+**Automated:** partial: `meal_planner/tests/test_ui.py::test_the_list_follows_other_phones_after_an_item_was_added`, `meal_planner/tests/test_ui.py::test_typing_goes_on_while_the_list_follows_another_phone`, `meal_planner/tests/test_ui.py::test_a_tick_waiting_for_its_moment_survives_the_list_of_another_phone`, `meal_planner/tests/test_ui.py::test_the_rows_stay_under_the_finger_when_the_list_follows`
 
 ### MP-SHOP-023 — Offline: tick, add, clear and undo, then reconnect
 **Priority:** P1   **Type:** Functional
