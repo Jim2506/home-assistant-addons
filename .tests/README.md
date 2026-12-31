@@ -7,9 +7,9 @@ Manual and exploratory test cases for both add-ons. Written for Essensplaner 0.4
 | Folder | Covers | Files | Cases | P1 | Not automated |
 |---|---|---|---|---|---|
 | [essensplaner/](essensplaner/) | Essensplaner (`meal_planner/`) | 10 | 248 | 68 | 24 |
-| [ernaehrungstagebuch/](ernaehrungstagebuch/) | Ernährungstagebuch (`nutrition_tracker/`) | 11 | 266 | 79 | 60 |
+| [ernaehrungstagebuch/](ernaehrungstagebuch/) | Ernährungstagebuch (`nutrition_tracker/`) | 11 | 267 | 79 | 61 |
 | [cross-cutting/](cross-cutting/) | Both add-ons and the platform: installation, upgrade, security, the link between the add-ons, backup, KI-Nutzung, shared UI | 7 | 139 | 52 | 17 |
-| **Total** | | **28** | **653** | **199** | **101** |
+| **Total** | | **28** | **654** | **199** | **102** |
 
 "Not automated" counts the cases with `**Automated:** none`. `python tools/check_test_cases.py` compares these tables with the files, in CI too: run it after adding or changing cases and correct the numbers it names.
 
@@ -37,7 +37,7 @@ Many more cases are only partly automated (`partial:`), for example because an A
 | [01-persons-and-privacy.md](ernaehrungstagebuch/01-persons-and-privacy.md) | NT-PER | 16 |
 | [02-profile-and-goals.md](ernaehrungstagebuch/02-profile-and-goals.md) | NT-GOAL | 21 |
 | [03-diary.md](ernaehrungstagebuch/03-diary.md) | NT-DIA | 27 |
-| [04-adding-food.md](ernaehrungstagebuch/04-adding-food.md) | NT-ADD | 32 |
+| [04-adding-food.md](ernaehrungstagebuch/04-adding-food.md) | NT-ADD | 33 |
 | [05-products-and-bls.md](ernaehrungstagebuch/05-products-and-bls.md) | NT-PROD | 22 |
 | [06-recipes.md](ernaehrungstagebuch/06-recipes.md) | NT-REC | 23 |
 | [07-overview.md](ernaehrungstagebuch/07-overview.md) | NT-OVW | 26 |

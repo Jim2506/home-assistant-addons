@@ -15,6 +15,7 @@ for var in ("MEAL_PLANNER_URL", "SUPERVISOR_TOKEN"):  # no Essensplaner unless a
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import catalog, claude, config, db, link, llm, main, off, persons, products, schema, state  # noqa: E402
+from open_food_facts import open_food_facts, pictures_done, slow_picture  # noqa: E402, F401
 
 # What the app's startup (main.lifespan) makes; API tests use TestClient without it.
 os.makedirs(config.THUMBS, exist_ok=True)
@@ -81,6 +82,14 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(link.requests, "request", no_network)
     monkeypatch.setattr(state, "planner", link.Partner("nutrition_tracker", "meal_planner", 8099, "MEAL_PLANNER_URL"))
     monkeypatch.setattr(llm, "call_tool", no_network)
+
+
+@pytest.fixture(autouse=True)
+def no_picture_left(isolated):
+    """A product picture that arrives after the answer is stored in the background (feature 0007): it must not get
+    into the next test's database, so the test ends only when it is done."""
+    yield
+    assert pictures_done(), "a product picture is still loading"
 
 
 @pytest.fixture

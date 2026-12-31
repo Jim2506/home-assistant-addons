@@ -204,9 +204,9 @@
 1. Tap a result; enter 150 g.
 2. Search and pick the same result again.
 **Expected:**
-- The product is saved once (source Open Food Facts, with picture from openfoodfacts.org if it is a JPEG and arrives within the 25 s for lookup and picture) and the amount form opens; it now appears under own products and in „Zuletzt gesucht“.
+- The product is saved once (source Open Food Facts, with picture from openfoodfacts.org if it is a JPEG) and the amount form opens; a picture that takes longer than 1.5 s is added afterwards if it arrives within 25 s (feature 0007), and is there the next time the page is loaded; it now appears under own products and in „Zuletzt gesucht“.
 - Second pick reuses the saved product (no duplicate EAN).
-**Automated:** `nutrition_tracker/tests/test_api.py::test_picking_an_open_food_facts_result_saves_it_once`, `nutrition_tracker/tests/test_api.py::test_a_pick_with_a_slow_picture_is_saved_without_it`, `nutrition_tracker/tests/test_ui.py::test_open_food_facts_search_saves_the_picked_product`
+**Automated:** `nutrition_tracker/tests/test_api.py::test_picking_an_open_food_facts_result_saves_it_once`, `test_a_pick_is_saved_from_the_search_result`, `test_a_pick_with_a_slow_picture_is_saved_without_it`, `test_a_late_picture_reaches_the_entries_and_recipes_saved_meanwhile`, `nutrition_tracker/tests/test_ui.py::test_open_food_facts_search_saves_the_picked_product`
 
 ### NT-ADD-018 — Open Food Facts rate limit and outage
 **Priority:** P2   **Type:** Negative
@@ -375,13 +375,28 @@
 - In the recipe editor: one heading „Kürzlich eingetragen“ with the products of all meals, no recipes, no **+**; tapping one adds it as an ingredient.
 **Automated:** partial: `nutrition_tracker/tests/test_recipes.py::test_recent_others_list_recipes_with_their_last_amount`, `nutrition_tracker/tests/test_planner.py::test_an_essensplaner_recipe_of_another_meal_is_in_the_others`, `nutrition_tracker/tests/test_ui.py::test_recently_entered_products_when_picking_an_ingredient`
 
-### NT-ADD-032 — Picking an Open Food Facts result on a slow connection (feature 0006)
+### NT-ADD-032 — Picking an Open Food Facts result on a slow connection (features 0006, 0007)
 **Priority:** P2   **Type:** UX
 **Preconditions:** Real HA install with internet; phone on a weak mobile connection; a product not on the phone yet.
 **Steps:**
 1. „Frühstück eintragen“ → search its brand → tap the Open Food Facts result.
-2. Repeat with the add-on's internet cut off (Open Food Facts out of reach).
+2. Enter it; if the form showed the first letter instead of a picture, wait 25 s, open the Übersicht and the Tagebuch again.
+3. Search another product, then cut off the add-on's internet (Open Food Facts out of reach) and tap the result.
+4. Still without internet, search another brand.
 **Expected:**
-- The tapped row shows a spinner after a moment and stays at full brightness until the amount form opens; tapping it again does nothing.
-- On failure the spinner goes away, the row can be tapped again, and a German message shows.
-**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_picking_an_open_food_facts_result_shows_that_it_loads`, `test_a_failed_open_food_facts_pick_leaves_the_row_usable` (stubbed, held request)
+- The tapped row shows a spinner after a moment and stays at full brightness until the amount form opens, within about 3 s of the add-on getting the tap; tapping it again does nothing. „Keine Verbindung zu Home Assistant“ doesn't appear while HA can be reached.
+- 2: the entry shows the picture, without having been changed.
+- 3: the product is saved from the search result, without a picture (it keeps the first letter; „Foto“ in the product form adds one).
+- 4: „Open Food Facts nicht erreichbar. Bitte später noch einmal versuchen.“ and the chip to search again.
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_picking_an_open_food_facts_result_shows_that_it_loads`, `test_a_failed_open_food_facts_pick_leaves_the_row_usable`, `test_picking_with_a_slow_picture_goes_on_with_the_placeholder` (stubbed)
+
+### NT-ADD-033 — What the search lists against the product itself (feature 0007)
+**Priority:** P2   **Type:** Integration
+**Preconditions:** Internet access to the real Open Food Facts; about 10 branded products that aren't saved yet. At most 10 searches and 15 product reads a minute.
+**Steps:**
+1. Search each product in „Eintragen“, tap its Open Food Facts result, close the amount form and note whether it opened with a picture and how long the tap took.
+2. Compare each saved product (**Profil** → **Produkte und Nährwerte**) with its page on openfoodfacts.org: name, brand, quantity, package weight, portion, values, picture.
+**Expected:**
+- The saved products have what the page has. If the picture or the portion is often missing, the search answers less than a product read, and its drafts shouldn't be kept for the pick.
+- Most forms open with the picture. If most show the first letter first, the wait for the picture (1.5 s) is too short.
+**Automated:** none (manual only)

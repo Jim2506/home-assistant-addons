@@ -12,7 +12,7 @@ from app.db import q, run, tx
 from app.models import BarcodePhotoIn, BlsPickIn, EstimateIn, OffPickIn, ProductPhotosIn
 from app.off import deadline
 from app.persons import Person
-from app.product_data import ProductIn, jpeg_of, same_product, write_product
+from app.product_data import ProductIn, jpeg_of, write_product
 
 router = APIRouter()
 
@@ -77,7 +77,7 @@ def save_off_product(b: OffPickIn, me: Person):
     """A product picked from the Open Food Facts search: the own one with this EAN, else saved from Open Food Facts."""
     if own := q("SELECT id FROM products WHERE ean=?", b.ean):
         return get_product(own[0]["id"], me)
-    until = deadline()  # for lookup and picture together (BUG-078)
+    until = deadline()  # for lookup and picture together (BUG-078); after a search the draft is kept already (0106)
     try:
         draft = products.lookup_off(b.ean)
     except products.Busy as e:
@@ -91,12 +91,7 @@ def save_off_product(b: OffPickIn, me: Person):
         product = ProductIn(**draft)
     except ValidationError as e:  # final for this EAN, not a service that may work later: the app stops waiting (BUG-037)
         raise HTTPException(422, "Open Food Facts liefert für dieses Produkt unbrauchbare Daten.") from e
-    picture = jpeg_of(product, until)
-    with tx(immediate=True) as c:  # someone else may have saved it while Open Food Facts answered (BUG-070)
-        pid = same_product(c, product)
-        if pid is None:
-            pid = write_product(c, product, picture)
-    return get_product(pid, me)
+    return get_product(insert_product(product, until, or_same=True), me)  # someone else may have saved it meanwhile (BUG-070)
 
 
 @router.get("/api/products/bls")

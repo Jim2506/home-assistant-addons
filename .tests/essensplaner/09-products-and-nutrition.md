@@ -20,7 +20,7 @@
 3. Check the form; tap **Speichern**.
 **Expected:**
 - Hint „<EAN> wird gesucht …“, then **Neues Produkt** with notice „Von Open Food Facts. Bitte prüfen und mit der Packung vergleichen.“, name (German name preferred), brand (first of OFF's brands), Füllmenge, Packung (g) from the product quantity, picture, values per 100 g (kcal from kJ ÷ 4,184 when only kJ is given).
-- Save opens „Für welche Zutaten?“ (see MP-PROD-008). The picture is stored locally (`thumbs/p<id>.jpg`).
+- Save opens „Für welche Zutaten?“ (see MP-PROD-008). The picture is stored locally (`thumbs/p<id>.jpg`); one that takes longer than 1.5 s is added afterwards and shows the next time the page is loaded (feature 0007).
 **Automated:** `meal_planner/tests/test_products.py::test_lookup_open_food_facts`, `meal_planner/tests/test_products.py::test_off_draft_maps_open_food_facts`, `meal_planner/tests/test_products.py::test_off_draft_converts_kilojoules`, `meal_planner/tests/test_ui.py::test_scan_a_product_and_link_it`
 
 ### MP-PROD-002 — Live camera scan

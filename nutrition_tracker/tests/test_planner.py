@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app import catalog, db, link, main, state
 from app.routes import diary as diary_routes
 from conftest import ANNA, BEN
+from open_food_facts import PICTURE_URL, pictures_done
 
 TODAY = date.today().isoformat()
 LASAGNE = {"id": 7, "title": "Lasagne", "servings": 4, "thumbnail": "thumbs/7.jpg", "collection": "Pasta",
@@ -384,6 +385,19 @@ def test_the_essensplaner_uses_the_products_here(client, planner, make_product):
     assert r.status_code == 400 and r.json()["detail"].startswith("„Haferflocken“ steckt in Rezepten")  # BUG-036
     assert essensplaner.delete(f"/api/link/products/{made['id']}").status_code == 200
     assert essensplaner.get("/api/link/products/lookup?ean=123").status_code == 400
+
+
+def test_the_essensplaner_does_not_wait_for_a_slow_picture_either(client, planner, slow_picture):
+    """Feature 0007, AC-3 and AC-4: with the products here, the Essensplaner's „Speichern“ gets the same quick answer,
+    and it reads the picture once it is there."""
+    essensplaner = TestClient(main.app)
+    made = slow_picture.answer_without_picture(lambda: essensplaner.post("/api/link/products", json={
+        "name": "Quark", "kcal": 67, "source": "openfoodfacts", "image_url": PICTURE_URL}))
+    assert (made.status_code, made.json()["image"]) == (200, None), made.text
+    slow_picture.let_pictures_come()
+    assert pictures_done()
+    pid = made.json()["id"]
+    assert essensplaner.get(f"/api/link/products/{pid}").json()["image"].startswith(f"thumbs/p{pid}.jpg?v=")
 
 
 def test_real_partner_without_home_assistant_refuses_link_calls(client, monkeypatch):

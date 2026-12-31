@@ -15,6 +15,7 @@ for var in ("NUTRITION_TRACKER_URL", "SUPERVISOR_TOKEN"):  # no Ernährungstageb
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import claude, config, db, importer, link, main, off, schema, state, timers  # noqa: E402
+from open_food_facts import open_food_facts, pictures_done, slow_picture  # noqa: E402, F401
 
 REAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
 
@@ -86,6 +87,14 @@ def isolated(tmp_path, monkeypatch, request):
     monkeypatch.setattr(importer, "estimate_ingredients", no_network)
     monkeypatch.setattr(importer, "read_product", no_network)
     monkeypatch.setattr(importer, "read_barcode", no_network)
+
+
+@pytest.fixture(autouse=True)
+def no_picture_left(isolated):
+    """A product picture that arrives after the answer is stored in the background (feature 0007): it must not get
+    into the next test's database, so the test ends only when it is done."""
+    yield
+    assert pictures_done(), "a product picture is still loading"
 
 
 @pytest.fixture

@@ -1,12 +1,13 @@
 # 0007: A faster Open Food Facts pick
 
-- **Status:** proposed
+- **Status:** done
 - **Kind:** improvement
 - **Requested:** 2026-12-28
-- **Branch:** (not yet)
-- **Base commit:** (not yet)
-- **QA commit:** (not yet)
-- **Decision record:** (not yet)
+- **Branch:** feature/0007-faster-off-pick
+- **Worktree:** ../home-assistant-addon-meal-0007
+- **Base commit:** e94467e (main merged on 2026-12-31; the analysis was made at 4616df0)
+- **QA commit:** dfe81c3
+- **Decision record:** [0106](../../.docs/decisions/0106-a-faster-open-food-facts-pick.md)
 
 ## Request
 
@@ -34,8 +35,20 @@ Open points for the analysis:
 
 ## Decisions by the user
 
-(none yet)
+2026-12-30, approved as the analysis proposed, criteria AC-1 to AC-7 unchanged:
+
+1. The answer waits at most 1.5 s for the picture; a later one is added in the background.
+2. A picture still loading when the add-on restarts may be lost.
+3. Tests and implementation start only once the `/bugfix` run with BUG-078 is on `main`; `main` is merged into this branch first.
 
 ## Log
 
 - 2026-12-28: proposed at Gate A of feature 0006.
+- 2026-12-30: branch created from main at 4616df0, analysis started.
+- 2026-12-30: analysed (feature-analyst); recommendation: go, implemented only after the /bugfix run with BUG-078 is on main. No new bugs.
+- 2026-12-30: approved by the user with the proposed defaults; waiting for BUG-078 on main before the tests.
+- 2026-12-31: the user asked to start; the /bugfix runs with BUG-078 are on main, main (646dc21) merged into this branch. Tests first.
+- 2026-12-31: tests and test plan written (feature-qa), QA commit dfe81c3; checked: only the new tests fail. BUG-221 (product ids reused in the Essensplaner) found and filed on bugfix/2026-12-31-4; waiting for the user's approval (Gate B).
+- 2026-12-31: paused by the user until the running work is finished. BUG-221 (product ids reused in the Essensplaner) is a rare case and stays unfixed: no migration. The implementation itself must keep a late picture off another product, e.g. deleting a product ends its download (`test_a_product_deleted_meanwhile_stays_deleted[another-saved-after-it]`).
+- 2026-12-31: test plan approved by the user (Gate B); main (e94467e) merged, implemented in 4da5727; verification started.
+- 2026-12-31: verified (feature-verifier, PASS on AC-1 to AC-7, see verification.md); merged into main at the user's request.
