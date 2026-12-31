@@ -248,7 +248,7 @@ on('planLeftovers', (el) => leftoverForm(byId(el.dataset.id)));
 // "Anderes Rezept" (decision 0064): the next suggestion for this week, not one offered before for this
 // entry; leftover days and the shopping list follow on the server. The menu stays open for another tap.
 const offered = new Map(); // plan entry id -> recipe ids it had
-on('swapMeal', async (el) => {
+on('swapMeal', (el) => once(el, async () => {
   const p = byId(el.dataset.id);
   const skip = [...new Set([...(offered.get(p.id) || []), p.recipe_id])];
   try {
@@ -260,7 +260,7 @@ on('swapMeal', async (el) => {
   }
   await render();
   return mealMenu(p.id);
-});
+}));
 
 // "Woche füllen" (decisions 0064, 0073): a suggestion on every free day from today on, the main ingredient
 // varying, in season; from the chosen collections, in the chosen slot (kept on the server), with the recipes'
