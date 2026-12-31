@@ -111,7 +111,7 @@ Ist nur eine Zutat angehakt, wird sie umbenannt. Die Änderung gilt für alle Re
 
 Rezepte, die vor den heutigen Import-Regeln gespeichert wurden, haben oft noch Namen wie „Knoblauchzehen“, „Schmelzkäse light“ oder „Zwiebel, gewürfelt“. Claude bringt ihre Zutaten auf den heutigen Stand: derselbe Name für dieselbe Zutat, Sorte und Zubereitung getrennt, passende Kategorie. Mengen, Schritte und Titel bleiben, wie sie sind; verknüpfte Produkte, „Habe ich immer da“ und für ein Gericht abgewählte Zutaten gehen mit dem neuen Namen mit.
 
-- **Ein Rezept:** Rezept öffnen → Stift (**Bearbeiten**) → **Aufräumen** unter den Zutaten. Die Zutaten werden im Editor ersetzt; erst **Speichern** übernimmt sie, vorher kannst du jede Zeile prüfen.
+- **Ein Rezept:** Rezept öffnen → Stift (**Bearbeiten**) → **Aufräumen** unter den Zutaten. Die Zutaten werden im Editor ersetzt; erst **Speichern** übernimmt sie, vorher kannst du jede Zeile prüfen. Du kannst währenddessen weiterschreiben: eine Zutat, die du inzwischen änderst, bleibt so.
 - **Alle älteren Rezepte:** Reiter **Sammlungen** → **⋮** → **Zutaten und Vorrat** → **Ältere Rezepte aufräumen** → **Aufräumen**. Das läuft im Hintergrund (eine Anfrage an Claude pro Rezept, mit dem günstigeren Modell; **Im Batch** zum halben Preis, mit Ergebnissen meist nach einigen Minuten) und speichert direkt; vorher legt das Add-on eine Kopie der Datenbank an (`meal_planner.db.before-tidy.bak`). Von Hand eingegebene und neu importierte Rezepte sind schon aufgeräumt.
 
 ## Rezept selbst eingeben oder korrigieren

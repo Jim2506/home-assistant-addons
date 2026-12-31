@@ -80,7 +80,7 @@ All under the ingress root; JSON in/out; error `detail` strings are German (show
 | GET | `api/meta` | `{units, categories}` for the recipe editor |
 | GET | `api/recipes/{id}` | One recipe; each ingredient has `product` (linked product `{id, name, brand, image}` or null), and `nutrition` is the per-serving value to show with its `basis` (ingredients / source / estimate) and, when calculated, `products, estimated, missing, without_amount` ([0034](decisions/0034-products-and-ingredient-nutrition.md)) |
 | POST | `api/recipes` | Create a recipe manually (`title, servings, collection, also_in?, source_url, ingredients, steps, tags?, facts?, seasons?`). An ingredient with `category: null` gets one: its name's category in the recipes, else the model's, asked once for all new names (`app/categories.py`, purpose `categories`, one action of the person; without an answer "Sonstiges"; 0076). The same for PUT |
-| PUT | `api/recipes/{id}` | Replace a recipe's fields (thumbnail kept; `tags`/`facts`/`seasons` omitted = kept, `facts` null or empty = removed, `seasons` null = to be determined again); rebuilds the shopping list. `tidied: true`: the editor took tidied ingredients; renamed ones keep their links, pantry and list marks, and the recipe is marked tidied (0068) |
+| PUT | `api/recipes/{id}` | Replace a recipe's fields (thumbnail kept; `tags`/`facts`/`seasons` omitted = kept, `facts` null or empty = removed, `seasons` null = to be determined again); rebuilds the shopping list. `ingredients[].old_name` (not stored): the name the row has in the stored recipe, null for a new row; a renamed ingredient takes what is left off on the list and marked as frozen in the plan along (0075), as long as the old name is gone from the recipe. Without any `old_name` a rename is guessed by position, never to a name the recipe already had. `tidied: true`: the editor took tidied ingredients; renamed ones also keep their product links and pantry staples, and the recipe is marked tidied (0068) |
 | POST | `api/recipes/tidy` | `{ingredients}`: the editor's rows as the model tidies them (name, note, prep, category; amount and unit kept) → `{ingredients, changed}`; nothing saved; one Claude action ([0068](decisions/0068-tidy-older-recipes-and-duplicates.md)) |
 | GET | `api/tidy` | `{missing, running, done, failed, changed, total, error}`: recipes not tidied yet and the bulk run |
 | POST | `api/tidy` | `{batch?}`: start tidying them in the background, saved directly, after a copy `meal_planner.db.before-tidy.bak` (one action; stops after 3 failures in a row); `batch` as for `api/facts`; a recipe edited before the batch's answer stays as edited |
@@ -171,7 +171,8 @@ css/base.css               shared with the tracker: theme variables with light/d
 css/app.css                the Essensplaner's own rules on top of base.css
 media/awake.mp4            muted one-pixel loop that keeps the screen on in cooking mode without the Wake Lock API (0076)
 js/app.js                  entry: follows the HA theme, imports the views, installs actions, starts shopping sync, renders
-js/core.js                 the app's state; passes what differs to ui.js's createRenderer() (render()/registerView()) and re-exports ui.js (0083)
+js/core.js                 the app's state; passes what differs to ui.js's createRenderer() (render()/registerView()) and re-exports ui.js (0083);
+                           refreshPage() draws the page again after something in the background, around a field someone types in
 js/ui.js                   shared: openDialog()/closeDialog(), ask(), toast(), on() + action dispatcher, the page renderer, and the page parts both apps
                            use: periodNav, segmented, menuRow, sheetHeader, statusLine, offlineNotice, fab (0076, 0083, 0092)
 js/api.js                  fetch wrapper: relative URLs, 8 s timeout, e.offline for connection problems; an expired session (401) offers "Neu laden" (0086);
@@ -188,6 +189,7 @@ js/imports.js              background imports: announces this device's jobs (ids
 js/units.js                combineAmounts(): one row's amounts, spoons folded into ml/g (0030)
 js/household.js            the household size (how many eat per meal), loaded at start; shares() like the server's for the plan form's hint (0074, 0078)
 js/bulk.js                 runs over many recipes: "Jetzt" or "Im Batch", the waiting notice (0070)
+js/sheet.js                sheetWatch(): is the sheet an action was tapped in still open? For actions that open one after waiting for the server
 js/views/collections.js    Sammlungen tab (start tab): grid, collection view, search, collection dialogs, the ⋮ menu with the hints (0072)
 js/views/planner.js        Planer tab
 js/views/recipe.js         recipe sheet: detail, servings stepper, rating, times and nutrition, notes, Einkaufsliste and Einplanen

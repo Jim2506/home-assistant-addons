@@ -153,6 +153,64 @@ def test_only_ingredients_in_the_same_place_with_the_same_amount_count_as_rename
     assert tidy.renames(old, new) == {"knoblauchzehen": "Knoblauch"}
 
 
+PESTO = ("Knoblauch", "Basilikum", "Käse")
+
+
+PASSED_ON = {
+    # (name, the name it had) per row; which name has Basilikum's marks then: told by the editor, or guessed
+    # without it (None: can't be told from a rename then)
+    "removed": (["Knoblauch", "Käse"], "Basilikum", "Basilikum"),
+    "inserted": ([("Olivenöl", None), "Knoblauch", "Basilikum", "Käse"], "Basilikum", "Basilikum"),
+    "renamed": (["Knoblauch", ("Thai-Basilikum", "Basilikum"), "Käse"], "Thai-Basilikum", "Thai-Basilikum"),
+    "two names swapped": (["Knoblauch", ("Käse", "Basilikum"), ("Basilikum", "Käse")], "Basilikum", "Basilikum"),
+    "renamed, the one before removed": ([("Thai-Basilikum", "Basilikum"), "Käse"], "Thai-Basilikum", "Basilikum"),
+    "removed, the one after renamed": (["Knoblauch", ("Emmentaler", "Käse")], "Basilikum", None),
+    "removed, a new one in its place": (["Knoblauch", ("Minze", None), "Käse"], "Basilikum", None),
+    "a name the recipe never had": ([("Knoblauch", "KNOBLAUCH "), ("Pesto", "Petersilie"), "Käse"], "Basilikum", None),
+    "renamed to one already there": (["Knoblauch", ("Käse", "Basilikum"), "Käse"], "Käse", "Basilikum"),
+}
+
+
+@pytest.mark.parametrize("case, told", [(c, told) for c in PASSED_ON for told in (True, False) if told or PASSED_ON[c][2]])
+def test_only_a_renamed_ingredient_passes_its_product_and_marks_on(client, make_recipe, case, told):
+    """BUG-211: ingredients were compared by position, so the one after a removed one took over what belonged to it."""
+    rows, known, guessed = PASSED_ON[case]
+    rid = make_recipe("Pesto", ings=[(n, 2, "Stk.", "Sonstiges") for n in PESTO])
+    db.q("INSERT INTO tracker_products(key,name,product_id) VALUES('basilikum','Basilikum',7)")
+    client.put("/api/pantry", json={"name": "Basilikum", "have": True})
+    client.post("/api/shopping/recipes", json={"recipe_id": rid, "excluded": ["Basilikum"]})
+    client.post("/api/plan", json={"days": ["2026-12-22"], "recipe_id": rid})
+    db.q("UPDATE plan SET thaw=?", json.dumps(["Basilikum"]))
+    rows = [(r, r) if isinstance(r, str) else r for r in rows]
+    ings = [{"name": n, "amount": 2, "unit": "Stk.", **({"old_name": old} if told else {})} for n, old in rows]
+    r = client.put(f"/api/recipes/{rid}", json=body(ings, tidied=True))
+    assert r.status_code == 200, r.text
+    now = known if told else guessed
+    both = sorted({"Basilikum", now})  # the old name keeps its product and stays at home: other recipes may use it
+    assert db.q("SELECT name, product_id FROM tracker_products ORDER BY name") == [{"name": n, "product_id": 7} for n in both]
+    assert client.get("/api/pantry").json() == both
+    assert json.loads(db.q("SELECT excluded FROM shopping_recipes")[0]["excluded"]) == [now.lower()]
+    assert json.loads(db.q("SELECT thaw FROM plan")[0]["thaw"]) == [now]
+
+
+def test_the_name_an_ingredient_had_is_not_stored(client, model, claude_key):
+    """BUG-211: it only says what was renamed; also a name longer than today's limit, from an older version, is taken."""
+    ings = [{**i, "old_name": "Zwiebeln"} for i in as_dicts(ONION)]
+    rid = client.post("/api/recipes", json=body(ings)).json()["id"]
+    assert "old_name" not in ingredients_of(rid)[0]
+    assert "old_name" not in client.post("/api/recipes/tidy", json={"ingredients": ings}).json()["ingredients"][0]
+    long = "Zwiebel " * 40 + "rot"
+    db.q("UPDATE recipes SET ingredients=? WHERE id=?", json.dumps([{**ings[0], "name": long}]), rid)
+    client.post("/api/shopping/recipes", json={"recipe_id": rid, "excluded": []})
+    db.q("UPDATE shopping_recipes SET excluded=?", json.dumps([long.lower()]))
+    assert client.put(f"/api/recipes/{rid}", json=body([{**ings[0], "old_name": long}])).status_code == 200
+    assert json.loads(db.q("SELECT excluded FROM shopping_recipes")[0]["excluded"]) == ["zwiebel"]
+    assert "old_name" not in ingredients_of(rid)[0]
+    assert client.put(f"/api/recipes/{rid}", json=body([{**ings[0], "old_name": "x" * 100_000}])).status_code == 200
+    r = client.put(f"/api/recipes/{rid}", json=body([{**ings[0], "old_name": 5}]))
+    assert r.status_code == 422 and "Bisheriger Name" in r.json()["detail"]
+
+
 def test_new_recipes_follow_todays_rules_already(client, monkeypatch, claude_key):
     monkeypatch.setattr(importer, "import_one", lambda *a, **k: {
         "title": "Import", "servings": 2, "ingredients": as_dicts(ONION), "steps": [], "warnings": []})

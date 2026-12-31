@@ -65,6 +65,14 @@ class IngredientIn(BaseModel):
     prep: Text | None = None  # preparation hint ("gewürfelt"); only shown in the recipe
     # None: automatic (decision 0076), from the same name in other recipes or asked from the model on saving
     category: Literal[tuple(importer.CATEGORIES)] | None = "Sonstiges"
+    # From the editor: the name this row has in the stored recipe, null for one added there (tidy.renamed);
+    # never stored. No limit that refuses: older versions stored longer names than RequiredText allows.
+    old_name: str | None = Field(None, exclude=True)
+
+    @field_validator("old_name")
+    @classmethod
+    def no_name_that_long(cls, v):
+        return v if v and len(v) <= 2000 else None
 
     @field_validator("note", "prep")
     @classmethod
@@ -413,7 +421,7 @@ FIELD_LABELS = {
     "names": "Zutaten", "target": "Neuer Name", "rating": "Bewertung", "prep": "Zubereitungshinweis",
     "tags": "Schlagwörter", "force": "Trotzdem importieren", "meal_prep": "Meal Prep",
     "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen",
-    "tidied": "Aufgeräumt", "a": "Rezept", "b": "Rezept", "batch": "Batch", "also_in": "Auch in",
+    "old_name": "Bisheriger Name", "tidied": "Aufgeräumt", "a": "Rezept", "b": "Rezept", "batch": "Batch", "also_in": "Auch in",
     "facts": "Zeiten und Nährwerte", "prep_minutes": "Arbeitszeit", "cook_minutes": "Koch-/Backzeit", "kcal": "kcal",
     "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett", "excluded": "Weggelassene Zutaten", "have": "Vorrat",
     "recipes": "Rezepte", "skip": "Schon vorgeschlagen",

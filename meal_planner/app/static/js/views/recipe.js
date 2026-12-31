@@ -1,11 +1,12 @@
 // Recipe sheet: detail view, rating, times and nutrition, notes, the list and planning buttons.
 // The plan form is js/plan-form.js, the editor views/recipe-editor.js (decision 0009), the import views/import.js.
 import { api } from '../api.js';
-import { $, closeDialog, on, openDialog, render, spinner, state, toast } from '../core.js';
+import { $, closeDialog, on, openDialog, refreshPage, render, spinner, state, toast } from '../core.js';
 import { fmt, html, minutes, placeholder, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { defaultServings, household, portions } from '../household.js';
 import { planForm } from '../plan-form.js';
+import { sheetWatch } from '../sheet.js';
 import { ingredientProductDialog } from './products.js';
 import { checkDialog } from './check.js';
 import { recipeCollections } from './collections.js';
@@ -32,20 +33,26 @@ const ingredientList = (r, servings) => {
 on('ingredientProduct', (el) => {
   const { r, servings, planned } = shown;
   const i = r.ingredients[+el.dataset.index];
-  return ingredientProductDialog(i.name, i.product, async () => {
-    await showRecipe(r.id, planned, servings);
-    return render();
+  return ingredientProductDialog(i.name, i.product, async (still) => {
+    await showRecipe(r.id, planned, servings, still);
+    return refreshPage();
   });
 });
 
-export async function showRecipe(id, servings, view = servings) {
+let asked = 0; // of two cards tapped quickly the second one opens, whichever answer comes first
+// still(): from sheetWatch() at the tap, for an action that waits for something else first. The sheet closed or
+// another one opened meanwhile: nothing is shown (BUG-170). Returns whether it is.
+export async function showRecipe(id, servings, view = servings, still = sheetWatch()) {
+  if (!still()) return false;
+  const n = ++asked;
   const [r] = await Promise.all([api('recipes/' + id), household()]);
+  if (n !== asked || !still()) return false;
   shown = { r, servings: view || defaultServings(r), planned: servings }; // the recipe's servings (decision 0078)
   const source = /^https?:\/\//.test(r.source_url || '')
     ? html`<a class="chip" href="${r.source_url}" target="_blank" rel="noopener">${icon('external')}Original</a>` : '';
   // ✕ and edit on top, as in the tracker's recipe (decision 0083); they stay in reach while the sheet scrolls.
   openDialog(html`
-    <div class="sheet-top">
+    <div class="sheet-top" data-sheet="recipe-${r.id}">
       <button class="icon-btn over" data-act="closeDialog" title="Schließen" aria-label="Schließen">${icon('close')}</button>
       <button class="icon-btn over" data-act="editRecipe" data-id="${r.id}" title="Bearbeiten" aria-label="Bearbeiten">${icon('edit')}</button>
     </div>
@@ -82,6 +89,7 @@ export async function showRecipe(id, servings, view = servings) {
         <button class="btn secondary" data-act="listRecipe" data-id="${r.id}">${icon('cartPlus')}Einkaufsliste</button>
         <button class="btn" data-act="planRecipe" data-id="${r.id}">${icon('plan')}Einplanen</button>
       </div>`}`);
+  return true;
 }
 export const SEASONS = ['Frühling', 'Sommer', 'Herbst', 'Winter']; // the server's importer.SEASONS
 // The seasons it fits (decision 0078), only when they are not all of them.
@@ -110,10 +118,11 @@ const stars = (r, servings) => html`
   </div>`;
 
 on('rateRecipe', async (el) => {
+  const still = sheetWatch();
   const rating = +el.dataset.rating === +el.dataset.current ? null : +el.dataset.rating;
   await api(`recipes/${el.dataset.id}/rating`, 'PUT', { rating });
-  await showRecipe(+el.dataset.id, +el.dataset.servings || null, shown?.servings);
-  return render(); // cards show the rating
+  await showRecipe(+el.dataset.id, +el.dataset.servings || null, shown?.servings, still);
+  return refreshPage(); // the cards show the rating
 });
 
 // Working/cooking time and nutrition per serving (decision 0033): from the source or estimated by
@@ -148,6 +157,7 @@ function factsBlock(r) {
 }
 const FACTS_TIMEOUT_MS = 90000; // one model request
 on('fillFacts', async (el) => {
+  const still = sheetWatch();
   const was = el.innerHTML;
   el.disabled = true;
   el.innerHTML = String(html`${spinner()}${el.classList.contains('chip') ? 'Wird ermittelt …' : ''}`);
@@ -162,8 +172,8 @@ on('fillFacts', async (el) => {
     toast(e.message);
   }
   // Closed meanwhile, or something else open: the sheet stays as the person left it (BUG-095).
-  if ($('#dlg[open] [data-act=fillFacts]')?.dataset.id === el.dataset.id) await showRecipe(shown.r.id, shown.planned, shown.servings);
-  return render(); // cards show the time
+  if (still()) await showRecipe(shown.r.id, shown.planned, shown.servings);
+  return refreshPage(); // the cards show the time
 });
 
 // The household's own notes, e.g. "nächstes Mal weniger Salz" (decision 0030).
@@ -179,9 +189,10 @@ on('editNotes', () => {
   $('#nt').focus();
 });
 on('saveNotes', async () => {
+  const still = sheetWatch();
   const { r, servings, planned } = shown;
   await api(`recipes/${r.id}/notes`, 'PUT', { notes: $('#nt').value });
-  return showRecipe(r.id, planned, servings);
+  return showRecipe(r.id, planned, servings, still);
 });
 
 // From the collections: put a recipe on the list without planning it, after the check dialog.
@@ -192,8 +203,9 @@ on('listRecipe', () => {
     servings,
     back: () => showRecipe(r.id, null, servings),
     save: async (excluded) => {
+      const still = sheetWatch();
       await api('shopping/recipes', 'POST', { recipe_id: r.id, servings, excluded });
-      await showRecipe(r.id, null, servings);
+      await showRecipe(r.id, null, servings, still);
       toast('Auf der Einkaufsliste', { action: 'Ansehen', run: () => { closeDialog(); state.tab = 'shop'; return render(); } });
     },
   });

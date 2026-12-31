@@ -15,7 +15,7 @@ from app.recipes import facts_json, get_recipe, parse_recipe, recipe_values, sea
 from app.routes.imports import person_of
 from app.schema import also_in_json, ensure_collection
 from app.shopping import rebuild_list
-from app.tidy import carry_over, renames
+from app.tidy import carry_over, renamed
 
 router = APIRouter()
 
@@ -63,7 +63,7 @@ def update_recipe(rid: int, b: RecipeIn, request: Request):
         # A renamed ingredient keeps what was left off for this recipe on the list and marked as frozen in the
         # plan (decision 0075); its product links and the pantry go along only when the editor took the tidied
         # ingredients (decision 0068): by hand, a new name may as well be another ingredient.
-        carry_over(c, rid, renames(json.loads(old[0]["ingredients"]), [i.model_dump() for i in b.ingredients]), links=bool(b.tidied))
+        carry_over(c, rid, renamed(json.loads(old[0]["ingredients"]), b.ingredients), links=bool(b.tidied))
         if b.tidied:
             run(c, "UPDATE recipes SET tidied=1 WHERE id=?", rid)
         rebuild_list(c)  # ingredients or servings may have changed for recipes on the list

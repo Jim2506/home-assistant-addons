@@ -134,11 +134,13 @@
 1. Open it → „Bearbeiten“ → „Aufräumen“ (under the ingredients).
 2. Review the rows; tap „Abbrechen“.
 3. Repeat „Aufräumen“, then „Speichern“.
+4. In a recipe with „Knoblauch“, „Basilikum“ and „Käse“, 2 Stk. each, link „Basilikum“ to a product and mark it „Habe ich immer da“; in the editor remove it → „Aufräumen“ → „Speichern“.
 **Expected:**
 - Step 1: the note „Claude räumt die Zutaten auf …“ while waiting, then „N Zutaten geändert. Bitte prüfen und speichern.“ (or „1 Zutat …“, or „Die Zutaten entsprechen schon den Regeln.“). Names unified („Knoblauch“), Sorte „light“, Zubereitung „gewürfelt“; amounts and units unchanged.
 - Step 2: nothing saved.
 - Step 3: saved; the recipe is marked tidied; product links, pantry staples and left-off/freezer marks follow renamed ingredients.
-**Automated:** `meal_planner/tests/test_ui.py::test_the_editor_tidies_the_ingredients_for_review`; `meal_planner/tests/test_cleanup.py::test_the_editor_gets_a_proposal_with_the_same_amounts`; `meal_planner/tests/test_cleanup.py::test_saving_the_tidied_ingredients_takes_links_and_marks_along`
+- Step 4: „Käse“ has no product and isn't „Habe ich immer da“; nothing of a removed ingredient goes to another one.
+**Automated:** `meal_planner/tests/test_ui.py::test_the_editor_tidies_the_ingredients_for_review`; `meal_planner/tests/test_ui.py::test_a_removed_ingredient_leaves_its_product_behind`; `meal_planner/tests/test_ui.py::test_an_ingredient_renamed_in_two_saves_keeps_its_mark`; `meal_planner/tests/test_cleanup.py::test_only_a_renamed_ingredient_passes_its_product_and_marks_on`; `meal_planner/tests/test_cleanup.py::test_the_editor_gets_a_proposal_with_the_same_amounts`; `meal_planner/tests/test_cleanup.py::test_saving_the_tidied_ingredients_takes_links_and_marks_along`
 
 ### MP-ING-012 — Tidy in the editor: negative cases
 **Priority:** P2   **Type:** Negative
@@ -283,3 +285,24 @@
 **Expected:**
 - B gets the toast „Zutat nicht gefunden“ (the name no longer exists); after re-render B shows the merged list. No data loss.
 **Automated:** none (manual only)
+
+### MP-ING-024 — Type in the filter while the tidying ends
+**Priority:** P3   **Type:** Regression
+**Preconditions:** Phone (on-screen keyboard); older recipes to tidy; API key set.
+**Steps:**
+1. „Aufräumen“ → „Jetzt“, then type in „Zutaten filtern …“ until the toast shows.
+2. On a slow connection rename an ingredient in a recipe's editor, „Speichern“, close it at once, open „Zutaten und Vorrat“ (then „Produkte und Nährwerte“) and type in the filter until it is saved.
+**Expected:**
+- The keyboard stays open, the text and the cursor stay where they are; the list and the suggestions (step 2: „Zutaten ohne Produkt“ too) show the new names at once.
+**Automated:** `meal_planner/tests/test_ui.py::test_the_ingredient_filter_keeps_the_focus_when_the_tidying_ends`; `meal_planner/tests/test_ui.py::test_the_pages_with_a_filter_show_a_saved_recipe_while_someone_types`
+
+### MP-ING-025 — Go on typing while „Aufräumen“ runs in the editor
+**Priority:** P2   **Type:** Regression
+**Preconditions:** API key set; a recipe with four ingredients.
+**Steps:**
+1. Stift → „Aufräumen“; before the answer change the title, the portions and one amount, remove one ingredient and add another.
+2. Repeat, but close the editor before the answer, or open another recipe's editor.
+**Expected:**
+- Step 1: everything typed stays; the untouched ingredients are tidied, and the line under them names the changed one: „Nicht aufgeräumt, weil inzwischen bearbeitet: …“. „Aufräumen“ can't be tapped again while it runs.
+- Step 2: nothing opens; the other editor stays as it is.
+**Automated:** `meal_planner/tests/test_ui.py::test_what_is_typed_while_the_editor_tidies_stays`; `meal_planner/tests/test_ui.py::test_an_editor_left_while_it_tidies_stays_left`
