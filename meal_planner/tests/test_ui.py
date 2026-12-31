@@ -11,7 +11,7 @@ import socket
 import sys
 import threading
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -2643,12 +2643,15 @@ def test_fill_the_week_with_a_leftover_day_and_undo(open_page, client):
     for n, (name, cat) in enumerate(FILL_MAINS):
         seed_recipe(client, f"Gericht {n + 1}", servings=4, ingredients=ings((name, 500, "g", cat)))
     client.put("/api/household", json={"persons": 3})
-    pg = open_page()
+    context = open_page.new_context()
+    context.clock.install()
+    pg = open_page(context)
     pg.click("nav >> text=Planer")
     pg.click("[aria-label='Nächste Woche']")
     pg.click("text=Woche füllen")
     expect(pg.locator("#dlg")).to_contain_text(
         "Was ein Rezept mehr ergibt, als 3 Personen essen, kommt als Reste-Tag in den nächsten Tagen dran.")
+    pg.clock.pause_at(datetime.now() + timedelta(seconds=10))  # "Rückgängig" stays while all this is checked (BUG-111)
     pg.click("#dlg .actions >> text=Füllen")
     expect(pg.locator("#toast")).to_contain_text("6 Gerichte eingeplant · 1 Reste-Tag")
     expect(pg.locator(".card.meal")).to_have_count(9)
@@ -4823,6 +4826,7 @@ def test_a_tick_waiting_for_its_moment_survives_another_tick_being_sent(open_pag
     pg = open_page(context)
     pg.click("nav >> text=Einkaufsliste")
     expect(row(pg, "Milch")).to_be_visible()
+    pg.clock.pause_at(datetime.now() + timedelta(seconds=10))  # from here on only run_for() moves it (BUG-161)
     row(pg, "Brot").locator("input").check()
     pg.clock.run_for(400)
     row(pg, "Milch").locator("input").check()
