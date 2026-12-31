@@ -44,6 +44,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-198](BUG-198-typing-lost-while-tidying-in-editor.md) | Essensplaner | What is typed in the recipe editor while „Aufräumen“ runs is lost |
 | [BUG-208](BUG-208-typing-lost-while-recipe-is-saved.md) | Essensplaner | What is typed in the recipe editor while the recipe is being saved is lost |
 | [BUG-211](BUG-211-removed-ingredient-passes-its-product-to-the-next.md) | Essensplaner | After an ingredient is removed, the next one can take over its product and marks |
+| [BUG-216](BUG-216-undo-of-removed-meal-plans-it-twice.md) | Essensplaner | „Rückgängig“ after removing a meal can plan it twice when the answer is slow |
 
 ### Low
 
