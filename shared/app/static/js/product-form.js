@@ -9,7 +9,9 @@ import { decimal, html, num, placeholder } from './format.js';
 import { icon } from './icons.js';
 import { shrinkPhoto, toBase64 } from './photos.js';
 
-export const LOOKUP_MS = 45000; // Open Food Facts; more than the server waits for it (OFF_DEADLINE_S in off.py, BUG-078)
+// Open Food Facts; more than the server waits for it (OFF_DEADLINE_S in off.py, BUG-078), and the Essensplaner for the
+// tracker (TRACKER_OFF_S, BUG-107).
+export const LOOKUP_MS = 57000;
 export const MODEL_MS = 90000; // reading photos, estimating with the model
 const PHOTO_PX = 1600;
 const NUTRIENTS = [

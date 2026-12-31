@@ -5,11 +5,16 @@ import { api } from '../api.js';
 import { $, closeDialog, on, once, openDialog, render, renderChanged, sheetHeader, state, toast } from '../core.js';
 import { SLOTS, dayLabel, html, int, newId, num, nowTime, round, slotAt, today } from '../format.js';
 import { icon } from '../icons.js';
-import { basisOf, change, copyOf, entry as entryNow, entryOf, profile } from '../store.js';
+import { basisOf, change, copyOf, entry as entryNow, entryOf, profile, r1 } from '../store.js';
 import { SOURCE_NOTE, kcalText, productForm, productLabel, productThumb } from './products.js';
 import { decimal, ingredientRow, rowField } from '../recipe-form.js';
 
 const MACRO_LABELS = [['fat', 'Fett'], ['carbs', 'KH'], ['protein', 'Eiweiß']];
+const SHOWN = ['kcal', 'protein', 'carbs', 'fat'];
+// What a form shows for an amount: the values the entry will have, rounded to tenths like its own (entryOf(), products.values_of
+// on the server), and only then to whole kcal (BUG-163). grams: gramsOf(), or for something without weight 100 for one piece.
+export const valuesOf = (basis, grams) => Object.fromEntries(SHOWN.map((k) => [k, basis[k] == null ? null : r1((basis[k] * grams) / 100)]));
+export const sumOf = (list) => Object.fromEntries(SHOWN.map((k) => [k, r1(list.reduce((s, v) => s + (v?.[k] || 0), 0))]));
 
 // Where new entries go: the diary's day, the slot the dialog was opened for, the person's slot times. Set by the
 // add dialog, the Rezepte page and the diary (Object.assign: the other modules hold this object).
@@ -62,6 +67,12 @@ export function unitOptions(basis, recipe = false) {
   return opts;
 }
 
+// The grams of an amount in the unit key, as the entry has them; null without a valid amount or for an unknown unit.
+export function gramsOf(basis, key, amount, recipe = false) {
+  const per = unitOptions(basis, recipe).find(([k]) => k === key)?.[2];
+  return amount > 0 && per ? r1(amount * per) : null;
+}
+
 // Entering a recipe from the Rezepte page: into the day shown in the diary, the slot by the time.
 async function fromRecipes() {
   const me = await profile().catch(() => copyOf('profile', { noon_from: '11:00', evening_from: '15:00' }));
@@ -103,13 +114,11 @@ function readItems() {
   return [...document.querySelectorAll('#ii .row.ingredient')].map((row) => {
     const i = items[Number(row.dataset.i)];
     const amount = decimal(rowField(row, 'ia'));
-    if (i.quick) return { i, row, amount, values: amount > 0 ? Object.fromEntries(['kcal', 'protein', 'carbs', 'fat'].map((k) => [k, i.basis[k] == null ? null : i.basis[k] * amount])) : null };
+    if (i.quick) return { i, row, amount, values: amount > 0 ? valuesOf(i.basis, amount * 100) : null };
     const key = rowField(row, 'iu');
     const [unit, portion] = key.split(/:(.*)/s);
-    const per = unitOptions(i.basis).find(([k]) => k === key)?.[2];
-    const grams = amount > 0 && per ? amount * per : null;
-    return { i, row, amount, unit, portion: portion || null,
-      values: grams == null ? null : Object.fromEntries(['kcal', 'protein', 'carbs', 'fat'].map((k) => [k, i.basis[k] == null ? null : (i.basis[k] * grams) / 100])) };
+    const grams = gramsOf(i.basis, key, amount);
+    return { i, row, amount, unit, portion: portion || null, values: grams == null ? null : valuesOf(i.basis, grams) };
   });
 }
 
@@ -118,7 +127,7 @@ function showItems() {
   for (const { row, values } of rows) {
     row.querySelector('.note').textContent = !values ? 'Bitte eine Menge eingeben.' : values.kcal == null ? 'ohne kcal' : `${int(values.kcal)} kcal`;
   }
-  const sum = Object.fromEntries(['kcal', 'protein', 'carbs', 'fat'].map((k) => [k, rows.reduce((s, r) => s + (r.values?.[k] || 0), 0)]));
+  const sum = sumOf(rows.map((r) => r.values));
   $('#iv').innerHTML = String(rows.length ? html`<b>${round(sum.kcal)} kcal</b><small>${macroLine(sum)} g</small>` : html`<span class="mut">Keine Zutat mehr übrig.</span>`);
 }
 on('itemsChanged', showItems);
@@ -143,14 +152,20 @@ on('saveItems', async () => {
     if (i.product_id != null && !i.quick) {
       return saveEntryOf(id, { ...when, product_id: i.product_id, amount, unit, portion }, { name: i.name, brand: i.brand, image: i.image, basis: basisOf(i.basis) });
     }
-    return saveEntryOf(id, { ...when, name: i.quick ? `${i.name}${amount === 1 ? '' : ` (${num(amount)} ×)`}` : i.name,
-      ...Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v == null ? null : Math.round(v * 10) / 10])) }, null);
+    return saveEntryOf(id, { ...when, name: i.quick ? `${i.name}${amount === 1 ? '' : ` (${num(amount)} ×)`}` : i.name, ...values }, null);
   });
   closeDialog();
   return renderChanged(changes, `${ids.length === 1 ? '1 Zutat' : `${ids.length} Zutaten`} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(ctx.day)}`}`, {
     action: 'Rückgängig', run: () => { ids.forEach(deleteEntryNow); return render(); },
   });
 });
+
+// Whose recipe an entry is of, from the copy of the recipes on the phone: one that isn't there (no longer shared, or not
+// loaded yet) can be anyone's (BUG-195).
+function recipeOrigin(id) {
+  const r = copyOf('recipes', []).find((x) => x.id === id);
+  return !r ? 'Rezept' : r.mine ? 'Eigenes Rezept' : `Rezept von ${r.owner.name}`;
+}
 
 export function amountForm({ product = null, recipe = null, entry = null, keep = null }) {
   const item = product || recipe;
@@ -170,14 +185,16 @@ export function amountForm({ product = null, recipe = null, entry = null, keep =
   };
   const p = entry ? { name: entry.name, brand: entry.brand, image: entry.image } : item;
   form.name = p.name;
-  form.from = { name: p.name, brand: p.brand, image: p.image, basis: basisOf(basis) };
+  form.from = { name: p.name, brand: p.brand, image: p.image, basis: basisOf(basis), plan_id: entry?.plan_id };
   const favId = form.productId ?? form.recipeId;
   // Without kcal the server refuses the entry (BUG-020): said here, and nothing is sent.
   form.refused = basis.kcal == null ? `Für „${p.name}“ sind keine kcal bekannt. Bitte im Produkt ergänzen.` : null;
   const fixProduct = form.refused && isNew && product?.id != null;
+  // An entry keeps no more of a deleted own recipe than its values: without weight (per_portion) those of a portion (BUG-154).
   const about = recipe?.planner ? `${int(recipe.per_portion.kcal)} kcal pro Portion · aus dem Essensplaner${recipe.estimated ? ' (geschätzt)' : ''}`
     : recipe ? html`${int(recipe.per_portion.kcal)} kcal pro Portion${recipe.portion_grams ? ` (${num(recipe.portion_grams)} g)` : ''}${recipe.mine ? '' : ` · von ${recipe.owner.name}`}`
-    : form.plannerId != null || basis.per_portion ? 'Aus dem Essensplaner' : isRecipe ? 'Eigenes Rezept' : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
+    : isRecipe ? recipeOrigin(entry.recipe_id) : form.plannerId != null || entry?.plan_id != null ? 'Aus dem Essensplaner'
+    : basis.per_portion ? `${int(basis.kcal)} kcal pro Portion` : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
   openDialog(html`
     ${sheetHeader({ title: productLabel(p), lead: productThumb(p), close: false, actions: favId != null && !entry ? favoriteButton('toggleFavorite', form.favorite) : '' })}
     <small class="mut">${about}</small>
@@ -212,13 +229,12 @@ on('timeChanged', (el) => { if (el.value) $('#fs').value = slotAt(el.value, ctx.
 function readAmount() {
   const amount = decimal($('#fa').value);
   const [unit, portion] = $('#fu').value.split(/:(.*)/s);
-  const per = unitOptions(form.basis, form.isRecipe).find(([k]) => k === $('#fu').value)?.[2];
-  return { amount, unit, portion: portion || null, grams: amount > 0 && per ? amount * per : null };
+  return { amount, unit, portion: portion || null, grams: gramsOf(form.basis, $('#fu').value, amount, form.isRecipe) };
 }
 
 function showValues() {
   const { grams } = readAmount();
-  const v = grams == null ? {} : Object.fromEntries(['kcal', 'protein', 'carbs', 'fat'].map((k) => [k, form.basis[k] == null ? null : (form.basis[k] * grams) / 100]));
+  const v = grams == null ? {} : valuesOf(form.basis, grams);
   $('#fv').innerHTML = String(grams == null ? html`<span class="mut">Bitte eine Menge eingeben.</span>`
     : html`<b>${round(v.kcal) ?? '–'} kcal</b><small>${macroLine(v)} g</small>`);
 }

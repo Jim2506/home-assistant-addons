@@ -7,11 +7,11 @@ import { $, ask, closeDialog, fab, on, once, openDialog, registerView, render, s
 import { html, int, num, today } from '../format.js';
 import { icon } from '../icons.js';
 import { addDialog } from './add.js';
-import { amountText, enterItems, enterRecipe, favoriteButton, recipeNote, unitOptions } from './entry-form.js';
+import { amountText, enterItems, enterRecipe, favoriteButton, gramsOf, recipeNote, sumOf, unitOptions, valuesOf } from './entry-form.js';
 import { productLabel, productThumb, scanDialog } from './products.js';
 import { decimal, ingredientActions, ingredientRow, photoField, rowField } from '../recipe-form.js';
 import { shrinkPhoto, toBase64 } from '../photos.js';
-import { cached, copyOf, isOnline } from '../store.js';
+import { cached, copyOf, isOnline, r1 } from '../store.js';
 
 const PHOTO_PX = 1200; // a recipe picture is shown small
 
@@ -226,22 +226,22 @@ function readDraft() {
     const [unit, portion] = key.split(/:(.*)/s);
     i.unit = unit;
     i.portion = portion || null;
-    const per = unitOptions(i.basis).find(([k]) => k === key)?.[2];
-    i.grams = i.amount > 0 && per ? i.amount * per : null;
+    i.grams = gramsOf(i.basis, key, i.amount);
   }
 }
 
 function showRecipeValues() {
   readDraft();
-  let kcal = 0;
-  draft.items.forEach((i, n) => {
-    const k = i.quick ? (i.kcal == null || !(i.amount > 0) ? null : i.kcal * i.amount)
-      : i.grams == null || i.basis.kcal == null ? null : (i.basis.kcal * i.grams) / 100;
-    kcal += k || 0;
-    $(`#ri .row[data-i="${n}"] .note`).textContent = k == null ? 'ohne kcal' : `${int(k)} kcal`;
+  const values = draft.items.map((i) => {
+    if (i.quick) return i.amount > 0 ? valuesOf(i, i.amount * 100) : null;
+    return i.grams == null ? null : valuesOf(i.basis, i.grams);
   });
+  values.forEach((v, n) => {
+    $(`#ri .row[data-i="${n}"] .note`).textContent = v?.kcal == null ? 'ohne kcal' : `${int(v.kcal)} kcal`;
+  });
+  const { kcal } = sumOf(values);
   const servings = draft.servings > 0 ? draft.servings : null;
-  const below = !draft.items.length ? 'Noch keine Zutaten.' : servings ? `${int(kcal / servings)} kcal pro Portion` : 'Bitte die Portionen angeben.';
+  const below = !draft.items.length ? 'Noch keine Zutaten.' : servings ? `${int(r1(kcal / servings))} kcal pro Portion` : 'Bitte die Portionen angeben.';
   $('#rv').innerHTML = String(html`<b>${int(kcal)} kcal</b><small>${below}</small>`);
 }
 on('recipeChanged', showRecipeValues);

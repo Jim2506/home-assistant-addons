@@ -120,6 +120,76 @@ def test_portions_in_the_amount_form(page, local):
 
 
 
+@pytest.mark.parametrize("font", [None, 'Verdana, "DejaVu Sans"'], ids=["app-font", "wide-font"])
+def test_a_long_word_in_a_sheets_title_stays_beside_the_button(page, local, font):
+    """BUG-158: „Sonnenblumenkernen“ ran under the heart of the amount form."""
+    seed_product(local, "Vollkornbrot mit Sonnenblumenkernen vom Bäcker")
+    page.set_viewport_size({"width": 320, "height": 820})
+    page.reload()
+    if font:
+        page.add_style_tag(content=f":root {{ --font: {font} !important; }}")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("vollkorn")
+    page.locator("#ar").get_by_role("button", name="Vollkornbrot").first.click()
+    expect(page.locator("#dlg .dlg-hd").get_by_role("button", name="Favorit")).to_be_visible()
+    text, heart = page.evaluate("""() => { const range = document.createRange();
+        range.selectNodeContents(document.querySelector('#dlg .dlg-hd h3'));
+        return [range.getBoundingClientRect().right, document.querySelector('#dlg .dlg-hd .fav').getBoundingClientRect().left]; }""")
+    assert text <= heart
+
+
+HEADER = """() => {
+    const h3 = document.querySelector('#dlg h3'), text = h3.firstChild, range = document.createRange(), broken = [];
+    for (const word of text.data.matchAll(/\\S+/g)) {
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) broken.push(word[0]);
+    }
+    range.selectNodeContents(h3);
+    const t = range.getBoundingClientRect(), buttons = [...document.querySelectorAll('#dlg .dlg-hd .icon-btn')].map((b) => b.getBoundingClientRect());
+    return { broken, covered: buttons.some((b) => b.left < t.right && b.right > t.left && b.top < t.bottom && b.bottom > t.top),
+      small: buttons.some((b) => b.width < 44 || b.height < 44), buttons: buttons.length }; }"""
+
+
+@pytest.mark.parametrize("width", [390, 360, 320])
+def test_ordinary_words_in_a_recipes_title_stay_whole(page, local, width):
+    """BUG-158: with the heart, the pencil and ✕ beside it, the title had 122 px at 390 px: „Gemüsesupp/e“, and at 320 px
+    it ran under the buttons. Only a word longer than the sheet breaks."""
+    long = "Donaudampfschifffahrtsgesellschaftskapitänskuchen"
+    for name in ("Gemüsesuppe", "Frühstücksbrot mit Marmelade", "Milch mit Proteinpulver", "Hähnchengeschnetzeltes", long):
+        local.post("/api/recipes", json={"name": name, "servings": 1, "items": [{"quick": {"name": "x", "kcal": 100}, "amount": 1}]})
+    page.set_viewport_size({"width": width, "height": 820})
+    page.get_by_role("button", name="Rezepte").click()
+    found = {}
+    for name in local.get("/api/recipes").json():
+        page.locator("#rl .row", has_text=name["name"]).click()
+        expect(page.locator("#dlg h3")).to_have_text(name["name"])
+        found[name["name"]] = page.evaluate(HEADER)
+        page.locator("#dlg .actions").get_by_role("button", name="Schließen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+    assert found == {name: {"broken": [long] if name == long else [], "covered": False, "small": False, "buttons": 3} for name in found}
+
+
+def test_a_long_word_in_a_title_without_buttons_breaks(page, local):
+    """BUG-196: it ran out of the sheet. An ordinary title that fits stays on one line."""
+    for name in ("Donaudampfschifffahrtsgesellschaftskapitänskuchen", "Hähnchengeschnetzeltes"):
+        local.post("/api/recipes", json={"name": name, "servings": 1, "items": [{"quick": {"name": "x", "kcal": 100}, "amount": 1}]})
+    page.set_viewport_size({"width": 320, "height": 820})
+    page.get_by_role("button", name="Rezepte").click()
+    fits = """() => { const sheet = document.querySelector('#dlg'), h3 = sheet.querySelector('h3'), range = document.createRange();
+        range.selectNodeContents(h3);
+        return [range.getBoundingClientRect().right <= h3.getBoundingClientRect().right + 1, sheet.scrollWidth - sheet.clientWidth,
+          new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size]; }"""
+    for name, lines in (("Donaudampf", 2), ("Hähnchen", 1)):
+        page.locator("#rl .row", has_text=name).click()
+        page.get_by_role("button", name="Zutaten einzeln eintragen").click()
+        expect(page.locator("#dlg > h3")).to_contain_text(name)
+        assert page.evaluate(fits) == [True, 0, lines], name
+        page.locator("#dlg .actions").get_by_role("button", name="Abbrechen").click()
+        page.locator("#dlg .actions").get_by_role("button", name="Schließen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+
+
 def test_a_product_without_kcal_is_not_entered_until_completed(page, local):
     """BUG-020: the amount form says the kcal are missing and sends nothing; „Produkt bearbeiten“ completes it."""
     seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None)
@@ -1098,6 +1168,77 @@ def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
     expect(page.locator("#rl")).to_contain_text("420 kcal / Portion · geschätzt")
     page.get_by_role("button", name="Profil").click()
     expect(page.locator("#app")).to_contain_text("Verbunden mit dem Essensplaner")
+
+
+def test_the_entry_form_says_where_a_recipe_without_weight_is_from(page, local, monkeypatch):
+    """BUG-154: an own recipe without weight has a portion basis like the Essensplaner's, and its entry said „Aus dem
+    Essensplaner“. Once the recipe is deleted, the entry no longer knows whose it was: only the kcal are said."""
+    from test_planner import FakePlanner
+    monkeypatch.setattr(state, "planner", FakePlanner())
+    planner_recipe = local.get("/api/planner/recipes").json()[0]
+    made = [local.post("/api/recipes", json={"name": name, "servings": 1, "items": [
+        {"quick": {"name": "Kakao fertig", "kcal": 300}, "amount": 1}]}).json()["id"] for name in ("Kakao", "Kaba")]
+
+    def enter(**source):
+        return seed_entry(local, None, amount=1, unit="portion", portion="Portion", **source)
+    enter(recipe_id=made[0])
+    enter(recipe_id=made[1])
+    enter(planner_recipe_id=planner_recipe["id"])
+    recorded = enter(planner_recipe_id=planner_recipe["id"])
+    with db.tx() as c:  # „Gegessen?“ for a planned meal without a recipe
+        db.run(c, "UPDATE entries SET name='Resteessen', planner_recipe_id=NULL, plan_id=7 WHERE id=?", recorded)
+    local.delete(f"/api/recipes/{made[1]}")
+    page.reload()
+    page.wait_for_function("() => Object.keys(localStorage).some((k) => k.endsWith('.get:recipes') && localStorage[k].includes('Kakao'))")
+    for name, about in (("Kakao", "Eigenes Rezept"), ("Kaba", "300 kcal pro Portion"),
+                        (planner_recipe["name"], "Aus dem Essensplaner"), ("Resteessen", "Aus dem Essensplaner")):
+        page.locator(".row.entry", has_text=name).click()
+        expect(page.locator("#dlg .dlg-hd")).to_contain_text(name)
+        expect(page.locator("#dlg .dlg-hd + small")).to_have_text(about)
+        page.locator("#dlg").get_by_role("button", name="Abbrechen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+
+
+def test_an_entry_of_a_shared_recipe_says_whose_it_is(page, local):
+    """BUG-195: it said „Eigenes Rezept“. No longer shared, the phone doesn't know whose it is: only „Rezept“."""
+    ben = TestClient(main.app, headers={"X-Remote-User-Id": "u-ben", "X-Remote-User-Display-Name": "Ben"})
+    bread = seed_product(local, "Brot")
+    made = {}
+    for name, item_ in (("Kakao", {"quick": {"name": "Kakao fertig", "kcal": 300}, "amount": 1}),
+                        ("Toast", {"product_id": bread["id"], "amount": 50, "unit": "g"}),
+                        ("Waffel", {"product_id": bread["id"], "amount": 80, "unit": "g"})):
+        made[name] = ben.post("/api/recipes", json={"name": name, "servings": 1, "items": [item_]}).json()["id"]
+        ben.put(f"/api/recipes/{made[name]}/sharing", json={"all": True, "persons": []})
+        seed_entry(local, None, recipe_id=made[name], amount=1, unit="portion", portion="Portion")
+    ben.put(f"/api/recipes/{made['Waffel']}/sharing", json={"all": False, "persons": []})
+    page.reload()
+    page.wait_for_function("() => Object.keys(localStorage).some((k) => k.endsWith('.get:recipes') && localStorage[k].includes('Kakao'))")
+    for name, about in (("Kakao", "Rezept von Ben"), ("Toast", "Rezept von Ben"), ("Waffel", "Rezept")):
+        page.locator(".row.entry", has_text=name).click()
+        expect(page.locator("#dlg .dlg-hd")).to_contain_text(name)
+        expect(page.locator("#dlg .dlg-hd + small")).to_have_text(about)
+        page.locator("#dlg").get_by_role("button", name="Abbrechen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+
+
+def test_a_planned_meal_changed_offline_is_still_from_the_essensplaner(page, local):
+    """BUG-154: the phone's copy of a changed entry had no plan_id, so a planned meal without a recipe, opened again
+    before it was sent, no longer said where it was from."""
+    eid = seed_entry(local, None, name="Resteessen", kcal=650, amount=None)
+    basis = {"kcal": 650, "portions": [{"name": "Portion", "grams": 100}], "per_portion": True}
+    with db.tx() as c:  # as POST api/link/eaten records it
+        db.run(c, "UPDATE entries SET plan_id=7, amount=1, unit='portion', portion='Portion', basis=? WHERE id=?", json.dumps(basis), eid)
+    page.reload()
+    entry = page.locator(".row.entry", has_text="Resteessen")
+    expect(entry).to_be_visible()
+    page.context.set_offline(True)
+    entry.click()
+    expect(page.locator("#dlg .dlg-hd + small")).to_have_text("Aus dem Essensplaner")
+    page.locator("#fa").fill("2")
+    page.get_by_role("button", name="Speichern", exact=True).click()
+    expect(entry).to_contain_text("1300 kcal")
+    entry.click()
+    expect(page.locator("#dlg .dlg-hd + small")).to_have_text("Aus dem Essensplaner")
 
 
 # --- Recently entered at the other meals (feature 0004) ---------------------------------------------
@@ -3873,6 +4014,82 @@ def test_js_and_the_server_round_an_entrys_values_alike(js, local):
             sent = local.put("/api/entries/00000000-test", json=body).json()
             shown = js("store.js", "entryOf", "00000000-test", body, {"name": "Brot", "basis": made})
             assert {k: sent[k] for k in ("grams", *products.NUTRIENTS)} == {k: shown[k] for k in ("grams", *products.NUTRIENTS)}, body
+
+
+def test_the_amount_form_shows_the_kcal_the_entry_will_have(page, local):
+    """BUG-163: 132 g of 64 kcal are 84.48, the entry has 84.5 and shows 85: the form said 84. Checked for every
+    amount in 5 g steps and for portions whose grams have more than one decimal, against the app's own entryOf()."""
+    portions = [{"name": "Stück", "grams": 12.5}, {"name": "Löffel", "grams": 8.33}]
+    seed_product(local, "Brot", kcal=64, protein=8.35, carbs=12.45, fat=1.15, portions=portions)
+    seed_product(local, "Zwieback", kcal=361, protein=9.95, carbs=64.45, fat=1.45, portions=portions)
+    page.reload()
+    for name in ("Zwieback", "Brot"):
+        page.get_by_role("button", name="Frühstück eintragen").click()
+        page.get_by_placeholder("Lebensmittel suchen …").fill(name)
+        page.locator("#ar").get_by_role("button", name=name).first.click()
+        expect(page.locator("#fu")).to_be_visible()
+        wrong = page.evaluate("""async (basis) => {
+            const { entryOf } = await import('./js/store.js');
+            const { int, num } = await import('./js/format.js');
+            const wrong = [];
+            for (const key of ['g', 'portion:Stück', 'portion:Löffel']) {
+              const [unit, portion] = key.split(':');
+              document.querySelector('#fu').value = key;
+              for (const n of [...Array(200).keys()].map((i) => (i + 1) * 5).concat(132, 0.35, 1.25, 2.7)) {
+                const amount = unit === 'g' ? n : n / 10;
+                const el = document.querySelector('#fa');
+                el.value = String(amount).replace('.', ',');
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                await null; // actions run in a microtask
+                const e = entryOf('e', { day: '2026-12-21', time: '08:00', product_id: 1, amount, unit, portion }, { name: 'x', basis });
+                const want = `${Math.round(e.kcal)} kcalFett ${num(e.fat)} · KH ${num(e.carbs)} · Eiweiß ${num(e.protein)} g`;
+                const got = document.querySelector('#fv').textContent;
+                if (got !== want) wrong.push([key, amount, got, want]);
+              }
+            }
+            return wrong; }""", next(p for p in local.get("/api/products").json() if p["name"] == name))
+        assert wrong == [], len(wrong)
+        page.locator("#fu").select_option("g")
+        page.locator("#fa").fill("132")
+        shown = page.locator("#fv b").inner_text()
+        page.get_by_role("button", name="Eintragen", exact=True).click()
+        expect(page.locator(".row.entry", has_text=name).locator(".q")).to_have_text(shown)
+    assert shown == "85 kcal"
+
+
+def test_a_recipes_ingredients_show_the_kcal_their_entries_will_have(page, local):
+    """BUG-163: the same in the recipe editor and in „Zutaten einzeln eintragen“, for each row and the sum: a product
+    (132 g of 64 kcal), and an item without product (1.32 × 64 kcal)."""
+    seed_product(local, "Brot", kcal=64, protein=8, carbs=12, fat=1)
+    page.get_by_role("button", name="Rezepte").click()
+    page.get_by_role("button", name="Rezept hinzufügen").click()
+    page.locator("#rn").fill("Brotzeit")
+    page.get_by_role("button", name="Zutat suchen").click()
+    page.get_by_placeholder("Produkt suchen …").fill("brot")
+    page.locator("#ar").get_by_role("button", name="Brot").first.click()
+    item(page, 0, "ia").fill("132")
+    expect(item(page, 0, "note")).to_have_text("85 kcal")
+    expect(page.locator("#rv")).to_have_text("85 kcal85 kcal pro Portion")
+    page.get_by_role("button", name="Ohne Produkt").click()
+    item(page, 1, "in").fill("Butter")
+    item(page, 1, "ik").fill("64")
+    item(page, 1, "ia").fill("1,32")
+    expect(item(page, 1, "note")).to_have_text("85 kcal")
+    page.locator("#rs").fill("2")
+    expect(page.locator("#rv")).to_have_text("169 kcal85 kcal pro Portion")
+    page.locator("#rs").fill("1")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#dlg .values b")).to_have_text("169 kcal")
+    expect(page.locator("#dlg .row.entry .q")).to_have_text(["85 kcal", "85 kcal"])
+    page.get_by_role("button", name="Zutaten einzeln eintragen").click()
+    expect(page.locator("#ii .row.ingredient .note")).to_have_text(["85 kcal", "85 kcal"])
+    expect(page.locator("#iv b")).to_have_text("169 kcal")
+    page.locator("#ii").get_by_role("button", name="Butter entfernen").click()
+    expect(page.locator("#iv b")).to_have_text("85 kcal")
+    page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True).click()
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator(".row.entry .q")).to_have_text("85 kcal")
+    expect(page.locator(".summary")).to_contain_text("85 kcal gegessen")
 
 
 def test_a_day_keeps_its_kcal_once_an_entry_is_sent(page, local):
