@@ -193,11 +193,11 @@ on('missingMenu', (el) => {
     </div>
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Abbrechen</button></div>`);
 });
-on('cookMore', async (el) => {
+on('cookMore', (el) => once(el, async () => {
   await api(`plan/${el.dataset.id}/more`, 'POST', { servings: +el.dataset.n });
   closeDialog();
   return render();
-});
+}));
 on('planBesides', async (el) => {
   const p = byId(el.dataset.id);
   const recipes = await api('recipes');
@@ -248,7 +248,7 @@ on('planLeftovers', (el) => leftoverForm(byId(el.dataset.id)));
 // "Anderes Rezept" (decision 0064): the next suggestion for this week, not one offered before for this
 // entry; leftover days and the shopping list follow on the server. The menu stays open for another tap.
 const offered = new Map(); // plan entry id -> recipe ids it had
-on('swapMeal', async (el) => {
+on('swapMeal', (el) => once(el, async () => {
   const p = byId(el.dataset.id);
   const skip = [...new Set([...(offered.get(p.id) || []), p.recipe_id])];
   try {
@@ -260,7 +260,7 @@ on('swapMeal', async (el) => {
   }
   await render();
   return mealMenu(p.id);
-});
+}));
 
 // "Woche füllen" (decisions 0064, 0073): a suggestion on every free day from today on, the main ingredient
 // varying, in season; from the chosen collections, in the chosen slot (kept on the server), with the recipes'
@@ -284,7 +284,7 @@ on('fillWeek', async () => {
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="runFillWeek">Füllen</button></div>`);
 });
-on('runFillWeek', async () => {
+on('runFillWeek', (el) => once(el, async () => {
   const servings = $('#fwp').value.trim();
   if (servings && !(+servings >= 1 && +servings <= 100 && Number.isInteger(+servings))) return ($('#fwe').textContent = 'Portionen: eine Zahl von 1 bis 100.');
   const meal = $('#fwm').value || null;
@@ -302,7 +302,7 @@ on('runFillWeek', async () => {
       return render();
     },
   });
-});
+}));
 
 on('saveMeal', async (el) => {
   const p = byId(el.dataset.id);
@@ -320,7 +320,7 @@ on('saveMeal', async (el) => {
 
 // Removed at once; "Rückgängig" plans it again (and puts it back on the list if it was there).
 // A cook day's leftover days become ordinary meals; the undo links them to it again.
-on('deletePlan', async (el) => {
+on('deletePlan', (el) => once(el, async () => {
   const p = byId(el.dataset.id);
   const { leftovers } = await api('plan/' + p.id, 'DELETE');
   closeDialog();
@@ -340,17 +340,19 @@ on('deletePlan', async (el) => {
       return render();
     },
   });
-});
+}));
 
 // Cart chip: on the list after the check dialog (what's still at home stays off), or off it.
 on('toggleCart', async (el) => {
   const listId = el.dataset.list;
   if (listId) {
-    const removed = await api('shopping/recipes/' + listId, 'DELETE');
-    toast('Von der Einkaufsliste genommen', {
-      action: 'Rückgängig', run: async () => { await api('shopping/restore', 'POST', removed); return render(); },
+    return once(el, async () => {
+      const removed = await api('shopping/recipes/' + listId, 'DELETE');
+      toast('Von der Einkaufsliste genommen', {
+        action: 'Rückgängig', run: async () => { await api('shopping/restore', 'POST', removed); return render(); },
+      });
+      return render();
     });
-    return render();
   }
   const p = byId(el.dataset.plan);
   return checkDialog({
@@ -367,7 +369,7 @@ on('toggleCart', async (el) => {
 
 // Put the displayed week on the list; in the current week only from today on.
 // Pantry staples stay off, leftover days are skipped (their cook day buys for them).
-on('weekToList', async () => {
+on('weekToList', (el) => once(el, async () => {
   const start = iso(state.week);
   const end = iso(addDays(state.week, 7));
   const today = iso(new Date());
@@ -382,7 +384,7 @@ on('weekToList', async () => {
       return render();
     },
   });
-});
+}));
 
 on('copyWeek', async (el) => {
   const copied = await once(el, () => api('plan/copy', 'POST', { source: iso(addDays(state.week, -7)), target: iso(state.week) }));
