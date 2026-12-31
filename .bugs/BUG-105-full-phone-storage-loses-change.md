@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** high (silent data loss, but rare)
-- **Status:** open (fix on the branch `fix/BUG-105-full-phone-storage-loses-change`, not merged: failed its verification twice, see Progress)
+- **Status:** fixed, unreleased (Ernährungstagebuch)
 - **Found:** 2026-12-30, during `/bugfix` (the verifier of BUG-073, for a body value; checked in the code by the session)
 - **Test cases:** none yet
 
