@@ -691,9 +691,10 @@ async function lookUpParked() {
       // the next sync (BUG-018).
       if (e.unavailable || e.status === 429) return;
       // Only a refusal (404: Open Food Facts doesn't know it) marks it unknown; another error (a server
-      // error) keeps it for the next sync, up to RETRIES tries as in the queue.
+      // error) keeps it for the next sync, up to RETRIES tries as in the queue. One whose product is known (it waits
+      // for the kcal) has no such limit (BUG-153).
       const tries = (x.tries || 0) + 1;
-      const unknown = refused(e) || tries >= RETRIES;
+      const unknown = x.product ? [404, 422].includes(e.status) : refused(e) || tries >= RETRIES;
       keep('parked', kept('parked').map((p) => (p.id === x.id ? { ...p, ...(unknown ? { unknown: true } : { tries }) } : p)));
       updated();
       if (unknown) continue;
@@ -704,13 +705,14 @@ async function lookUpParked() {
   }
 }
 // Returns change()'s promise; null for a product without kcal, whose entry the server would refuse: the barcode stays,
-// with the product to complete, and each sync looks whether it has them now (BUG-153). The barcode is taken off the list as soon as its entry is stored, as another tab could look
-// it up again; one whose entry is only in this page stays until that is sent (flush).
+// with the product to complete, and each sync looks whether it has them now (BUG-153). The barcode is taken off the
+// list as soon as its entry is stored, as another tab could look it up again; one whose entry is only in this page stays
+// until that is sent (flush).
 export function enterParked(x, product) {
   if (product.kcal == null) {
     if (x.unknown || x.product?.id !== product.id || x.product.name !== product.name) {
       const { id, name } = product;
-      keep('parked', kept('parked').map((p) => (p.id === x.id ? { ...p, unknown: false, product: { id, name } } : p)));
+      keep('parked', kept('parked').map((p) => (p.id === x.id ? { ...p, unknown: false, tries: 0, product: { id, name } } : p)));
       updated();
     }
     return null;

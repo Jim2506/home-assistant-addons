@@ -2598,6 +2598,51 @@ def test_an_unknown_barcode_created_without_kcal_stays_parked(page, local, monke
     assert entries(local) == []
 
 
+def five_server_errors(page):
+    """Five lookups of the parked barcode in a row that end with a server error."""
+    page.route("**/api/products/off", lambda route: route.fulfill(status=500, json={"detail": "Datenbank gesperrt"}))
+    for _ in range(5):
+        sync_parked(page)
+    page.unroute("**/api/products/off")
+
+
+def test_a_parked_barcode_waiting_for_kcal_survives_server_errors(page, local, monkeypatch):
+    """BUG-153: its product is known, so server errors don't make it „Nicht gefunden“ and it is still looked up; only
+    when the product is gone and Open Food Facts doesn't know it, it is."""
+    monkeypatch.setattr(products, "lookup_off", lambda ean: None)
+    park_barcode(page)
+    product = local.post("/api/products", json={"name": "Brot", "ean": "40084060"}).json()
+    sync_parked(page)
+    row = page.locator(".row.parked")
+    expect(row).to_contain_text("Ohne kcal: ergänzen")
+    five_server_errors(page)
+    expect(row).to_contain_text("Ohne kcal: ergänzen")
+    expect(row).to_contain_text("Brot")
+    local.delete(f"/api/products/{product['id']}")
+    assert sync_parked(page) == [True]
+    expect(row).to_contain_text("Nicht gefunden: antippen zum Anlegen")
+
+
+@pytest.mark.parametrize("kcal", [250, None])
+def test_an_unknown_barcode_someone_else_saved_meanwhile_goes_on_with_that_product(page, local, kcal):
+    """BUG-153: given up after server errors, while someone else saved the product: a tap doesn't ask to create it,
+    which the server would refuse."""
+    park_barcode(page)
+    five_server_errors(page)
+    row = page.locator(".row.parked")
+    expect(row).to_contain_text("Nicht gefunden: antippen zum Anlegen")
+    seed_product(local, "Brot", kcal=kcal, ean="40084060")
+    row.click()
+    if kcal is None:
+        expect(row).to_contain_text("Ohne kcal: ergänzen")
+        expect(page.locator("#dlg")).not_to_be_visible()
+        return
+    expect(page.locator("#toast")).to_contain_text("Brot eingetragen")
+    expect(row).to_have_count(0)
+    wait_until_sent(page)
+    assert entries(local) == [("Brot", 250)]
+
+
 class HeldLookups:
     """Keeps the lookups of parked barcodes (POST api/products/off) waiting until the test lets them go."""
     def __init__(self, context):

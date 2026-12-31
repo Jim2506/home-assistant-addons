@@ -106,7 +106,12 @@ async function enterNow(x, product) {
 on('openParked', (el) => {
   const x = parked().find((p) => p.id === el.dataset.id);
   if (!x) return render();
-  if (x.unknown && isOnline()) return unknownProduct(x.ean, (product) => enterNow(x, product));
+  if (x.unknown && isOnline()) {
+    return once(el, async () => { // someone else may have saved the product since: it goes on with that (BUG-153)
+      const own = (await api('products').catch(() => [])).find((p) => p.ean === x.ean);
+      return own ? enterNow(x, own) : unknownProduct(x.ean, (product) => enterNow(x, product));
+    });
+  }
   openDialog(html`
     <h3>${parkedName(x)}</h3>
     <p>EAN ${x.ean}, ${num(x.amount)} g, ${slotName(x.slot)} um ${x.time}.</p>
