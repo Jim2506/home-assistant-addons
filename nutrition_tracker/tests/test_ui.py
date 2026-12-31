@@ -4671,7 +4671,7 @@ def test_short_right_and_vertical_drags_delete_and_open_nothing(touch, local):
     day as it is and open no sheet; the rows keep vertical scrolling to the browser. Then a full swipe does delete."""
     page = touch
     two_breakfast_entries(local, page)
-    assert page.locator(ENTRY).first.evaluate("el => getComputedStyle(el).touchAction") == "pan-y"
+    expect(page.locator(ENTRY).first).to_have_css("touch-action", "pan-y")  # a redraw may replace the row meanwhile (BUG-113)
     for dx, dy, click in [(-100, 0, True), (200, 0, False), (-200, 120, False), (-10, 200, False)]:
         swipe(page, dx, dy, index=0, click=click)
         page.wait_for_timeout(400)
