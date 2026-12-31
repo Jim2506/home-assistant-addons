@@ -1,7 +1,9 @@
 """Body measurements (Gewicht, Hüfte, Taille) and the Bericht: change, BMI, start and target."""
+import threading
 from datetime import date, timedelta
 
 from app import db
+from app.routes import body as body_routes
 
 
 def ago(n):
@@ -120,3 +122,24 @@ def test_a_change_sent_again_answers_the_value_before_it(client):
     # Another change of the same value is a change of its own: it answers the value it replaced.
     assert client.put(f"/api/measurements/weight/{ago(1)}", json={"value": 70, "change": "c3"}).json()["was"] == 70
     assert measure(client, "weight", ago(1), 70)["was"] == 70  # without an id as before
+
+
+def test_a_value_is_saved_while_something_else_writes(client, monkeypatch):
+    """BUG-120: another write between reading the day's value and writing the new one; the save took no write
+    lock before reading, so SQLite refused it at once ("database is locked"). One waits for the other, both stay."""
+    measure(client, "weight", ago(0), 82)
+    q, others = db.q, []
+
+    def read_then_other_write(sql, *a):
+        rows = q(sql, *a)
+        if sql.startswith("SELECT") and not others:
+            others.append(threading.Thread(target=q, args=(
+                "INSERT INTO products(name, source, created) VALUES('Anderes', 'manual', ?)", ago(0))))
+            others[0].start()
+            others[0].join(0.5)  # done by then, unless it has to wait for the save
+        return rows
+    monkeypatch.setattr(body_routes, "q", read_then_other_write)
+    assert measure(client, "weight", ago(0), 81)["was"] == 82
+    others[0].join(10)
+    assert db.q("SELECT value FROM measurements") == [{"value": 81}]
+    assert db.q("SELECT name FROM products") == [{"name": "Anderes"}]

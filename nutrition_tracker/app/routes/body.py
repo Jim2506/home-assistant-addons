@@ -33,7 +33,7 @@ def put_measurement(kind: Kind, day: date, b: MeasurementIn, me: Person):
     if not low <= b.value <= high:
         unit = "kg" if kind == "weight" else "cm"
         raise HTTPException(400, f"{MEASURE_NAME[kind]} muss zwischen {low} und {high} {unit} liegen.")
-    with tx():
+    with tx(immediate=True):  # read, then written: someone else may write right now (BUG-120)
         old = q("SELECT value, change, was FROM measurements WHERE person_id=? AND kind=? AND day=?", me["id"], kind, day.isoformat())
         was = old[0]["value"] if old else None
         if old and b.change is not None and old[0]["change"] == b.change:
