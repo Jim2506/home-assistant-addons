@@ -43,21 +43,26 @@ class Partner:
         self.lock = threading.Lock()  # guards found and checked; never held during a request
         self.asking = threading.Lock()  # one question to the Supervisor at a time
         self.found = None  # {"url", "ip"} or None
+        self.not_installed = False  # the last answer clearly said so (absent)
         self.checked = 0.0
         self.answered = False  # the Supervisor answered once (until then, everyone waits for it)
 
     def _ask_supervisor(self, token):
+        """(the other's address or None, True if it clearly isn't installed). The Supervisor also answers for an
+        add-on it only has in its store, with installed: false; one it doesn't know at all is a 404 (decision 0104)."""
         def info(slug):
             r = requests.get(f"{SUPERVISOR}/addons/{slug}/info", headers={"Authorization": f"Bearer {token}"}, timeout=5)
+            if r.status_code == 404:
+                return {"installed": False} if r.json().get("result") == "error" else None
             return r.json().get("data") if r.ok else None
 
         me = info("self")
         if not me or not me.get("slug", "").endswith(self.own):
-            return None
+            return None, False
         other = info(me["slug"].removesuffix(self.own) + self.other)
         if not other or other.get("state") != "started" or not other.get("ip_address"):
-            return None
-        return {"url": f"http://{other['ip_address']}:{other.get('ingress_port') or self.port}", "ip": other["ip_address"]}
+            return None, bool(other) and other.get("installed") is False
+        return {"url": f"http://{other['ip_address']}:{other.get('ingress_port') or self.port}", "ip": other["ip_address"]}, False
 
     def address(self, fresh=False):
         """{"url", "ip"} of the other add-on, or None if it isn't there. ip None: outside HA, any caller.
@@ -82,20 +87,29 @@ class Partner:
                 if self.checked > asked_at:  # answered while this call waited
                     return self.found
             try:
-                found = self._ask_supervisor(token)
+                found, not_installed = self._ask_supervisor(token)
             except (requests.RequestException, ValueError) as e:
                 log.warning("Supervisor not reachable: %s", e)
-                found = None
+                found, not_installed = None, False
             with self.lock:
                 if bool(found) != bool(self.found):
                     log.info("%s %s", self.other, f"found at {found['url']}" if found else "not found")
-                self.found, self.checked, self.answered = found, time.monotonic(), True
+                self.found, self.not_installed = found, not_installed
+                self.checked, self.answered = time.monotonic(), True
                 return found
         finally:
             self.asking.release()
 
     def available(self):
         return self.address() is not None
+
+    def absent(self):
+        """True only if the other add-on is clearly not installed (or this runs outside HA without it). Stopped, or
+        no clear answer from the Supervisor: False. Asks the Supervisor each time, so not for read paths."""
+        if self.address(fresh=True):
+            return False
+        with self.lock:
+            return self.not_installed or not os.environ.get("SUPERVISOR_TOKEN")
 
     def calls_from(self, ip):
         """True if a request from this IP comes from the other add-on (asks again once if not: its IP

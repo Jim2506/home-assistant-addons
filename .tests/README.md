@@ -8,8 +8,8 @@ Manual and exploratory test cases for both add-ons. Written for Essensplaner 0.4
 |---|---|---|---|---|---|
 | [essensplaner/](essensplaner/) | Essensplaner (`meal_planner/`) | 10 | 248 | 68 | 24 |
 | [ernaehrungstagebuch/](ernaehrungstagebuch/) | Ernährungstagebuch (`nutrition_tracker/`) | 11 | 266 | 79 | 60 |
-| [cross-cutting/](cross-cutting/) | Both add-ons and the platform: installation, upgrade, security, the link between the add-ons, backup, KI-Nutzung, shared UI | 7 | 138 | 52 | 18 |
-| **Total** | | **28** | **652** | **199** | **102** |
+| [cross-cutting/](cross-cutting/) | Both add-ons and the platform: installation, upgrade, security, the link between the add-ons, backup, KI-Nutzung, shared UI | 7 | 138 | 52 | 17 |
+| **Total** | | **28** | **652** | **199** | **101** |
 
 "Not automated" counts the cases with `**Automated:** none`. `python tools/check_test_cases.py` compares these tables with the files, in CI too: run it after adding or changing cases and correct the numbers it names.
 

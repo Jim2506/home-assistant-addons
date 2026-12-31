@@ -16,9 +16,29 @@ from app.product_store import local_products
 from app.recipes import facts_json, parse_recipe, recipe_values, seasons_json
 from app.schema import DEFAULT_COLLECTION, also_in_json, ensure_collection
 from app.shopping import ITEM_COLUMNS, LIST_RECIPE_COLUMNS, pantry_list, removed_recipes, restore_state
-from app.tracker_bridge import MOVE_BATCH, checked_product, in_tracker, tracker_json
+from app.tracker_bridge import MOVE_BATCH, checked_product, in_tracker, setting, tracker_json
 
 BACKUP_VERSION = 2
+
+
+def products_in_tracker():
+    """Whether the file's products come from the Ernährungstagebuch. 424 if they live there but it is stopped or can't
+    be reached: the own table still has those of the day of the move (BUG-152, decision 0104). Only without it
+    installed, or before the move, the own ones are current."""
+    if in_tracker():
+        return True
+    if not setting("products_moved") or state.tracker.absent():
+        return False
+    if in_tracker():  # started meanwhile: absent() asked the Supervisor again
+        return True
+    raise HTTPException(424, "Das Ernährungstagebuch läuft nicht oder ist nicht erreichbar. Die Produkte für die Sicherung "
+                             "liegen dort: starte es und sichere dann noch einmal.")
+
+
+def check_export():
+    """Raises what would refuse export_data(), without collecting the data: the app asks before the download."""
+    if products_in_tracker():
+        tracker_json("GET", "/api/link/products")
 
 
 def export_data():
@@ -38,7 +58,7 @@ def export_data():
                            | {"collection": r["collection"] or DEFAULT_COLLECTION, "servings_guessed": bool(r["servings_guessed"]),
                               "tidied": bool(r["tidied"]), "also_in": r["also_in"],
                               "photo": photo})
-    products_out = tracker_products_out() if in_tracker() else local_products_out()
+    products_out = tracker_products_out() if products_in_tracker() else local_products_out()
     data = {"format": BACKUP_FORMAT, "version": BACKUP_VERSION, "exported": date.today().isoformat(),
             "collections": [c["name"] for c in q("SELECT name FROM collections ORDER BY id")],
             "pantry": pantry_list(), "loose": [r["name"] for r in q("SELECT name FROM loose_ingredients ORDER BY name")],
@@ -131,13 +151,14 @@ def tracker_products_out():
 
 
 def tracker_photo(image):
-    """base64 of a product picture in the Ernährungstagebuch ("thumbs/p7.jpg?v=..."), or None."""
+    """base64 of a product picture in the Ernährungstagebuch ("thumbs/p7.jpg?v=..."), or None if it has none.
+    424 if it doesn't answer (any more): no file without the pictures (decision 0104)."""
     if not (image or "").startswith("thumbs/"):
         return None
     try:
         r = state.tracker.call("GET", "/" + image.split("?")[0], timeout=20)
     except link.Unavailable:
-        return None
+        raise HTTPException(424, "Das Ernährungstagebuch ist gerade nicht erreichbar.") from None
     return base64.b64encode(r.content).decode() if r.ok and r.content.startswith(b"\xff\xd8\xff") else None
 
 
