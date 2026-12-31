@@ -137,6 +137,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-180](BUG-180-double-tap-on-plan-skips-confirmation.md) | Essensplaner | A double tap on „Einplanen“ in a recipe jumps to the Planer, and the confirmation goes unseen |
 | [BUG-181](BUG-181-diary-asks-without-end-with-half-a-connection.md) | Ernährungstagebuch | The page redraws and asks again without end while one request loses its connection and another is answered |
 | [BUG-182](BUG-182-undo-only-in-page-test-misses-first-change.md) | Ernährungstagebuch (tests) | The UI test of an undo that only the page has sometimes misses the first change sent |
+| [BUG-183](BUG-183-recipe-kcal-per-portion-one-lower-than-editor.md) | Ernährungstagebuch | A recipe's kcal per portion can be 1 kcal lower than the recipe editor showed |
 
 ## Not a bug?
 
