@@ -234,7 +234,7 @@ class RestoreRecipeIn(BaseModel):
     plan_id: int | None = None
     recipe_id: int
     servings: int = Field(ge=1, le=1000)
-    excluded: list[IngredientName] = Field([], max_length=200)
+    excluded: list[RequiredText] = Field([], max_length=200)  # keys: ß is ss there, so longer than the name (BUG-194)
 
 
 class RestoreItemIn(BaseModel):
@@ -245,7 +245,7 @@ class RestoreItemIn(BaseModel):
     amount: float | None = Field(None, ge=0, le=1_000_000)
     unit: Text | None = None
     category: Text | None = None
-    note: Text | None = None
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500_000)] | None = None  # all recipes' notes joined (BUG-194)
     to_taste: bool = False
     checked: bool = False
     manual: bool = False
@@ -370,7 +370,7 @@ class BackupList(BaseModel):
 
 class BackupEstimate(BaseModel):
     """Estimated nutrition per 100 g of an ingredient without product, and grams per unit (decision 0034)."""
-    name: IngredientName
+    name: RequiredText  # as long as an ingredient's (BUG-194)
     kcal: float | None = Field(None, ge=0, le=10000)
     protein: float | None = Field(None, ge=0, le=1000)
     carbs: float | None = Field(None, ge=0, le=1000)

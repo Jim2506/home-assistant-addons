@@ -1136,6 +1136,45 @@ def test_undoing_the_removal_of_a_meal_with_long_notes(client):
     assert ticked(client) == {"Tomaten": (400, 1, 0)}
 
 
+@pytest.mark.parametrize("undo", ["Liste leeren", "Von der Liste nehmen"])
+def test_an_item_with_long_joined_notes_can_be_put_back(client, undo):
+    """BUG-194: the app joins the notes of all recipes itself, so it takes them back however long they are."""
+    lids = [client.post("/api/shopping/recipes", json={"recipe_id": rid}).json()["id"] for rid in long_notes(client)]
+    check(client, "Tomaten")
+    client.put("/api/shopping/item", json={"name": "Tomaten", "amount": 500, "unit": "g"})  # by hand now, with the notes
+    before = client.get("/api/shopping").json()["items"]
+    assert len(before[0]["note"]) > 200
+    removed = client.delete("/api/shopping" if undo == "Liste leeren" else f"/api/shopping/recipes/{lids[0]}").json()
+    r = client.post("/api/shopping/restore", json=removed)
+    assert (r.status_code, r.json()) == (200, {"ok": True})
+    after = client.get("/api/shopping").json()["items"]
+    assert [{**i, "id": None} for i in after] == [{**i, "id": None} for i in before]
+    assert ticked(client) == {"Tomaten": (400, 1, 1)}
+
+
+def test_a_backup_with_long_texts_the_app_wrote_can_be_restored(client):
+    """BUG-194: the joined notes; the estimate of an ingredient with a long name; a left-off name that gets longer
+    as a key (ß becomes ss)."""
+    rid = long_notes(client)[0]
+    street = "Weißkohl " * 11  # 98 characters, 109 as a key
+    long_name = "Tomaten " * 20
+    other = client.post("/api/recipes", json={"title": "Eintopf", "servings": 2, "ingredients": [
+        {"name": street, "amount": 1, "unit": "g"}, {"name": long_name, "amount": 1, "unit": "g"},
+        {"name": "Tomaten", "amount": 1, "unit": "g", "note": "Eintopf" * 20}]}).json()["id"]
+    client.post("/api/shopping/recipes", json={"recipe_id": rid})
+    client.post("/api/shopping/recipes", json={"recipe_id": other, "excluded": [street]})
+    nutrition.store_estimates([{"name": long_name.strip(), "units": ["g"]}], {})
+    backup = client.get("/api/backup").json()
+    before = shopping_state(client)
+    for table in ("shopping", "shopping_recipes", "recipes", "ingredient_estimates"):
+        db.q(f"DELETE FROM {table}")
+    r = client.post("/api/backup", json=backup)
+    assert (r.status_code, r.json()) == (200, {"added": 3, "skipped": 0, "planned": 0})
+    assert shopping_state(client)[1] == before[1]
+    assert [r["excluded"] for r in client.get("/api/shopping").json()["recipes"]] == [[], [street.strip().casefold()]]
+    assert [e["name"] for e in db.q("SELECT name FROM ingredient_estimates")] == [long_name.strip()]
+
+
 def test_a_meal_becomes_the_leftovers_of_a_cook_day_again(client, make_recipe):
     """BUG-004: the undo of removing a cook day links its former leftover days again, keeping their ids."""
     rid = make_recipe()
