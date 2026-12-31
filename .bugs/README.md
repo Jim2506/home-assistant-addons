@@ -94,6 +94,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-134](BUG-134-full-phone-storage-two-tabs-gaps.md) | Ernährungstagebuch | With the phone's storage full, rare cases with two tabs or a closed page still go wrong (parked by the user) |
 | [BUG-135](BUG-135-two-tabs-over-http-send-shopping-change-twice.md) | Essensplaner | Over plain HTTP, two open tabs send the same waiting shopping list change twice |
 | [BUG-137](BUG-137-double-taps-in-planner-lose-undo.md) | Essensplaner | A double tap on three more buttons of the Planer loses „Rückgängig“ |
+| [BUG-138](BUG-138-tick-before-leaving-sent-at-next-opening.md) | Essensplaner | A tick made right before switching to another Home Assistant page is only sent at the next opening |
 
 ## Not a bug?
 
