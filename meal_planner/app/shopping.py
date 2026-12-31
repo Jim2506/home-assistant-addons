@@ -358,7 +358,7 @@ class TodoStore:
         """Manual item from HA; skipped if the name is already on the list (a retried sync)."""
         from app import categories
         category = categories.known().get(name_key(name))
-        with tx() as c:
+        with tx(immediate=True) as c:
             if any(name_key(r["name"]) == name_key(name) for r in run(c, "SELECT name FROM shopping WHERE cleared=0")):
                 return
             add_manual(c, name.strip(), category)

@@ -1,11 +1,13 @@
 """Own recipes ("Meine Rezepte") with sharing, recipe entries in the diary, and the week sums."""
 import base64
 import os
+import threading
 import uuid
 
 import pytest
 
 from app import config, db
+from app.routes import recipes as recipe_routes
 
 DAY = "2026-12-21"  # a Monday
 
@@ -106,6 +108,65 @@ def test_a_product_in_a_recipe_already_without_kcal_can_still_be_changed(client,
     p = client.get(f"/api/products/{milk}").json()
     r = client.put(f"/api/products/{milk}", json={**p, "name": "Hafermilch"})
     assert r.status_code == 200 and r.json()["name"] == "Hafermilch"
+
+
+def saved_while(client, monkeypatch, change, rid, items):
+    """Saves a recipe (new without rid) while someone else's change() comes right after its products were read:
+    → (the answer to the save, the answer to change())."""
+    real, answers = recipe_routes.item_rows, []
+    other = threading.Thread(target=lambda: answers.append(change()))
+
+    def read_then_change(*a):
+        rows = real(*a)
+        other.start()
+        other.join(0.5)  # done by then, unless it has to wait for the save
+        return rows
+    monkeypatch.setattr(recipe_routes, "item_rows", read_then_change)
+    body = {"name": "Kakao", "items": items}
+    r = client.put(f"/api/recipes/{rid}", json=body) if rid else client.post("/api/recipes", json=body)
+    other.join(10)
+    return r, answers[0]
+
+
+@pytest.fixture(params=[False, True], ids=["new", "changed"])
+def milk_and_recipe(request, client, make_product):
+    """(a product, the id of a recipe without it to change, or None to make a new one)"""
+    milk, oats = make_product("Milch", kcal=64), make_product()
+    if not request.param:
+        return milk, None
+    return milk, client.post("/api/recipes", json={"name": "Brei", "items": [{"product_id": oats["id"], "amount": 50}]}).json()["id"]
+
+
+def test_a_product_deleted_while_a_recipe_is_saved_is_let_go(client, ben, milk_and_recipe, monkeypatch):
+    """BUG-145: the products were read before the recipe took the write lock, so the recipe pointed to a product
+    that no longer exists; now it keeps the values without the product, as when it is deleted later."""
+    milk, rid = milk_and_recipe
+    r, gone = saved_while(client, monkeypatch, lambda: ben.delete(f"/api/products/{milk['id']}"), rid,
+                          [{"product_id": milk["id"], "amount": 200}])
+    assert (r.status_code, gone.status_code) == (200, 200)
+    item = client.get(f"/api/recipes/{r.json()['id']}").json()["items"][0]
+    assert (item["product_id"], item["name"], item["kcal"]) == (None, "Milch", 128)
+
+
+def test_a_product_cant_lose_its_kcal_while_a_recipe_is_saved(client, ben, milk_and_recipe, monkeypatch):
+    """BUG-145: the check of BUG-036 found no recipe with the product yet and let its kcal go."""
+    milk, rid = milk_and_recipe
+    r, change = saved_while(client, monkeypatch, lambda: ben.put(f"/api/products/{milk['id']}", json={**milk, "kcal": None}), rid,
+                            [{"product_id": milk["id"], "amount": 200}])
+    assert r.status_code == 200
+    assert change.status_code == 400 and "steckt in Rezepten" in change.json()["detail"]
+    assert client.get(f"/api/products/{milk['id']}").json()["kcal"] == 64
+
+
+def test_a_refused_recipe_stores_no_picture(client, milk_and_recipe):
+    milk, rid = milk_and_recipe
+    client.delete(f"/api/products/{milk['id']}")
+    body = {"name": "Kakao", "items": [{"product_id": milk["id"], "amount": 200}],
+            "photo": base64.b64encode(b"\xff\xd8\xff\xe0fake").decode()}
+    r = client.put(f"/api/recipes/{rid}", json=body) if rid else client.post("/api/recipes", json=body)
+    assert (r.status_code, r.json()["detail"]) == (404, "Produkt nicht gefunden")
+    assert [f for f in os.listdir(config.THUMBS) if f.startswith("r") or f.endswith(".tmp")] == []
+    assert [x["name"] for x in client.get("/api/recipes").json()] == (["Brei"] if rid else [])
 
 
 def test_recipes_shared_with_the_person_are_named(client, ben, make_product):

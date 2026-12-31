@@ -107,7 +107,7 @@ def create_product(b: ProductIn, request: Request):
         state.tracker_products.changed()
         return with_links(tracker_product(made), True)
     data = jpeg_of(b)
-    with tx() as c:
+    with tx(immediate=True) as c:  # the EAN is checked, then written: someone else may save it right now (BUG-092)
         pid = write_product(c, b, data)
     return get_product(pid)
 
@@ -125,7 +125,9 @@ def update_product(pid: int, b: ProductIn, request: Request):
         return with_links(tracker_product(changed), True)
     get_product(pid)
     data = jpeg_of(b)
-    with tx() as c:
+    with tx(immediate=True) as c:  # the EAN is checked, then written: someone else may save it right now (BUG-092)
+        if not run(c, "SELECT 1 FROM products WHERE id=?", pid):  # deleted while the picture loaded (BUG-144)
+            raise HTTPException(404, "Produkt nicht gefunden")
         write_product(c, b, data, pid)
     return get_product(pid)
 
@@ -186,7 +188,7 @@ def link_product(b: ProductLinkIn, request: Request):
             tracker_json("GET", f"/api/link/products/{b.product_id}", request)  # 404 if it isn't there
             q("INSERT OR REPLACE INTO tracker_products(key,name,product_id) VALUES(?,?,?)", name_key(b.name), b.name, b.product_id)
         return {"name": b.name, "product_id": b.product_id}
-    with tx() as c:
+    with tx(immediate=True) as c:
         if b.product_id is None:
             run(c, "DELETE FROM ingredient_products WHERE key=?", name_key(b.name))
         else:
