@@ -16,9 +16,10 @@ from app.recipes import ingredient_list
 
 router = APIRouter()
 
-# For the tracker's answers that may wait for Open Food Facts: longer than its deadline, shorter than the app's wait
+# For the tracker's answers that may wait for Open Food Facts: longer than its deadline and the 15 s its database may
+# be busy after that (db.py), else a product it saves is reported as not saved (BUG-107); shorter than the app's wait
 # (LOOKUP_MS in product-form.js; BUG-078).
-TRACKER_OFF_S = OFF_DEADLINE_S + 10
+TRACKER_OFF_S = OFF_DEADLINE_S + 17
 
 
 def with_links(p, tracker):

@@ -641,7 +641,7 @@ export const unpark = (id) => { dropParked(id); updated(); };
 let resolving = null;
 // As LOOKUP_MS in product-form.js, which can't be imported here (it imports core.js, core.js this file): more
 // than the server waits for Open Food Facts (OFF_DEADLINE_S in off.py, BUG-078; tests/test_frontend.py).
-const LOOKUP_MS = 45000;
+const LOOKUP_MS = 57000;
 const resolveParked = () => (resolving ||= resolveInOneTab().finally(() => { resolving = null; }));
 async function resolveInOneTab() {
   if (!navigator.locks) return lookUpParked();
