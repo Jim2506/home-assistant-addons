@@ -79,13 +79,14 @@ let missing = {}; // plan entry id -> portions missing that meal
 const missingChip = (p) => (missing[p.id] ? html`<button class="chip warn" data-act="missingMenu" data-id="${p.id}"
   title="Der Haushalt isst ${portions(householdNow())}">${icon('alert')}${portions(missing[p.id])} ${missing[p.id] === 1 ? 'fehlt' : 'fehlen'}</button>` : '');
 
-// Leftover entries (meal prep, decision 0028) aren't shopped for: their cook day is.
+// Leftover entries (meal prep, decision 0028) aren't shopped for: their cook day is. A cook day's leftover days take
+// from what it eats itself (eats, from the server), also those in a week not shown.
 const meal = (p) => (p.recipe_id == null ? freeMeal(p) : html`
   <div class="card meal" data-act="showRecipe" data-id="${p.recipe_id}" data-servings="${p.servings}">
     ${thumb(p.thumbnail, p.title)}
     <div class="body">
       <button class="title" data-act="showRecipe" data-id="${p.recipe_id}" data-servings="${p.servings}" aria-label="Rezept ${p.title} öffnen">${p.title}</button>
-      <small>${p.meal ? `${p.meal} · ` : ''}${portions(p.servings)}${entries.some((e) => e.leftover_of === p.id) ? ' · Meal Prep' : ''}</small>
+      <small>${p.meal ? `${p.meal} · ` : ''}${portions(p.servings)}${p.eats !== p.servings ? ' · Meal Prep' : ''}</small>
       <div class="meal-chips">${p.leftover_of ? html`<span class="chip leftover">${icon('leftovers')}Reste vom ${dayShort(p.leftover_day)}</span>` : cartChip(p)}${missingChip(p)}${ateChip(p)}</div>
       ${p.thaw.length ? html`<span class="chip thaw" title="Liegt im Tiefkühler">${icon('snowflake')}${p.thaw.join(', ')}</span>` : ''}
     </div>

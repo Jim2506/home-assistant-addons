@@ -4545,6 +4545,21 @@ def test_leftovers_of_a_later_dish_ask_to_cook_more(open_page, client):
     assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == [6]
 
 
+def test_a_cook_day_says_meal_prep_when_its_leftovers_are_in_the_next_week(open_page, client):
+    """BUG-086: Sunday's leftovers are on Monday, which isn't shown. A cook day without leftovers and the leftover
+    day itself don't say it."""
+    rid, sunday = seed_recipe(client, "Chili"), date(2027, 1, 3)
+    cook = plan_meal(client, rid, sunday, servings=4)
+    plan_meal(client, rid, sunday + timedelta(days=1), servings=2, leftover_of=cook)
+    plan_meal(client, rid, WEDNESDAY, servings=4)
+    pg = planner_on(open_page)
+    portions = ".card.meal .body > small"
+    expect(day_section(pg, sunday).locator(portions)).to_have_text("Abend · 4 Portionen · Meal Prep")
+    expect(day_section(pg, WEDNESDAY).locator(portions)).to_have_text("Abend · 4 Portionen")
+    pg.click("[aria-label='Nächste Woche']")
+    expect(day_section(pg, sunday + timedelta(days=1)).locator(portions)).to_have_text("Abend · 2 Portionen")
+
+
 def shows_above_the_buttons(page, line, text):
     """The message is in view without scrolling, over the full width of the bar and above its buttons, and
     the empty line leaves no gap there (BUG-126)."""
