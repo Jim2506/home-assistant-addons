@@ -126,6 +126,8 @@ def update_product(pid: int, b: ProductIn, request: Request):
     get_product(pid)
     data = jpeg_of(b)
     with tx(immediate=True) as c:  # the EAN is checked, then written: someone else may save it right now (BUG-092)
+        if not run(c, "SELECT 1 FROM products WHERE id=?", pid):  # deleted while the picture loaded (BUG-144)
+            raise HTTPException(404, "Produkt nicht gefunden")
         write_product(c, b, data, pid)
     return get_product(pid)
 

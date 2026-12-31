@@ -10,6 +10,7 @@ import pytest
 
 from app import config, db, importer, nutrition, off, product_data, products, state
 from app.recipes import parse_recipe
+from app.routes import products as product_routes
 
 ORIGINAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
 ORIGINAL_READ_PRODUCT = importer.read_product
@@ -213,6 +214,21 @@ def test_duplicate_ean(client):
     client.post("/api/products", json=product_body(ean=EAN))
     r = client.post("/api/products", json=product_body(ean=EAN, name="Anderes"))
     assert r.status_code == 409 and "Frischkäse light" in r.json()["detail"]
+
+
+def test_changing_a_product_deleted_meanwhile_leaves_no_picture(client, monkeypatch):
+    """BUG-144: deleted by someone else while the picture loads: 404, and its picture isn't stored."""
+    pid = client.post("/api/products", json=product_body()).json()["id"]
+    real = product_routes.jpeg_of
+
+    def fetch(b):
+        assert client.delete(f"/api/products/{pid}").json() == {"ok": True}
+        return real(b)
+    monkeypatch.setattr(product_routes, "jpeg_of", fetch)
+    photo = base64.b64encode(b"\xff\xd8\xff\xe0fake").decode()
+    r = client.put(f"/api/products/{pid}", json=product_body(photo=photo))
+    assert (r.status_code, r.json()["detail"]) == (404, "Produkt nicht gefunden")
+    assert not Path(config.THUMBS, f"p{pid}.jpg").exists()
 
 
 @pytest.mark.parametrize("change", [False, True], ids=["new", "changed"])

@@ -1,6 +1,8 @@
 """API: persons, profile, products, diary, favourites and recent items."""
+import base64
 import io
 import logging
+import os
 import threading
 import time
 import uuid
@@ -129,6 +131,41 @@ def test_duplicate_ean_is_refused(client, make_product):
     make_product(ean="4006040000006")
     r = client.post("/api/products", json={"name": "Anders", "ean": "4006040000006"})
     assert r.status_code == 409 and "schon gespeichert" in r.json()["detail"]
+
+
+def while_the_picture_loads(monkeypatch, do):
+    """do() runs while the next request fetches a product's picture, between its first look at it and its save."""
+    real = product_routes.jpeg_of
+
+    def fetch(b):
+        monkeypatch.setattr(product_routes, "jpeg_of", real)  # do() may save products itself
+        do()
+        return real(b)
+    monkeypatch.setattr(product_routes, "jpeg_of", fetch)
+
+
+def test_changing_a_product_deleted_meanwhile_is_not_found(client, ben, make_product, monkeypatch):
+    """BUG-144: deleted by someone else while the picture loads: 404, not an error, and no picture stays behind."""
+    pid = make_product("Milch")["id"]
+    while_the_picture_loads(monkeypatch, lambda: ben.delete(f"/api/products/{pid}"))
+    photo = base64.b64encode(b"\xff\xd8\xff\xe0fake").decode()
+    r = client.put(f"/api/products/{pid}", json={"name": "Vollmilch", "kcal": 64, "photo": photo})
+    assert (r.status_code, r.json()["detail"]) == (404, "Produkt nicht gefunden")
+    assert not os.path.exists(f"{config.THUMBS}/p{pid}.jpg")
+
+
+def test_kcal_added_meanwhile_are_not_removed_from_a_recipe(client, ben, make_product, monkeypatch):
+    """BUG-144: the check that a recipe's product keeps its kcal looks at the product as it is when it is saved."""
+    pid = make_product("Milch", kcal=None)["id"]
+
+    def kcal_and_recipe():
+        assert ben.put(f"/api/products/{pid}", json={"name": "Milch", "kcal": 64}).status_code == 200
+        assert client.post("/api/recipes", json={"name": "Kakao", "items": [
+            {"product_id": pid, "amount": 200, "unit": "g"}]}).status_code == 200
+    while_the_picture_loads(monkeypatch, kcal_and_recipe)
+    r = client.put(f"/api/products/{pid}", json={"name": "Milch", "kcal": None})
+    assert r.status_code == 400 and "steckt in Rezepten (Kakao)" in r.json()["detail"]
+    assert client.get(f"/api/products/{pid}").json()["kcal"] == 64
 
 
 @pytest.mark.parametrize("change", [False, True], ids=["new", "changed"])
