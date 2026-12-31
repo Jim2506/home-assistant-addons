@@ -309,13 +309,15 @@ on('parkEntry', async () => {
   toastKept([id], 'Gemerkt, wird mit Verbindung eingetragen');
 });
 
-// "+" on a recent item: the same amount again, now, without a dialog. When the item no longer has that unit (its
-// portion deleted, its piece or package weight removed), the amount form opens as on a tap on the item (BUG-083);
-// an Essensplaner recipe always has it, its values come from that entry.
+// "+" on a recent item: the same amount again, now, without a dialog. When the server would refuse that, the amount
+// form opens as on a tap on the item: the item no longer has that unit (its portion deleted, its piece or package
+// weight removed; BUG-083) or no kcal (BUG-096). An Essensplaner recipe always has both, its values come from that entry.
 on('enterAgain', async (el) => {
   const p = recent[el.dataset.key];
   const basis = p.recipe || p.planner ? p.basis : basisOf(p);
-  if (!unitGrams(basis, p.last_unit, p.last_portion)) return once(el, () => (p.recipe ? pickRecipe(p.id) : pickProduct(p.id)));
+  if (basis.kcal == null || !unitGrams(basis, p.last_unit, p.last_portion)) {
+    return once(el, () => (p.recipe ? pickRecipe(p.id) : pickProduct(p.id)));
+  }
   const id = newId();
   const time = ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times);
   const kind = p.planner ? 'planner_recipe_id' : p.recipe ? 'recipe_id' : 'product_id';
