@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** medium (raised on 2026-12-31: it also loses items without undo)
-- **Status:** open (seen in a browser trace for a tick; the other cases read in the code)
+- **Status:** fixed, unreleased (Essensplaner)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-108)
 - **Test cases:** none yet
 

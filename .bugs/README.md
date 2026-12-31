@@ -37,15 +37,8 @@ New bugs go into a severity table here (High, Medium, Low).
 
 | Bug | Add-on | Title |
 |---|---|---|
-| [BUG-097](BUG-097-double-tap-remove-breaks-cook-day-undo.md) | Essensplaner | A double tap on „Entfernen“ breaks the undo of a cook day |
-| [BUG-108](BUG-108-clear-checked-undo-replaced-by-tick.md) | Essensplaner | „Rückgängig“ after „Erledigte entfernen“ can undo the wrong thing |
-| [BUG-126](BUG-126-error-line-hidden-below-sticky-buttons.md) | both (shared) | In long sheets an error message stands below the visible part, so „Speichern“ seems to do nothing |
-| [BUG-132](BUG-132-change-before-person-known-goes-to-last-person.md) | Ernährungstagebuch | On a shared phone, a change made before the person is known can land in another person's diary |
-| [BUG-136](BUG-136-double-tap-cook-more-adds-twice.md) | Essensplaner | A double tap on „N mehr kochen“ adds the missing portions twice |
 | [BUG-152](BUG-152-backup-with-tracker-stopped-has-old-products.md) | Essensplaner | An Essensplaner backup made while the Ernährungstagebuch is stopped holds old products and doesn't say so |
 | [BUG-165](BUG-165-shopping-item-amount-field-too-narrow.md) | Essensplaner | The „Menge“ field in a shopping item's sheet is 26 px wide and shows nothing |
-| [BUG-160](BUG-160-sent-change-shown-undone-until-list-fetched.md) | Essensplaner | A shopping list change just sent is shown as undone until the list is fetched again |
-| [BUG-167](BUG-167-clear-checked-removes-others-ticks-without-undo.md) | Essensplaner | „Erledigte entfernen“ also removes what another phone has just ticked, without undo |
 | [BUG-193](BUG-193-list-does-not-follow-while-field-has-focus.md) | Essensplaner | After an item was added, the Einkaufsliste no longer follows the other phones |
 | [BUG-194](BUG-194-long-joined-notes-make-restore-fail.md) | Essensplaner | A backup can't be restored and „Liste leeren“ can't be undone when an item's joined notes are longer than 200 characters |
 | [BUG-198](BUG-198-typing-lost-while-tidying-in-editor.md) | Essensplaner | What is typed in the recipe editor while „Aufräumen“ runs is lost |
@@ -75,7 +68,6 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-106](BUG-106-restore-accepts-evening-before-noon.md) | Ernährungstagebuch | Restoring a backup accepts „Abend ab“ before „Mittag ab“ |
 | [BUG-107](BUG-107-slow-product-save-reports-tracker-unreachable.md) | Essensplaner | A product save can report the Ernährungstagebuch as unreachable although it saves the product |
 | [BUG-109](BUG-109-swap-drops-unsaved-meal-changes.md) | Essensplaner | „Anderes Rezept“ drops unsaved changes in the ⋮ dialog of a meal |
-| [BUG-110](BUG-110-double-tap-swap-swaps-twice.md) | Essensplaner | A double tap on „Anderes Rezept“ swaps twice |
 | [BUG-111](BUG-111-fill-week-undo-ui-test-flaky.md) | Essensplaner (tests) | The UI test of filling a week with a leftover day failed once under load |
 | [BUG-112](BUG-112-publisher-wake-test-flaky.md) | both (shared test) | The test of the sensor publisher waking on a change fails under load |
 | [BUG-113](BUG-113-swipe-touch-action-test-flaky.md) | Ernährungstagebuch (tests) | The UI test of short and vertical drags sometimes reads an empty `touchAction` |
@@ -98,7 +90,6 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-133](BUG-133-two-tabs-over-http-older-value-back.md) | Ernährungstagebuch | Two tabs over plain HTTP can bring back an older value (parked by the user) |
 | [BUG-134](BUG-134-full-phone-storage-two-tabs-gaps.md) | Ernährungstagebuch | With the phone's storage full, rare cases with two tabs or a closed page still go wrong (parked by the user) |
 | [BUG-135](BUG-135-two-tabs-over-http-send-shopping-change-twice.md) | Essensplaner | Over plain HTTP, two open tabs send the same waiting shopping list change twice |
-| [BUG-137](BUG-137-double-taps-in-planner-lose-undo.md) | Essensplaner | A double tap on three more buttons of the Planer loses „Rückgängig“ |
 | [BUG-138](BUG-138-tick-before-leaving-sent-at-next-opening.md) | Essensplaner | A tick made right before switching to another Home Assistant page is only sent at the next opening |
 | [BUG-139](BUG-139-second-tap-hits-redrawn-button.md) | both (shared) | With a fast server, the second tap of a double tap hits the button that was just redrawn |
 | [BUG-140](BUG-140-meal-sheet-reopens-after-swap.md) | Essensplaner | The ⋮ sheet of a meal opens again by itself after „Anderes Rezept“ |
@@ -255,5 +246,14 @@ Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-onl
 | [BUG-083](BUG-083-enter-again-deleted-portion-refused.md) | Ernährungstagebuch | „+“ on a recent item whose portion was deleted is refused and shows an entry with 0 kcal | unreleased |
 | [BUG-084](BUG-084-parallel-bls-pick-saved-twice.md) | Ernährungstagebuch | Two picks of the same BLS food at once save it twice | unreleased |
 | [BUG-085](BUG-085-product-import-races-with-save.md) | Ernährungstagebuch | Moving products over or restoring a backup can fail when the same product is saved at that moment | unreleased |
+| [BUG-097](BUG-097-double-tap-remove-breaks-cook-day-undo.md) | Essensplaner | A double tap on „Entfernen“ breaks the undo of a cook day | unreleased |
 | [BUG-105](BUG-105-full-phone-storage-loses-change.md) | Ernährungstagebuch | With the phone's storage full, a change is lost while the app says it was saved | unreleased |
+| [BUG-108](BUG-108-clear-checked-undo-replaced-by-tick.md) | Essensplaner | „Rückgängig“ after „Erledigte entfernen“ can undo the wrong thing | unreleased |
+| [BUG-110](BUG-110-double-tap-swap-swaps-twice.md) | Essensplaner | A double tap on „Anderes Rezept“ swaps twice | unreleased |
+| [BUG-126](BUG-126-error-line-hidden-below-sticky-buttons.md) | both (shared) | In long sheets an error message stands below the visible part, so „Speichern“ seems to do nothing | unreleased |
 | [BUG-130](BUG-130-full-phone-storage-loses-shopping-changes.md) | Essensplaner | With the phone's storage full, items added to the shopping list and ticks are lost | unreleased |
+| [BUG-132](BUG-132-change-before-person-known-goes-to-last-person.md) | Ernährungstagebuch | On a shared phone, a change made before the person is known can land in another person's diary | unreleased |
+| [BUG-136](BUG-136-double-tap-cook-more-adds-twice.md) | Essensplaner | A double tap on „N mehr kochen“ adds the missing portions twice | unreleased |
+| [BUG-137](BUG-137-double-taps-in-planner-lose-undo.md) | Essensplaner | A double tap on three more buttons of the Planer loses „Rückgängig“ | unreleased |
+| [BUG-160](BUG-160-sent-change-shown-undone-until-list-fetched.md) | Essensplaner | A shopping list change just sent is shown as undone until the list is fetched again | unreleased |
+| [BUG-167](BUG-167-clear-checked-removes-others-ticks-without-undo.md) | Essensplaner | „Erledigte entfernen“ also removes what another phone has just ticked, without undo | unreleased |
