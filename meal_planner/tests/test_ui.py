@@ -703,7 +703,6 @@ def test_with_a_full_storage_an_added_item_and_a_tick_are_sent(open_page, client
     expect(page.locator("#toast")).to_contain_text("„Milch“ abgehakt")
     wait_for_server(page, client, [("Brot", 0), ("Milch", 1)])
     expect(page.locator("#toast")).not_to_contain_text(STORAGE_FULL)
-    page.locator("#n").blur()  # the poll waits while the field has the focus
     client.post("/api/shopping", json={"name": "Eier"})
     expect(row(page, "Eier")).to_have_count(1, timeout=8000)
     expect(row(page, "Brot").locator(".pending")).to_have_count(0)
@@ -894,6 +893,34 @@ def test_two_tabs_back_online_at_once_send_each_change_once(open_page, client):
     assert on_server(client) == [("Brot", 0), ("Käse", 0), ("Milch", 0)]
 
 
+def times_added(name):
+    return db.q("SELECT count FROM manual_history WHERE name=?", name)[0]["count"]
+
+
+def test_two_tabs_over_http_add_a_waiting_item_once(open_page, client):
+    """BUG-135: without Web Locks both send the queue at once."""
+    context = open_page.new_context()
+    context.add_init_script("Object.defineProperty(navigator, 'locks', { value: undefined })")
+    tabs = [open_list(open_page, client, context) for _ in range(2)]
+    held = []
+    for pg in tabs:
+        pg.route("**/api/shopping", lambda route: held.append(route) if route.request.method == "POST" else route.fallback())
+        no_connection(pg)
+    add_to_list(tabs[0], "Brot")
+    for pg in tabs:
+        wait_for_waiting(pg, ["Brot"])
+        connection_back(pg)
+    while len(held) < 2:
+        tabs[0].wait_for_timeout(20)
+    for route in held:
+        route.continue_()
+    for pg in tabs:
+        wait_for_waiting(pg, [])
+        expect(row(pg, "Brot")).to_have_count(1)
+    assert on_server(client) == [("Brot", 0), ("Milch", 0)]
+    assert times_added("Brot") == 1
+
+
 def test_a_tab_opened_later_learns_of_a_change_only_the_other_page_has(open_page, client):
     """It would send its own later change first, and it still sends the first tab's when that one is closed."""
     context = open_page.new_context()
@@ -1053,7 +1080,6 @@ def add_and_tick(app):
 
 
 LEFT_WITH = {  # what is done before the page is left, the list after the app was opened again
-    "a tick": (lambda app: tick(app, "Milch"), [("Eier", 0), ("Milch", 1)]),
     "cleared, then a tick": (clear_then_tick, [("Eier", 1)]),
     "cleared and undone": (clear_and_undo, [("Eier", 0), ("Milch", 1)]),
     "ticked and unticked": (tick_and_untick, [("Eier", 0), ("Milch", 0)]),
@@ -1075,6 +1101,146 @@ def test_stored_changes_keep_their_order_when_the_page_is_left(open_page, client
     wait_for_server(page, client, then)
     page.wait_for_function("() => !JSON.parse(localStorage['meal_planner.queue'] || '[]').length")
     assert on_server(client) == then
+
+
+@pytest.mark.parametrize("held", [False, True], ids=["free", "waiting"])
+@pytest.mark.parametrize("how", ["iframe", "navigate"])
+def test_ticks_made_right_before_the_page_is_left_arrive_at_once(open_page, client, base_url, how, held):
+    """BUG-138: not only when the app is opened again. held: the usual sending doesn't get its turn before."""
+    page, app = list_in_an_iframe(open_page, client, base_url)
+    if held:
+        hold_the_queue(app)
+    tick(app, "Milch")
+    tick(app, "Eier")
+    leave(page, how)
+    wait_for_server(page, client, [("Eier", 1), ("Milch", 1)])
+    page.goto(base_url)  # there they go out again, as the page didn't see the answer
+    page.wait_for_function("() => !JSON.parse(localStorage['meal_planner.queue'] || '[]').length")
+    assert on_server(client) == [("Eier", 1), ("Milch", 1)]
+
+
+@pytest.mark.parametrize("other", ["unticks", "clears and adds again"])
+def test_a_tick_sent_on_leaving_does_not_come_back(open_page, client, base_url, other):
+    """BUG-138: the page is gone before the answer, so the tick is sent again at the next opening. What another phone
+    did in between stays."""
+    page, app = list_in_an_iframe(open_page, client, base_url)
+    hold_the_queue(app)
+    tick(app, "Milch")
+    leave(page, "iframe")
+    wait_for_server(page, client, [("Eier", 0), ("Milch", 1)])
+    assert [op["name"] for op in stored_queue(page)] == ["Milch"]
+    if other == "unticks":
+        client.post("/api/shopping/check", json={"name": "Milch", "unit": None, "checked": False})
+    else:
+        client.post("/api/shopping/clear", json={"items": [{"name": "Milch"}]})
+        client.post("/api/shopping", json={"name": "Milch"})
+    page.goto(base_url)
+    page.wait_for_function("() => !JSON.parse(localStorage['meal_planner.queue'] || '[]').length")
+    assert on_server(client) == [("Eier", 0), ("Milch", 0)]
+    page.click("nav >> text=Einkaufsliste")
+    expect(row(page, "Milch")).to_have_count(1)
+    expect(row(page, "Milch")).not_to_have_class(re.compile(r"\bdone\b"))
+
+
+def page_hidden(page):
+    """The page is left (pagehide), but goes on here, so what it does then can be seen: the names of what it sends
+    with keepalive."""
+    return page.evaluate("""() => {
+      const sent = [], send = window.fetch;
+      window.fetch = (path, options) => {
+        if (options?.keepalive) sent.push(JSON.parse(options.body).name);
+        return send(path, options);
+      };
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      window.fetch = send;
+      return sent;
+    }""")
+
+
+@pytest.mark.parametrize("answer", ["arrives", "is lost"])
+def test_a_tick_sent_on_leaving_waits_until_its_answer_is_known(open_page, client, answer):
+    page = paused_list(open_page, client, ("Eier", "Milch"))
+    hold_the_queue(page)
+    held = []
+    page.route("**/api/shopping/check", held.append)
+    tick(page, "Milch")
+    assert page_hidden(page) == ["Milch"]
+    while not held:
+        page.wait_for_load_state()
+        page.evaluate("0")
+    assert [op["name"] for op in stored_queue(page)] == ["Milch"]
+    if answer == "arrives":
+        held[0].continue_()
+        wait_for_waiting(page, [])
+    else:
+        with page.expect_event("requestfailed"):
+            held[0].abort()
+        assert waiting_names(page) == ["Milch"]
+        page.unroute("**/api/shopping/check")
+        page.reload()
+        wait_for_waiting(page, [])
+    assert on_server(client) == [("Eier", 0), ("Milch", 1)]
+
+
+@pytest.mark.parametrize("storage", ["normal", "full"])
+def test_an_item_whose_answer_the_page_never_saw_is_added_once(open_page, client, storage):
+    """BUG-135: the page is left in between. Stored, the item goes out again with the next opening; with a full storage
+    at once, as it would be lost with the page."""
+    page = open_list(open_page, client)
+    if storage == "full":
+        fill_storage(page)
+    arrived = []
+
+    def without_answer(route):
+        if route.request.method != "POST":
+            return route.fallback()
+        return arrived.append(route.fetch())  # the server has it, the page doesn't know
+    page.route("**/api/shopping", without_answer)
+    add_to_list(page, "Brot")
+    while not arrived:
+        page.wait_for_timeout(20)
+    page.unroute("**/api/shopping")
+    if storage == "full":
+        assert page_hidden(page) == ["Brot"]
+    else:
+        assert [op["name"] for op in stored_queue(page)] == ["Brot"]
+        page.reload()
+    wait_for_waiting(page, [])
+    assert on_server(client) == [("Brot", 0), ("Milch", 0)]
+    assert times_added("Brot") == 1
+
+
+def test_a_tick_behind_an_added_item_stays_queued_on_leaving(open_page, client):
+    """BUG-138: a tick isn't sent ahead of another change, and an added item that is on its way isn't sent again."""
+    page = paused_list(open_page, client, ("Eier", "Milch"))
+    sent = sent_changes(page)
+    held = []
+    page.route("**/api/shopping", lambda route: held.append(route) if route.request.method == "POST" else route.fallback())
+    with page.expect_request(lambda r: r.method == "POST"):
+        add_to_list(page, "Brot")
+    tick(page, "Milch")
+    assert page_hidden(page) == []
+    assert [op["name"] for op in stored_queue(page)] == ["Brot", "Milch"]
+    held[0].continue_()
+    wait_for_waiting(page, [])
+    assert sent == [("shopping", "Brot", None), ("shopping/check", "Milch", True)]
+    assert on_server(client) == [("Brot", 0), ("Eier", 0), ("Milch", 1)]
+
+
+def test_a_tick_behind_another_one_of_the_item_stays_queued_on_leaving(open_page, client):
+    """BUG-138: sent ahead, the older one would follow and count."""
+    page = paused_list(open_page, client, ("Eier", "Milch"))
+    hold_the_queue(page)
+    tick(page, "Milch")
+    page.clock.run_for(600)
+    wait_for_waiting(page, ["Milch"])
+    row(page, "Milch").locator("input").uncheck()
+    wait_for_waiting(page, ["Milch", "Milch"])
+    tick(page, "Eier")
+    assert page_hidden(page) == ["Eier"]
+    page.reload()
+    wait_for_waiting(page, [])
+    assert on_server(client) == [("Eier", 1), ("Milch", 0)]
 
 
 @pytest.mark.parametrize("storage", ["normal", "full"])
@@ -4927,6 +5093,108 @@ def test_the_other_tab_shows_a_sent_change_before_it_fetches_the_list(open_page,
     wait_for_waiting(two, [])  # else the page sends it again when it is closed, into the next test
 
 
+# --- The list follows the other phones while the cursor is in "Artikel hinzufügen" (BUG-193) ----------
+
+def paused_list(open_page, client, items):
+    """A phone on the shopping list whose clock stands still: polls and ticks come only with clock.run_for()."""
+    context = open_page.new_context()
+    context.clock.install()
+    page = open_list(open_page, client, context, items=items)
+    page.clock.pause_at(datetime.now() + timedelta(minutes=1))
+    page.wait_for_load_state("networkidle")
+    return page
+
+
+def next_poll(page):
+    """The next poll comes and has its answer."""
+    with page.expect_response(lambda r: r.url.endswith("/api/shopping") and r.request.method == "GET"):
+        page.clock.run_for(5000)
+
+
+def test_the_list_follows_other_phones_after_an_item_was_added(open_page, client):
+    page = paused_list(open_page, client, ("Eier", "Kaffee", "Milch"))
+    add_to_list(page, "Brot")
+    wait_for_waiting(page, [])
+    expect(page.locator("#n")).to_be_focused()
+    expect(row(page, "Brot").locator(".pending")).to_have_count(0)  # it has arrived
+    client.post("/api/shopping/check", json={"name": "Kaffee", "unit": None, "checked": True})
+    client.post("/api/shopping", json={"name": "Salz"})
+    db.q("DELETE FROM shopping WHERE name='Milch'")
+    next_poll(page)
+    expect(row(page, "Kaffee")).to_have_class(re.compile(r"\bdone\b"))
+    expect(row(page, "Salz")).to_have_count(1)
+    expect(row(page, "Milch")).to_have_count(0)
+    expect(page.locator("#n")).to_be_focused()
+
+
+def test_typing_goes_on_while_the_list_follows_another_phone(open_page, client):
+    """The field isn't replaced, so the phone's keyboard has no reason to close or to forget the word being typed."""
+    page = paused_list(open_page, client, ("Eier", "Kaffee"))
+    page.click("#n")
+    page.keyboard.type("Milch")
+    page.keyboard.press("ArrowLeft")
+    page.evaluate("""() => {
+      window.field = document.querySelector('#n');
+      window.left = 0;
+      window.field.addEventListener('blur', () => window.left++);
+    }""")
+    client.post("/api/shopping/check", json={"name": "Kaffee", "unit": None, "checked": True})
+    next_poll(page)
+    expect(row(page, "Kaffee")).to_have_class(re.compile(r"\bdone\b"))
+    assert page.evaluate("[document.querySelector('#n') === window.field, document.activeElement === window.field, window.left]") == [True, True, 0]
+    page.keyboard.type("x")  # the caret stayed where it was
+    expect(page.locator("#n")).to_have_value("Milcxh")
+    page.press("#n", "Enter")
+    wait_for_server(page, client, [("Eier", 0), ("Kaffee", 1), ("Milcxh", 0)])
+
+
+def test_a_tick_waiting_for_its_moment_survives_the_list_of_another_phone(open_page, client):
+    page = paused_list(open_page, client, ("Eier", "Kaffee"))
+    tick(page, "Eier")
+    page.click("#n")
+    page.keyboard.type("Mil")
+    client.post("/api/shopping", json={"name": "Salz"})
+    with page.expect_response(lambda r: r.url.endswith("/api/shopping") and r.request.method == "GET"):
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+    page.wait_for_load_state("networkidle")
+    expect(row(page, "Eier")).to_have_class(re.compile(r"\bchecking\b"))
+    expect(row(page, "Eier").locator("input")).to_be_checked()
+    assert ("Eier", 0) in on_server(client)
+    page.clock.run_for(600)
+    expect(row(page, "Eier")).to_have_class(re.compile(r"\bdone\b"))
+    wait_for_server(page, client, [("Eier", 1), ("Kaffee", 0), ("Salz", 0)])
+    expect(row(page, "Salz")).to_have_count(1)
+    expect(page.locator("#n")).to_have_value("Mil")
+    expect(page.locator("#n")).to_be_focused()
+
+
+def test_the_rows_stay_under_the_finger_when_the_list_follows(open_page, client):
+    """What comes or goes above the part on the screen doesn't move it; at the top of the list new items show."""
+    names = [f"Artikel {n:02}" for n in range(10, 50)]
+    page = paused_list(open_page, client, names)
+    page.click("#n")
+    page.evaluate("window.scrollTo(0, 800)")
+    top = "(name) => document.querySelector(`input[data-name='${name}']`).getBoundingClientRect().top"
+    shown = page.evaluate("""() => [...document.querySelectorAll('#app label.row input')]
+      .find((i) => i.getBoundingClientRect().top > 100).dataset.name""")
+    before = page.evaluate(top, shown)
+    for name in ("Aal", "Ananas"):
+        client.post("/api/shopping", json={"name": name})
+    next_poll(page)
+    expect(row(page, "Ananas")).to_have_count(1)
+    assert abs(page.evaluate(top, shown) - before) < 2
+    client.post("/api/shopping/check", json={"name": names[0], "unit": None, "checked": True})  # goes down to "Erledigt"
+    next_poll(page)
+    expect(row(page, names[0])).to_have_class(re.compile(r"\bdone\b"))
+    assert abs(page.evaluate(top, shown) - before) < 2
+
+    page.evaluate("window.scrollTo(0, 0)")
+    client.post("/api/shopping", json={"name": "Aachener Printen"})
+    next_poll(page)
+    expect(row(page, "Aachener Printen")).to_be_in_viewport()
+    assert page.evaluate("window.scrollY") == 0
+
+
 # --- "Erledigte entfernen" removes what this phone showed as ticked (BUG-167) -------------------------
 
 def two_phones(open_page, client, ticked="Kaffee"):
@@ -4961,9 +5229,19 @@ def test_clearing_leaves_what_another_phone_has_just_ticked(open_page, client, o
     wait_for_server(a, client, [("Brot", 1), ("Eier", 0), ("Kaffee", 1)])
 
 
+CLOSE_AND_CLEAR = """() => {  // at once: no newer list is drawn in between
+  document.querySelector('#dlg').close();
+  document.querySelector('[data-act=clearChecked]').click();
+}"""
+
+
+def stop_drawing(page):
+    """The page doesn't draw the list while a dialog is open."""
+    page.evaluate("document.querySelector('#dlg').showModal()")
+
+
 def fetch_without_drawing(page):
-    """The page has the newest list, but doesn't draw it while "Artikel hinzufügen" has the focus."""
-    page.locator("#n").focus()
+    """The page has the newest list, but hasn't drawn it (see stop_drawing)."""
     with page.expect_response(lambda r: r.url.endswith("/api/shopping") and r.request.method == "GET"):
         page.evaluate("window.dispatchEvent(new Event('online'))")
     page.wait_for_load_state("networkidle")
@@ -4974,13 +5252,13 @@ def test_clearing_keeps_to_a_newer_list_not_drawn_yet(open_page, client):
     client.post("/api/shopping", json={"name": "Salz"})
     client.post("/api/shopping/check", json={"name": "Salz", "unit": None, "checked": True})
     a, b = two_phones(open_page, client)
-    a.locator("#n").focus()
+    stop_drawing(a)
     row(b, "Kaffee").locator("input").uncheck()
     tick(b, "Brot")
     wait_for_server(b, client, [("Brot", 1), ("Eier", 0), ("Kaffee", 0), ("Salz", 1)])
     fetch_without_drawing(a)
     expect(row(a, "Kaffee")).to_have_class(re.compile(r"\bdone\b"))  # not drawn
-    a.evaluate("document.querySelector('[data-act=clearChecked]').click()")
+    a.evaluate(CLOSE_AND_CLEAR)
     expect(a.locator("#toast")).to_contain_text("1 Artikel entfernt")
     wait_for_server(a, client, [("Brot", 1), ("Eier", 0), ("Kaffee", 0)])
     a.locator("#toast").get_by_role("button", name="Rückgängig").click()
@@ -4989,12 +5267,12 @@ def test_clearing_keeps_to_a_newer_list_not_drawn_yet(open_page, client):
 
 def test_clearing_what_another_phone_has_removed_only_draws_the_list(open_page, client):
     a, b = two_phones(open_page, client)
-    a.locator("#n").focus()
+    stop_drawing(a)
     b.click("[aria-label='Erledigte entfernen']")
     wait_for_server(b, client, [("Brot", 0), ("Eier", 0)])
     fetch_without_drawing(a)
     expect(row(a, "Kaffee")).to_have_count(1)
-    a.evaluate("document.querySelector('[data-act=clearChecked]').click()")
+    a.evaluate(CLOSE_AND_CLEAR)
     expect(row(a, "Kaffee")).to_have_count(0)
     a.wait_for_timeout(300)
     expect(a.locator("#toast")).not_to_be_visible()  # no undo that would bring Kaffee back
@@ -6223,7 +6501,6 @@ def test_shopping_items_are_sorted_in_later_and_can_be_changed(open_page, client
     pg.press("#n", "Enter")
     waiting = pg.locator("h4", has_text="Noch nicht einsortiert")
     expect(waiting).to_be_visible()
-    pg.locator("#n").blur()  # the list isn't redrawn while one types
     for _ in range(50):  # until the item reached the server
         if any(i["name"] == "Klopapier" for i in client.get("/api/shopping").json()["items"]):
             break

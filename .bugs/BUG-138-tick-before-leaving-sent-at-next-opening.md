@@ -21,4 +21,4 @@ The tick arrives at once.
 `flushChecks` runs on `pagehide` (`meal_planner/app/static/js/views/shopping.js`), but the browser breaks off the page's requests when it goes away, before the server has read them.
 
 ## Fix idea
-`fetch` with `keepalive: true` arrived in 10 of 10 runs. But a tick sent ahead of the waiting queue does harm: a waiting „Erledigte entfernen“ then removes the item at the next opening. So send it only when nothing waits before it, and leave it in the queue (sending it twice is harmless). Release: Essensplaner patch.
+`fetch` with `keepalive: true` arrived in 10 of 10 runs. But a tick sent ahead of the waiting queue does harm: a waiting „Erledigte entfernen“ then removes the item at the next opening. So send it only when nothing waits before it, and leave it in the queue (it is sent again at the next opening, so the server has to recognise it by its id, or it overwrites what another phone did since; [0103](../.docs/decisions/0103-shopping-changes-applied-once.md)). Release: Essensplaner patch.

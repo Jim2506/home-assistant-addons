@@ -1,10 +1,10 @@
 """Request bodies of the API (Pydantic) and the German labels of their fields."""
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, field_validator
 
 from app import importer
 from app.names import name_key
@@ -224,7 +224,13 @@ class RangeIn(BaseModel):
     end: date  # exclusive
 
 
-class ItemIn(BaseModel):
+class ChangeIn(BaseModel):
+    """A change from the app's shopping list queue. change_id: the app's id of it, so one sent again is applied once
+    (decision 0103); None: always applied."""
+    change_id: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
+
+
+class ItemIn(ChangeIn):
     name: str = Field(max_length=200)
 
 
@@ -253,6 +259,7 @@ class RestoreItemIn(BaseModel):
     amount: float | None = Field(None, ge=0, le=1_000_000)
     unit: Text | None = None
     category: Text | None = None
+    category_pending: AwareDatetime | None = None  # waiting for its category since then (decision 0077)
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500_000)] | None = None  # all recipes' notes joined (BUG-194)
     to_taste: bool = False
     checked: bool = False
@@ -260,8 +267,23 @@ class RestoreItemIn(BaseModel):
     cleared: bool = False
     if_gone: bool = False
 
+    @field_validator("category_pending", mode="before")
+    @classmethod
+    def _only_in_the_app(cls, v):
+        """The app marks an item it has added with 1 until it has fetched the list."""
+        return datetime.now(UTC) if v == 1 else v
 
-class RestoreIn(BaseModel):
+    @field_validator("category_pending")
+    @classmethod
+    def _in_utc_and_past(cls, v):
+        """As it is stored; an item waiting since a time to come would never be sorted in."""
+        try:
+            return v and min(v.astimezone(UTC), datetime.now(UTC))
+        except OverflowError as e:
+            raise ValueError("no such time in UTC") from e
+
+
+class RestoreIn(ChangeIn):
     """Undo of a removal from the shopping list (decision 0048)."""
     recipes: list[RestoreRecipeIn] = Field([], max_length=200)
     items: list[RestoreItemIn] = Field([], max_length=2000)
@@ -273,11 +295,11 @@ class ItemKeyIn(BaseModel):
     unit: Text | None = None
 
 
-class CheckByKeyIn(ItemKeyIn):
+class CheckByKeyIn(ItemKeyIn, ChangeIn):
     checked: bool
 
 
-class ClearIn(BaseModel):
+class ClearIn(ChangeIn):
     """"Erledigte entfernen": the items the app showed as checked (BUG-167)."""
     items: list[ItemKeyIn] = Field(max_length=2000)
 
@@ -434,4 +456,5 @@ FIELD_LABELS = {
     "id": "Nummer", "version": "Version", "plan": "Plan", "shopping": "Einkaufsliste", "estimates": "Nährwert-Schätzungen",
     "unit_grams": "Gramm pro Einheit", "manual_history": "Häufig von Hand", "count": "Anzahl",
     "servings_guessed": "Portionen geschätzt", "collections": "Sammlungen", "persons": "Personen", "seasons": "Saison",
+    "category_pending": "Wartet auf Kategorie", "change_id": "Änderung",
 }

@@ -177,11 +177,12 @@ export function enqueue(op) {
   return id;
 }
 
+// change_id: the server applies a change once, however often it is sent (decision 0103).
 const send = (op, request = api) =>
-  op.k === 'check' ? request('shopping/check', 'POST', { name: op.name, unit: op.unit, checked: op.checked })
-    : op.k === 'add' ? request('shopping', 'POST', { name: op.name })
-      : op.k === 'restore' ? request('shopping/restore', 'POST', { items: op.items })
-        : op.items ? request('shopping/clear', 'POST', { items: op.items })
+  op.k === 'check' ? request('shopping/check', 'POST', { name: op.name, unit: op.unit, checked: op.checked, change_id: op.id })
+    : op.k === 'add' ? request('shopping', 'POST', { name: op.name, change_id: op.id })
+      : op.k === 'restore' ? request('shopping/restore', 'POST', { items: op.items, change_id: op.id })
+        : op.items ? request('shopping/clear', 'POST', { items: op.items, change_id: op.id })
           : request('shopping/checked', 'DELETE');
 
 // Every tab knows the whole queue: where the browser has Web Locks (only over HTTPS) one sends at a time.
@@ -201,6 +202,10 @@ export function flush() {
 // A flush often still gets through when a tab is closed, but not always: what waits (for the lock, another tab's word,
 // an answer) may not go on, and the browser may break off a request without keepalive. What is stored then goes out in
 // its order when the app is opened again; what would be lost with the page goes out at once, with keepalive (BUG-130).
+// So do stored ticks if nothing but ticks waits (BUG-138): ahead of another change one could do harm, e.g. a waiting
+// "clear" would remove the item, and ahead of an older tick of its item the older one would count in the end. They stay
+// queued until their answer, which a page that is gone never sees: they go out again with the next opening, and the
+// server knows by their id that they are done (decision 0103).
 const LAST_MS = 8000;
 const last = new Map(); // id -> promise of its request: a flush that still runs, or the page coming back, doesn't send it again
 const lastRequest = async (path, method, body) => {
@@ -210,7 +215,10 @@ const lastRequest = async (path, method, body) => {
   if (!r.ok) throw new Error(`Fehler im Add-on (${r.status})`);
 };
 function sendLast() {
-  queue().filter((op) => own.has(op.id) && onlyHere(op.id) && !last.has(op.id))
+  const ops = queue();
+  const onlyTicks = ops.every((op) => op.k === 'check');
+  const single = (op) => ops.filter((o) => sameItem(o, op)).length === 1;
+  ops.filter((op) => own.has(op.id) && !last.has(op.id) && (onlyHere(op.id) || (onlyTicks && single(op))))
     .forEach((op) => last.set(op.id, send(op, lastRequest)
       .then(() => { sent++; finish(op); }, (e) => console.warn(e)) // still queued, should the page come back
       .finally(() => last.delete(op.id))));
