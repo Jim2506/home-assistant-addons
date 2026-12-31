@@ -4190,6 +4190,10 @@ def test_the_focused_field_is_never_behind_the_button_bar(open_page, client, siz
     pg.click(".row.product >> text=Skyr")
     expect(pg.locator("#pn")).to_be_visible()
     pg.evaluate("document.querySelector('#pm').textContent = 'Bitte einen Namen angeben.'")  # a higher bar
+    pg.wait_for_function("""() => { // measured with the next frame
+        const sheet = document.querySelector('#dlg');
+        return parseFloat(sheet.style.getPropertyValue('--bar-h')) === sheet.querySelector('.actions.sticky').offsetHeight;
+    }""")
     look = """() => {
         const el = document.activeElement, b = el.getBoundingClientRect(), sheet = document.querySelector('#dlg');
         const bar = sheet.querySelector('.actions.sticky');
