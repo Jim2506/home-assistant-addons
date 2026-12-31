@@ -162,6 +162,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-213](BUG-213-field-behind-button-bar-while-typing-on-small-screen.md) | both (shared) | When the phone's keyboard opens, a single-line field can stay hidden behind the buttons while you type |
 | [BUG-214](BUG-214-editor-message-gone-after-redraw.md) | Essensplaner | The message in the recipe editor disappears when the editor is drawn again |
 | [BUG-215](BUG-215-sensor-change-lost-at-end-of-check.md) | both (shared) | A change can be missing from the HA sensors for up to 10 minutes |
+| [BUG-217](BUG-217-more-tracker-ui-tests-with-timing-gaps.md) | Ernährungstagebuch (tests) | Four more UI tests can fail because of their timing |
 
 ## Not a bug?
 
