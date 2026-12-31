@@ -3,7 +3,7 @@
 - **Status:** accepted
 - **Date:** 2026-12-22
 - **Supersedes:** the default servings of [0074](0074-household-size.md) (the setting stays, with a new meaning); the servings of meal prep in [0028](0028-multi-day-planning.md)
-- **Context of:** [0033](0033-times-nutrition-cooking-fixes.md) (times and nutrition from the model), [0064](0064-what-to-cook.md) (suggestions, "Woche füllen", swaps), [0070](0070-batch-api-and-prebuilt-images.md) (batches)
+- **Context of:** [0033](0033-times-nutrition-cooking-fixes.md) (times and nutrition from the model), [0064](0064-planning-and-cooking.md) (suggestions, "Woche füllen", swaps), [0070](0070-batch-api-and-prebuilt-images.md) (batches)
 
 ## Context
 

@@ -1,5 +1,5 @@
 // Planner tab: one week, meals per day, cart toggle per meal.
-import { api } from '../api.js';
+import { api, refused } from '../api.js';
 import { $, closeDialog, on, once, openDialog, periodNav, registerView, render, state, toast } from '../core.js';
 import { addDays, dayShort, html, iso, monday, recipeCount, thumb } from '../format.js';
 import { eatenChip, toggleEaten } from '../eaten.js';
@@ -7,7 +7,7 @@ import { defaultServings, household, householdNow, portions } from '../household
 import { icon } from '../icons.js';
 import { checkDialog, fold } from './check.js';
 import { cookedText, ratingStars } from './collections.js';
-import { MEALS, mealSelect, planForm } from '../plan-form.js';
+import { MEALS, dayTiles, leftoverForm, leftoversFollowSwap, mealSelect, planForm, typedPortions } from '../plan-form.js';
 
 const dayName = (d) => d.toLocaleDateString('de-DE', { weekday: 'long' });
 const dayDate = (d) => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
@@ -55,8 +55,9 @@ const freeMeal = (p) => html`
   </div>`;
 
 // Portions a meal is short of the household (decision 0078), per entry id: the meals of a day are grouped by
-// slot (no slot is a group too); an entry without recipe covers its group; past days don't count. The chip
-// goes on the group's last recipe entry.
+// slot (no slot is a group too); an entry without recipe covers its group; past days don't count. A cook day
+// that is today counts with all it cooks: leftovers planned from it mean the dish lasted (decision 0100). The
+// chip goes on the group's last recipe entry.
 export function missingPortions(meals, persons, today) {
   const out = {};
   if (!persons) return out;
@@ -68,7 +69,8 @@ export function missingPortions(meals, persons, today) {
   }
   for (const group of groups.values()) {
     if (group.some((p) => p.recipe_id == null)) continue;
-    const eats = group.reduce((s, p) => s + Math.max(0, p.eats ?? p.servings), 0);
+    const has = (p) => (p.day === today && !p.leftover_of ? p.servings : Math.max(0, p.eats ?? p.servings));
+    const eats = group.reduce((s, p) => s + has(p), 0);
     if (eats < persons) out[group[group.length - 1].id] = persons - eats;
   }
   return out;
@@ -77,13 +79,14 @@ let missing = {}; // plan entry id -> portions missing that meal
 const missingChip = (p) => (missing[p.id] ? html`<button class="chip warn" data-act="missingMenu" data-id="${p.id}"
   title="Der Haushalt isst ${portions(householdNow())}">${icon('alert')}${portions(missing[p.id])} ${missing[p.id] === 1 ? 'fehlt' : 'fehlen'}</button>` : '');
 
-// Leftover entries (meal prep, decision 0028) aren't shopped for: their cook day is.
+// Leftover entries (meal prep, decision 0028) aren't shopped for: their cook day is. A cook day's leftover days take
+// from what it eats itself (eats, from the server), also those in a week not shown.
 const meal = (p) => (p.recipe_id == null ? freeMeal(p) : html`
   <div class="card meal" data-act="showRecipe" data-id="${p.recipe_id}" data-servings="${p.servings}">
     ${thumb(p.thumbnail, p.title)}
     <div class="body">
       <button class="title" data-act="showRecipe" data-id="${p.recipe_id}" data-servings="${p.servings}" aria-label="Rezept ${p.title} öffnen">${p.title}</button>
-      <small>${p.meal ? `${p.meal} · ` : ''}${portions(p.servings)}${entries.some((e) => e.leftover_of === p.id) ? ' · Meal Prep' : ''}</small>
+      <small>${p.meal ? `${p.meal} · ` : ''}${portions(p.servings)}${p.eats !== p.servings ? ' · Meal Prep' : ''}</small>
       <div class="meal-chips">${p.leftover_of ? html`<span class="chip leftover">${icon('leftovers')}Reste vom ${dayShort(p.leftover_day)}</span>` : cartChip(p)}${missingChip(p)}${ateChip(p)}</div>
       ${p.thaw.length ? html`<span class="chip thaw" title="Liegt im Tiefkühler">${icon('snowflake')}${p.thaw.join(', ')}</span>` : ''}
     </div>
@@ -179,7 +182,7 @@ on('missingMenu', (el) => {
   const p = byId(el.dataset.id);
   const n = missing[p.id];
   const cookDay = p.leftover_of ? `am ${dayShort(p.leftover_day)}` : '';
-  const listed = p.leftover_of ? entries.find((e) => e.id === p.leftover_of)?.list_id : p.list_id;
+  const listed = p.leftover_of ? p.leftover_list_id : p.list_id;
   openDialog(html`
     <h3>${portions(n)} ${n === 1 ? 'fehlt' : 'fehlen'}</h3>
     <p class="mut">${long(fromIso(p.day))}${p.meal ? `, ${p.meal}` : ''}: ${householdNow()} essen mit, „${p.title}“ reicht für ${householdNow() - n}.</p>
@@ -191,11 +194,11 @@ on('missingMenu', (el) => {
     </div>
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Abbrechen</button></div>`);
 });
-on('cookMore', async (el) => {
+on('cookMore', (el) => once(el, async () => {
   await api(`plan/${el.dataset.id}/more`, 'POST', { servings: +el.dataset.n });
   closeDialog();
   return render();
-});
+}));
 on('planBesides', async (el) => {
   const p = byId(el.dataset.id);
   const recipes = await api('recipes');
@@ -212,50 +215,74 @@ function freezerPicker(p, recipe) {
   return html`
     <h4>Liegt im Tiefkühler</h4>
     <p class="mut small-print">Nur diesmal: wird nicht eingekauft, und die Auftau-Erinnerung nennt es am Vorabend.</p>
-    <div class="chips" id="mz">${names.map((i) => html`
+    <div class="chips" id="mz" data-recipe="${p.recipe_id}">${names.map((i) => html`
       <label class="chip toggle"><input type="checkbox" value="${i.name}" ${marked.has(fold(i.name)) ? html`checked` : ''}>${i.name}</label>`)}</div>`;
 }
 
+// The ⋮ of a meal. Its day: the shown week and the next as tiles, other days through the calendar (decision 0102).
 on('mealMenu', (el) => mealMenu(el.dataset.id));
-async function mealMenu(id) {
+const menuOpenFor = (id) => !!$(`#dlg[open] [data-act=swapMeal][data-id="${id}"]`);
+// swapped: drawn again after "Anderes Rezept", only while it is still open for this meal (BUG-140), with the
+// portions, the slot and the day as they stand in it (BUG-109). A sheet still loading then isn't open yet: it asks
+// again for the recipe the entry has by now.
+async function mealMenu(id, { swapped = false } = {}) {
+  if (swapped && !menuOpenFor(id)) return;
+  let recipeId, recipe;
+  do {
+    const entry = byId(id);
+    if (!entry) { // gone meanwhile, e.g. removed on another device
+      if (swapped && menuOpenFor(id)) closeDialog();
+      return;
+    }
+    recipeId = entry.recipe_id;
+    recipe = recipeId != null && !entry.leftover_of ? await api('recipes/' + recipeId) : null;
+  } while (byId(id)?.recipe_id !== recipeId);
+  if (swapped && !menuOpenFor(id)) return; // left while the recipe was on its way
   const p = byId(id);
-  const recipe = p.recipe_id != null && !p.leftover_of ? await api('recipes/' + p.recipe_id) : null;
-  const days = Array.from({ length: 28 }, (_, i) => addDays(state.week, i - 7));
+  const now = swapped
+    ? { servings: $('#mp').value, meal: $('#mm').value, day: $('#md input:checked').value, start: fromIso($('#md input[type=radio]').value) }
+    : { servings: p.servings, meal: p.meal || '', day: p.day, start: state.week };
   openDialog(html`
     <h3>${p.title}</h3>
     ${p.leftover_of ? html`<p class="mut">Reste vom ${dayShort(p.leftover_day)}.</p>` : ''}
+    ${p.recipe_id == null ? html`<label>Was gibt es?<input id="mt" maxlength="100" value="${p.title}"></label>` : ''}
     <div class="two">
-      <label>Tag<select id="md">${days.map((d) => html`<option value="${iso(d)}" ${iso(d) === p.day ? html`selected` : ''}>${long(d)}</option>`)}</select></label>
-      ${p.recipe_id == null ? html`<label>Was gibt es?<input id="mt" maxlength="100" value="${p.title}"></label>`
-        : html`<label>Portionen<input id="mp" inputmode="numeric" enterkeyhint="done" value="${p.servings}"></label>`}
+      ${p.recipe_id == null ? '' : html`<label>Portionen<input id="mp" inputmode="numeric" enterkeyhint="done" value="${now.servings}"></label>`}
+      <label>Mahlzeit${mealSelect('mm', now.meal)}</label>
     </div>
-    <label>Mahlzeit${mealSelect('mm', p.meal || '')}</label>
+    ${dayTiles({ id: 'md', legend: 'An welchem Tag?', start: now.start, selected: now.day, calendar: true })}
     ${recipe ? freezerPicker(p, recipe) : ''}
+    ${p.recipe_id != null ? html`<button class="btn secondary block" data-act="planLeftovers" data-id="${p.id}">${icon('leftovers')}Reste einplanen</button>` : ''}
     ${recipe ? html`<button class="btn secondary block" data-act="swapMeal" data-id="${p.id}">${icon('shuffle')}Anderes Rezept</button>` : ''}
-    <p id="mme" class="err" role="status"></p>
-    <div class="actions">
+    <div class="actions sticky">
+      <p class="err" id="mme" role="status"></p>
       <button class="btn danger" data-act="deletePlan" data-id="${p.id}">${icon('delete')}Entfernen</button>
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="saveMeal" data-id="${p.id}">Speichern</button>
     </div>`);
 }
 
+on('planLeftovers', (el) => leftoverForm(byId(el.dataset.id)));
+
 // "Anderes Rezept" (decision 0064): the next suggestion for this week, not one offered before for this
 // entry; leftover days and the shopping list follow on the server. The menu stays open for another tap.
 const offered = new Map(); // plan entry id -> recipe ids it had
-on('swapMeal', async (el) => {
+on('swapMeal', (el) => once(el, async () => {
   const p = byId(el.dataset.id);
   const skip = [...new Set([...(offered.get(p.id) || []), p.recipe_id])];
   try {
     const recipe = await api(`plan/${p.id}/swap`, 'POST', { skip });
     offered.set(p.id, [...skip, recipe.id]);
+    // What is opened or saved before the week has loaded again is the new recipe's.
+    for (const e of entries) if (e.id === p.id || e.leftover_of === p.id) Object.assign(e, { recipe_id: recipe.id, title: recipe.title, thaw: [] });
+    leftoversFollowSwap(p.id, recipe);
   } catch (e) {
     if (e.status === 404) return toast('Kein weiterer Vorschlag für diese Woche.');
     throw e;
   }
   await render();
-  return mealMenu(p.id);
-});
+  return mealMenu(p.id, { swapped: true });
+}));
 
 // "Woche füllen" (decisions 0064, 0073): a suggestion on every free day from today on, the main ingredient
 // varying, in season; from the chosen collections, in the chosen slot (kept on the server), with the recipes'
@@ -279,12 +306,12 @@ on('fillWeek', async () => {
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="runFillWeek">Füllen</button></div>`);
 });
-on('runFillWeek', async () => {
-  const servings = $('#fwp').value.trim();
-  if (servings && !(+servings >= 1 && +servings <= 100 && Number.isInteger(+servings))) return ($('#fwe').textContent = 'Portionen: eine Zahl von 1 bis 100.');
+on('runFillWeek', (el) => once(el, async () => {
+  const servings = typedPortions('#fwp', '#fwe');
+  if (servings === undefined) return undefined;
   const meal = $('#fwm').value || null;
   const { added, ids, empty, leftover_days: rest } = await api('plan/fill', 'POST', {
-    start: iso(state.week), meal, servings: servings ? +servings : null,
+    start: iso(state.week), meal, servings,
     collections: [...document.querySelectorAll('#fwc input:checked')].map((b) => b.value),
   });
   closeDialog();
@@ -297,54 +324,64 @@ on('runFillWeek', async () => {
       return render();
     },
   });
-});
+}));
 
 on('saveMeal', async (el) => {
   const p = byId(el.dataset.id);
-  const day = $('#md').value;
+  const day = $('#md input:checked').value;
   const free = p.recipe_id == null;
   if (free && !$('#mt').value.trim()) return ($('#mme').textContent = 'Bitte eintragen, was es gibt.');
-  const thaw = $('#mz') ? [...document.querySelectorAll('#mz input:checked')].map((b) => b.value) : undefined;
-  await api('plan/' + p.id, 'PUT', free ? { day, title: $('#mt').value.trim(), meal: $('#mm').value }
-    : { day, servings: +$('#mp').value || null, meal: $('#mm').value, thaw });
+  const servings = free ? null : typedPortions('#mp', '#mme'); // left empty: the number stays as it is
+  if (servings === undefined) return;
+  // The chips of the recipe before a swap aren't this one's (the sheet is drawn again once the week has loaded).
+  const thaw = $('#mz') && +$('#mz').dataset.recipe === p.recipe_id ? [...document.querySelectorAll('#mz input:checked')].map((b) => b.value) : undefined;
+  const saved = await once(el, () => api('plan/' + p.id, 'PUT', free ? { day, title: $('#mt').value.trim(), meal: $('#mm').value }
+    : { day, servings, meal: $('#mm').value, thaw }));
+  if (!saved) return; // a second tap while the first was sent
   closeDialog();
   await render();
   if (day !== p.day) toast(`„${p.title}“ verschoben auf ${long(fromIso(day))}`);
 });
 
-// Removed at once; "Rückgängig" plans it again (and puts it back on the list if it was there).
+// Removed at once; "Rückgängig" plans it again, and puts it back on the list if it was there, with the servings, the
+// choice and the ticks it had there (the server answers them: the list keeps its own, decision 0028).
 // A cook day's leftover days become ordinary meals; the undo links them to it again.
-on('deletePlan', async (el) => {
+on('deletePlan', (el) => once(el, async () => {
   const p = byId(el.dataset.id);
-  const { leftovers } = await api('plan/' + p.id, 'DELETE');
+  const { leftovers, recipes, items } = await api('plan/' + p.id, 'DELETE');
   closeDialog();
   await render();
   toast(`„${p.title}“ entfernt`, {
     action: 'Rückgängig',
     run: async () => {
-      if (p.recipe_id == null) {
-        await api('plan', 'POST', { day: p.day, title: p.title, meal: p.meal });
-        return render();
+      const meal = { day: p.day, meal: p.meal,
+        ...(p.recipe_id == null ? { title: p.title } : { recipe_id: p.recipe_id, servings: p.servings, leftover_of: p.leftover_of }) };
+      try {
+        const again = await api('plan', 'POST', meal).catch((e) => {
+          if (p.leftover_of == null || !refused(e)) throw e; // it may be planned already: not sent again (BUG-216)
+          return api('plan', 'POST', { ...meal, leftover_of: null }); // cook day gone meanwhile
+        });
+        if (p.thaw.length) await api('plan/' + again.id, 'PUT', { thaw: p.thaw });
+        for (const id of leftovers) await api('plan/' + id, 'PUT', { leftover_of: again.id }).catch(() => {}); // moved or gone meanwhile
+        if (recipes.length) await api('shopping/restore', 'POST', { recipes: recipes.map((r) => ({ ...r, plan_id: again.id, recipe_id: p.recipe_id })), items });
+      } finally {
+        await render(); // what is planned shows, whatever failed
       }
-      const again = await api('plan', 'POST', { day: p.day, recipe_id: p.recipe_id, servings: p.servings, meal: p.meal, leftover_of: p.leftover_of })
-        .catch(() => api('plan', 'POST', { day: p.day, recipe_id: p.recipe_id, servings: p.servings, meal: p.meal })); // cook day gone meanwhile
-      if (p.thaw.length) await api('plan/' + again.id, 'PUT', { thaw: p.thaw });
-      for (const id of leftovers) await api('plan/' + id, 'PUT', { leftover_of: again.id }).catch(() => {}); // moved or gone meanwhile
-      if (p.list_id) await api('shopping/recipes', 'POST', { plan_id: again.id });
-      return render();
     },
   });
-});
+}));
 
 // Cart chip: on the list after the check dialog (what's still at home stays off), or off it.
 on('toggleCart', async (el) => {
   const listId = el.dataset.list;
   if (listId) {
-    const removed = await api('shopping/recipes/' + listId, 'DELETE');
-    toast('Von der Einkaufsliste genommen', {
-      action: 'Rückgängig', run: async () => { await api('shopping/restore', 'POST', removed); return render(); },
+    return once(el, async () => {
+      const removed = await api('shopping/recipes/' + listId, 'DELETE');
+      toast('Von der Einkaufsliste genommen', {
+        action: 'Rückgängig', run: async () => { await api('shopping/restore', 'POST', removed); return render(); },
+      });
+      return render();
     });
-    return render();
   }
   const p = byId(el.dataset.plan);
   return checkDialog({
@@ -361,7 +398,7 @@ on('toggleCart', async (el) => {
 
 // Put the displayed week on the list; in the current week only from today on.
 // Pantry staples stay off, leftover days are skipped (their cook day buys for them).
-on('weekToList', async () => {
+on('weekToList', (el) => once(el, async () => {
   const start = iso(state.week);
   const end = iso(addDays(state.week, 7));
   const today = iso(new Date());
@@ -376,7 +413,7 @@ on('weekToList', async () => {
       return render();
     },
   });
-});
+}));
 
 on('copyWeek', async (el) => {
   const copied = await once(el, () => api('plan/copy', 'POST', { source: iso(addDays(state.week, -7)), target: iso(state.week) }));

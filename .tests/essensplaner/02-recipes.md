@@ -264,11 +264,13 @@
 2. Editor → „Foto“ → choose a large gallery picture (e.g. 12 MP HEIC/JPEG) → „Speichern“.
 3. Editor → „Entfernen“ → „Speichern“.
 4. Editor → „Foto“ → pick a picture → „Abbrechen“.
+5. Editor → „Foto“ → choose a large picture and tap „Speichern“ at once, before its preview shows. Repeat, but tap „Entfernen“ or pick another picture right after the first one.
 **Expected:**
 - Step 1/2: preview in the editor before saving; after saving the new picture shows on the sheet and card (scaled to max. 1600 px, stored as JPEG; other phones load the new file thanks to `?v=`).
 - Step 3: placeholder letter; file deleted.
 - Step 4: nothing changes.
-**Automated:** `meal_planner/tests/test_ui.py::test_own_photo_for_a_recipe`; `meal_planner/tests/test_api.py::test_photo_upload_replace_and_remove`; `meal_planner/tests/test_api.py::test_editor_save_keeps_own_photo`
+- Step 5: „Speichern“ waits for the picture, which is on the recipe that opens. The last action counts. A file that is no picture: „Das Bild lässt sich nicht öffnen.“; the recipe is saved and keeps its photo.
+**Automated:** `meal_planner/tests/test_ui.py::test_own_photo_for_a_recipe`; `meal_planner/tests/test_ui.py::test_a_photo_still_scaled_down_at_the_save_counts`; `meal_planner/tests/test_ui.py::test_the_last_photo_picked_or_removed_stays`; `meal_planner/tests/test_api.py::test_photo_upload_replace_and_remove`; `meal_planner/tests/test_api.py::test_editor_save_keeps_own_photo`
 
 ### MP-REC-021 — Photo API limits
 **Priority:** P2   **Type:** Security
@@ -297,9 +299,10 @@
 **Preconditions:** New recipe with new ingredient names (save waits for Claude's categories).
 **Steps:**
 1. Tap „Speichern“ twice quickly on a slow connection.
+2. Repeat, but tap „+ Zutat“ between the two taps.
 **Expected:**
-- The button is disabled while saving; exactly one recipe is created.
-**Automated:** none (manual only)
+- The button is disabled while saving, also after the editor was drawn again; exactly one recipe is created.
+**Automated:** `meal_planner/tests/test_ui.py::test_a_new_recipe_is_saved_once_when_the_editor_is_redrawn`; `meal_planner/tests/test_ui.py::test_saving_a_recipe_shows_that_it_works`
 
 ### MP-REC-024 — Delete a recipe that is planned and on the list
 **Priority:** P1   **Type:** Functional
@@ -354,3 +357,30 @@
 **Expected:**
 - The product name shows under the ingredient in this and every recipe with that ingredient; the nutrition basis line counts „1 mit eigenem Produkt“. „Lösen“ removes it.
 **Automated:** `meal_planner/tests/test_ui.py::test_recipe_ingredient_uses_an_own_product`
+
+### MP-REC-029 — Close a recipe while it loads
+**Priority:** P3   **Type:** Regression
+**Preconditions:** Slow connection (dev tools: throttling); recipes R1 and R3.
+**Steps:**
+1. Open R1, tap a star and close the sheet at once (✕, Escape or the back gesture).
+2. Repeat with „Speichern“ in the note, „Speichern“ in the editor and „Fertig“ in the cooking mode.
+3. Open R1, tap a star, close the sheet and open R3 at once.
+4. Tap the cards of R1 and R3 quickly one after the other.
+**Expected:**
+- Steps 1 and 2: the sheet stays closed; the rating, the note and the changes are saved.
+- Step 3: R3 stays open. Step 4: R3 opens.
+**Automated:** `meal_planner/tests/test_ui.py::test_a_recipe_closed_while_it_loads_stays_closed`; `meal_planner/tests/test_ui.py::test_another_recipe_opened_while_one_loads_stays_open`; `meal_planner/tests/test_ui.py::test_of_two_cards_tapped_quickly_the_second_opens`
+
+### MP-REC-030 — Go on typing while a recipe is saved
+**Priority:** P2   **Type:** Regression
+**Preconditions:** Slow connection, or an ingredient name that is new (Claude sorts it in).
+**Steps:**
+1. Stift → change the title → „Speichern“; before the recipe opens, change an amount or the title again.
+2. Tap „Speichern“ again.
+3. Repeat both with a new recipe („Rezept hinzufügen“ → „Manuell eingeben“).
+4. „Speichern“ and touch nothing.
+**Expected:**
+- Step 1: the editor stays open with everything typed, the keyboard and the cursor stay, and above the buttons it says „Gespeichert, aber deine Änderungen seitdem noch nicht. Bitte noch einmal auf „Speichern“ tippen.“
+- Step 2: the recipe opens with the last changes. Step 3: only one recipe is created.
+- Step 4: the recipe opens as usual.
+**Automated:** `meal_planner/tests/test_ui.py::test_what_is_typed_while_a_recipe_is_saved_stays`; `meal_planner/tests/test_ui.py::test_nothing_changed_while_a_recipe_is_saved_opens_it`; `meal_planner/tests/test_ui.py::test_what_is_typed_while_the_saved_recipe_loads_stays`

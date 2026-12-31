@@ -2,7 +2,7 @@
 // e.g. "Knoblauchzehen" into "Knoblauch". Also lists the pantry staples (decision 0027).
 // Opened from the collections overview.
 import { api } from '../api.js';
-import { $, closeDialog, on, openDialog, registerView, render, spinner, toast } from '../core.js';
+import { $, closeDialog, on, openDialog, refreshPage, registerView, render, spinner, toast } from '../core.js';
 import { html, recipeCount } from '../format.js';
 import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
 import { icon } from '../icons.js';
@@ -83,11 +83,11 @@ async function refreshTidy(start = null) {
   const box = $('#tidy');
   if (box) box.innerHTML = String(tidySection());
   if (tidying.running || tidying.batch) tidyPoll = setTimeout(refreshTidy, pollAfter(tidying, TIDY_POLL_MS));
-  // a run that ended before its start was answered (quick, or failing at once) is over too (BUG-052)
-  else if (was.running || was.batch || (start && !start.batch && tidying.done + tidying.failed > 0)) {
-    const r = was.batch ? unseenBatch('tidy', tidying.batch_result) : tidying; // a batch's: once per phone (0075)
+  // a run that ended before its start was answered (quick, or failing at once) is over too (BUG-052, BUG-119)
+  else if (was.running || was.batch || (start && (start.batch ? tidying.batch_result : tidying.done + tidying.failed > 0))) {
+    const r = was.batch || start?.batch ? unseenBatch('tidy', tidying.batch_result) : tidying; // a batch's: once per phone (0075)
     if (r) toast(resultText('tidy', r), { ms: r.failed ? 15000 : 5000 });
-    if (box) await render(); // new names in the list
+    if (box) await refreshPage(); // new names in the list
   }
 }
 on('tidyAll', () => {
@@ -176,7 +176,7 @@ function mergeDialog() {
       <input id="mt-new" placeholder="Neuer Name" value="${single ? chosen[0].name : ''}" ${single ? '' : html`hidden`}>
     </label>
     <p class="mut">Varianten wie „Schmelzkäse light“ → „Schmelzkäse“ bleiben als Hinweis („light“) an der Zutat erhalten.</p>
-    <p id="me" class="err"></p>
+    <p id="me" class="err" role="status"></p>
     <div class="actions">
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="mergeIngredients">${single ? 'Umbenennen' : 'Zusammenführen'}</button>

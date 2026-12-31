@@ -7,6 +7,7 @@ import logging
 import threading
 import time
 from collections import OrderedDict, deque
+from concurrent.futures import Future
 
 import requests
 
@@ -26,6 +27,10 @@ USER_AGENT = "HomeAssistantMealAddons/1.0 (Essensplaner, Ernaehrungstagebuch; ht
 KJ_PER_KCAL = 4.184
 OFF_UNREACHABLE = "Open Food Facts nicht erreichbar. Bitte später noch einmal versuchen."  # details in the log (SEC-10)
 log = logging.getLogger("off")
+# What one request here may wait for Open Food Facts in all: lookup and picture, or a search. The app waits longer
+# (LOOKUP_MS in product-form.js), and so does the Essensplaner's call to the tracker in between: else they would
+# report a missing connection while Open Food Facts is only slow (BUG-078).
+OFF_DEADLINE_S = 25
 SEARCH_RESULTS = 20
 
 # Open Food Facts allows 15 product reads and 10 searches a minute per client (its API docs; review NT-9). Answers
@@ -42,6 +47,25 @@ _lock = threading.Lock()
 
 class Busy(RuntimeError):
     """Too many requests to Open Food Facts in the last minute; the message is German."""
+
+
+def deadline():
+    """When work for Open Food Facts that starts now must be done (time.monotonic)."""
+    return time.monotonic() + OFF_DEADLINE_S
+
+
+def within(until, ask):
+    """ask()'s answer, or TimeoutError once until is past. In a thread of its own, because requests' timeout counts
+    per address and per read: a slow name lookup or an answer that trickles in would take longer."""
+    answer = Future()
+
+    def work():
+        try:
+            answer.set_result(ask())
+        except BaseException as e:  # raised again below, for the caller
+            answer.set_exception(e)
+    threading.Thread(target=work, daemon=True).start()
+    return answer.result(timeout=max(0, until - time.monotonic()))
 
 
 def cached(kind, key, ask, limit=None):
@@ -160,13 +184,14 @@ def lookup_off(ean, get=None):
 
 def ask_lookup(ean, get):
     try:
-        r = get(OFF_URL.format(ean), params={"fields": OFF_FIELDS}, headers={"User-Agent": USER_AGENT}, timeout=15)
+        r = within(deadline(), lambda: get(OFF_URL.format(ean), params={"fields": OFF_FIELDS},
+                                           headers={"User-Agent": USER_AGENT}, timeout=15))
         if r.status_code == 404:
             return None
         r.raise_for_status()
         data = r.json()
-    except (requests.RequestException, ValueError) as e:
-        log.warning("Open Food Facts: %s", e)
+    except (requests.RequestException, TimeoutError, ValueError) as e:
+        log.warning("Open Food Facts: %r", e)
         raise RuntimeError(OFF_UNREACHABLE) from e
     if not isinstance(data, dict) or data.get("status") != 1 or not isinstance(data.get("product"), dict):
         return None
@@ -185,11 +210,11 @@ def ask_search(text, get):
     params = {"search_terms": text, "search_simple": 1, "action": "process", "json": 1, "page_size": 40,
               "fields": OFF_FIELDS, "tagtype_0": "countries", "tag_contains_0": "contains", "tag_0": "germany", "lc": "de"}
     try:
-        r = get(OFF_SEARCH_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=20)
+        r = within(deadline(), lambda: get(OFF_SEARCH_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=20))
         r.raise_for_status()
         data = r.json()
-    except (requests.RequestException, ValueError) as e:
-        log.warning("Open Food Facts: %s", e)
+    except (requests.RequestException, TimeoutError, ValueError) as e:
+        log.warning("Open Food Facts: %r", e)
         raise RuntimeError(OFF_UNREACHABLE) from e
     found = data.get("products") if isinstance(data, dict) else None
     drafts, seen = [], set()

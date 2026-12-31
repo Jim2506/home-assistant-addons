@@ -63,18 +63,20 @@
 1. Untick all days and tap **Einplanen**.
 2. Switch to **Ohne Rezept**, tick a day, leave „Was gibt es?“ empty, tap **Einplanen**.
 3. Via API: `POST api/plan` with `{"day":"kein-datum","recipe_id":<id>}`, with `recipe_id: 999`, with `servings: 0`, with `servings: 101`, with 15 entries in `days`, with both `recipe_id` and `title`, and with neither.
+4. Back to **Rezept**: enter „2,5“, „abc“, „0“ and „101“ as **Portionen** and tap **Einplanen** each time; then clear the field and tap it again. The same in **Reste einplanen**.
 **Expected:**
 - 1: „Bitte mindestens einen Tag auswählen.“ under the form; nothing saved.
 - 2: „Bitte eintragen, was es gibt.“; nothing saved.
 - 3: invalid date / servings 0 / 101 / 15 days → 422 with a German validation message; unknown recipe → 404 „Rezept nicht gefunden“; both or neither of recipe and text → 400 „Rezept oder Text nötig“; empty `days` and no `day` → 400 „Mindestens einen Tag auswählen“.
-**Automated:** `meal_planner/tests/test_api.py::test_plan_validates_input`, `meal_planner/tests/test_api.py::test_plan_entry_needs_recipe_or_text`
+- 4: „Portionen: eine Zahl von 1 bis 100.“ in the sheet, which stays open; nothing saved. An empty field plans the recipe's servings.
+**Automated:** `meal_planner/tests/test_api.py::test_plan_validates_input`, `meal_planner/tests/test_api.py::test_plan_entry_needs_recipe_or_text`, `meal_planner/tests/test_ui.py::test_an_invalid_number_of_portions_is_refused_when_planning`, `meal_planner/tests/test_ui.py::test_an_invalid_number_of_portions_is_refused_for_leftovers`
 
 ### MP-PLAN-005 — Entry without recipe („Ohne Rezept“)
 **Priority:** P2   **Type:** Functional
 **Preconditions:** None.
 **Steps:**
 1. **+** on a day → **Ohne Rezept** → „Was gibt es?“ = „Essen bei Oma“, Mahlzeit „Mittag“ → **Einplanen**.
-2. Tap the card, change the text to „Pizza bestellen“, the day to the next day, Mahlzeit „Abend“, **Speichern**.
+2. Tap the card, change the text to „Pizza bestellen“, tap the next day's tile, Mahlzeit „Abend“, **Speichern**.
 3. With no recipes at all in the database, open **+** again.
 **Expected:**
 - The card shows a note icon, the text and „Mittag · Ohne Rezept“; no cart chip, no portions, no kcal contribution (the day's kcal shows „mind. …“ if other meals have values).
@@ -82,7 +84,7 @@
 - After saving: text, day and slot are changed; toast „„Essen bei Oma“ verschoben auf <Wochentag, Tag. Monat>“ (old title in the toast).
 - Clearing the text and saving shows „Bitte eintragen, was es gibt.“
 - Without recipes the form opens directly in **Ohne Rezept** mode with the „Rezept“ segment disabled.
-**Automated:** `meal_planner/tests/test_api.py::test_plan_entry_without_recipe`, `meal_planner/tests/test_api.py::test_plan_entry_without_recipe_edit_copy_delete`, `meal_planner/tests/test_ui.py::test_plan_entry_without_recipe`, `meal_planner/tests/test_ui.py::test_plan_entry_without_recipe_when_there_are_no_recipes`
+**Automated:** `meal_planner/tests/test_api.py::test_plan_entry_without_recipe`, `meal_planner/tests/test_api.py::test_plan_entry_without_recipe_edit_copy_delete`, `meal_planner/tests/test_ui.py::test_plan_entry_without_recipe`, `meal_planner/tests/test_ui.py::test_plan_entry_without_recipe_when_there_are_no_recipes`, `meal_planner/tests/test_ui.py::test_the_text_of_an_entry_without_recipe_is_saved_with_its_day`
 
 ### MP-PLAN-006 — Meal slots order a day
 **Priority:** P3   **Type:** Functional
@@ -99,15 +101,20 @@
 **Priority:** P1   **Type:** Functional
 **Preconditions:** A recipe entry (not meal prep) on Wednesday of the current week, on the shopping list with 4 servings.
 **Steps:**
-1. ⋮ → **Tag**: choose Friday; **Portionen**: 6; **Speichern**.
-2. Open the **Tag** select again and check the range offered.
-3. Enter „abc“ or „0“ as Portionen and save; then „150“ and save.
+1. ⋮ → **An welchem Tag?**: tap the tile of Friday; **Portionen**: 6; **Speichern**.
+2. Open ⋮ again and check the days offered.
+3. Enter „abc“, „0“, „2,5“ or „150“ as Portionen and save; then clear the field and save.
+4. In the Companion app on Android and on an iPhone: ⋮ → tap the date with the calendar icon beside the question, pick a day three weeks ahead; open it again and clear or cancel it; **Speichern**.
+5. The same in a desktop browser with the mouse: click on the date's text, not only on its icon.
+6. On a small phone with a recipe of 10 ingredients: scroll the dialog, with light and dark theme; open the keyboard in **Portionen**.
 **Expected:**
 - Entry is on Friday with „6 Portionen“; toast „„<Titel>“ verschoben auf Freitag, <Tag>. <Monat>“.
 - The shopping list keeps its own 4 servings for this recipe (planner and list servings are separate).
-- The day select offers 28 days: from the Monday one week before the shown week to the Sunday two weeks after the shown week (shown Monday + 20 days).
-- „abc“/„0“ are sent as `null`: the servings stay unchanged, no error. „150“ → server 422; a German error toast appears and nothing changes.
-**Automated:** partial: `meal_planner/tests/test_api.py::test_move_plan_entry`, `meal_planner/tests/test_ui.py::test_move_a_meal_and_take_over_last_week` (invalid servings input: none)
+- 14 day tiles in two rows, from the Monday of the shown week to the Sunday of the next; exactly one is chosen, today's says „Heute“. The chosen day stands beside the question („Fr., 1.1.“).
+- 3: „Portionen: eine Zahl von 1 bis 100.“ above the buttons; the dialog stays open and nothing changes. An empty field leaves the servings unchanged.
+- 4, 5: The device's date picker opens on the chosen day. The tiles change to the two weeks from the Monday of the picked day, with that day chosen; clearing or cancelling changes nothing. The entry moves to the picked day.
+- 6: **Entfernen**, **Abbrechen** and **Speichern** stay in view and cover no field for good; the chosen tile is readable in both themes.
+**Automated:** partial: `meal_planner/tests/test_api.py::test_move_plan_entry`, `meal_planner/tests/test_ui.py::test_move_a_meal_and_take_over_last_week`, `meal_planner/tests/test_ui.py::test_a_meal_moves_to_the_tapped_day`, `meal_planner/tests/test_ui.py::test_a_date_from_the_calendar`, `meal_planner/tests/test_ui.py::test_the_move_dialog_fits_a_small_phone` and the other feature-0008 tests there and `meal_planner/tests/test_ui.py::test_an_invalid_number_of_portions_is_refused_in_the_meal_menu` (the native date picker, keyboard and themes: manual only)
 
 ### MP-PLAN-008 — Remove an entry and undo
 **Priority:** P1   **Type:** Functional
@@ -118,9 +125,9 @@
 3. Repeat step 1 and let the toast expire.
 **Expected:**
 - Entry disappears at once without a question; toast „„<Titel>“ entfernt“ with **Rückgängig**; its recipe is taken off the shopping list.
-- Undo re-creates the entry (same day, servings, slot), puts the freezer mark back and puts it back on the shopping list (with the default left-offs: pantry staples + freezer ingredients; a custom „Zutaten auswählen“ choice from before is not restored).
+- Undo re-creates the entry (same day, servings, slot), puts the freezer mark back and puts it back on the shopping list with the portions and the „Zutaten auswählen“ choice it had there, and what was ticked or cleared away for it is so again. What was put on or changed on the list meanwhile stays.
 - After the toast expires (5 s) there is no way back.
-**Automated:** `meal_planner/tests/test_ui.py::test_remove_planned_meal_and_undo`, `meal_planner/tests/test_api.py::test_deleting_plan_entry_takes_it_off_the_list`
+**Automated:** `meal_planner/tests/test_ui.py::test_remove_planned_meal_and_undo`, `meal_planner/tests/test_ui.py::test_undoing_a_removal_brings_back_the_lists_own_servings_and_choice`, `meal_planner/tests/test_api.py::test_deleting_plan_entry_takes_it_off_the_list`, `meal_planner/tests/test_api.py::test_removing_a_planned_meal_answers_its_list_recipe_for_undo`, `meal_planner/tests/test_api.py::test_undoing_the_removal_of_a_meal_brings_back_its_ticks`, `meal_planner/tests/test_api.py::test_undoing_the_removal_of_a_meal_keeps_ticks_changed_meanwhile`
 
 ### MP-PLAN-009 — Meal prep without household
 **Priority:** P1   **Type:** Functional
@@ -152,17 +159,17 @@
 **Priority:** P2   **Type:** Negative
 **Preconditions:** Meal prep: cook day Tuesday, leftovers Wednesday and Thursday.
 **Steps:**
-1. ⋮ on Wednesday (leftover) → Tag Monday → **Speichern**.
-2. ⋮ on Tuesday (cook day) → Tag Friday → **Speichern**.
-3. ⋮ on Tuesday → Tag Wednesday → **Speichern**.
-4. ⋮ on Thursday → Tag Saturday → **Speichern**.
+1. ⋮ on Wednesday (leftover) → tile Monday → **Speichern**; then **Abbrechen**.
+2. ⋮ on Tuesday (cook day) → tile Friday → **Speichern**; then **Abbrechen**.
+3. ⋮ on Tuesday → tile Wednesday → **Speichern**.
+4. ⋮ on Thursday → tile Saturday → **Speichern**.
 **Expected:**
-- 1: 409 toast „Reste können nicht vor ihrem Kochtag liegen.“; entry stays on Wednesday.
-- 2: 409 toast „Der Kochtag kann nicht nach seinen Resten liegen. Zuerst die Reste-Tage verschieben.“
+- 1: 409 toast „Reste können nicht vor ihrem Kochtag liegen.“; the dialog stays open with Monday chosen, the entry stays on Wednesday.
+- 2: 409 toast „Der Kochtag kann nicht nach seinen Resten liegen. Zuerst die Reste-Tage verschieben.“; the dialog stays open.
 - 3: allowed (same day as the earliest leftover is not "after").
 - 4: allowed; chip still „Reste vom Di., …“.
 - Leftover cards have no cart chip and no **Anderes Rezept** / freezer picker in ⋮; their header shows „Reste vom …“.
-**Automated:** `meal_planner/tests/test_api.py::test_leftovers_stay_on_or_after_their_cook_day`
+**Automated:** `meal_planner/tests/test_api.py::test_leftovers_stay_on_or_after_their_cook_day`, `meal_planner/tests/test_ui.py::test_a_refused_day_keeps_the_dialog_open`
 
 ### MP-PLAN-012 — Deleting a meal-prep cook day, and undoing it
 **Priority:** P2   **Type:** Edge case
@@ -174,9 +181,9 @@
 4. Tap **Woche auf die Einkaufsliste**.
 **Expected:**
 - After 1: Tuesday/Wednesday become ordinary meals (no „Reste vom …“, cart chip shown) with their 2 servings each; Monday's recipe leaves the shopping list.
-- After 3: Monday is back with 6 servings and back on the list; Tuesday/Wednesday stay ordinary meals (the link is not restored), so the card on Monday no longer shows „Meal Prep“.
-- Step 4 then also lists Tuesday and Wednesday, i.e. the leftovers would be bought again. Report this if product owner expects a full restore.
-**Automated:** partial: `meal_planner/tests/test_api.py::test_deleting_the_cook_day_turns_leftovers_into_meals` (undo relinking: none)
+- After 3: Monday is back with „6 Portionen · Meal Prep“ and back on the list; Tuesday/Wednesday show „Reste vom Mo…“ again, without a cart chip.
+- Step 4 adds nothing for Tuesday and Wednesday. With no other meals in the week: „Alle Rezepte der Woche stehen schon auf der Liste.“
+**Automated:** `meal_planner/tests/test_api.py::test_deleting_the_cook_day_turns_leftovers_into_meals`, `meal_planner/tests/test_api.py::test_a_meal_becomes_the_leftovers_of_a_cook_day_again`, `meal_planner/tests/test_ui.py::test_undoing_the_removal_of_a_cook_day_relinks_its_leftovers`
 
 ### MP-PLAN-013 — Household size setting
 **Priority:** P2   **Type:** Functional
@@ -200,13 +207,15 @@
 1. Look at the cards.
 2. Tap „2 Portionen fehlen“ on tomorrow → **2 mehr kochen**.
 3. Recreate the shortage, tap the chip → **Etwas dazu einplanen**, pick another recipe, save.
+4. Meal prep on Sunday and Monday (both ahead) with 5 servings, Sunday on the shopping list: open Monday's week and tap its chip.
 **Expected:**
 - Chip „2 Portionen fehlen“ on tomorrow's entry only; none on yesterday (past days ignored) and none on the slot that has an entry without recipe; with 3 short of 4 the text is „1 Portion fehlt“.
 - Dialog title „2 Portionen fehlen“, text „<Wochentag, Tag. Monat>, Abend: 4 essen mit, „<Titel>“ reicht für 2.“; the first row says „Mehr Portionen an diesem Tag; die Einkaufsliste geht mit“.
 - **2 mehr kochen**: entry becomes 4 servings, the list recipe's servings also +2 (list quantities grow), chip disappears.
 - **Etwas dazu einplanen**: plan form with the same day and slot preselected and Portionen fixed at 2 (changing the recipe does not reset it).
 - On a leftover day the action reads „2 mehr kochen am <Kochtag>“ and adds the servings to both cook day and leftover day. Servings are capped at 100.
-**Automated:** `meal_planner/tests/test_household.py::test_missing_portions_are_cooked_on_the_cook_day`, `meal_planner/tests/test_ui.py::test_missing_portions_in_the_plan_form_and_the_planner`
+- 4: The first row ends with „; die Einkaufsliste geht mit“ although Sunday isn't in the week shown; without Sunday on the list it doesn't.
+**Automated:** `meal_planner/tests/test_household.py::test_missing_portions_are_cooked_on_the_cook_day`, `meal_planner/tests/test_ui.py::test_missing_portions_in_the_plan_form_and_the_planner`, `meal_planner/tests/test_ui.py::test_missing_portions_say_the_list_follows_a_cook_day_in_the_week_before`
 
 ### MP-PLAN-015 — Freezer ingredients („Liegt im Tiefkühler“)
 **Priority:** P2   **Type:** Functional
@@ -315,13 +324,15 @@
 **Steps:**
 1. ⋮ → **Anderes Rezept**. Repeat 3 times.
 2. Keep tapping until no suggestion is left.
+3. On a slow network: ⋮ → **Anderes Rezept**, then **Abbrechen** at once. Again, but tap ⋮ of the same card right after **Abbrechen**; again, but tap **Reste einplanen** instead of **Abbrechen**, then **Einplanen**.
 **Expected:**
-- The menu stays open and shows the new recipe title; the leftover day shows the new recipe too; servings and day unchanged; the freezer mark is cleared.
+- The menu stays open and shows the new recipe title; the leftover day shows the new recipe too; servings and day unchanged, also those (and the slot) chosen in the dialog but not saved yet; the freezer mark is cleared.
 - The shopping list now contains the new recipe's ingredients (pantry staples left off) instead of the old ones.
 - Each tap offers a recipe not offered before for this entry, not planned in that week, in season, with a main ingredient not yet in the week, from „Abends“.
 - When none is left: toast „Kein weiterer Vorschlag für diese Woche.“
+- 3: The dialog stays closed; the card shows the new recipe. Opened again, it ends on the new recipe with its freezer chips. **Reste einplanen** changes to the new recipe and plans its leftovers.
 - API: swapping a leftover entry or an entry without recipe → 400 „Nur ein geplantes Rezept lässt sich tauschen, keine Reste und keine eigenen Einträge.“
-**Automated:** `meal_planner/tests/test_ideas.py::test_swapping_an_entry_takes_the_next_suggestion`, `meal_planner/tests/test_ideas.py::test_a_swap_keeps_the_variety_of_the_week`, `meal_planner/tests/test_ideas.py::test_swapping_keeps_to_the_collections_of_the_last_fill`
+**Automated:** `meal_planner/tests/test_ideas.py::test_swapping_an_entry_takes_the_next_suggestion`, `meal_planner/tests/test_ideas.py::test_a_swap_keeps_the_variety_of_the_week`, `meal_planner/tests/test_ideas.py::test_swapping_keeps_to_the_collections_of_the_last_fill`, `meal_planner/tests/test_ui.py::test_a_meal_sheet_left_during_a_swap_does_not_come_back`, `meal_planner/tests/test_ui.py::test_a_meal_sheet_still_loading_at_a_swap_shows_the_new_recipe`, `meal_planner/tests/test_ui.py::test_the_leftovers_sheet_follows_a_swap`, `meal_planner/tests/test_ui.py::test_another_recipe_keeps_what_was_changed_in_the_sheet`
 
 ### MP-PLAN-023 — „Vorwoche übernehmen“
 **Priority:** P2   **Type:** Functional
@@ -448,3 +459,20 @@
 - 6: The sensor lists the leftover meals as leftovers (no thaw hints).
 - 7: The sheet says „Ohne Haushaltsgröße (Sammlungen → ⋮ → Haushalt) plant jeder Tag ein ganzes Rezept.“; a fill plans a whole recipe on every free day, no Reste-Tag.
 **Automated:** partial: `meal_planner/tests/test_ideas.py::test_the_surplus_of_three_days_becomes_a_leftover_day` and the other feature-0002 tests there, `meal_planner/tests/test_ui.py::test_fill_the_week_with_a_leftover_day_and_undo`, `meal_planner/tests/test_ui.py::test_fill_the_week_without_a_household_says_so` (steps 5, 6 and the phone layout: manual only)
+
+### MP-PLAN-032 — „Reste einplanen“ from a planned meal (feature 0009)
+**Priority:** P2   **Type:** Functional
+**Preconditions:** Household 3. Today „Abend“: a recipe planned with 3 portions. Tomorrow free. Phone with the Companion app, 390 px. For step 4 the HA sensors are on; for step 5 the Ernährungstagebuch is installed and linked.
+**Steps:**
+1. Planer → ⋮ on today's meal: look at the whole dialog, scroll to its end.
+2. Tap **Reste einplanen**, look at the sheet, then use the back gesture once.
+3. Open it again and tap **Einplanen**.
+4. Check the sensors „Heute“ / „Morgen“ in HA.
+5. On the next day answer **Gegessen?** on the leftover card.
+**Expected:**
+- 1: **Reste einplanen** stands above **Anderes Rezept** in the same style; **Entfernen**, **Abbrechen** and **Speichern** are reachable; nothing is cut off sideways.
+- 2: All 14 day tiles, both fields and the buttons fit the width; tomorrow is chosen. One back gesture closes the sheet, the planner stays open.
+- 3: Toast „Reste von „<Titel>“ eingeplant für <Wochentag, Tag. Monat>“ with **Rückgängig**, readable in full. Tomorrow's card says „Reste vom <heute>“, without cart chip. No „Portionen fehlen“ on either day.
+- 4: „Morgen“ lists the meal as leftovers, without thaw hints.
+- 5: The leftover portion is booked in the tracker like any meal-prep leftover.
+**Automated:** partial: `meal_planner/tests/test_ui.py::test_leftovers_are_planned_for_the_chosen_day`, `meal_planner/tests/test_ui.py::test_a_dish_that_lasted_is_not_short_today` and the other feature-0009 tests there, `meal_planner/tests/test_api.py::test_leftovers_planned_afterwards_link_to_the_cook_day_and_buy_nothing` (steps 4, 5 and the phone layout: manual only)

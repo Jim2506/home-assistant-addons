@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code and by measuring)
+- **Status:** fixed, unreleased (Ernährungstagebuch)
 - **Found:** 2026-12-29, CI run of `main` at `bbca049` (job "nutrition_tracker pytest -m ui (Playwright)"): `test_select_bar_names_the_count_on_one_line` failed. It is the test of BUG-065, whose flakiness was handled as [BUG-068](BUG-068-select-bar-one-line-test-flaky.md); this is the real cause behind it.
 - **Test cases:** none yet
 
@@ -31,6 +31,9 @@ The hint is shown in full, on one line, at 360 px and with wider system fonts.
 
 ## Cause
 `nutrition_tracker/app/static/js/views/diary.js:117-125`: the bar holds the label, three `.icon-btn`s and the `.btn.secondary` „Fertig“ in one row. `nutrition_tracker/app/static/css/app.css:30`: `.select-bar span { flex: 1; min-width: 0; … white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }`. With 390 px there are only about 6 px to spare in Roboto, and none at 360 px.
+
+## Decision by the user (2026-12-30)
+The shorter hint „Antippen“ instead of „Einträge antippen“. The buttons, including „Fertig“, stay as they are.
 
 ## Fix idea
 Make room or shorten it: a shorter hint (e.g. „Antippen“ or „Auswählen …“), a smaller gap or padding for the bar's buttons, or „Fertig“ as an icon button (`aria-label="Fertig"`). This is a UI choice, so check it with the user in `/bugfix`. Tests: run the one-line check at 360 px too, and with a wide font forced (`page.add_style_tag` with `font-family: Verdana, "DejaVu Sans"`), so it fails locally the same way it does in CI. Optionally install `fonts-roboto` in the CI UI job so CI measures with the font the app asks for. Release: Ernährungstagebuch patch bump.

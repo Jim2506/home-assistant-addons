@@ -1,10 +1,11 @@
 // Collections tab (decision 0011): grid overview, one collection, search across all recipes.
 import { api } from '../api.js';
-import { $, ask, closeDialog, fab, menuRow, on, once, openDialog, registerView, render, spinner, state, toast } from '../core.js';
+import { $, ask, closeDialog, fab, menuRow, on, once, openDialog, refreshPage, registerView, render, spinner, state, toast } from '../core.js';
 import { html, minutes, placeholder, recipeCount, thumb, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
 import { household, householdNow, portions, setHousehold } from '../household.js';
+import { sheetWatch } from '../sheet.js';
 import { checkImports, importEvents, runningImports } from '../imports.js';
 
 export const DEFAULT_COLLECTION = 'Unsortiert';
@@ -78,11 +79,13 @@ const DUPES_SEEN = 'duplicatesSeen'; // number of pairs when the menu was last o
 const seen = (key) => +(localStorage.getItem(key) || 0);
 const remember = (key, n) => { try { localStorage.setItem(key, String(n)); } catch { /* private mode: the dot comes back */ } };
 const factsHint = () => facts.missing && !facts.running && !facts.batch;
+// Counted, and no run changing it: until the first answer it is the empty start value.
+const factsCounted = () => facts.known && !facts.running && !facts.batch;
 const newHints = () => (factsHint() && facts.missing > seen(FACTS_HIDDEN)) || dupes.length > seen(DUPES_SEEN);
 function showDot() {
   // Fewer than seen (filled, deleted, kept): count from there, so the next new one shows the dot again.
-  // Only once each is known: until then it is the empty start value.
-  if (facts.known && !facts.running && !facts.batch && facts.missing < seen(FACTS_HIDDEN)) remember(FACTS_HIDDEN, facts.missing);
+  // Only once each is known.
+  if (factsCounted() && facts.missing < seen(FACTS_HIDDEN)) remember(FACTS_HIDDEN, facts.missing);
   if (dupesKnown && dupes.length < seen(DUPES_SEEN)) remember(DUPES_SEEN, dupes.length);
   const d = $('#more-dot');
   if (d) d.hidden = !newHints();
@@ -101,8 +104,8 @@ function moreMenu() {
       ${menuRow({ attrs: html`data-act="householdDialog"`, ic: 'people', label: 'Haushalt', note: householdText() })}</div>
     ${hints.length ? html`<h4>Hinweise</h4><div class="list">${hints}</div>` : ''}
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Schließen</button></div>`);
-  remember(FACTS_HIDDEN, facts.missing);
-  remember(DUPES_SEEN, dupes.length);
+  if (factsCounted()) remember(FACTS_HIDDEN, facts.missing); // not before it is known (BUG-116)
+  if (dupesKnown) remember(DUPES_SEEN, dupes.length);
   showDot();
 }
 on('moreMenu', moreMenu);
@@ -167,10 +170,11 @@ async function refreshFacts(start = null) {
   showDot();
   if (facts.running || facts.batch) {
     factsPoll = setTimeout(() => refreshFacts().catch(() => {}), pollAfter(facts, FACTS_POLL_MS));
-  } else if (was.running || was.batch) {
-    const r = was.batch ? unseenBatch('facts', facts.batch_result) : facts; // a batch's: once per phone (0075)
+  // a run that ended before its start was answered (quick, or failing at once) is over too (BUG-069, as BUG-052, BUG-119)
+  } else if (was.running || was.batch || (start && (start.batch ? facts.batch_result : facts.done + facts.failed > 0))) {
+    const r = was.batch || start?.batch ? unseenBatch('facts', facts.batch_result) : facts; // a batch's: once per phone (0075)
     if (r) toast(resultText('facts', r), { ms: r.failed ? 15000 : 5000 });
-    await render(); // the cards show the times
+    await refreshPage(); // the cards show the times
   }
 }
 on('fillAllFacts', () => {
@@ -195,7 +199,7 @@ const dupeRecipe = (r) => html`<button class="dupe" data-act="showRecipe" data-i
 function duplicatesDialog() {
   if (!dupes.length) return closeDialog();
   openDialog(html`
-    <h3>Vielleicht doppelt</h3>
+    <h3 data-sheet="duplicates">Vielleicht doppelt</h3>
     <p class="mut">Ein Rezept antippen, um es anzusehen; löschen lässt es sich dort unter „Bearbeiten“.</p>
     <div class="list">${dupes.map((p) => html`
       <div class="row dupe-pair">
@@ -207,9 +211,16 @@ function duplicatesDialog() {
 }
 on('duplicatesDialog', duplicatesDialog);
 on('notDuplicate', async (el) => {
-  await api('recipes/duplicates/ignore', 'POST', { a: +el.dataset.a, b: +el.dataset.b });
-  await refreshDuplicates();
-  duplicatesDialog();
+  const still = sheetWatch();
+  const pair = el.closest('.dupe-pair');
+  pair.inert = true; // on its way out: its recipes don't open any more
+  try {
+    await api('recipes/duplicates/ignore', 'POST', { a: +el.dataset.a, b: +el.dataset.b });
+    await refreshDuplicates();
+  } finally {
+    pair.inert = false;
+  }
+  if (still()) duplicatesDialog(); // else a recipe was opened from it, or it was closed
 });
 
 // Only the results are redrawn while typing, so the search field keeps focus.

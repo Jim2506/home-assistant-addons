@@ -1,12 +1,13 @@
 # 0008: Moving a planned meal: tap the day instead of a long dropdown
 
-- **Status:** proposed
+- **Status:** done
 - **Kind:** improvement
 - **Requested:** 2026-12-30
-- **Branch:** (not yet)
-- **Base commit:** (not yet)
-- **QA commit:** (not yet)
-- **Decision record:** (not yet)
+- **Branch:** feature/0008-move-meal-day-tiles
+- **Worktree:** ../home-assistant-addon-meal-0008
+- **Base commit:** 4616df0
+- **QA commit:** 6564738
+- **Decision record:** [0102](../../.docs/decisions/0102-move-a-meal-by-tiles.md)
 
 ## Request
 
@@ -35,6 +36,18 @@ The wording was ambiguous, so the user was asked what is meant; the answer is un
 
 2026-12-30, asked while filing: the long dropdown is what bothers when replanning; the days should be tappable directly, as in „Einplanen“.
 
+2026-12-30, approved as the analysis proposed, criteria AC-1 to AC-7 unchanged:
+
+1. Days outside the two shown weeks stay reachable, through the calendar beside the tiles.
+2. Feature 0009 is implemented first; 0008 is built on top of it with the same tile function.
+
 ## Log
 
 - 2026-12-30: proposed from user feedback.
+- 2026-12-30: branch created from main at 4616df0, analysis started.
+- 2026-12-30: analysed (feature-analyst); recommendation: go, 14 single-choice tiles plus a calendar. Bugs filed along the way: BUG-097, BUG-098.
+- 2026-12-30: approved by the user with the proposed defaults.
+- 2026-12-30: tests written (feature-qa), commit 6564738; only the new tests fail.
+- 2026-12-30: test plan approved by the user; implementation starts on top of 0009 once that is verified.
+- 2026-12-30: implemented on top of 0009, commit 355d5b1; verification started.
+- 2026-12-30: verified (feature-verifier), all criteria met. Bug filed from the verification: BUG-126.

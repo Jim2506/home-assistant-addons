@@ -81,7 +81,7 @@ def similar_to(rid):
 def mark_not_duplicate(a, b):
     """False when one of the recipes doesn't exist."""
     a, b = sorted((a, b))
-    with tx() as c:
+    with tx(immediate=True) as c:
         if len(run(c, "SELECT id FROM recipes WHERE id IN (?,?)", a, b)) < 2:
             return False
         run(c, "INSERT OR IGNORE INTO not_duplicates(a, b) VALUES(?,?)", a, b)

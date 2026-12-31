@@ -1,12 +1,19 @@
 """API: persons, profile, products, diary, favourites and recent items."""
+import base64
+import io
 import logging
+import os
+import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
-from app import bls, claude, config, db, llm, main, persons, products
+from app import bls, claude, config, db, llm, main, off, persons, product_data, products
+from app.routes import products as product_routes
 from conftest import REAL_CALL_TOOL
 
 DAY = "2026-12-21"
@@ -126,6 +133,66 @@ def test_duplicate_ean_is_refused(client, make_product):
     assert r.status_code == 409 and "schon gespeichert" in r.json()["detail"]
 
 
+def while_the_picture_loads(monkeypatch, do):
+    """do() runs while the next request fetches a product's picture, between its first look at it and its save."""
+    real = product_routes.jpeg_of
+
+    def fetch(b):
+        monkeypatch.setattr(product_routes, "jpeg_of", real)  # do() may save products itself
+        do()
+        return real(b)
+    monkeypatch.setattr(product_routes, "jpeg_of", fetch)
+
+
+def test_changing_a_product_deleted_meanwhile_is_not_found(client, ben, make_product, monkeypatch):
+    """BUG-144: deleted by someone else while the picture loads: 404, not an error, and no picture stays behind."""
+    pid = make_product("Milch")["id"]
+    while_the_picture_loads(monkeypatch, lambda: ben.delete(f"/api/products/{pid}"))
+    photo = base64.b64encode(b"\xff\xd8\xff\xe0fake").decode()
+    r = client.put(f"/api/products/{pid}", json={"name": "Vollmilch", "kcal": 64, "photo": photo})
+    assert (r.status_code, r.json()["detail"]) == (404, "Produkt nicht gefunden")
+    assert not os.path.exists(f"{config.THUMBS}/p{pid}.jpg")
+
+
+def test_kcal_added_meanwhile_are_not_removed_from_a_recipe(client, ben, make_product, monkeypatch):
+    """BUG-144: the check that a recipe's product keeps its kcal looks at the product as it is when it is saved."""
+    pid = make_product("Milch", kcal=None)["id"]
+
+    def kcal_and_recipe():
+        assert ben.put(f"/api/products/{pid}", json={"name": "Milch", "kcal": 64}).status_code == 200
+        assert client.post("/api/recipes", json={"name": "Kakao", "items": [
+            {"product_id": pid, "amount": 200, "unit": "g"}]}).status_code == 200
+    while_the_picture_loads(monkeypatch, kcal_and_recipe)
+    r = client.put(f"/api/products/{pid}", json={"name": "Milch", "kcal": None})
+    assert r.status_code == 400 and "steckt in Rezepten (Kakao)" in r.json()["detail"]
+    assert client.get(f"/api/products/{pid}").json()["kcal"] == 64
+
+
+@pytest.mark.parametrize("change", [False, True], ids=["new", "changed"])
+def test_two_manual_saves_of_one_ean_at_once_refuse_the_later_one(client, ben, make_product, monkeypatch, change):
+    """BUG-092: both requests check the EAN before either saves it; the later one is refused in German, not an error."""
+    ids = [make_product(name)["id"] for name in ("Hafermilch", "Vollmilch")] if change else [None, None]
+    free, checked = product_data.duplicate_ean, threading.Barrier(2, timeout=1)
+
+    def check(*a):
+        free(*a)
+        try:
+            checked.wait()  # both have checked, or the other one waits for this save
+        except threading.BrokenBarrierError:
+            pass
+    monkeypatch.setattr(product_data, "duplicate_ean", check)
+
+    def save(c, pid):
+        body = {"name": "Milch", "kcal": 64, "ean": "40084060"}
+        return c.put(f"/api/products/{pid}", json=body) if change else c.post("/api/products", json=body)
+    with ThreadPoolExecutor(2) as pool:
+        saves = [pool.submit(save, c, pid) for c, pid in zip((client, ben), ids, strict=True)]
+        answers = sorted((s.result() for s in saves), key=lambda r: r.status_code)
+    assert [r.status_code for r in answers] == [200, 409], [r.text for r in answers]
+    assert answers[1].json()["detail"] == "Dieses Produkt ist schon gespeichert: „Milch“."
+    assert len(db.q("SELECT id FROM products WHERE ean='40084060'")) == 1
+
+
 def test_invalid_ean_is_refused_in_german(client):
     r = client.post("/api/products", json={"name": "X", "ean": "4006040000005"})
     assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: EAN"
@@ -181,6 +248,62 @@ def test_picking_an_open_food_facts_result_saves_it_once(client, monkeypatch):
     again = client.post("/api/products/off", json={"ean": "40084060"}).json()
     assert first["id"] == again["id"] and first["name"] == "Vollmilch" and first["kcal"] == 64
     assert calls == ["40084060"]
+
+
+def test_a_pick_with_a_slow_picture_is_saved_without_it(client, monkeypatch):
+    """BUG-078: lookup and picture share one deadline, below the app's wait; a picture that misses it is left off."""
+    monkeypatch.setattr(off, "OFF_DEADLINE_S", 1, raising=False)
+
+    def lookup(ean):
+        time.sleep(0.7)
+        return {"ean": ean, "name": "Vollmilch", "source": "openfoodfacts", "kcal": 64,
+                "image_url": "https://images.openfoodfacts.org/milch.jpg"}
+
+    def picture(url, **k):  # quick enough for a deadline of its own, too slow for what the lookup left
+        time.sleep(0.7)
+        r = product_data.requests.Response()
+        r.status_code, r.raw = 200, io.BytesIO(b"\xff\xd8\xff\xe0fake")
+        return r
+    monkeypatch.setattr(products, "lookup_off", lookup)
+    monkeypatch.setattr(product_data.requests, "get", picture)
+    r = client.post("/api/products/off", json={"ean": "40084060"})
+    assert r.status_code == 200 and (r.json()["name"], r.json()["image"]) == ("Vollmilch", None)
+
+
+def test_two_saves_of_one_open_food_facts_product_at_once_get_the_same_product(client, ben, monkeypatch):
+    """BUG-070: both requests find no product with this EAN before Open Food Facts answers; the later one gets
+    the product the other one saved, not an error."""
+    both_asked = threading.Barrier(2, timeout=10)
+
+    def lookup(ean):
+        both_asked.wait()
+        return {"ean": ean, "name": "Vollmilch", "source": "openfoodfacts", "kcal": 64}
+    monkeypatch.setattr(products, "lookup_off", lookup)
+    with ThreadPoolExecutor(2) as pool:
+        saves = [pool.submit(c.post, "/api/products/off", json={"ean": "40084060"}) for c in (client, ben)]
+        answers = [s.result() for s in saves]
+    assert [r.status_code for r in answers] == [200, 200], [r.text for r in answers]
+    assert answers[0].json()["id"] == answers[1].json()["id"]
+    assert len(client.get("/api/products", params={"q": "Vollmilch"}).json()) == 1
+
+
+def test_two_picks_of_one_bls_food_at_once_get_the_same_product(client, ben, monkeypatch):
+    """BUG-084: both requests hold the food's draft before either saves it; the later one gets the product the
+    other one saved, not a second one."""
+    both_there, product_in = threading.Barrier(2, timeout=10), product_routes.ProductIn
+
+    def product(**draft):
+        both_there.wait()
+        return product_in(**draft)
+    food = client.get("/api/products/bls", params={"text": "Gulasch"}).json()[0]
+    monkeypatch.setattr(product_routes, "ProductIn", product)
+    with ThreadPoolExecutor(2) as pool:
+        picks = [pool.submit(c.post, "/api/products/bls", json={"code": food["bls_code"]}) for c in (client, ben)]
+        answers = [p.result() for p in picks]
+    assert [r.status_code for r in answers] == [200, 200], [r.text for r in answers]
+    assert answers[0].json()["id"] == answers[1].json()["id"]
+    assert [(r["name"], r["bls_code"]) for r in db.q("SELECT name, bls_code FROM products WHERE name=?", food["name"])] == [
+        (food["name"], food["bls_code"])]
 
 
 def test_unusable_open_food_facts_data_is_refused_not_a_failure(client, monkeypatch):
@@ -302,6 +425,49 @@ def test_sending_an_entry_twice_changes_nothing(client, make_product):
     enter(client, p["id"], eid=eid)
     enter(client, p["id"], eid=eid)
     assert len(client.get("/api/diary", params={"day": DAY}).json()["entries"]) == 1
+
+
+def test_values_are_rounded_as_the_app_shows_them(client, make_product):
+    """BUG-150: exact halves of a tenth go up, as on the phone; the day's kcal changed by 1 once the entry was sent."""
+    assert enter(client, name="Kuchen", kcal=370.45, fat=12.25)["kcal"] == 370.5
+    day = client.get("/api/diary", params={"day": DAY}).json()
+    assert (day["totals"]["kcal"], day["totals"]["fat"]) == (370.5, 12.3)
+    p = make_product("Brot", kcal=149, protein=8, carbs=45, fat=2, portions=[{"name": "Krümel", "grams": 12.5}])
+    assert enter(client, p["id"], amount=25)["kcal"] == 37.3  # 37.25
+    assert enter(client, p["id"], amount=0.5, unit="portion", portion="Krümel")["grams"] == 6.3  # 6.25
+
+
+@pytest.mark.parametrize("quick", [True, False], ids=["quick", "product"])
+def test_an_entry_from_before_the_rounding_sent_again_is_still_the_same(client, make_product, quick):
+    """BUG-150: stored with round() (370.4), its change sent again after the update (the answer got lost): nothing
+    to do, not "changed on another device". A real change from the older state is still refused."""
+    if quick:
+        body, stored = {"name": "Kuchen", "kcal": 370.45, "fat": 12.25}, {"kcal": 370.4, "fat": 12.2}
+    else:
+        bread = make_product("Brot", kcal=149, protein=8, carbs=45, fat=2, portions=[{"name": "Krümel", "grams": 12.5}])
+        body = {"product_id": bread["id"], "amount": 0.5, "unit": "portion", "portion": "Krümel"}
+        stored = {"grams": 6.2, "kcal": 9.2}
+    first = enter(client, **{**body, "time": "07:00"})
+    sent = {**body, "eid": first["id"], "base": first["updated"]}
+    now = enter(client, **sent)
+    db.q(f"UPDATE entries SET {','.join(k + '=?' for k in stored)} WHERE id=?", *stored.values(), first["id"])
+    again = enter(client, **sent)
+    assert again == {**now, **stored}  # as it was stored, with its "updated"
+    unknown = {k: v for k, v in sent.items() if k != "base"}
+    assert enter(client, **unknown)["updated"] == now["updated"]
+    r = client.put(f"/api/entries/{first['id']}", json={"day": DAY, "time": "09:00", **body, "base": first["updated"]})
+    assert r.status_code == 409
+    # Entered anew from the current state: rounded as the phone shows it.
+    e = enter(client, **{**sent, "base": now["updated"]})
+    assert (e["kcal"], e["updated"] > now["updated"]) == (370.5 if quick else 9.4, True)
+
+
+def test_a_change_by_a_tenth_from_an_older_state_is_refused(client):
+    """BUG-150: 370.4 is not taken for 370.5 sent again."""
+    first = enter(client, name="Kuchen", kcal=300)
+    enter(client, eid=first["id"], name="Kuchen", kcal=370.4, base=first["updated"])
+    r = client.put(f"/api/entries/{first['id']}", json={"day": DAY, "time": "08:00", "name": "Kuchen", "kcal": 370.5, "base": first["updated"]})
+    assert r.status_code == 409
 
 
 def test_units_portion_piece_and_package(client, make_product):

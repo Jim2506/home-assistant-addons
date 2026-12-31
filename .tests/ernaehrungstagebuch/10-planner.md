@@ -64,7 +64,7 @@
 **Steps:**
 1. `PUT api/entries/<new id>` with `planner_recipe_id` of Linsencurry, `unit` "g", amount 300.
 **Expected:**
-- 400 "Ein Rezept aus dem Essensplaner wird in Portionen eingetragen."
+- 400 "Für „Linsencurry“ ist kein Gewicht bekannt. Bitte in Portionen eintragen."
 **Automated:** `nutrition_tracker/tests/test_planner.py::test_an_essensplaner_recipe_only_by_portions`
 
 ### NT-PLAN-006 — Existing entries keep their values
@@ -121,8 +121,8 @@
 **Expected:**
 - Anna: one entry "Linsencurry", 1 Portion, in **Mittag** (from the plan's meal), at the current time; counted in Übersicht and the week strip.
 - Ben: no entry.
-- For a plan entry on another day: time 12:30 for Mittag (08:00 Frühstück, 19:00 Abend; evening when the meal is unknown).
-**Automated:** `nutrition_tracker/tests/test_planner.py::test_gegessen_records_a_portion_for_the_person`, `nutrition_tracker/tests/test_planner.py::test_gegessen_on_another_day_uses_the_meal_or_the_evening`
+- For a plan entry on another day: time 12:30 for Mittag (08:00 Frühstück, 19:00 Abend; evening when the meal is unknown); if that time isn't in the meal by the person's slot times, half an hour after the meal's start (the start itself if the meal is shorter), e.g. Mittag 13:30 with „Mittag ab“ 13:00.
+**Automated:** `nutrition_tracker/tests/test_planner.py::test_gegessen_records_a_portion_for_the_person`, `nutrition_tracker/tests/test_planner.py::test_gegessen_on_another_day_uses_the_meal_or_the_evening`, `nutrition_tracker/tests/test_planner.py::test_gegessen_on_another_day_gets_a_time_inside_the_meal`
 
 ### NT-PLAN-011 — „Gegessen?“ twice, and copying the recorded meal
 **Priority:** P2   **Type:** Edge case

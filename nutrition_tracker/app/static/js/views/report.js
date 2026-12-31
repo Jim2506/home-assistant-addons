@@ -1,7 +1,7 @@
 // Bericht (decision 0040): Gewicht, Hüfte and Taille per person. A card with the latest value (for the
 // weight: change since the start, progress to the target, BMI), a quick entry for today with −/+, a chart
 // over a chosen period and the list of values with their change. One value per kind and day.
-import { $, closeDialog, on, openDialog, registerView, render, segmented, toast } from '../core.js';
+import { $, closeDialog, on, openDialog, registerView, render, renderChanged, segmented, toast } from '../core.js';
 import { dayLabel, decimal, html, today } from '../format.js';
 import { icon } from '../icons.js';
 import { cached, change, copyOf, measureUndo, queue, undoWhenSent, withWaiting } from '../store.js';
@@ -37,8 +37,11 @@ registerView('report', async () => {
     ${valueList(current, unit)}`;
 });
 
+// Without a latest value: none at all, or the last one waits to be deleted and the one before isn't known (withWaiting).
+const noLatest = (r, none) => html`<p class="mut">${r.latestUnknown ? 'Der letzte Wert steht hier, sobald die Änderung übertragen ist.' : none}</p>`;
+
 function weightCard(r) {
-  if (!r.latest) return html`<p class="mut">Noch kein Gewicht eingetragen.</p>`;
+  if (!r.latest) return noLatest(r, 'Noch kein Gewicht eingetragen.');
   const reached = r.to_target != null && (r.start >= r.target ? r.to_target <= 0 : r.to_target >= 0);
   return html`
     <div class="big-value"><b>${dec(r.latest.value)} kg</b><small>${dayLabel(r.latest.day)}</small></div>
@@ -53,7 +56,7 @@ function weightCard(r) {
 }
 
 function sizeCard(r, unit) {
-  if (!r.latest) return html`<p class="mut">Noch nichts eingetragen.</p>`;
+  if (!r.latest) return noLatest(r, 'Noch nichts eingetragen.');
   const change = r.first && r.first.day !== r.latest.day ? r.latest.value - r.first.value : null;
   return html`
     <div class="big-value"><b>${dec(r.latest.value)} ${unit}</b><small>${dayLabel(r.latest.day)}</small></div>
@@ -106,9 +109,9 @@ function chart(r, unit) {
 }
 
 // Values entered offline that are not on the server yet (decision 0041); the card, chart and list show them
-// already, marked as waiting.
+// already, marked as waiting. A change whose undo waits too is left out, as there (withWaiting, BUG-074).
 function waitingValues(kind, unit) {
-  const ops = steps(queue()).filter((op) => op.req.path.startsWith(`measurements/${kind}/`));
+  const ops = steps(queue()).filter((op) => !op.undo && op.req.path.startsWith(`measurements/${kind}/`));
   if (!ops.length) return '';
   return html`<p class="notice">${icon('pending')}<span>Noch nicht übertragen: ${ops.map((op) => {
     const day = op.req.path.split('/').pop();
@@ -153,21 +156,20 @@ async function saveMeasure(day, value, from = null) {
   let sent;
   const req = { path: `measurements/${kind}/${day}`, method: 'PUT', body: moved ? { value, from_day: from.day } : { value } };
   const queued = change(req);
-  const answer = queued.then((a) => (sent = a));
+  queued.then((a) => { sent = a; });
   closeDialog();
-  await render();
-  if (sent === null) return; // refused while the page was drawn: its "Nicht gespeichert" toast stays (BUG-055)
   const undo = (was) => measureUndo(req, was, from?.value).forEach((r) => change(r));
-  toast(`${label} gespeichert`, { action: 'Rückgängig', run: async () => {
+  return renderChanged(queued, `${label} gespeichert`, { action: 'Rückgängig', run: async () => {
     if (known) {
       undo(before);
       return render();
     }
     // Before the period the answer says what the day had: the undo waits for it in the queue, kept over a reload.
-    if (sent === undefined && undoWhenSent(queued.id, from?.value)) {
-      return toast('Wird rückgängig gemacht, sobald Home Assistant erreichbar ist.');
+    // Sent by another tab, this page never hears the answer: it can't be undone here (BUG-073).
+    if (sent === undefined) {
+      return toast(undoWhenSent(queued.id, from?.value)
+        ? 'Wird rückgängig gemacht, sobald Home Assistant erreichbar ist.' : 'Rückgängig ist hier nicht mehr möglich.');
     }
-    await answer; // sent, or by another tab (then this page never hears the answer)
     if (!sent) return render(); // refused: nothing changed
     undo(sent.was);
     return render();
@@ -195,8 +197,8 @@ function measureDialog(day, value) {
       <label>Tag<input id="md" type="date" value="${day}" max="${today()}"></label>
       <label>${label} (${unit})<input enterkeyhint="done" id="mx" inputmode="decimal" autocomplete="off" value="${value == null ? '' : dec(value)}" data-enter="saveMeasureDialog"></label>
     </div>
-    <p class="err" id="mm" role="status"></p>
     <div class="actions sticky">
+      <p class="err" id="mm" role="status"></p>
       ${value != null ? html`<button class="btn danger" data-act="deleteMeasure" data-day="${day}" data-value="${value}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="saveMeasureDialog" data-day="${value != null ? day : ''}" data-value="${value ?? ''}">Speichern</button>
@@ -219,8 +221,7 @@ on('saveMeasureDialog', async () => {
 on('deleteMeasure', async (el) => {
   const [kind, label] = kindOf(view.kind);
   const { day, value } = el.dataset;
-  send(kind, day, 'DELETE');
+  const deleted = send(kind, day, 'DELETE');
   closeDialog();
-  await render();
-  toast(`${label} gelöscht`, { action: 'Rückgängig', run: () => { send(kind, day, 'PUT', { value: Number(value) }); return render(); } });
+  return renderChanged(deleted, `${label} gelöscht`, { action: 'Rückgängig', run: () => { send(kind, day, 'PUT', { value: Number(value) }); return render(); } });
 });

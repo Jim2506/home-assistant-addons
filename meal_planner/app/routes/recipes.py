@@ -15,7 +15,7 @@ from app.recipes import facts_json, get_recipe, parse_recipe, recipe_values, sea
 from app.routes.imports import person_of
 from app.schema import also_in_json, ensure_collection
 from app.shopping import rebuild_list
-from app.tidy import carry_over, renames
+from app.tidy import carry_over, renamed
 
 router = APIRouter()
 
@@ -44,7 +44,7 @@ def create_recipe(b: RecipeIn, request: Request):
 @router.put("/api/recipes/{rid}")
 def update_recipe(rid: int, b: RecipeIn, request: Request):
     categories.fill(b.ingredients, person_of(request))
-    with tx() as c:
+    with tx(immediate=True) as c:
         old = run(c, "SELECT ingredients, also_in FROM recipes WHERE id=?", rid)
         main = ensure_collection(c, b.collection)
         cur = c.execute("UPDATE recipes SET title=?,servings=?,collection=?,source_url=?,ingredients=?,steps=?,servings_guessed=0 WHERE id=?",
@@ -63,7 +63,7 @@ def update_recipe(rid: int, b: RecipeIn, request: Request):
         # A renamed ingredient keeps what was left off for this recipe on the list and marked as frozen in the
         # plan (decision 0075); its product links and the pantry go along only when the editor took the tidied
         # ingredients (decision 0068): by hand, a new name may as well be another ingredient.
-        carry_over(c, rid, renames(json.loads(old[0]["ingredients"]), [i.model_dump() for i in b.ingredients]), links=bool(b.tidied))
+        carry_over(c, rid, renamed(json.loads(old[0]["ingredients"]), b.ingredients), links=bool(b.tidied))
         if b.tidied:
             run(c, "UPDATE recipes SET tidied=1 WHERE id=?", rid)
         rebuild_list(c)  # ingredients or servings may have changed for recipes on the list
@@ -116,21 +116,23 @@ async def set_photo(rid: int, request: Request):
 def store_photo(rid, data):
     if not data.startswith(b"\xff\xd8\xff"):
         raise HTTPException(415, "Das Foto muss ein JPEG-Bild sein.")
-    write_picture(f"{config.THUMBS}/{rid}.jpg", data)
     url = f"thumbs/{rid}.jpg?v={time.time_ns() // 1_000_000}"
-    q("UPDATE recipes SET thumbnail=? WHERE id=?", url, rid)
+    with tx(immediate=True) as c:
+        if not c.execute("UPDATE recipes SET thumbnail=? WHERE id=?", (url, rid)).rowcount:
+            raise HTTPException(404, "Rezept nicht gefunden")  # deleted while the photo was uploaded (BUG-148)
+        write_picture(f"{config.THUMBS}/{rid}.jpg", data)
     return {"thumbnail": url}
 
 
 @router.delete("/api/recipes/{rid}/photo")
 def del_photo(rid: int):
-    if not q("SELECT id FROM recipes WHERE id=?", rid):
-        raise HTTPException(404, "Rezept nicht gefunden")
-    q("UPDATE recipes SET thumbnail=NULL WHERE id=?", rid)
-    try:
-        os.remove(f"{config.THUMBS}/{rid}.jpg")
-    except OSError:
-        pass
+    with tx(immediate=True) as c:  # row and file in one: another device may save a new photo right now (BUG-151)
+        if not c.execute("UPDATE recipes SET thumbnail=NULL WHERE id=?", (rid,)).rowcount:
+            raise HTTPException(404, "Rezept nicht gefunden")
+        try:
+            os.remove(f"{config.THUMBS}/{rid}.jpg")
+        except OSError:
+            pass
     return {"thumbnail": None}
 
 

@@ -1,11 +1,14 @@
 """Own recipes ("Meine Rezepte") with sharing, recipe entries in the diary, and the week sums."""
 import base64
 import os
+import threading
 import uuid
 
 import pytest
 
-from app import config, db
+from app import config, db, recipes, schema
+from app.routes import favorites as favorite_routes
+from app.routes import recipes as recipe_routes
 
 DAY = "2026-12-21"  # a Monday
 
@@ -106,6 +109,76 @@ def test_a_product_in_a_recipe_already_without_kcal_can_still_be_changed(client,
     p = client.get(f"/api/products/{milk}").json()
     r = client.put(f"/api/products/{milk}", json={**p, "name": "Hafermilch"})
     assert r.status_code == 200 and r.json()["name"] == "Hafermilch"
+
+
+def right_after(monkeypatch, module, name, change):
+    """Someone else's change() comes right after the next call of module.name, which a route checks or reads with:
+    → a function that waits for it and gives its answer."""
+    real, answers = getattr(module, name), []
+    other = threading.Thread(target=lambda: answers.append(change()))
+
+    def read_then_change(*a, **k):
+        monkeypatch.setattr(module, name, real)  # change() may come through here too
+        found = real(*a, **k)
+        other.start()
+        other.join(0.5)  # done by then, unless it has to wait for the route's write lock
+        return found
+    monkeypatch.setattr(module, name, read_then_change)
+
+    def answer():
+        other.join(10)
+        return answers[0]
+    return answer
+
+
+def saved_while(client, monkeypatch, change, rid, items):
+    """Saves a recipe (new without rid) while someone else's change() comes right after its products were read:
+    → (the answer to the save, the answer to change())."""
+    changed = right_after(monkeypatch, recipe_routes, "item_rows", change)
+    body = {"name": "Kakao", "items": items}
+    r = client.put(f"/api/recipes/{rid}", json=body) if rid else client.post("/api/recipes", json=body)
+    return r, changed()
+
+
+@pytest.fixture(params=[False, True], ids=["new", "changed"])
+def milk_and_recipe(request, client, make_product):
+    """(a product, the id of a recipe without it to change, or None to make a new one)"""
+    milk, oats = make_product("Milch", kcal=64), make_product()
+    if not request.param:
+        return milk, None
+    return milk, client.post("/api/recipes", json={"name": "Brei", "items": [{"product_id": oats["id"], "amount": 50}]}).json()["id"]
+
+
+def test_a_product_deleted_while_a_recipe_is_saved_is_let_go(client, ben, milk_and_recipe, monkeypatch):
+    """BUG-145: the products were read before the recipe took the write lock, so the recipe pointed to a product
+    that no longer exists; now it keeps the values without the product, as when it is deleted later."""
+    milk, rid = milk_and_recipe
+    r, gone = saved_while(client, monkeypatch, lambda: ben.delete(f"/api/products/{milk['id']}"), rid,
+                          [{"product_id": milk["id"], "amount": 200}])
+    assert (r.status_code, gone.status_code) == (200, 200)
+    item = client.get(f"/api/recipes/{r.json()['id']}").json()["items"][0]
+    assert (item["product_id"], item["name"], item["kcal"]) == (None, "Milch", 128)
+
+
+def test_a_product_cant_lose_its_kcal_while_a_recipe_is_saved(client, ben, milk_and_recipe, monkeypatch):
+    """BUG-145: the check of BUG-036 found no recipe with the product yet and let its kcal go."""
+    milk, rid = milk_and_recipe
+    r, change = saved_while(client, monkeypatch, lambda: ben.put(f"/api/products/{milk['id']}", json={**milk, "kcal": None}), rid,
+                            [{"product_id": milk["id"], "amount": 200}])
+    assert r.status_code == 200
+    assert change.status_code == 400 and "steckt in Rezepten" in change.json()["detail"]
+    assert client.get(f"/api/products/{milk['id']}").json()["kcal"] == 64
+
+
+def test_a_refused_recipe_stores_no_picture(client, milk_and_recipe):
+    milk, rid = milk_and_recipe
+    client.delete(f"/api/products/{milk['id']}")
+    body = {"name": "Kakao", "items": [{"product_id": milk["id"], "amount": 200}],
+            "photo": base64.b64encode(b"\xff\xd8\xff\xe0fake").decode()}
+    r = client.put(f"/api/recipes/{rid}", json=body) if rid else client.post("/api/recipes", json=body)
+    assert (r.status_code, r.json()["detail"]) == (404, "Produkt nicht gefunden")
+    assert [f for f in os.listdir(config.THUMBS) if f.startswith("r") or f.endswith(".tmp")] == []
+    assert [x["name"] for x in client.get("/api/recipes").json()] == (["Brei"] if rid else [])
 
 
 def test_recipes_shared_with_the_person_are_named(client, ben, make_product):
@@ -342,6 +415,27 @@ def test_entry_of_a_deleted_product_or_recipe_can_still_be_changed(client, make_
         assert changed.json()["kcal"] == pytest.approx(entry["kcal"] * 2, abs=0.2) and changed.json()["name"] == entry["name"]
 
 
+@pytest.mark.parametrize("module, check, method, path, kind", [
+    (favorite_routes, "get_product", "PUT", "/api/favorites/{pid}", "products"),
+    (favorite_routes, "get_product", "POST", "/api/searched", "products"),
+    (recipe_routes, "get_recipe", "PUT", "/api/recipes/{rid}/favorite", "recipes"),
+    (recipe_routes, "get_recipe", "PUT", "/api/recipes/{rid}/sharing", "recipes"),
+    (recipe_routes, "other_persons", "PUT", "/api/recipes/{rid}/sharing", "recipes"),
+], ids=["favorite", "searched", "recipe-favorite", "sharing", "sharing-persons"])
+def test_marking_or_sharing_something_deleted_meanwhile_leaves_no_row(client, ben, shake, monkeypatch, module, check, method, path, kind):
+    """BUG-149: checked before the write lock was taken, the mark or share was stored for what was gone by then."""
+    ben.get("/api/profile")
+    pid, rid = shake["items"][0]["product_id"], shake["id"]
+    gone = right_after(monkeypatch, module, check, lambda: client.delete(f"/api/{kind}/{pid if kind == 'products' else rid}"))
+
+    def send():
+        return client.request(method, path.format(pid=pid, rid=rid), json={"product_id": pid, "persons": ["u-ben"]}).status_code
+    assert send() in (200, 404) and gone().status_code == 200  # 404: deleted before the answer was read
+    with db.tx() as c:
+        assert db.orphans(c, schema.REFERENCES) == []
+    assert send() == 404
+
+
 # --- Pictures and quick items (decision 0075) --------------------------------------------------------
 
 JPEG = base64.b64encode(b"\xff\xd8\xff\xe0 recipe").decode()
@@ -382,6 +476,44 @@ def test_a_recipe_has_a_picture_that_entries_copies_and_backups_keep(client, ben
     assert picture(shake["id"]) is None and picture(copy["id"])  # the copy has its own
 
 
+def recipe_body(r, **more):
+    return {"name": r["name"], "servings": 1, "items": [
+        {"product_id": i["product_id"], "amount": i["amount"], "unit": i["unit"], "portion": i["portion"]} for i in r["items"]]} | more
+
+
+def test_a_recipe_deleted_while_it_is_copied_is_copied_whole(client, ben, shake, monkeypatch):
+    """BUG-146: the recipe was read before the copy took the write lock, so the copy had no ingredients and 0 kcal."""
+    client.put(f"/api/recipes/{shake['id']}", json=recipe_body(shake, photo=JPEG))
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={"all": True})
+    gone = right_after(monkeypatch, recipe_routes, "get_recipe", lambda: client.delete(f"/api/recipes/{shake['id']}"))
+    r = ben.post(f"/api/recipes/{shake['id']}/copy")
+    assert (r.status_code, gone().status_code) == (200, 200)
+    copy = r.json()
+    assert ([i["name"] for i in copy["items"]], copy["totals"]["kcal"]) == (["Milch", "Proteinpulver"], 306)
+    assert picture(copy["id"]) == base64.b64decode(JPEG) and picture(shake["id"]) is None
+    assert ben.post(f"/api/recipes/{shake['id']}/copy").status_code == 404
+
+
+def test_a_copy_that_fails_leaves_no_picture(client, shake, monkeypatch):
+    """BUG-146: the copied picture goes again when the copy isn't saved after all."""
+    client.put(f"/api/recipes/{shake['id']}", json=recipe_body(shake, photo=JPEG))
+
+    def full(*a):
+        raise RuntimeError("database or disk is full")
+    monkeypatch.setattr(recipes, "run", full)  # the row's link to its picture, after the file was written
+    with pytest.raises(RuntimeError):
+        client.post(f"/api/recipes/{shake['id']}/copy")
+    assert [f for f in os.listdir(config.THUMBS) if f.startswith("r") or f.endswith(".tmp")] == [f"r{shake['id']}.jpg"]
+
+
+def test_a_recipe_one_may_not_change_is_refused_before_its_picture_is_checked(client, ben, shake):
+    """Like a product: 404 or 403, not 415 for a photo that would not be stored anyway."""
+    client.put(f"/api/recipes/{shake['id']}/sharing", json={"all": True})
+    body = recipe_body(shake, photo="bm9wZQ==")
+    assert ben.put(f"/api/recipes/{shake['id']}", json=body).status_code == 403
+    assert client.put("/api/recipes/999", json=body).status_code == 404
+
+
 def test_a_recipe_picture_is_shown_only_to_who_sees_the_recipe_or_ate_it(client, ben, shake):
     """Recipe ids are sequential: the picture folder must not show private recipes' pictures (decision 0082)."""
     body = {"name": shake["name"], "servings": 1, "items": [
@@ -419,3 +551,12 @@ def test_a_recipe_item_without_product(client, shake):
         {"quick": {"name": "Olivenöl (1 EL)", "kcal": 90, "fat": 10}, "amount": 2}]}).json()
     assert only["per_portion"]["kcal"] == 90 and only["basis"]["per_portion"]  # no weight: entered in portions
     assert enter_recipe(client, only["id"], amount=1.5)["kcal"] == 135
+
+
+@pytest.mark.parametrize("unit", ["g", "ml", "piece"])
+def test_an_own_recipe_without_weight_only_by_portions(client, unit):
+    """BUG-102: the refusal named the Essensplaner, though it is an own recipe."""
+    r = client.post("/api/recipes", json={"name": "Kakao", "servings": 1, "items": [
+        {"quick": {"name": "Kakao fertig", "kcal": 300}, "amount": 1}]}).json()
+    a = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "recipe_id": r["id"], "amount": 200, "unit": unit})
+    assert a.status_code == 400 and a.json()["detail"] == "Für „Kakao“ ist kein Gewicht bekannt. Bitte in Portionen eintragen."

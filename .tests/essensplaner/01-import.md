@@ -133,16 +133,16 @@
 - Step 2: no second collection; the recipe lands in „Abends“ (existing spelling).
 **Automated:** `meal_planner/tests/test_api.py::test_import_registers_collection`; `meal_planner/tests/test_integrity.py::test_a_collection_is_made_once`
 
-### MP-IMP-011 — Link without scheme or with another scheme
+### MP-IMP-011 — Link without `https://` or with another scheme
 **Priority:** P3   **Type:** Negative
 **Preconditions:** Import dialog open.
 **Steps:**
 1. Enter `www.chefkoch.de/rezepte/…` (no `https://`) → „Importieren“.
 2. Enter `javascript:alert(1)` → „Importieren“.
 **Expected:**
-- Both: the dialog shows „Fehlgeschlagen: Ungültige Eingabe: Link“; nothing is imported and no job appears.
-- Note for UX review: a link pasted without `https://` is refused rather than completed.
-**Automated:** `meal_planner/tests/test_api.py::test_an_import_link_must_be_http`
+- Step 1: the link is completed to `https://www.chefkoch.de/rezepte/…` and imported; „Original“ in the recipe opens it.
+- Step 2: the dialog shows „Fehlgeschlagen: Ungültige Eingabe: Link“; nothing is imported and no job appears.
+**Automated:** `meal_planner/tests/test_api.py::test_an_import_link_without_scheme_gets_https`; `meal_planner/tests/test_api.py::test_an_import_link_must_be_http`
 
 ### MP-IMP-012 — Link that is already saved
 **Priority:** P1   **Type:** Functional
@@ -391,17 +391,18 @@
 - Shared links count together as person "share": once its limit is used up, shares fail with the daily-limit message in the HA notification, while in-app imports of the users still work.
 **Automated:** `meal_planner/tests/test_api.py::test_claude_actions_per_minute`; `meal_planner/tests/test_api.py::test_shared_links_count_as_their_own_person`
 
-### MP-IMP-032 — Refused requests still use a Claude action
+### MP-IMP-032 — Refused requests don't use a Claude action
 **Priority:** P3   **Type:** Regression
-**Preconditions:** `claude_daily_limit` = 3; a link already saved.
+**Preconditions:** `claude_daily_limit` = 1; no request to Claude yet today; a link already saved.
 **Steps:**
 1. Import the saved link and answer „Abbrechen“ to „Trotzdem noch einmal importieren?“.
-2. Tap „Importieren“ with an empty dialog via API (`POST api/imports` with `{}`) once.
+2. Send an empty import via API (`POST api/imports` with `{}`).
 3. Import a new link.
-**Expected (per current code):**
-- The 409 duplicate answer and the 400 answer each count one action (the `claude_action` dependency in `routes/imports.py:72` runs before `check_import()` at line 74), so the new import in step 3 is refused with the daily-limit message.
-- Report as a defect if the product owner expects refused requests not to count.
-**Automated:** none (manual only)
+4. Import another new link.
+**Expected:**
+- Steps 1 and 2 (409 and 400) don't count, so step 3 still works.
+- Step 4 is refused: „Für heute sind die 1 Anfragen an Claude aufgebraucht (Grenze in der Add-on-Konfiguration). Morgen geht es weiter.“
+**Automated:** `meal_planner/tests/test_api.py::test_refused_claude_requests_dont_count`, `meal_planner/tests/test_api.py::test_claude_actions_are_capped_per_person`; partial: `meal_planner/tests/test_ui.py::test_import_of_a_saved_link_asks_first` (step 1)
 
 ### MP-IMP-033 — Anthropic errors shown in German
 **Priority:** P2   **Type:** Negative

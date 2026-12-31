@@ -11,7 +11,7 @@ from app.models import MEALS, unique_names
 from app.names import name_key
 from app.nutrition import known_values, with_nutrition
 from app.recipes import parse_recipe
-from app.shopping import excluded_json, pantry_names, rebuild_list
+from app.shopping import LIST_RECIPE_COLUMNS, excluded_json, needs_more, pantry_names, rebuild_list, removed_recipes
 
 # Within a day: Frühstück, Mittag, Abend, then entries without a slot.
 MEAL_ORDER = "CASE p.meal " + " ".join(f"WHEN '{m}' THEN {n}" for n, m in enumerate(MEALS)) + f" ELSE {len(MEALS)} END"
@@ -25,16 +25,17 @@ GERMAN_DAYS = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samst
 
 def plan_rows(start, days):
     """Plan entries in range; list_id is the shopping_recipes id if the entry is on the list.
-    leftover_of/leftover_day: the entry eats the leftovers of that (cook day) entry.
+    leftover_of/leftover_day: the entry eats the leftovers of that (cook day) entry; leftover_list_id: the cook
+    day's list_id, whatever week it is in.
     recipe_id NULL: an entry without recipe, title is its own text (decision 0035).
     eats: the portions eaten that day: a cook day's servings without what its leftover days get (decision 0078)."""
     end = start + timedelta(days=days)
     return q(
         "SELECT p.id,p.day,p.servings,p.recipe_id,p.meal,p.leftover_of,lp.day leftover_day,"
         "p.servings-coalesce((SELECT SUM(l.servings) FROM plan l WHERE l.leftover_of=p.id),0) eats,"
-        "coalesce(r.title,p.title) title,r.thumbnail,s.id list_id,p.thaw "
+        "coalesce(r.title,p.title) title,r.thumbnail,s.id list_id,ls.id leftover_list_id,p.thaw "
         "FROM plan p LEFT JOIN recipes r ON r.id=p.recipe_id LEFT JOIN shopping_recipes s ON s.plan_id=p.id "
-        "LEFT JOIN plan lp ON lp.id=p.leftover_of "
+        "LEFT JOIN plan lp ON lp.id=p.leftover_of LEFT JOIN shopping_recipes ls ON ls.plan_id=p.leftover_of "
         "WHERE p.day>=? AND p.day<? AND (p.recipe_id IS NULL OR r.id IS NOT NULL) "
         "ORDER BY p.day, " + MEAL_ORDER + ", p.id",
         start.isoformat(), end.isoformat(),
@@ -159,13 +160,21 @@ def cook_more(c, pid, servings):
 
 
 def delete_entry(c, pid):
-    """Deletes an entry; leftover entries of a deleted cook day become ordinary meals → their ids (for undo)."""
+    """Deletes an entry; leftover entries of a deleted cook day become ordinary meals. → what the undo needs: their
+    ids; the list recipe of the entry with the list's own servings and left-off ingredients, if it had one; and the
+    ticked or hidden items that are gone with it, or of which less is needed now (the undo needs more again, which
+    alone would untick them)."""
     leftovers = [r["id"] for r in run(c, "SELECT id FROM plan WHERE leftover_of=? ORDER BY id", pid)]
+    listed = run(c, f"SELECT {LIST_RECIPE_COLUMNS} FROM shopping_recipes WHERE plan_id=?", pid)
+    items = run(c, "SELECT name,unit,amount,checked,cleared FROM shopping WHERE manual=0 AND (checked=1 OR cleared=1)")
     run(c, "DELETE FROM shopping_recipes WHERE plan_id=?", pid)
     run(c, "DELETE FROM plan WHERE id=?", pid)
     run(c, "UPDATE plan SET leftover_of=NULL WHERE leftover_of=?", pid)
     rebuild_list(c)
-    return leftovers
+    left = {(name_key(r["name"]), r["unit"]): r["amount"] for r in run(c, "SELECT name,unit,amount FROM shopping WHERE manual=0")}
+    lost = [{**{k: i[k] for k in ("name", "unit", "checked", "cleared")}, "if_gone": True} for i in items
+            if (key := (name_key(i["name"]), i["unit"])) not in left or needs_more(left[key], i["amount"])]
+    return leftovers, removed_recipes(listed), lost
 
 
 def set_thaw(c, pid, names, old):

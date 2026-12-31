@@ -114,7 +114,7 @@
 2. Tick one entry; then tick the circle in front of „Frühstück“.
 3. Untick the Frühstück circle.
 **Expected:**
-- Edit mode: rows become checkboxes, the slot **+** buttons and the floating **+** are hidden; a bar shows „Einträge antippen“, then „1 Eintrag“ / „N Einträge“ on one line (`test_select_bar_names_the_count_on_one_line`), with Verschieben, Kopieren, Löschen and **Fertig**.
+- Edit mode: rows become checkboxes, the slot **+** buttons and the floating **+** are hidden; a bar shows „Antippen“, then „1 Eintrag“ / „N Einträge“ on one line (`test_select_bar_names_the_count_on_one_line`), with Verschieben, Kopieren, Löschen and **Fertig**.
 - Action icons are disabled while 0 are selected.
 - Meal circle selects/deselects all entries of that meal; it is checked only when all are selected.
 - On a day without entries the „Auswählen“ icon is not shown.
@@ -147,10 +147,13 @@
 **Preconditions:** One entry selected.
 **Steps:**
 1. Verschieben → clear the Tag field → **Verschieben**.
+2. Close; tap „Von einem anderen Tag kopieren“ and clear „Von“.
+3. `POST api/entries/bulk` with `{"action": "move", "ids": ["<id>"]}` (neither day nor slot).
 **Expected:**
-- Nothing happens (dialog stays, no request). API with neither day nor slot answers 400 „Bitte einen Tag oder eine Mahlzeit wählen.“
-**Automated:** none (manual only)
-**Note:** The UI gives no message when the date is empty; the button just does nothing.
+- Step 1: „Bitte einen Tag wählen.“ in the dialog, which stays open; no request.
+- Step 2: the choice of meals is gone and **Kopieren** is disabled.
+- Step 3: 400 „Bitte einen Tag oder eine Mahlzeit wählen.“
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_bulk_move_without_a_day_says_so`, `nutrition_tracker/tests/test_ui.py::test_copy_from_a_cleared_day_disables_copying` (step 3: none)
 
 ### NT-DIA-014 — Copy selected entries to another day, with undo
 **Priority:** P1   **Type:** Functional
@@ -207,15 +210,16 @@
 - Step 2: „An diesem Tag ist nichts eingetragen.“; **Kopieren** disabled.
 **Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_copy_a_slot_from_yesterday`
 
-### NT-DIA-019 — Copy from the same day duplicates
+### NT-DIA-019 — Copying a day into itself is not possible
 **Priority:** P3   **Type:** Edge case
 **Preconditions:** Today has 3 entries.
 **Steps:**
-1. Copy dialog → set „Von“ to today → „Ganzer Tag“ → **Kopieren**.
+1. Copy dialog → set „Von“ to today.
+2. Set „Von“ to yesterday.
 **Expected:**
-- Code allows it: the day now has 6 entries (duplicates); **Rückgängig** removes the 3 copies.
-**Automated:** none (manual only)
-**Note:** No guard against copying a day onto itself; confirm with product owner whether that is wanted.
+- Step 1: „Das ist der Tag, in den kopiert wird.“; **Kopieren** is disabled.
+- Step 2: yesterday's meals are offered again.
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_copy_from_the_shown_day_is_refused`
 
 ### NT-DIA-020 — Copied „Gegessen?“ meal is not linked to the plan
 **Priority:** P2   **Type:** Integration
@@ -273,8 +277,8 @@
 **Steps:**
 1. Scroll the day; open edit mode; open an entry.
 **Expected:**
-- Long product names wrap/ellipsize without horizontal scroll; the floating **+** moves out of the way while scrolling down; select bar stays at the bottom; entry sheet buttons sticky and flush with the bottom.
-**Automated:** `nutrition_tracker/tests/test_ui.py::test_the_add_button_leaves_while_scrolling_down`, `test_sticky_actions_flush_with_the_bottom`
+- Long product names wrap/ellipsize without horizontal scroll; the floating **+** stays in place while scrolling, with room for it below the last entry; select bar stays at the bottom; entry sheet buttons sticky and flush with the bottom.
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_the_add_button_stays_while_scrolling`, `test_sticky_actions_flush_with_the_bottom`
 
 ### NT-DIA-026 — Entries range for the phone copy limited to 92 days
 **Priority:** P3   **Type:** Negative

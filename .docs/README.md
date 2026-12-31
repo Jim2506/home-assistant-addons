@@ -103,6 +103,10 @@
   - [0097: Every session works in its own worktree and branch; the main checkout stays on main](decisions/0097-own-worktree-per-session.md)
   - [0098: Slow actions show that they are working](decisions/0098-busy-state-on-slow-actions.md)
   - [0099: One release for all changes since the last one, made by `/release`](decisions/0099-one-release-for-all-changes.md)
+  - [0100: A meal's leftovers can be planned for one more day afterwards](decisions/0100-plan-leftovers-afterwards.md)
+  - [0101: A past day that kept the kcal goal is green](decisions/0101-mark-kept-days.md)
+  - [0102: A meal is moved by tapping the day, not in a long dropdown](decisions/0102-move-a-meal-by-tiles.md)
+  - [0103: A queued shopping list change is applied once, however often it is sent](decisions/0103-shopping-changes-applied-once.md)
 
 ## Origin
 

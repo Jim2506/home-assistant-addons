@@ -8,18 +8,25 @@ import { combineAmounts } from '../units.js';
 import { checkDialog } from './check.js';
 
 // A queued change the server refused (or that kept failing) is gone: say so, as the tracker does.
-list.onDropped((op, e) => toast(`Nicht gespeichert${op.name ? ` („${op.name}“)` : ''}: ${e.message}`, { ms: 8000 }));
+const dropped = new Set(); // their ids
+list.onDropped((op, e) => {
+  dropped.add(op.id);
+  toast(`Nicht gespeichert${op.name ? ` („${op.name}“)` : ''}: ${e.message}`, { ms: 8000 });
+});
+const FULL = 'Der Speicher auf dem Handy ist voll:'; // what is changed offline is only in this page (BUG-130)
 
 const POLL_MS = 5000;
 let shownSig = '';
+let shownTicked = new Set(); // itemKey of what is drawn as ticked
+const itemKey = (i) => JSON.stringify([i.name, i.unit ?? null]);
 
-// Don't redraw while another tab is shown, the app is hidden, a dialog is open, the user types or a tick
-// waits for its moment (the row would lose its tick and flicker, review FE-14).
-const busy = () => state.tab !== 'shop' || document.hidden || $('#dlg').open || document.activeElement?.id === 'n' || checking.size > 0;
+// Don't redraw while another tab is shown, the app is hidden, a dialog is open or a tick waits for its moment
+// (the row would lose its tick and flicker, review FE-14). Typing in "Artikel hinzufügen" goes on: see drawAround().
+const busy = () => state.tab !== 'shop' || document.hidden || $('#dlg').open || checking.size > 0;
 
 async function refresh() {
   await list.sync();
-  if (!busy() && list.current().sig !== shownSig) setApp(build());
+  if (!busy() && list.current().sig !== shownSig) drawAround();
 }
 const refreshQuietly = () => refresh().catch((e) => console.warn(e));
 
@@ -42,6 +49,28 @@ function restoreTyping() {
   }
 }
 
+const rowBoxes = () => new Map([...document.querySelectorAll('#app label.row')]
+  .map((r) => [r.querySelector('input').dataset.name, r.getBoundingClientRect()]));
+
+// Draws the list around "Artikel hinzufügen": the field stays the same element, so the phone's keyboard, the word being
+// typed and the caret stay as they are (BUG-193). What came or went above the screen doesn't move the rows on it, except
+// at the top of the page, where new items should show.
+function drawAround() {
+  const bar = $('#n')?.closest('.bar');
+  if (!bar) return setApp(build());
+  const page = document.createElement('template');
+  page.innerHTML = String(build());
+  page.content.querySelector('.bar').remove();
+  const before = window.scrollY > 0 ? [...rowBoxes()].filter(([, r]) => r.bottom > 0 && r.top < window.innerHeight) : [];
+  while (bar.previousSibling) bar.previousSibling.remove();
+  bar.before(page.content);
+  const after = rowBoxes();
+  const moved = before.filter(([name]) => after.has(name)).map(([name, r]) => after.get(name).top - r.top);
+  // the least any of them moved: one may have gone to "Erledigt"
+  if (moved.length) window.scrollBy(0, moved.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a)));
+  return undefined;
+}
+
 function build() {
   const field = $('#n');
   typing = field && { value: field.value, start: field.selectionStart, end: field.selectionEnd, focused: document.activeElement === field };
@@ -52,6 +81,7 @@ function build() {
   const frequent = (data.frequent || []).filter((n) => !onList.has(nameKey(n))); // also hides offline adds
   const pending = list.queue().length;
   shownSig = sig;
+  shownTicked = new Set(items.filter((i) => i.checked).map(itemKey));
 
   // A row whose tick waits for its moment keeps it when the list is drawn again (another tick was sent).
   const itemRow = (g) => {
@@ -72,7 +102,9 @@ function build() {
   const categories = [...new Set(sorted.map((i) => i.category))]; // server sorts in store order
 
   return html`
-    ${statusLine({ online: list.isOnline(), waiting: pending, offlineText: 'Die Liste zeigt den letzten Stand; Änderungen werden auf dem Handy gespeichert.' })}
+    ${statusLine({ online: list.isOnline(), waiting: pending, offlineText: list.anyOnlyHere()
+      ? `Die Liste zeigt den letzten Stand. ${FULL} Neue Änderungen bleiben nur, bis die App geschlossen wird.`
+      : 'Die Liste zeigt den letzten Stand; Änderungen werden auf dem Handy gespeichert.' })}
     <div class="hd"><h2>Einkaufsliste</h2>${open.length ? html`<button class="icon-btn" data-act="shareList" title="Liste teilen" aria-label="Liste teilen">${icon('share')}</button>` : ''}</div>
     ${recipes.length ? html`
       <details class="list" ${state.recipesOpen ? html`open` : ''} data-toggle="toggleListRecipes">
@@ -161,14 +193,33 @@ function groupItems(items) {
   });
 }
 
-// Offline-capable changes: show immediately, sync in the background.
+// Offline-capable changes: show immediately, sync in the background. Returns their ids.
 function change(...ops) {
-  ops.forEach(list.enqueue);
+  const ids = ops.map((op) => list.enqueue(op));
   if (state.tab === 'shop') {
     setApp(build());
     restoreTyping(); // a delayed tick can land while the user types in "Artikel hinzufügen" (BUG-060)
   }
   refreshQuietly();
+  return ids;
+}
+// The success toasts in the order of what they are about: one that waited doesn't replace a later one (BUG-108).
+let turns = 0;
+let shownTurn = 0;
+function toastInTurn(turn, message, options) {
+  if (turn < shownTurn) return;
+  shownTurn = turn;
+  toast(message, options);
+}
+// The success toast of changes (their ids); without options only when they are lost with the page (BUG-130). One that is
+// only in the page is tried first, and a refused one keeps its "Nicht gespeichert".
+async function toastKept(ids, message, options) {
+  const turn = ++turns;
+  const onlyHere = () => ids.some(list.onlyHere);
+  if (onlyHere() && list.isOnline()) await list.flush();
+  if (ids.some((id) => dropped.has(id))) return;
+  if (onlyHere()) toastInTurn(turn, `${message}. ${FULL} Die Änderung bleibt nur erhalten, bis die App geschlossen wird.`, { ...options, ms: 8000 });
+  else if (options) toastInTurn(turn, message, options);
 }
 // A checked item stays where it is for a moment before it moves to "Erledigt", so rows don't shift under the
 // thumb during fast check-offs; ticking it again meanwhile takes it back without a change (review UX-13).
@@ -179,8 +230,8 @@ const checkOps = (el, checked) => JSON.parse(el.dataset.keys).map(([name, unit])
 // A tick that went through can be taken back from the toast, also a mistap noticed later (decision 0067).
 const checkNow = (el) => {
   const checked = el.checked;
-  change(...checkOps(el, checked));
-  if (checked) toast(`„${el.dataset.name}“ abgehakt`, { action: UNDO, run: () => change(...checkOps(el, false)) });
+  const ids = change(...checkOps(el, checked));
+  if (checked) toastKept(ids, `„${el.dataset.name}“ abgehakt`, { action: UNDO, run: () => change(...checkOps(el, false)) });
 };
 on('checkItem', (el) => {
   const id = el.dataset.keys;
@@ -197,7 +248,8 @@ on('checkItem', (el) => {
     checkNow(el);
   }, CHECK_DELAY_MS) });
 });
-// Leaving the app right after a tick must not lose it: send what is waiting at once.
+// Send the ticks waiting for their moment at once: leaving the app must not lose them, and a removal takes them along
+// and shows its toast after theirs (BUG-108).
 const flushChecks = () => {
   for (const [id, { el, timer }] of checking) {
     clearTimeout(timer);
@@ -206,23 +258,28 @@ const flushChecks = () => {
   }
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushChecks(); });
-addEventListener('pagehide', flushChecks);
+addEventListener('pagehide', () => list.leave(flushChecks));
+const addByName = (name) => toastKept(change({ k: 'add', name }), `„${name}“ hinzugefügt`);
 on('addItem', () => {
   const name = $('#n').value.trim();
   if (!name) return;
   $('#n').value = '';
-  change({ k: 'add', name });
+  addByName(name);
   $('#n')?.focus(); // the keyboard stays open for the next item
 });
-// What "clear checked" removed is kept for undo, which works offline too (decision 0048).
+// "Clear checked" removes what the list shows as ticked, also a tick still waiting for its moment, but nothing another
+// phone has ticked or unticked meanwhile (BUG-167). It is kept for undo, which works offline too (decision 0048).
 on('clearChecked', () => {
-  const items = list.current().data.items.filter((i) => i.checked).map(({ id, pending, ...item }) => item);
-  change({ k: 'clear' });
-  toast(items.length === 1 ? '1 Artikel entfernt' : `${items.length} Artikel entfernt`, {
+  const ticking = [...checking.keys()].flatMap((keys) => JSON.parse(keys).map(([name, unit]) => itemKey({ name, unit })));
+  const shown = new Set([...shownTicked, ...ticking]);
+  flushChecks();
+  const items = list.current().data.items.filter((i) => i.checked && shown.has(itemKey(i))).map(({ id, pending, ...item }) => item);
+  if (!items.length) return change(); // removed or unticked on another phone: draws the newer list
+  return toastKept(change({ k: 'clear', items: items.map(({ name, unit }) => ({ name, unit })) }), items.length === 1 ? '1 Artikel entfernt' : `${items.length} Artikel entfernt`, {
     action: UNDO, run: () => change({ k: 'restore', items }),
   });
 });
-on('addFrequent', (el) => change({ k: 'add', name: el.dataset.name }));
+on('addFrequent', (el) => addByName(el.dataset.name));
 
 // An item's quantity and category (decision 0077): the category goes for the name everywhere, also in the
 // recipes; a new quantity replaces what the recipes ask for (all units of the row). Needs the server.
@@ -247,8 +304,8 @@ on('editItem', async (el, event) => {
       <select id="iun" aria-label="Einheit">${option('', '–', editing.unit)}${meta.units.map((u) => option(u, u, editing.unit))}</select></div>
     <label>Kategorie<select id="icat">${meta.categories.map((c) => option(c, c, g.category))}</select></label>
     ${g.members.some((i) => !i.manual) ? html`<p class="mut small-print">Die Kategorie gilt auch in den Rezepten.</p>` : ''}
-    <p id="iem" class="err"></p>
     <div class="actions sticky">
+      <p class="err" id="iem" role="status"></p>
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="saveItem">Speichern</button>
     </div>`);
@@ -294,8 +351,14 @@ async function needsServer(request) {
 }
 // Removed recipes and items come back with undo (the delete answers what it removed).
 async function removeWithUndo(request, message) {
+  flushChecks();
   const removed = await needsServer(request);
-  if (removed) toast(message, { action: UNDO, run: () => needsServer(() => api('shopping/restore', 'POST', removed)) });
+  if (!removed) return;
+  flushChecks(); // ticked while the server was asked
+  const turn = ++turns; // the last toast, so it speaks for a tick only the page has
+  if (list.anyOnlyHere() && list.isOnline()) await list.flush();
+  const text = list.anyOnlyHere() ? `${message}. ${FULL} Eine Änderung bleibt nur erhalten, bis die App geschlossen wird.` : message;
+  toastInTurn(turn, text, { action: UNDO, run: () => needsServer(() => api('shopping/restore', 'POST', removed)) });
 }
 on('clearList', () => removeWithUndo(() => api('shopping', 'DELETE'), 'Einkaufsliste geleert'));
 // Counts from the number shown and updates it at once, so fast taps add up; requests run in order.
@@ -339,5 +402,6 @@ export function startSync() {
   setInterval(() => { if (!busy()) refreshQuietly(); }, POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshQuietly(); });
   window.addEventListener('online', refreshQuietly);
+  window.addEventListener('pageshow', (e) => { if (e.persisted) refreshQuietly(); }); // from the back/forward cache
   if (list.queue().length) list.flush(); // changes left over from an earlier session
 }

@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
+from app import products
 from app.db import q, tx
 from app.models import Kind, MeasurementIn
 from app.nutrition import bmi
@@ -33,7 +34,7 @@ def put_measurement(kind: Kind, day: date, b: MeasurementIn, me: Person):
     if not low <= b.value <= high:
         unit = "kg" if kind == "weight" else "cm"
         raise HTTPException(400, f"{MEASURE_NAME[kind]} muss zwischen {low} und {high} {unit} liegen.")
-    with tx():
+    with tx(immediate=True):  # read, then written: someone else may write right now (BUG-120)
         old = q("SELECT value, change, was FROM measurements WHERE person_id=? AND kind=? AND day=?", me["id"], kind, day.isoformat())
         was = old[0]["value"] if old else None
         if old and b.change is not None and old[0]["change"] == b.change:
@@ -56,20 +57,23 @@ def delete_measurement(kind: Kind, day: date, me: Person):
 @router.get("/api/report")
 def report(me: Person, kind: Kind = "weight", days: Annotated[int, Query(ge=7, le=3660)] = 30):
     """The Bericht of one kind: values of the last `days` days (oldest first) with the change to the value
-    before and, for weight, the BMI; the latest value overall; for weight start, target and progress.
+    before and, for weight, the BMI; the last value before them (before) and the latest value overall;
+    for weight start, target and progress.
     start: the start weight of the profile, else the first weight entered."""
     rows = q("SELECT day, value FROM measurements WHERE person_id=? AND kind=? ORDER BY day", me["id"], kind)
     profile = profile_of(me["id"])
     since = (date.today() - timedelta(days=days)).isoformat()
-    values, before = [], None
+    values, previous, before = [], None, None
     for r in rows:
         if r["day"] >= since:
             values.append({"day": r["day"], "value": r["value"],
-                           "change": None if before is None else round(r["value"] - before, 2),
+                           "change": None if previous is None else round(r["value"] - previous["value"], 2),
                            "bmi": bmi(r["value"], profile["height_cm"]) if kind == "weight" else None})
-        before = r["value"]
+        else:
+            before = r
+        previous = r
     latest = rows[-1] if rows else None
-    out = {"kind": kind, "days": days, "since": since, "values": values, "latest": latest,
+    out = {"kind": kind, "days": days, "since": since, "values": values, "before": before, "latest": latest,
            "first": rows[0] if rows else None, "height_cm": profile["height_cm"]}
     if kind == "weight":
         start = profile["start_weight"] or (rows[0]["value"] if rows else None)
@@ -77,7 +81,7 @@ def report(me: Person, kind: Kind = "weight", days: Annotated[int, Query(ge=7, l
         current = latest["value"] if latest else None
         progress = None
         if start is not None and target is not None and current is not None and start != target:
-            progress = round(max(0.0, min(1.0, (start - current) / (start - target))) * 100)
+            progress = products.whole(max(0.0, min(1.0, (start - current) / (start - target))) * 100)
         out |= {"start": start, "target": target, "bmi": bmi(current, profile["height_cm"]),
                 "since_start": None if start is None or current is None else round(current - start, 2),
                 "to_target": None if target is None or current is None else round(current - target, 2),

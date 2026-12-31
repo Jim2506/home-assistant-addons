@@ -48,10 +48,10 @@ def recipe_picture(rid: int, me: Person):
 @router.post("/api/recipes")
 def create_recipe(b: RecipeIn, me: Person):
     """A new recipe; private to its creator until shared."""
-    rows = item_rows(b, [])
     photo = recipe_photo(b)
     now = datetime.now().isoformat(timespec="seconds")
-    with tx() as c:
+    with tx(immediate=True) as c:
+        rows = item_rows(b, [])  # reads the products: none may change or go until the recipe is saved (BUG-145)
         rid = run(c, "INSERT INTO recipes(owner_id,name,servings,total_grams,shared_all,created,updated) VALUES(?,?,?,?,0,?,?)",
                   me["id"], b.name, b.servings, b.total_grams, now, now)
         save_items(c, rid, rows)
@@ -63,13 +63,12 @@ def create_recipe(b: RecipeIn, me: Person):
 @router.put("/api/recipes/{rid}")
 def update_recipe(rid: int, b: RecipeIn, me: Person):
     """Only the creator changes a recipe; diary entries keep the values they were entered with."""
-    old = get_recipe(rid, me, own=True)
-    old_items = [{**i, "basis": json.loads(i["basis"])} for i in q("SELECT * FROM recipe_items WHERE recipe_id=?", rid)]
-    rows = item_rows(b, old_items)
+    get_recipe(rid, me, own=True)
     photo = recipe_photo(b)
     with tx(immediate=True) as c:
-        if not run(c, "SELECT 1 FROM recipes WHERE id=?", rid):  # deleted meanwhile (by its creator on another device)
-            raise HTTPException(404, "Rezept nicht gefunden")
+        old = get_recipe(rid, me, own=True)  # again: changed or deleted since
+        old_items = [{**i, "basis": json.loads(i["basis"])} for i in run(c, "SELECT * FROM recipe_items WHERE recipe_id=?", rid)]
+        rows = item_rows(b, old_items)  # reads the products: none may change or go until the recipe is saved (BUG-145)
         run(c, "UPDATE recipes SET name=?, servings=?, total_grams=?, updated=? WHERE id=?",
             b.name, b.servings, b.total_grams, datetime.now().isoformat(timespec="seconds"), old["id"])
         save_items(c, rid, rows)
@@ -101,12 +100,11 @@ def delete_recipe(rid: int, me: Person):
 @router.put("/api/recipes/{rid}/sharing")
 def share_recipe(rid: int, b: SharingIn, me: Person):
     """With everyone in this installation, with chosen persons, or private again. Never beyond this HA."""
-    get_recipe(rid, me, own=True)
     wanted = set(b.persons) - {me["id"]}
-    known = {p["id"] for p in other_persons(me)}
-    if wanted - known:
-        raise HTTPException(400, "Unbekannte Person.")
-    with tx() as c:
+    with tx(immediate=True) as c:  # checked, then shared: it may be deleted on another device right now (BUG-149)
+        get_recipe(rid, me, own=True)
+        if wanted - {p["id"] for p in other_persons(me)}:
+            raise HTTPException(400, "Unbekannte Person.")
         run(c, "UPDATE recipes SET shared_all=? WHERE id=?", int(b.all), rid)
         run(c, "DELETE FROM recipe_shares WHERE recipe_id=?", rid)
         for pid in sorted(wanted):
@@ -117,9 +115,9 @@ def share_recipe(rid: int, b: SharingIn, me: Person):
 @router.post("/api/recipes/{rid}/copy")
 def copy_recipe(rid: int, me: Person):
     """"Als eigenes Rezept kopieren": a private copy to change; the own one gets "(Kopie)" in its name."""
-    r = get_recipe(rid, me)
     now = datetime.now().isoformat(timespec="seconds")
-    with tx() as c:
+    with tx(immediate=True) as c:  # read, then copied: its creator may delete or change it right now (BUG-146)
+        r = get_recipe(rid, me)
         new = run(c, "INSERT INTO recipes(owner_id,name,servings,total_grams,shared_all,created,updated) VALUES(?,?,?,?,0,?,?)",
                   me["id"], f"{r['name']} (Kopie)"[:200] if r["mine"] else r["name"], r["servings"], r["total_grams"], now, now)
         run(c, "INSERT INTO recipe_items(recipe_id,pos,product_id,name,brand,image,amount,unit,portion,grams,basis) "
@@ -130,8 +128,9 @@ def copy_recipe(rid: int, me: Person):
 
 @router.put("/api/recipes/{rid}/favorite")
 def add_recipe_favorite(rid: int, me: Person):
-    get_recipe(rid, me)
-    q("INSERT OR IGNORE INTO recipe_favorites(person_id, recipe_id) VALUES(?,?)", me["id"], rid)
+    with tx(immediate=True) as c:  # checked, then marked: its creator may delete it right now (BUG-149)
+        get_recipe(rid, me)
+        run(c, "INSERT OR IGNORE INTO recipe_favorites(person_id, recipe_id) VALUES(?,?)", me["id"], rid)
     return {"ok": True}
 
 

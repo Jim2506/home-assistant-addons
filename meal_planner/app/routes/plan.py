@@ -35,7 +35,7 @@ def add_plan(b: PlanIn):
         with tx() as c:
             ids = [plan.insert_plan(c, d, None, None, meal=b.meal, title=b.title) for d in days]
         return {"id": ids[0], "ids": ids}
-    with tx() as c:
+    with tx(immediate=True) as c:
         rec = run(c, "SELECT servings FROM recipes WHERE id=?", b.recipe_id)
         if not rec:
             raise HTTPException(404, "Rezept nicht gefunden")
@@ -121,7 +121,7 @@ def copy_plan(b: PlanCopyIn):
     shift = b.target - b.source
     if not shift:
         raise HTTPException(400, "Quell- und Zielwoche sind gleich")
-    with tx() as c:
+    with tx(immediate=True) as c:
         ids = plan.copy_days(c, b.source, b.days, shift)
     return {"added": len(ids), "ids": ids}  # ids: for undo
 
@@ -130,7 +130,7 @@ def copy_plan(b: PlanCopyIn):
 def update_plan(pid: int, b: PlanMoveIn):
     """Move an entry to another day and/or change its servings (the list keeps its own servings),
     or the text of an entry without recipe."""
-    with tx() as c:
+    with tx(immediate=True) as c:
         plan.change_entry(c, pid, b)
     return {"ok": True}
 
@@ -139,14 +139,16 @@ def update_plan(pid: int, b: PlanMoveIn):
 def cook_more(pid: int, b: PlanMoreIn):
     """"N Portionen fehlen" (decision 0078): cook more on the entry's cook day. A leftover day gets them too;
     a cook day on the shopping list buys for them."""
-    with tx() as c:
+    with tx(immediate=True) as c:
         plan.cook_more(c, pid, b.servings)
     return {"ok": True}
 
 
 @router.delete("/api/plan/{pid}")
 def del_plan(pid: int):
-    """Delete an entry; leftover entries of a deleted cook day become ordinary meals."""
-    with tx() as c:
-        leftovers = plan.delete_entry(c, pid)
-    return {"ok": True, "leftovers": leftovers}  # leftovers: the ids that became ordinary meals (for undo)
+    """Delete an entry; leftover entries of a deleted cook day become ordinary meals. Answers what the undo needs:
+    leftovers, the ids that became ordinary meals; recipes and items for restore: the entry's list recipe and the
+    ticked or hidden items it takes with it (BUG-171)."""
+    with tx(immediate=True) as c:
+        leftovers, recipes, items = plan.delete_entry(c, pid)
+    return {"ok": True, "leftovers": leftovers, "recipes": recipes, "items": items}

@@ -10,8 +10,9 @@ from app import bls, claude, config, llm, products
 from app.catalog import get_product, insert_product, name_rank, product_out, recipes_follow, word_in
 from app.db import q, run, tx
 from app.models import BarcodePhotoIn, BlsPickIn, EstimateIn, OffPickIn, ProductPhotosIn
+from app.off import deadline
 from app.persons import Person
-from app.product_data import ProductIn, jpeg_of, write_product
+from app.product_data import ProductIn, jpeg_of, same_product, write_product
 
 router = APIRouter()
 
@@ -76,6 +77,7 @@ def save_off_product(b: OffPickIn, me: Person):
     """A product picked from the Open Food Facts search: the own one with this EAN, else saved from Open Food Facts."""
     if own := q("SELECT id FROM products WHERE ean=?", b.ean):
         return get_product(own[0]["id"], me)
+    until = deadline()  # for lookup and picture together (BUG-078)
     try:
         draft = products.lookup_off(b.ean)
     except products.Busy as e:
@@ -89,7 +91,12 @@ def save_off_product(b: OffPickIn, me: Person):
         product = ProductIn(**draft)
     except ValidationError as e:  # final for this EAN, not a service that may work later: the app stops waiting (BUG-037)
         raise HTTPException(422, "Open Food Facts liefert für dieses Produkt unbrauchbare Daten.") from e
-    return get_product(insert_product(product), me)
+    picture = jpeg_of(product, until)
+    with tx(immediate=True) as c:  # someone else may have saved it while Open Food Facts answered (BUG-070)
+        pid = same_product(c, product)
+        if pid is None:
+            pid = write_product(c, product, picture)
+    return get_product(pid, me)
 
 
 @router.get("/api/products/bls")
@@ -106,12 +113,15 @@ def save_bls_product(b: BlsPickIn, me: Person):
     one, else saved (source "generic", like the general foods, with its BLS code)."""
     if not (draft := bls.food(b.code)):
         raise HTTPException(404, "Lebensmittel nicht gefunden")
-    if same := q("SELECT id FROM products WHERE bls_code=? OR (ean IS NULL AND name=?) ORDER BY bls_code IS NULL",
-                 b.code, draft["name"]):
-        return get_product(same[0]["id"], me)
     draft.pop("bls_code")
-    pid = insert_product(ProductIn(**draft))
-    q("UPDATE products SET bls_code=? WHERE id=?", b.code, pid)
+    product = ProductIn(**draft)
+    with tx(immediate=True) as c:  # checked and inserted in one: someone may pick the same food right now (BUG-084)
+        if same := run(c, "SELECT id FROM products WHERE bls_code=? OR (ean IS NULL AND name=?) ORDER BY bls_code IS NULL",
+                       b.code, product.name):
+            pid = same[0]["id"]
+        else:
+            pid = write_product(c, product, None)
+            run(c, "UPDATE products SET bls_code=? WHERE id=?", b.code, pid)
     return get_product(pid, me)
 
 
@@ -182,9 +192,10 @@ def refuse_kcal_gone(c, pid, me):
 @router.put("/api/products/{pid}")
 def update_product(pid: int, b: ProductIn, me: Person):
     """Changes the product; diary entries keep the values they were entered with."""
-    old = get_product(pid)
+    get_product(pid)
     data = jpeg_of(b)
-    with tx() as c:
+    with tx(immediate=True) as c:  # EAN and recipes are checked, then written: someone else may save right now (BUG-092)
+        old = get_product(pid)  # again: changed or deleted while the picture loaded (BUG-144)
         if b.kcal is None and old["kcal"] is not None:  # removing them; one without kcal from before may change
             refuse_kcal_gone(c, pid, me)
         write_product(c, b, data, pid)

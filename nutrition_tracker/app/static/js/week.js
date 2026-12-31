@@ -1,5 +1,5 @@
-// Day navigation and the week strip (Monday to Sunday, a ring per day for the share of the kcal goal),
-// shared by Übersicht and Tagebuch. Both views show state.day.
+// Day navigation, the week strip (Monday to Sunday, a ring per day for the share of the kcal goal) and how a
+// day did against that goal, shared by Übersicht and Tagebuch. Both views show state.day.
 import { on, periodNav, render, state } from './core.js';
 import { addDays, dayLabel, html, int, iso, today } from './format.js';
 import { icon } from './icons.js';
@@ -37,12 +37,28 @@ export const unknownDay = (d) => d.day <= today() && !d.known;
 // Why such a day is unknown: online, Home Assistant answered with an error (BUG-062); else offline.
 export const unknownText = () => (isOnline() ? 'konnte nicht geladen werden' : 'nicht auf dem Handy gespeichert');
 
-// Ring: the share of the day goal; full and red when over. Without a goal, full in a quiet color on days
-// with entries.
+// What is left of a kcal goal (a day's or the week's), in the whole kcal the app shows; below 0: too much. The
+// grams of the macros count the same way (BUG-127).
+export const kcalLeft = (kcal, goal) => Math.round(goal) - Math.round(kcal);
+export const pct = (v, goal) => Math.round((v / goal) * 100);
+const KEPT_FROM = 80; // percent of the goal; less looks like a day that wasn't entered completely
+
+// How a day of weekData() did against the kcal goal, the same for every mark that shows it (decision 0101): 'over'
+// at once; 'kept' only when the day is past, on the phone and reached KEPT_FROM; else ''.
+export function goalMark(d, goal) {
+  if (!goal) return '';
+  if (kcalLeft(d.kcal, goal) < 0) return 'over';
+  return d.day < today() && !unknownDay(d) && pct(d.kcal, goal) >= KEPT_FROM ? 'kept' : '';
+}
+const MARK_TEXT = { over: ', über dem Ziel', kept: ', Ziel eingehalten' };
+
+// Ring: the share of the day goal; full and red when over, green when kept. Without a goal, full in a quiet
+// color on days with entries.
 // A day not on the phone: a dashed track and no fill.
-const ring = (kcal, count, goal, missing = false) => {
-  const share = missing ? 0 : goal ? Math.min(100, (kcal / goal) * 100) : count ? 100 : 0;
-  const cls = missing ? 'missing' : goal ? (kcal > goal ? 'over' : '') : 'nogoal';
+const ring = (d, goal) => {
+  const missing = unknownDay(d);
+  const share = missing ? 0 : goal ? Math.min(100, (d.kcal / goal) * 100) : d.count ? 100 : 0;
+  const cls = missing ? 'missing' : goal ? goalMark(d, goal) : 'nogoal';
   return html`<svg class="ring ${cls}" viewBox="0 0 36 36" aria-hidden="true">
     <circle class="track" cx="18" cy="18" r="15.9155"></circle>
     ${share ? html`<circle class="fill" cx="18" cy="18" r="15.9155" pathLength="100" stroke-dasharray="${share.toFixed(1)} 100"></circle>` : ''}
@@ -53,11 +69,11 @@ export const weekStrip = (week, day) => html`
   <div class="week" role="group" aria-label="Woche">
     ${week.days.map((d) => {
       const date = new Date(d.day + 'T12:00');
-      const label = `${longDate(d.day)}: ${unknownDay(d) ? unknownText() : d.count ? `${int(d.kcal)} kcal` : 'nichts eingetragen'}`;
+      const label = `${longDate(d.day)}: ${unknownDay(d) ? unknownText() : d.count ? `${int(d.kcal)} kcal${MARK_TEXT[goalMark(d, week.goals.kcal)] || ''}` : 'nichts eingetragen'}`;
       return html`<button class="wday ${d.day === day ? 'on' : ''} ${d.day === today() ? 'today' : ''}" data-act="weekDay" data-day="${d.day}"
         aria-label="${label}" aria-pressed="${d.day === day}" title="${label}">
         <small>${date.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')}</small>
-        <span class="ring-box">${ring(d.kcal, d.count, week.goals.kcal, unknownDay(d))}<b>${date.getDate()}</b></span>
+        <span class="ring-box">${ring(d, week.goals.kcal)}<b>${date.getDate()}</b></span>
       </button>`;
     })}
   </div>`;

@@ -1,7 +1,9 @@
 """Body measurements (Gewicht, Hüfte, Taille) and the Bericht: change, BMI, start and target."""
+import threading
 from datetime import date, timedelta
 
 from app import db
+from app.routes import body as body_routes
 
 
 def ago(n):
@@ -42,6 +44,16 @@ def test_report_with_change_bmi_and_progress(client):
     assert len(client.get("/api/report?kind=weight&days=90").json()["values"]) == 4
 
 
+def test_report_has_the_last_value_before_the_period(client):
+    """BUG-122: with its day, so the phone can lay waiting changes of older days over the report."""
+    assert client.get("/api/report?days=30").json()["before"] is None
+    for n, v in ((90, 90), (60, 88), (5, 86)):
+        measure(client, "weight", ago(n), v)
+    assert client.get("/api/report?days=30").json()["before"] == {"day": ago(60), "value": 88}
+    assert client.get("/api/report?days=80").json()["before"] == {"day": ago(90), "value": 90}
+    assert client.get("/api/report?days=180").json()["before"] is None
+
+
 def test_start_is_the_first_weight_without_profile(client):
     measure(client, "weight", ago(5), 70)
     measure(client, "weight", ago(1), 71.5)
@@ -55,6 +67,22 @@ def test_progress_is_clamped(client):
     assert client.get("/api/report").json()["progress"] == 0
     measure(client, "weight", ago(0), 78)
     assert client.get("/api/report").json()["progress"] == 100
+
+
+def test_the_bmi_is_rounded_as_the_app_does(client):
+    """BUG-150: 61 / 2² = 15.25: the report showed 15.3 while the value waited and 15.2 once it was sent."""
+    client.put("/api/profile", json={"height_cm": 200})
+    measure(client, "weight", ago(0), 61)
+    r = client.get("/api/report?kind=weight&days=30").json()
+    assert (r["bmi"], r["values"][0]["bmi"]) == (15.3, 15.3)
+
+
+def test_progress_is_rounded_as_on_the_phone(client):
+    """BUG-156: halves up, as withWaiting in store.js does while the value waits, so sending it doesn't change the number."""
+    client.put("/api/profile", json={"start_weight": 80, "target_weight": 70})
+    for value, progress in ((78.75, 13), (77.75, 23), (78.76, 12), (76.25, 38)):  # 12.5, 22.5, 12.4 and 37.5 %
+        measure(client, "weight", ago(0), value)
+        assert client.get("/api/report").json()["progress"] == progress, value
 
 
 def test_hip_and_waist_have_no_bmi_or_target(client):
@@ -120,3 +148,24 @@ def test_a_change_sent_again_answers_the_value_before_it(client):
     # Another change of the same value is a change of its own: it answers the value it replaced.
     assert client.put(f"/api/measurements/weight/{ago(1)}", json={"value": 70, "change": "c3"}).json()["was"] == 70
     assert measure(client, "weight", ago(1), 70)["was"] == 70  # without an id as before
+
+
+def test_a_value_is_saved_while_something_else_writes(client, monkeypatch):
+    """BUG-120: another write between reading the day's value and writing the new one; the save took no write
+    lock before reading, so SQLite refused it at once ("database is locked"). One waits for the other, both stay."""
+    measure(client, "weight", ago(0), 82)
+    q, others = db.q, []
+
+    def read_then_other_write(sql, *a):
+        rows = q(sql, *a)
+        if sql.startswith("SELECT") and not others:
+            others.append(threading.Thread(target=q, args=(
+                "INSERT INTO products(name, source, created) VALUES('Anderes', 'manual', ?)", ago(0))))
+            others[0].start()
+            others[0].join(0.5)  # done by then, unless it has to wait for the save
+        return rows
+    monkeypatch.setattr(body_routes, "q", read_then_other_write)
+    assert measure(client, "weight", ago(0), 81)["was"] == 82
+    others[0].join(10)
+    assert db.q("SELECT value FROM measurements") == [{"value": 81}]
+    assert db.q("SELECT name FROM products") == [{"name": "Anderes"}]

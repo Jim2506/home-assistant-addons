@@ -47,3 +47,4 @@ Open points for the analysis:
 - 2026-12-30: branch created from main at 4616df0, analysis started.
 - 2026-12-30: analysed (feature-analyst); recommendation: go, implemented only after the /bugfix run with BUG-078 is on main. No new bugs.
 - 2026-12-30: approved by the user with the proposed defaults; waiting for BUG-078 on main before the tests.
+- 2026-12-31: the user asked to start; the /bugfix runs with BUG-078 are on main, main (646dc21) merged into this branch. Tests first.

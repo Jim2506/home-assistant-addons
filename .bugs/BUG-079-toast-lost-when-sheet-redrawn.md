@@ -2,7 +2,7 @@
 
 - **Add-on:** both (shared)
 - **Severity:** medium
-- **Status:** open (confirmed in code and in a UI test)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-28, while implementing feature 0006 at commit `ba85e6d` (Essensplaner 0.43.0, Ernährungstagebuch 0.16.0)
 - **Test cases:** none yet
 

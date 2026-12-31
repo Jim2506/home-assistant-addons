@@ -1,12 +1,13 @@
 # 0010: Mark completed days in color, e.g. green when the kcal goal was kept
 
-- **Status:** proposed
+- **Status:** done
 - **Kind:** improvement
 - **Requested:** 2026-12-30
-- **Branch:** (not yet)
-- **Base commit:** (not yet)
-- **QA commit:** (not yet)
-- **Decision record:** (not yet)
+- **Branch:** feature/0010-mark-completed-days
+- **Worktree:** ../home-assistant-addon-meal-0010
+- **Base commit:** 4616df0
+- **QA commit:** b58bfa9
+- **Decision record:** [0101](../../.docs/decisions/0101-mark-kept-days.md)
 
 ## Request
 
@@ -31,8 +32,18 @@ German original: „abgeschlossene Tage farblich markieren, zum Beispiel grün w
 
 ## Decisions by the user
 
-(none yet)
+2026-12-30, scope as the analysis proposed, with one change to the rule:
+
+1. A past day counts as kept only from **80 % of the kcal goal** up to the goal (the analysis had proposed any day with entries). Below 80 % it keeps today's color and label.
+2. All four marks turn green: week strip ring, bars of „Deine Woche“, gauge, the Tagebuch's kcal bar.
 
 ## Log
 
 - 2026-12-30: proposed from user feedback.
+- 2026-12-30: branch created from main at 4616df0, analysis started.
+- 2026-12-30: analysed (feature-analyst); recommendation: go, a fourth state of the existing marks. Bugs filed along the way: BUG-093, BUG-094.
+- 2026-12-30: approved by the user; kept only from 80 % of the goal, criteria AC-1, AC-2, AC-6 and AC-7 adapted.
+- 2026-12-30: tests written (feature-qa), commit b58bfa9; only the new tests fail.
+- 2026-12-30: test plan approved by the user (half a kcal over the goal counts as 1 kcal too much, as the table shows it), implementation started.
+- 2026-12-30: implemented, commit 8100fc0; verification started.
+- 2026-12-30: verified (feature-verifier), all criteria met. Added afterwards: a test for a day not on the phone (the one gap the verifier found). Bugs filed from the verification: BUG-127, BUG-128, BUG-129; the flaky swipe test is BUG-113 on bugfix/2026-12-30.

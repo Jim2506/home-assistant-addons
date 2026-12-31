@@ -214,8 +214,8 @@ button.chip { margin-top: 6px; }
 .chip-row .chip { margin: 0; }
 dialog .chip-row { margin: 12px 0 4px; }
 .panel + .chip-row { margin-top: 12px; }
-/* A chip with a checkbox inside: picked or not */
-label.chip.toggle { cursor: pointer; gap: 6px; padding: 0 12px 0 8px; font-size: 14px; color: var(--primary-text-color); margin: 0; }
+/* A chip with a checkbox inside: picked or not. In a sheet too, where a label is a block otherwise (BUG-098) */
+label.chip.toggle { display: inline-flex; cursor: pointer; gap: 6px; padding: 0 12px 0 8px; font-size: 14px; color: var(--primary-text-color); margin: 0; }
 label.chip.toggle:has(input:checked) { background: var(--tint); border-color: transparent; color: var(--primary-color); }
 label.chip.toggle input { margin: 0; }
 /* − value + */
@@ -252,6 +252,7 @@ dialog {
 }
 #ask { width: min(88vw, 360px); }
 dialog::backdrop { background: var(--scrim-color); }
+dialog h3 { overflow-wrap: break-word; } /* only a word longer than the line (BUG-158, BUG-196) */
 dialog h4 { margin: 20px 0 6px; }
 dialog ul, dialog ol { padding-left: 22px; margin: 0; }
 dialog p { margin: 8px 0; }
@@ -264,12 +265,29 @@ dialog p { margin: 8px 0; }
 .dlg-hd h3 { flex: 1; min-width: 0; margin: 0; }
 .dlg-hd > img, .dlg-hd > .ph { width: 48px; height: 48px; border-radius: 8px; object-fit: contain; flex: none; font-size: 20px; }
 .dlg-hd > img { background: var(--secondary-background-color); }
+/* On a phone, a picture and two or more buttons (the tracker's recipe) leave the title no room for an ordinary word: it
+   gets the line below them, as under the photo of the Essensplaner's recipe (BUG-158) */
+@media (max-width: 480px) {
+  .dlg-hd:has(> :is(img, .ph) ~ .icon-btn ~ .icon-btn) { flex-wrap: wrap; row-gap: 8px; }
+  .dlg-hd:has(> :is(img, .ph) ~ .icon-btn ~ .icon-btn) > h3 { order: 1; flex-basis: 100%; }
+  .dlg-hd > :is(img, .ph):has(~ .icon-btn ~ .icon-btn) { margin-right: auto; }
+}
 /* Actions that stay visible at the bottom of a long dialog */
 .actions.sticky {
   /* flush with the sheet's lower edge, also over the system bar: offset and margin by the whole end padding */
   position: sticky; bottom: calc(-1 * var(--pad-end)); z-index: 1; margin: 20px calc(-1 * var(--pad)) calc(-1 * var(--pad-end));
   padding: 12px var(--pad) var(--pad-end); background: var(--card-background-color); border-top: 1px solid var(--divider-color);
 }
+/* What gets the focus is scrolled to above the bar, whose height ui.js measures (BUG-166). Not a scroll-padding of the
+   dialog: that would also scroll the sheet for a button in the bar */
+dialog :not(textarea, .actions.sticky, .actions.sticky *) { scroll-margin-bottom: calc(var(--bar-h, 0px) + 8px); }
+/* In a textarea the browser scrolls to the cursor, not to the field, so its margin doesn't count: the padding, only while
+   one has the focus */
+dialog:has(textarea:focus) { scroll-padding-bottom: calc(var(--bar-h, 0px) + 8px); }
+/* The error line of the sheet, above the buttons: at the end of a long sheet nobody sees it (BUG-126). Empty it leaves
+   the row, so there is no gap, but it stays there for screen readers (no display: none), which announce the text set later */
+.actions.sticky > .err { flex: 0 0 100%; margin: 0; overflow-wrap: anywhere; }
+.actions.sticky > .err:empty { position: absolute; }
 .btn.destructive { background: var(--error-color); color: var(--text-primary-color); }
 .small-print { font-size: 13px; }
 /* Editor photo: preview and choose/remove */
@@ -312,7 +330,7 @@ button.row.product { width: 100%; text-align: left; font: inherit; color: inheri
 #pimg > img, #pimg > .ph { display: grid; width: 96px; height: 96px; border-radius: 12px; object-fit: contain; background: var(--secondary-background-color); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
 .input-row { display: flex; gap: 8px; align-items: center; }
-.input-row input { flex: 1; min-width: 0; }
+.input-row :is(input, select) { flex: 1; min-width: 0; } /* equal shares: a select keeps 100 % of the row else (BUG-165) */
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
 .scan { position: relative; margin: 8px 0; border-radius: var(--radius); overflow: hidden; background: var(--secondary-background-color); aspect-ratio: 4 / 3; }
 .scan video { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -330,7 +348,8 @@ dialog label.btn.shot.done { border-color: var(--success-color, var(--primary-co
 .icon-btn .spinner.small { width: 24px; height: 24px; }
 .chip .spinner.small { width: 18px; height: 18px; }
 .notice .spinner.small { color: var(--primary-color); }
-[aria-busy="true"] > .i { display: none; }
+/* A row keeps the icon in front, so its text stays where it is (BUG-142); the spinner is at its end */
+[aria-busy="true"]:not(.row) > .i, .row[aria-busy="true"] > .i:not(:first-child) { display: none; }
 button[aria-busy="true"]:disabled { opacity: 1; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; }

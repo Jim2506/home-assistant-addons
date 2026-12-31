@@ -88,8 +88,8 @@
 - Step 2: nothing sent, no toast (taken back in time).
 - Undo unticks Milch; it returns to its category.
 - Step 4: only one toast exists at a time, B's toast replaces A's; A must be unticked by hand.
-- Ticking and leaving the app at once (switch app / lock phone) still sends the tick (flushed on `visibilitychange`/`pagehide`).
-**Automated:** `meal_planner/tests/test_ui.py::test_a_checked_item_stays_in_place_for_a_moment`, `meal_planner/tests/test_ui.py::test_a_tick_can_be_taken_back_from_the_toast`
+- Ticking and leaving the app at once (switch app / lock phone, or another page in the Home Assistant sidebar) still sends the tick: phone B shows it within ~5 s (flushed on `visibilitychange`/`pagehide`, BUG-138). If B then unticks the item, or clears it and adds it again, it stays open when A opens the add-on again (decision 0103).
+**Automated:** `meal_planner/tests/test_ui.py::test_a_checked_item_stays_in_place_for_a_moment`, `meal_planner/tests/test_ui.py::test_a_tick_can_be_taken_back_from_the_toast`, `meal_planner/tests/test_ui.py::test_ticks_made_right_before_the_page_is_left_arrive_at_once`, `meal_planner/tests/test_ui.py::test_a_tick_sent_on_leaving_does_not_come_back`, `meal_planner/tests/test_api.py::test_a_tick_sent_again_changes_nothing`
 
 ### MP-SHOP-007 — Checked items stay checked unless more is needed
 **Priority:** P1   **Type:** Functional
@@ -112,9 +112,9 @@
 3. Repeat 1, let the toast expire; then add a recipe that needs more of a cleared item.
 **Expected:**
 - Toast „3 Artikel entfernt“ (1: „1 Artikel entfernt“) with **Rückgängig**; the **Erledigt** section disappears.
-- Undo brings all three back as ticked items.
+- Undo brings all three back as ticked items. A hand-added one that was still under **Noch nicht einsortiert** is sorted in later as if it had never been removed (BUG-168).
 - Hand-added cleared items are deleted; recipe items are hidden and reappear only if a recipe later needs more.
-**Automated:** `meal_planner/tests/test_api.py::test_clear_checked_hides_derived_and_deletes_manual`, `meal_planner/tests/test_api.py::test_clearing_checked_items_can_be_undone`, `meal_planner/tests/test_ui.py::test_removals_from_the_list_can_be_undone`
+**Automated:** `meal_planner/tests/test_api.py::test_clear_checked_hides_derived_and_deletes_manual`, `meal_planner/tests/test_api.py::test_clearing_checked_items_can_be_undone`, `meal_planner/tests/test_api.py::test_a_waiting_item_still_waits_after_the_undo`, `meal_planner/tests/test_ui.py::test_removals_from_the_list_can_be_undone`
 
 ### MP-SHOP-009 — „Liste leeren“ and undo
 **Priority:** P1   **Type:** Functional
@@ -125,9 +125,9 @@
 3. Repeat 1; meanwhile on another phone delete one of the plan entries; then undo.
 **Expected:**
 - No confirmation; everything gone, empty text „Die Liste ist leer. Rezepte kommen im Planer über den Einkaufswagen dazu.“; toast „Einkaufsliste geleert“.
-- Undo restores recipes (with servings and left-off ingredients), hand items and checked states; planner chips show „Auf der Liste“ again.
+- Undo restores recipes (with servings and left-off ingredients), hand items (those under **Noch nicht einsortiert** are still sorted in, BUG-168) and checked states; planner chips show „Auf der Liste“ again.
 - A recipe whose plan entry or recipe is gone meanwhile is skipped silently; the rest comes back.
-**Automated:** `meal_planner/tests/test_api.py::test_clear_all`, `meal_planner/tests/test_api.py::test_emptying_the_list_can_be_undone`, `meal_planner/tests/test_api.py::test_restore_skips_what_is_gone`
+**Automated:** `meal_planner/tests/test_api.py::test_clear_all`, `meal_planner/tests/test_api.py::test_emptying_the_list_can_be_undone`, `meal_planner/tests/test_api.py::test_restore_skips_what_is_gone`, `meal_planner/tests/test_api.py::test_a_waiting_item_still_waits_after_the_undo`
 
 ### MP-SHOP-010 — Recipes on the list: servings stepper, remove, undo
 **Priority:** P1   **Type:** Functional
@@ -204,7 +204,7 @@
 **Priority:** P2   **Type:** Functional
 **Preconditions:** „Milch“ row combining recipe items (ml and EL); hand item „Brot“ without amount.
 **Steps:**
-1. Tap the quantity of „Milch“. Read the dialog. Enter „1,5“, unit „l“, category „Getränke“ → **Speichern**.
+1. Tap the quantity of „Milch“. Read the dialog; amount and unit share the row equally. Enter „1,5“, unit „l“, category „Getränke“ → **Speichern**.
 2. Tap the pencil of „Brot“, enter „2“, unit „Stk.“ → **Speichern**.
 3. Enter „abc“ → **Speichern**.
 4. Add a recipe that needs more Milch.
@@ -215,7 +215,7 @@
 - „Die Menge ist keine Zahl.“ for non-numbers; dialog stays open.
 - Step 4: the recipe Milch item reappears next to the hand item because the recipes now ask for more.
 - Offline: tapping a quantity shows toast „Dafür ist eine Verbindung zu Home Assistant nötig.“
-**Automated:** `meal_planner/tests/test_categories.py::test_edit_an_item_category_everywhere_and_its_quantity`, `meal_planner/tests/test_ui.py::test_shopping_items_are_sorted_in_later_and_can_be_changed`
+**Automated:** `meal_planner/tests/test_categories.py::test_edit_an_item_category_everywhere_and_its_quantity`, `meal_planner/tests/test_ui.py::test_shopping_items_are_sorted_in_later_and_can_be_changed`, `meal_planner/tests/test_ui.py::test_the_amount_of_a_shopping_item_can_be_read`
 
 ### MP-SHOP-016 — Edit the quantity of an item that is still waiting for its category
 **Priority:** P3   **Type:** Regression
@@ -223,10 +223,12 @@
 **Steps:**
 1. Before it is sorted in, tap its pencil, enter „1“ „Packung“, leave category as shown („Sonstiges“) → **Speichern**.
 2. Wait 3 minutes.
-**Expected (per code):**
-- The item is re-created as a hand item without its waiting mark (`shopping.edit_item` inserts a new row without `category_pending`), so it stays in „Sonstiges“ and is never sorted in.
-- Expected by the feature intent: it should still be sorted in. Raise as a bug if confirmed.
-**Automated:** none (manual only)
+3. Add „Kerzen“, edit it before it is sorted in and choose a category yourself; wait 3 minutes.
+**Expected:**
+- After 1: the item shows „1 Packung“ and still sits under **Noch nicht einsortiert**.
+- After 2: it is sorted into its category like an item that wasn't edited, with its quantity.
+- After 3: „Kerzen“ keeps the category you chose.
+**Automated:** `meal_planner/tests/test_categories.py::test_a_waiting_item_still_waits_after_its_quantity_changed`
 
 ### MP-SHOP-017 — Frequent items („Häufig“ chips)
 **Priority:** P3   **Type:** Functional
@@ -291,13 +293,14 @@
 **Steps:**
 1. A ticks „Milch“; B waits.
 2. B adds „Eier“; A waits.
-3. A starts typing in the add field while B ticks something.
+3. A adds an item (the cursor stays in the add field), then starts typing the next one while B ticks something. A's list is scrolled down.
 4. A opens the edit dialog while B clears checked.
 **Expected:**
 - Each change appears on the other phone within ~5 s (polling every 5 s, also on return to the app and on `online`).
-- No redraw while typing in the add field, while a dialog is open, while a tick is waiting, or while another tab is shown; the update comes afterwards.
+- Step 3: B's tick shows on A within ~5 s too (BUG-193). The text, the cursor and the open keyboard stay, also in the middle of a word, and the rows on the screen don't jump.
+- No redraw while a dialog is open, while a tick is waiting, or while another tab is shown; the update comes afterwards.
 - Both tick the same item: no error, result checked.
-**Automated:** none (manual only)
+**Automated:** partial: `meal_planner/tests/test_ui.py::test_the_list_follows_other_phones_after_an_item_was_added`, `meal_planner/tests/test_ui.py::test_typing_goes_on_while_the_list_follows_another_phone`, `meal_planner/tests/test_ui.py::test_a_tick_waiting_for_its_moment_survives_the_list_of_another_phone`, `meal_planner/tests/test_ui.py::test_the_rows_stay_under_the_finger_when_the_list_follows`
 
 ### MP-SHOP-023 — Offline: tick, add, clear and undo, then reconnect
 **Priority:** P1   **Type:** Functional
@@ -309,8 +312,8 @@
 - Status line „Offline. Die Liste zeigt den letzten Stand; Änderungen werden auf dem Handy gespeichert. (4 Änderungen warten)“.
 - Changes are visible at once; „Brot“ has a clock icon (title „noch nicht übertragen“) and sits under **Noch nicht einsortiert**.
 - Queue survives closing the app (`localStorage` `meal_planner.queue`); after reconnect: „4 Änderungen werden übertragen …“, then the status line disappears and phone B sees the result.
-- Order is kept: ticks, add, clear, restore are replayed in sequence.
-**Automated:** `meal_planner/tests/test_ui.py::test_offline_changes_are_queued_and_synced`, `meal_planner/tests/test_ui.py::test_js_shopping_queue_applies_to_the_cached_list`
+- Order is kept: ticks, add, clear, restore are replayed in sequence, each applied once: „Brot“ is there once, also with two tabs open over plain HTTP or when the app was closed before the answer (BUG-135, decision 0103).
+**Automated:** `meal_planner/tests/test_ui.py::test_offline_changes_are_queued_and_synced`, `meal_planner/tests/test_ui.py::test_js_shopping_queue_applies_to_the_cached_list`, `meal_planner/tests/test_ui.py::test_two_tabs_over_http_add_a_waiting_item_once`, `meal_planner/tests/test_ui.py::test_an_item_whose_answer_the_page_never_saw_is_added_once`
 
 ### MP-SHOP-024 — Offline: actions that need the server
 **Priority:** P2   **Type:** Negative
@@ -320,7 +323,6 @@
 **Expected:**
 - Each shows toast „Dafür ist eine Verbindung zu Home Assistant nötig.“ and changes nothing; the status line switches to „Offline …“.
 - After the toast the servings stepper shows the saved count again (not the tapped one), its buttons enabled as before (BUG-038).
-**Note:** DOCS.md („Einkaufen ohne Empfang“) lists only reopening the app, removing recipes and emptying the list as impossible offline; changing servings, „Zutaten auswählen“ and editing an item also need the connection.
 **Automated:** `meal_planner/tests/test_ui.py::test_list_servings_changed_offline_show_the_saved_count_again` (the servings stepper; the other actions manual)
 
 ### MP-SHOP-025 — Offline conflict: item cleared on another phone

@@ -2,10 +2,11 @@
 at the same moment don't make doubles."""
 import json
 import sqlite3
+import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 
-from app import db, schema
+from app import db, recipe_collections, recipes, schema, shopping
 
 TODAY = date.today().isoformat()
 
@@ -110,3 +111,60 @@ def test_a_plan_entry_goes_on_the_list_once_however_often_it_is_tapped(client, m
 def test_a_collection_is_made_once(client):
     replies = at_once(lambda: client.post("/api/collections", json={"name": "Suppen"}))
     assert sorted(r.status_code for r in replies) == [200] + [409] * 7
+
+
+def hold_both(monkeypatch, module, name):
+    """Two requests wait for each other after module.name (they have read and not written yet), or the second
+    one can't get there because it waits for the first one's write lock."""
+    real, both = getattr(module, name), threading.Barrier(2, timeout=1)
+
+    def held(*a, **k):
+        out = real(*a, **k)
+        try:
+            both.wait()
+        except threading.BrokenBarrierError:
+            pass
+        return out
+    monkeypatch.setattr(module, name, held)
+
+
+def test_a_week_put_on_the_list_twice_at_once_is_on_it_once(client, make_recipe, monkeypatch):
+    """BUG-143: both requests found the plan entry not on the list yet; the later one ended in a server error."""
+    client.post("/api/plan", json={"day": TODAY, "recipe_id": make_recipe("Suppe")})
+    hold_both(monkeypatch, shopping, "excluded_json")
+    week = {"start": TODAY, "end": (date.today() + timedelta(days=1)).isoformat()}
+    replies = at_once(lambda: client.post("/api/shopping/recipes/range", json=week), 2)
+    assert [r.status_code for r in replies] == [200, 200]
+    assert sorted(r.json()["added"] for r in replies) == [0, 1]
+    assert db.q("SELECT count(*) n FROM shopping_recipes")[0]["n"] == 1
+
+
+def test_two_collections_renamed_to_one_name_at_once(client, monkeypatch):
+    """BUG-143: both requests found the name free; the later one is refused in German, not an error."""
+    ids = [client.post("/api/collections", json={"name": n}).json()["id"] for n in ("Suppen", "Eintöpfe")]
+    hold_both(monkeypatch, recipe_collections, "refuse_taken")
+    with ThreadPoolExecutor(2) as pool:
+        replies = sorted(pool.map(lambda cid: client.put(f"/api/collections/{cid}", json={"name": "Warmes"}), ids),
+                         key=lambda r: r.status_code)
+    assert [r.status_code for r in replies] == [200, 409]
+    assert replies[1].json()["detail"] == "Die Sammlung „Warmes“ gibt es schon"
+
+
+def test_a_recipe_saved_while_ingredients_are_merged_keeps_its_change(client, make_recipe, monkeypatch):
+    """BUG-143: the merge wrote back the ingredients it had read, over a recipe saved in between."""
+    rid = make_recipe("Suppe", ings=[("Knoblauchzehen", 2, "Stk.", "Sonstiges")])
+    read, saves = recipes.recipe_ingredients, []
+    changed = {"title": "Suppe", "servings": 2, "steps": ["Kochen"],
+               "ingredients": [{"name": "Lauch", "amount": 1, "unit": "Stk.", "category": "Sonstiges"}]}
+
+    def read_then_save(c):
+        rows = read(c)
+        saves.append(threading.Thread(target=client.put, args=(f"/api/recipes/{rid}",), kwargs={"json": changed}))
+        saves[0].start()
+        saves[0].join(0.5)  # done by then, unless it has to wait for the merge
+        return rows
+    monkeypatch.setattr(recipes, "recipe_ingredients", read_then_save)
+    r = client.post("/api/ingredients/merge", json={"names": ["Knoblauchzehen"], "target": "Knoblauch"})
+    assert r.json() == {"recipes": 1}
+    saves[0].join(10)
+    assert [i["name"] for i in client.get(f"/api/recipes/{rid}").json()["ingredients"]] == ["Lauch"]

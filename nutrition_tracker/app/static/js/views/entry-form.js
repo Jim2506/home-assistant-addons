@@ -2,14 +2,19 @@
 // the diary), a recipe's ingredients one by one, and the quick entry. Entries get their id here (decision 0038),
 // so sending one twice changes nothing; offline (decision 0041) they are queued.
 import { api } from '../api.js';
-import { $, closeDialog, on, once, openDialog, render, sheetHeader, state, toast } from '../core.js';
+import { $, closeDialog, on, once, openDialog, render, renderChanged, sheetHeader, state, toast } from '../core.js';
 import { SLOTS, dayLabel, html, int, newId, num, nowTime, round, slotAt, today } from '../format.js';
 import { icon } from '../icons.js';
-import { basisOf, change, copyOf, entry as entryNow, entryOf, profile } from '../store.js';
+import { basisOf, change, copyOf, entry as entryNow, entryOf, profile, r1 } from '../store.js';
 import { SOURCE_NOTE, kcalText, productForm, productLabel, productThumb } from './products.js';
 import { decimal, ingredientRow, rowField } from '../recipe-form.js';
 
 const MACRO_LABELS = [['fat', 'Fett'], ['carbs', 'KH'], ['protein', 'Eiweiß']];
+const SHOWN = ['kcal', 'protein', 'carbs', 'fat'];
+// What a form shows for an amount: the values the entry will have, rounded to tenths like its own (entryOf(), products.values_of
+// on the server), and only then to whole kcal (BUG-163). grams: gramsOf(), or for something without weight 100 for one piece.
+export const valuesOf = (basis, grams) => Object.fromEntries(SHOWN.map((k) => [k, basis[k] == null ? null : r1((basis[k] * grams) / 100)]));
+export const sumOf = (list) => Object.fromEntries(SHOWN.map((k) => [k, r1(list.reduce((s, v) => s + (v?.[k] || 0), 0))]));
 
 // Where new entries go: the diary's day, the slot the dialog was opened for, the person's slot times. Set by the
 // add dialog, the Rezepte page and the diary (Object.assign: the other modules hold this object).
@@ -31,14 +36,21 @@ export const recipeNote = (r) => `${int(r.per_portion.kcal)} kcal / Portion${r.p
 export const favoriteButton = (act, on) => html`<button class="icon-btn fav ${on ? 'on' : ''}" data-act="${act}" aria-pressed="${on ? 'true' : 'false'}"
   title="Favorit" aria-label="Favorit">${icon(on ? 'heart' : 'heartOutline')}</button>`;
 
-// An entry (PUT), queued with its effect on the copy on the phone; undo deletes it.
-export function saveEntryOf(id, body, from) {
-  change({ path: 'entries/' + id, method: 'PUT', body }, [{ set: entryOf(id, body, from) }]);
-}
+// An entry (PUT), queued with its effect on the copy on the phone; undo deletes it. Returns change()'s promise.
+export const saveEntryOf = (id, body, from) => change({ path: 'entries/' + id, method: 'PUT', body }, [{ set: entryOf(id, body, from) }]);
 export const deleteEntryNow = (id) => change({ path: 'entries/' + id, method: 'DELETE' }, [{ remove: id }]);
 
-// A time inside the slot, for entries on other days than today.
-export const defaultTime = (slot) => ({ morning: '08:00', noon: '12:30', evening: '19:00' })[slot];
+// A time inside the slot, for entries on other days than today: the usual one if it lies in the slot, else half an
+// hour after the slot's start, or the start itself if the slot is shorter (default_time in profiles.py).
+export function defaultTime(slot, times) {
+  const usual = { morning: '08:00', noon: '12:30', evening: '19:00' }[slot];
+  if (slotAt(usual, times) === slot) return usual;
+  const start = { morning: '00:00', noon: times.noon_from, evening: times.evening_from }[slot];
+  const [h, m] = start.split(':').map(Number);
+  const minutes = h * 60 + m + 30;
+  const later = [Math.floor(minutes / 60), minutes % 60].map((n) => String(n).padStart(2, '0')).join(':');
+  return minutes < 24 * 60 && slotAt(later, times) === slot ? later : start;
+}
 
 // --- Amount form --------------------------------------------------------------------------------
 // New entry: { product } or { recipe }. Existing entry: { entry } (values from its copy, entry.basis).
@@ -53,6 +65,12 @@ export function unitOptions(basis, recipe = false) {
   if (basis.piece_grams) opts.push(['piece', `Stück (${num(basis.piece_grams)} g)`, basis.piece_grams]);
   if (basis.package_grams) opts.push(['package', `Packung (${num(basis.package_grams)} g)`, basis.package_grams]);
   return opts;
+}
+
+// The grams of an amount in the unit key, as the entry has them; null without a valid amount or for an unknown unit.
+export function gramsOf(basis, key, amount, recipe = false) {
+  const per = unitOptions(basis, recipe).find(([k]) => k === key)?.[2];
+  return amount > 0 && per ? r1(amount * per) : null;
 }
 
 // Entering a recipe from the Rezepte page: into the day shown in the diary, the slot by the time.
@@ -82,9 +100,9 @@ export async function enterItems(recipe) {
       ...(i.quick ? { extra: html`<span class="mut">×</span>` } : { units: unitOptions(i.basis).map(([k, label]) => [k, label]), unit: i.unit === 'portion' ? `portion:${i.portion}` : i.unit }),
     }))}</div>
     <div class="values" id="iv"></div>
-    ${whenFields(ctx.slot, ctx.day === today() ? nowTime() : defaultTime(ctx.slot))}
-    <p class="err" id="fm" role="status"></p>
+    ${whenFields(ctx.slot, ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times))}
     <div class="actions sticky">
+      <p class="err" id="fm" role="status"></p>
       <button class="btn secondary" data-act="backToRecipe">Abbrechen</button>
       <button class="btn" data-act="saveItems">Eintragen</button>
     </div>`);
@@ -96,13 +114,11 @@ function readItems() {
   return [...document.querySelectorAll('#ii .row.ingredient')].map((row) => {
     const i = items[Number(row.dataset.i)];
     const amount = decimal(rowField(row, 'ia'));
-    if (i.quick) return { i, row, amount, values: amount > 0 ? Object.fromEntries(['kcal', 'protein', 'carbs', 'fat'].map((k) => [k, i.basis[k] == null ? null : i.basis[k] * amount])) : null };
+    if (i.quick) return { i, row, amount, values: amount > 0 ? valuesOf(i.basis, amount * 100) : null };
     const key = rowField(row, 'iu');
     const [unit, portion] = key.split(/:(.*)/s);
-    const per = unitOptions(i.basis).find(([k]) => k === key)?.[2];
-    const grams = amount > 0 && per ? amount * per : null;
-    return { i, row, amount, unit, portion: portion || null,
-      values: grams == null ? null : Object.fromEntries(['kcal', 'protein', 'carbs', 'fat'].map((k) => [k, i.basis[k] == null ? null : (i.basis[k] * grams) / 100])) };
+    const grams = gramsOf(i.basis, key, amount);
+    return { i, row, amount, unit, portion: portion || null, values: grams == null ? null : valuesOf(i.basis, grams) };
   });
 }
 
@@ -111,7 +127,7 @@ function showItems() {
   for (const { row, values } of rows) {
     row.querySelector('.note').textContent = !values ? 'Bitte eine Menge eingeben.' : values.kcal == null ? 'ohne kcal' : `${int(values.kcal)} kcal`;
   }
-  const sum = Object.fromEntries(['kcal', 'protein', 'carbs', 'fat'].map((k) => [k, rows.reduce((s, r) => s + (r.values?.[k] || 0), 0)]));
+  const sum = sumOf(rows.map((r) => r.values));
   $('#iv').innerHTML = String(rows.length ? html`<b>${round(sum.kcal)} kcal</b><small>${macroLine(sum)} g</small>` : html`<span class="mut">Keine Zutat mehr übrig.</span>`);
 }
 on('itemsChanged', showItems);
@@ -130,35 +146,38 @@ on('saveItems', async () => {
   const time = $('#ft').value;
   if (!time) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
   const when = { day: ctx.day, time, slot: $('#fs').value };
-  const ids = rows.map(({ i, amount, unit, portion, values }) => {
-    const id = newId();
+  const ids = rows.map(() => newId());
+  const changes = rows.map(({ i, amount, unit, portion, values }, n) => {
+    const id = ids[n];
     if (i.product_id != null && !i.quick) {
-      saveEntryOf(id, { ...when, product_id: i.product_id, amount, unit, portion }, { name: i.name, brand: i.brand, image: i.image, basis: basisOf(i.basis) });
-    } else {
-      saveEntryOf(id, { ...when, name: i.quick ? `${i.name}${amount === 1 ? '' : ` (${num(amount)} ×)`}` : i.name,
-        ...Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v == null ? null : Math.round(v * 10) / 10])) }, null);
+      return saveEntryOf(id, { ...when, product_id: i.product_id, amount, unit, portion }, { name: i.name, brand: i.brand, image: i.image, basis: basisOf(i.basis) });
     }
-    return id;
+    return saveEntryOf(id, { ...when, name: i.quick ? `${i.name}${amount === 1 ? '' : ` (${num(amount)} ×)`}` : i.name, ...values }, null);
   });
   closeDialog();
-  await render();
-  toast(`${ids.length === 1 ? '1 Zutat' : `${ids.length} Zutaten`} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(ctx.day)}`}`, {
+  return renderChanged(changes, `${ids.length === 1 ? '1 Zutat' : `${ids.length} Zutaten`} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(ctx.day)}`}`, {
     action: 'Rückgängig', run: () => { ids.forEach(deleteEntryNow); return render(); },
   });
 });
+
+// Whose recipe an entry is of, from the copy of the recipes on the phone: one that isn't there (no longer shared, or not
+// loaded yet) can be anyone's (BUG-195).
+function recipeOrigin(id) {
+  const r = copyOf('recipes', []).find((x) => x.id === id);
+  return !r ? 'Rezept' : r.mine ? 'Eigenes Rezept' : `Rezept von ${r.owner.name}`;
+}
 
 export function amountForm({ product = null, recipe = null, entry = null, keep = null }) {
   const item = product || recipe;
   const basis = entry ? entry.basis : recipe ? recipe.basis : product;
   const isRecipe = entry ? !!entry.recipe_id : !!recipe;
   const isNew = !entry;
-  const last = item && item.last_amount != null ? { amount: item.last_amount, unit: item.last_unit, portion: item.last_portion } : null;
-  const current = entry || last || (basis.source === 'generic' && basis.piece_grams ? { amount: 1, unit: 'piece' } // "1 Apfel"
+  const current = entry || (basis.source === 'generic' && basis.piece_grams ? { amount: 1, unit: 'piece' } // "1 Apfel"
     : { amount: basis.portions?.length ? 1 : 100, unit: basis.portions?.length ? 'portion' : 'g', portion: basis.portions?.[0]?.name });
   // A kept unit the product no longer offers (its portion deleted meanwhile) takes the default amount (BUG-058).
   const kept = keep && unitOptions(basis, isRecipe).some(([k]) => k === keep.unit) ? keep : null;
   const unitKey = kept ? kept.unit : current.unit === 'portion' ? `portion:${current.portion}` : current.unit;
-  const time = keep ? keep.time : entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot);
+  const time = keep ? keep.time : entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times);
   form = {
     id: entry ? entry.id : newId(), basis, entry, isRecipe, favorite: !!item?.favorite,
     productId: entry ? entry.product_id : product?.id ?? null, recipeId: entry ? entry.recipe_id : recipe && !recipe.planner ? recipe.id : null,
@@ -166,14 +185,16 @@ export function amountForm({ product = null, recipe = null, entry = null, keep =
   };
   const p = entry ? { name: entry.name, brand: entry.brand, image: entry.image } : item;
   form.name = p.name;
-  form.from = { name: p.name, brand: p.brand, image: p.image, basis: basisOf(basis) };
+  form.from = { name: p.name, brand: p.brand, image: p.image, basis: basisOf(basis), plan_id: entry?.plan_id };
   const favId = form.productId ?? form.recipeId;
   // Without kcal the server refuses the entry (BUG-020): said here, and nothing is sent.
   form.refused = basis.kcal == null ? `Für „${p.name}“ sind keine kcal bekannt. Bitte im Produkt ergänzen.` : null;
   const fixProduct = form.refused && isNew && product?.id != null;
+  // An entry keeps no more of a deleted own recipe than its values: without weight (per_portion) those of a portion (BUG-154).
   const about = recipe?.planner ? `${int(recipe.per_portion.kcal)} kcal pro Portion · aus dem Essensplaner${recipe.estimated ? ' (geschätzt)' : ''}`
     : recipe ? html`${int(recipe.per_portion.kcal)} kcal pro Portion${recipe.portion_grams ? ` (${num(recipe.portion_grams)} g)` : ''}${recipe.mine ? '' : ` · von ${recipe.owner.name}`}`
-    : form.plannerId != null || basis.per_portion ? 'Aus dem Essensplaner' : isRecipe ? 'Eigenes Rezept' : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
+    : isRecipe ? recipeOrigin(entry.recipe_id) : form.plannerId != null || entry?.plan_id != null ? 'Aus dem Essensplaner'
+    : basis.per_portion ? `${int(basis.kcal)} kcal pro Portion` : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
   openDialog(html`
     ${sheetHeader({ title: productLabel(p), lead: productThumb(p), close: false, actions: favId != null && !entry ? favoriteButton('toggleFavorite', form.favorite) : '' })}
     <small class="mut">${about}</small>
@@ -184,8 +205,8 @@ export function amountForm({ product = null, recipe = null, entry = null, keep =
     </div>
     <div class="values" id="fv"></div>
     ${whenFields(keep ? keep.slot : entry ? entry.slot : ctx.slot, time)}
-    <p class="err" id="fm" role="status">${form.refused || ''}</p>
     <div class="actions sticky">
+      <p class="err" id="fm" role="status">${form.refused || ''}</p>
       ${entry ? html`<button class="btn danger" data-act="deleteEntry" data-id="${entry.id}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       ${fixProduct ? html`<button class="btn secondary" data-act="fixProduct">Produkt bearbeiten</button>` : ''}
@@ -208,13 +229,12 @@ on('timeChanged', (el) => { if (el.value) $('#fs').value = slotAt(el.value, ctx.
 function readAmount() {
   const amount = decimal($('#fa').value);
   const [unit, portion] = $('#fu').value.split(/:(.*)/s);
-  const per = unitOptions(form.basis, form.isRecipe).find(([k]) => k === $('#fu').value)?.[2];
-  return { amount, unit, portion: portion || null, grams: amount > 0 && per ? amount * per : null };
+  return { amount, unit, portion: portion || null, grams: gramsOf(form.basis, $('#fu').value, amount, form.isRecipe) };
 }
 
 function showValues() {
   const { grams } = readAmount();
-  const v = grams == null ? {} : Object.fromEntries(['kcal', 'protein', 'carbs', 'fat'].map((k) => [k, form.basis[k] == null ? null : (form.basis[k] * grams) / 100]));
+  const v = grams == null ? {} : valuesOf(form.basis, grams);
   $('#fv').innerHTML = String(grams == null ? html`<span class="mut">Bitte eine Menge eingeben.</span>`
     : html`<b>${round(v.kcal) ?? '–'} kcal</b><small>${macroLine(v)} g</small>`);
 }
@@ -256,12 +276,11 @@ on('saveEntry', async () => {
   if (!time) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
   const day = form.entry ? form.entry.day : ctx.day;
   const { id, entry } = form;
-  saveEntryOf(form.id, { day, time, slot: $('#fs').value, product_id: form.productId, recipe_id: form.recipeId,
+  const saved = saveEntryOf(form.id, { day, time, slot: $('#fs').value, product_id: form.productId, recipe_id: form.recipeId,
     planner_recipe_id: form.plannerId, amount, unit, portion }, form.from);
   closeDialog();
-  await render();
-  if (entry) return toast('Gespeichert');
-  toast(`${form.name} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(day)}`}`, {
+  if (entry) return renderChanged(saved, 'Gespeichert');
+  return renderChanged(saved, `${form.name} eingetragen${state.tab === 'diary' ? '' : ` · ${dayLabel(day)}`}`, {
     action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); },
   });
 });
@@ -274,9 +293,9 @@ export function quickForm(entry = null) {
     <h3>Schnelleintrag</h3>
     <label>Was?<input id="qn" maxlength="200" value="${entry?.name || ''}" placeholder="z. B. Stück Kuchen beim Bäcker"></label>
     <div class="grid2">${field('qk', 'kcal', entry?.kcal)}${field('qf', 'Fett (g)', entry?.fat)}${field('qc', 'Kohlenhydrate (g)', entry?.carbs)}${field('qp', 'Eiweiß (g)', entry?.protein)}</div>
-    ${whenFields(entry ? entry.slot : ctx.slot, entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot))}
-    <p class="err" id="fm" role="status"></p>
+    ${whenFields(entry ? entry.slot : ctx.slot, entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times))}
     <div class="actions sticky">
+      <p class="err" id="fm" role="status"></p>
       ${entry ? html`<button class="btn danger" data-act="deleteEntry" data-id="${entry.id}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="saveQuick">${entry ? 'Speichern' : 'Eintragen'}</button>
@@ -292,12 +311,11 @@ on('saveQuick', async () => {
   if (Object.values(body).some((v) => Number.isNaN(v) || v < 0)) return ($('#fm').textContent = 'kcal und Nährwerte müssen Zahlen sein.');
   if (!$('#ft').value) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
   const { id, entry } = form;
-  saveEntryOf(id, { ...body, day: entry ? entry.day : ctx.day, time: $('#ft').value, slot: $('#fs').value }, null);
+  const saved = saveEntryOf(id, { ...body, day: entry ? entry.day : ctx.day, time: $('#ft').value, slot: $('#fs').value }, null);
   closeDialog();
-  await render();
-  if (entry) return toast('Gespeichert');
+  if (entry) return renderChanged(saved, 'Gespeichert');
   // Undo like any new entry (review UX-14).
-  toast(`${body.name} eingetragen`, { action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); } });
+  return renderChanged(saved, `${body.name} eingetragen`, { action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); } });
 });
 
 // Editing an entry from the diary; times: the person's slot times (for the time → slot rule).
@@ -310,10 +328,9 @@ export function editEntry(entry, times) {
 // diary's swipe (feature 0003).
 export async function deleteEntryWithUndo(id, { close = false } = {}) {
   const before = entryNow(id);
-  deleteEntryNow(id);
+  const deleted = deleteEntryNow(id);
   if (close) closeDialog();
-  await render();
-  toast('Eintrag gelöscht', { action: 'Rückgängig', run: () => {
+  return renderChanged(deleted, 'Eintrag gelöscht', { action: 'Rückgängig', run: () => {
     change({ path: 'entries/bulk', method: 'POST', body: { action: 'restore', ids: [id] } }, before ? [{ set: before }] : []);
     return render();
   } });

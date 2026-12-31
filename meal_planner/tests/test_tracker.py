@@ -1,14 +1,16 @@
 """With the Ernährungstagebuch (decision 0042): products moved there and used from there, its link
 calls for recipes, and "Gegessen?". The Ernährungstagebuch is faked (FakeTracker)."""
 import base64
+import re
 import threading
 import time
 from datetime import date
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config, db, link, main, state, tracker_bridge
+from app import config, db, link, main, off, state, tracker_bridge
 
 JPEG = b"\xff\xd8\xff\xe0fake"
 ANNA = {"X-Remote-User-Id": "u-anna", "X-Remote-User-Display-Name": "Anna"}
@@ -222,6 +224,26 @@ def test_products_are_kept_in_the_ernaehrungstagebuch(client, tracker):
     assert client.delete("/api/products/100").status_code == 200
     assert 100 not in tracker.products and db.q("SELECT * FROM tracker_products") == []
     assert db.q("SELECT * FROM products") == []  # nothing stored here
+
+
+def test_product_calls_wait_longer_than_the_trackers_open_food_facts_deadline(client, tracker):
+    """BUG-078: the tracker's wait for Open Food Facts < this add-on's wait for the tracker < the app's wait. In between
+    15 s each for a busy database (db.py), first the tracker's (BUG-107: it saved the product, and the Essensplaner said
+    it was unreachable), then this add-on's; 2 s for the tracker's own work."""
+    waits, call = [], tracker.call
+
+    def noting(method, path, **k):
+        waits.append((method, k.pop("timeout", 10)))
+        return call(method, path, **k)
+    tracker.call = noting
+    body = {"name": "Quark", "ean": "4006381333931", "kcal": 67}
+    pid = client.post("/api/products", json=body).json()["id"]
+    client.put(f"/api/products/{pid}", json=body)
+    client.get("/api/products/lookup?ean=4006381333931")
+    js = (Path(off.__file__).parent / "static/js/product-form.js").read_text(encoding="utf-8")
+    app_s = int(re.search(r"LOOKUP_MS = (\d+);", js)[1]) / 1000
+    assert [m for m, _ in waits] == ["POST", "PUT", "GET"]
+    assert all(off.OFF_DEADLINE_S + 15 + 2 <= s <= app_s - 15 for _, s in waits), (off.OFF_DEADLINE_S, waits, app_s)
 
 
 def test_backup_and_restore_after_the_move(client, tracker):

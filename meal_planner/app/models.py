@@ -1,10 +1,10 @@
 """Request bodies of the API (Pydantic) and the German labels of their fields."""
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, field_validator
 
 from app import importer
 from app.names import name_key
@@ -65,6 +65,14 @@ class IngredientIn(BaseModel):
     prep: Text | None = None  # preparation hint ("gewürfelt"); only shown in the recipe
     # None: automatic (decision 0076), from the same name in other recipes or asked from the model on saving
     category: Literal[tuple(importer.CATEGORIES)] | None = "Sonstiges"
+    # From the editor: the name this row has in the stored recipe, null for one added there (tidy.renamed);
+    # never stored. No limit that refuses: older versions stored longer names than RequiredText allows.
+    old_name: str | None = Field(None, exclude=True)
+
+    @field_validator("old_name")
+    @classmethod
+    def no_name_that_long(cls, v):
+        return v if v and len(v) <= 2000 else None
 
     @field_validator("note", "prep")
     @classmethod
@@ -150,7 +158,7 @@ class PlanIn(BaseModel):
     servings: int | None = Field(None, ge=1, le=100)
     meal_prep: bool = False
     meal: Literal[MEALS] | None = None
-    leftover_of: int | None = None  # one day only: eats the leftovers of this entry (undo of a delete)
+    leftover_of: int | None = None  # one day only: eats the leftovers of this entry ("Reste einplanen", undo of a delete)
 
 
 class PlanMoveIn(BaseModel):
@@ -216,7 +224,13 @@ class RangeIn(BaseModel):
     end: date  # exclusive
 
 
-class ItemIn(BaseModel):
+class ChangeIn(BaseModel):
+    """A change from the app's shopping list queue. change_id: the app's id of it, so one sent again is applied once
+    (decision 0103); None: always applied."""
+    change_id: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
+
+
+class ItemIn(ChangeIn):
     name: str = Field(max_length=200)
 
 
@@ -234,33 +248,60 @@ class RestoreRecipeIn(BaseModel):
     plan_id: int | None = None
     recipe_id: int
     servings: int = Field(ge=1, le=1000)
-    excluded: list[IngredientName] = Field([], max_length=200)
+    excluded: list[RequiredText] = Field([], max_length=200)  # keys: ß is ss there, so longer than the name (BUG-194)
 
 
 class RestoreItemIn(BaseModel):
-    """An item that was on the list. manual=False: derived from a recipe, only its state is restored."""
+    """An item that was on the list. manual=False: derived from a recipe, only its state is restored. if_gone: that
+    state is for an item not on the list now; one that is keeps the state it has, though the restored recipes need
+    more of it (the undo of removing a planned meal, BUG-171)."""
     name: RequiredText
     amount: float | None = Field(None, ge=0, le=1_000_000)
     unit: Text | None = None
     category: Text | None = None
-    note: Text | None = None
+    category_pending: AwareDatetime | None = None  # waiting for its category since then (decision 0077)
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500_000)] | None = None  # all recipes' notes joined (BUG-194)
     to_taste: bool = False
     checked: bool = False
     manual: bool = False
     cleared: bool = False
+    if_gone: bool = False
+
+    @field_validator("category_pending", mode="before")
+    @classmethod
+    def _only_in_the_app(cls, v):
+        """The app marks an item it has added with 1 until it has fetched the list."""
+        return datetime.now(UTC) if v == 1 else v
+
+    @field_validator("category_pending")
+    @classmethod
+    def _in_utc_and_past(cls, v):
+        """As it is stored; an item waiting since a time to come would never be sorted in."""
+        try:
+            return v and min(v.astimezone(UTC), datetime.now(UTC))
+        except OverflowError as e:
+            raise ValueError("no such time in UTC") from e
 
 
-class RestoreIn(BaseModel):
+class RestoreIn(ChangeIn):
     """Undo of a removal from the shopping list (decision 0048)."""
     recipes: list[RestoreRecipeIn] = Field([], max_length=200)
     items: list[RestoreItemIn] = Field([], max_length=2000)
 
 
-class CheckByKeyIn(BaseModel):
-    """Check-off addressed by (name, unit): item ids change on every rebuild_list()."""
+class ItemKeyIn(BaseModel):
+    """An item of the list addressed by (name, unit): item ids change on every rebuild_list()."""
     name: RequiredText
     unit: Text | None = None
+
+
+class CheckByKeyIn(ItemKeyIn, ChangeIn):
     checked: bool
+
+
+class ClearIn(ChangeIn):
+    """"Erledigte entfernen": the items the app showed as checked (BUG-167)."""
+    items: list[ItemKeyIn] = Field(max_length=2000)
 
 
 # --- Products (decision 0034) ------------------------------------------------------
@@ -359,7 +400,7 @@ class BackupList(BaseModel):
 
 class BackupEstimate(BaseModel):
     """Estimated nutrition per 100 g of an ingredient without product, and grams per unit (decision 0034)."""
-    name: IngredientName
+    name: RequiredText  # as long as an ingredient's (BUG-194)
     kcal: float | None = Field(None, ge=0, le=10000)
     protein: float | None = Field(None, ge=0, le=1000)
     carbs: float | None = Field(None, ge=0, le=1000)
@@ -402,7 +443,7 @@ FIELD_LABELS = {
     "names": "Zutaten", "target": "Neuer Name", "rating": "Bewertung", "prep": "Zubereitungshinweis",
     "tags": "Schlagwörter", "force": "Trotzdem importieren", "meal_prep": "Meal Prep",
     "source": "Quellwoche", "leftover_of": "Kochtag", "images": "Bilder", "meal": "Mahlzeit", "notes": "Notizen",
-    "tidied": "Aufgeräumt", "a": "Rezept", "b": "Rezept", "batch": "Batch", "also_in": "Auch in",
+    "old_name": "Bisheriger Name", "tidied": "Aufgeräumt", "a": "Rezept", "b": "Rezept", "batch": "Batch", "also_in": "Auch in",
     "facts": "Zeiten und Nährwerte", "prep_minutes": "Arbeitszeit", "cook_minutes": "Koch-/Backzeit", "kcal": "kcal",
     "protein": "Eiweiß", "carbs": "Kohlenhydrate", "fat": "Fett", "excluded": "Weggelassene Zutaten", "have": "Vorrat",
     "recipes": "Rezepte", "skip": "Schon vorgeschlagen",
@@ -411,7 +452,9 @@ FIELD_LABELS = {
     "fiber": "Ballaststoffe", "salt": "Salz", "portions": "Portionen", "grams": "Gramm", "image_url": "Bild",
     "photo": "Foto", "product_id": "Produkt", "thaw": "Im Tiefkühler", "image": "Foto", "products": "Produkte", "links": "Zutaten",
     "eid": "Eintrag", "items": "Artikel", "to_taste": "Nach Belieben", "manual": "Von Hand", "cleared": "Entfernt",
+    "if_gone": "Nur wenn nicht auf der Liste",
     "id": "Nummer", "version": "Version", "plan": "Plan", "shopping": "Einkaufsliste", "estimates": "Nährwert-Schätzungen",
     "unit_grams": "Gramm pro Einheit", "manual_history": "Häufig von Hand", "count": "Anzahl",
     "servings_guessed": "Portionen geschätzt", "collections": "Sammlungen", "persons": "Personen", "seasons": "Saison",
+    "category_pending": "Wartet auf Kategorie", "change_id": "Änderung",
 }

@@ -117,7 +117,7 @@
 **Steps:**
 1. As Ben restore Anna's file.
 **Expected:**
-- Entries: 0 added (their ids already exist for Anna); recipes added to Ben (not shared with himself); Anna's data untouched. This is the coded behaviour; the DOCS phrase "moves to another HA user" applies only where Anna's entries don't exist.
+- Entries: 0 added (their ids already exist for Anna); recipes added to Ben (not shared with himself); Anna's data untouched. DOCS.md and the dialog say so („Einträge, die es hier schon gibt, auch bei einer anderen Person, kommen nicht noch einmal dazu.“).
 **Automated:** `nutrition_tracker/tests/test_backup.py::test_the_file_moves_to_another_person`
 
 ### X-BAK-011 — „Gegessen?“ entries re-linked to the plan on restore
@@ -140,14 +140,15 @@
 **Preconditions:** Both linked; products moved (X-LINK-011).
 **Steps:**
 1. Download the Essensplaner backup; check `products`.
-2. On a clean pair of installs (both running) restore the Essensplaner file.
-3. Repeat step 2 with the tracker stopped.
+2. On a clean pair of installs (both running, products page of the Essensplaner opened once) restore the Essensplaner file.
+3. On another such pair stop the tracker, wait 60 s and restore the file; then start the tracker and restore it again.
+4. On a clean install of the Essensplaner without the tracker restore the file; then install and start the tracker.
 **Expected:**
 - 1: `products` holds the tracker's products with the Essensplaner's ingredient `links` and photos; general foods only when an ingredient is linked to one.
 - 2: the products land in the tracker (no EAN duplicates), links point to them.
-- 3: see note: by code the products are restored into the Essensplaner's own table (`in_tracker()` is false while the tracker is stopped).
-**Automated:** `meal_planner/tests/test_tracker.py::test_backup_and_restore_after_the_move`, `meal_planner/tests/test_tracker.py::test_a_restore_the_tracker_refuses_changes_nothing`
-**Note:** DOCS.md (Essensplaner „Mit dem Ernährungstagebuch“) says „dafür muss das Ernährungstagebuch laufen, sonst wird nichts eingespielt“; the code (`meal_planner/app/routes/backup.py:29`) restores locally instead when the tracker isn't available.
+- 3: the dialog says „Das Ernährungstagebuch läuft nicht. Die Produkte des Backups gehören dorthin: starte es und spiele das Backup dann noch einmal ein.“ (API: 424) and nothing is restored, no recipes either. With the tracker running, the second try restores everything as in 2. (Within 60 s of stopping it the message is „Das Ernährungstagebuch ist gerade nicht erreichbar.“, with the same result. A file without products is restored either way.)
+- 4: the products never moved here, so they are restored into the Essensplaner and move to the tracker once it runs.
+**Automated:** `meal_planner/tests/test_tracker.py::test_backup_and_restore_after_the_move`, `meal_planner/tests/test_tracker.py::test_a_restore_the_tracker_refuses_changes_nothing`, `meal_planner/tests/test_tracker.py::test_a_restore_with_products_while_the_tracker_is_stopped_is_refused`, `meal_planner/tests/test_tracker.py::test_a_restore_before_the_move_keeps_the_products_here`
 
 ### X-BAK-013 — Tracker goes down during the Essensplaner download
 **Priority:** P3   **Type:** Negative

@@ -15,9 +15,24 @@ CAT_ORDER = {c: n for n, c in enumerate(importer.CATEGORIES)}
 
 FREQUENT_MIN = 2  # added at least this often to count as a regular item
 FREQUENT_LIMIT = 8
+KEEP_CHANGES = 1000  # ids of applied changes remembered: weeks of shopping, for a phone that opens the app again late
 
 LIST_RECIPE_COLUMNS = "plan_id,recipe_id,servings,excluded"
-ITEM_COLUMNS = "name,amount,unit,category,note,to_taste,checked,manual,cleared"
+ITEM_COLUMNS = "name,amount,unit,category,category_pending,note,to_taste,checked,manual,cleared"
+
+
+def once(c, change_id, apply):
+    """apply()'s answer (JSON). A change of the app's queue whose id was applied before isn't applied again and gets its
+    first answer: the app sends one again when it hasn't seen the answer (decision 0103). c: an immediate tx(), so the
+    same change twice at once waits here, and the id is kept only together with the change."""
+    if change_id is None:
+        return apply()
+    if before := run(c, "SELECT answer FROM applied_changes WHERE id=?", change_id):
+        return json.loads(before[0]["answer"])
+    answer = apply()
+    seq = run(c, "INSERT INTO applied_changes(id, answer) VALUES(?,?)", change_id, json.dumps(answer))
+    run(c, "DELETE FROM applied_changes WHERE seq<=?", seq - KEEP_CHANGES)
+    return answer
 
 
 def aggregate(entries):
@@ -113,10 +128,24 @@ def removed_recipes(rows):
     return [{**r, "excluded": json.loads(r["excluded"] or "[]")} for r in rows]
 
 
+def restored_category(i):
+    """(category, category_pending) of an item by hand that comes back (RestoreItemIn). One that was waiting takes
+    the category known for its name by now, else it goes on waiting, unless there is no model to ask (BUG-168)."""
+    from app import categories, claude
+    category = i.category if i.category in importer.CATEGORIES else "Sonstiges"
+    if not i.category_pending:
+        return category, None
+    if known := categories.known().get(name_key(i.name)):
+        return known, None
+    return category, i.category_pending.isoformat(timespec="seconds") if claude.available() else None
+
+
 def restore_state(c, recipes, items):
     """Bring back list recipes (RestoreRecipeIn) not on the list again, whose plan entry and recipe still
     exist; manual items (RestoreItemIn) not on the list; the checked state of derived items. Used by undo
     (decision 0048) and by the backup file (decision 0065). Returns the number of recipes added."""
+    now = {(name_key(r["name"]), r["unit"]): (r["checked"], r["cleared"])
+           for r in run(c, "SELECT name,unit,checked,cleared FROM shopping WHERE manual=0")}
     added = 0
     for r in recipes:
         if not run(c, "SELECT 1 FROM recipes WHERE id=?", r.recipe_id):
@@ -132,12 +161,13 @@ def restore_state(c, recipes, items):
     for i in items:
         if i.manual:
             if not run(c, "SELECT 1 FROM shopping WHERE manual=1 AND name=? COLLATE NOCASE AND unit IS ?", i.name, i.unit):
-                category = i.category if i.category in importer.CATEGORIES else "Sonstiges"
-                run(c, "INSERT INTO shopping(name,amount,unit,category,note,to_taste,checked,manual) VALUES(?,?,?,?,?,?,?,1)",
-                    i.name, i.amount, i.unit, category, i.note, int(i.to_taste), int(i.checked))
+                run(c, "INSERT INTO shopping(name,amount,unit,category,category_pending,note,to_taste,checked,manual) "
+                       "VALUES(?,?,?,?,?,?,?,?,1)",
+                    i.name, i.amount, i.unit, *restored_category(i), i.note, int(i.to_taste), int(i.checked))
         else:
+            kept = now.get((name_key(i.name), i.unit)) if i.if_gone else None  # someone may have changed it since
             run(c, "UPDATE shopping SET checked=?, cleared=? WHERE manual=0 AND name=? COLLATE NOCASE AND unit IS ?",
-                int(i.checked), int(i.cleared), i.name, i.unit)
+                *(kept or (int(i.checked), int(i.cleared))), i.name, i.unit)
     return added
 
 
@@ -290,10 +320,16 @@ def edit_item(c, name, category=None, quantity=None):
             lead["name"], *quantity, category or lead["category"], notes, int(all(r["checked"] for r in rows)), pending)
 
 
-def clear_checked(c):
-    """Manual checked items are deleted; derived ones are hidden (see rebuild_list)."""
-    run(c, "DELETE FROM shopping WHERE checked=1 AND manual=1")
-    run(c, "UPDATE shopping SET cleared=1 WHERE checked=1 AND manual=0")
+def clear_checked(c, keys=None):
+    """Manual checked items are deleted; derived ones are hidden (see rebuild_list). keys: only these, as
+    (name, unit); name compared by name_key, exact unit."""
+    checked = run(c, "SELECT id,name,unit FROM shopping WHERE checked=1")
+    if keys is not None:
+        wanted = {(name_key(name), unit or None) for name, unit in keys}
+        checked = [r for r in checked if (name_key(r["name"]), r["unit"]) in wanted]
+    ids = [(r["id"],) for r in checked]
+    c.executemany("DELETE FROM shopping WHERE id=? AND manual=1", ids)
+    c.executemany("UPDATE shopping SET cleared=1 WHERE id=? AND manual=0", ids)
 
 
 def clear_all(c):
@@ -358,7 +394,7 @@ class TodoStore:
         """Manual item from HA; skipped if the name is already on the list (a retried sync)."""
         from app import categories
         category = categories.known().get(name_key(name))
-        with tx() as c:
+        with tx(immediate=True) as c:
             if any(name_key(r["name"]) == name_key(name) for r in run(c, "SELECT name FROM shopping WHERE cleared=0")):
                 return
             add_manual(c, name.strip(), category)

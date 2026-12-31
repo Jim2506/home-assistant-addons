@@ -55,8 +55,10 @@ def import_and_store(url, caption=None, collection=DEFAULT_COLLECTION, images=No
             int(not r["servings"]), facts_json(importer.facts_of(r)), seasons_json(importer.seasons_of(r)),
         )
     if r.get("thumbnail") and (img := importer.fetch_image(r["thumbnail"])):  # Instagram image URLs expire: keep a copy
-        write_picture(f"{config.THUMBS}/{rid}.jpg", img)
-        q("UPDATE recipes SET thumbnail=? WHERE id=?", f"thumbs/{rid}.jpg", rid)
+        # none for a recipe deleted while it loaded (BUG-148), nor over an own photo saved meanwhile (BUG-164)
+        with tx(immediate=True) as c:
+            if c.execute("UPDATE recipes SET thumbnail=? WHERE id=? AND thumbnail IS NULL", (f"thumbs/{rid}.jpg", rid)).rowcount:
+                write_picture(f"{config.THUMBS}/{rid}.jpg", img)
     try:  # values per ingredient for the calculated nutrition; the bulk fill catches up if this fails
         nutrition.fill_estimates([{"id": rid, "ingredients": r["ingredients"]}])
     except Exception as e:

@@ -2,12 +2,15 @@
 import base64
 import json
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 
 from app import config, db, importer, nutrition, off, product_data, products, state
 from app.recipes import parse_recipe
+from app.routes import products as product_routes
 
 ORIGINAL_ESTIMATE_INGREDIENTS = importer.estimate_ingredients
 ORIGINAL_READ_PRODUCT = importer.read_product
@@ -211,6 +214,45 @@ def test_duplicate_ean(client):
     client.post("/api/products", json=product_body(ean=EAN))
     r = client.post("/api/products", json=product_body(ean=EAN, name="Anderes"))
     assert r.status_code == 409 and "Frischkäse light" in r.json()["detail"]
+
+
+def test_changing_a_product_deleted_meanwhile_leaves_no_picture(client, monkeypatch):
+    """BUG-144: deleted by someone else while the picture loads: 404, and its picture isn't stored."""
+    pid = client.post("/api/products", json=product_body()).json()["id"]
+    real = product_routes.jpeg_of
+
+    def fetch(b):
+        assert client.delete(f"/api/products/{pid}").json() == {"ok": True}
+        return real(b)
+    monkeypatch.setattr(product_routes, "jpeg_of", fetch)
+    photo = base64.b64encode(b"\xff\xd8\xff\xe0fake").decode()
+    r = client.put(f"/api/products/{pid}", json=product_body(photo=photo))
+    assert (r.status_code, r.json()["detail"]) == (404, "Produkt nicht gefunden")
+    assert not Path(config.THUMBS, f"p{pid}.jpg").exists()
+
+
+@pytest.mark.parametrize("change", [False, True], ids=["new", "changed"])
+def test_two_saves_of_one_ean_at_once_refuse_the_later_one(client, monkeypatch, change):
+    """BUG-092: both requests check the EAN before either saves it; the later one is refused in German, not an error."""
+    ids = [client.post("/api/products", json=product_body(name=n)).json()["id"] for n in ("Alt", "Neu")] if change else [None, None]
+    free, checked = product_data.duplicate_ean, threading.Barrier(2, timeout=1)
+
+    def check(*a):
+        free(*a)
+        try:
+            checked.wait()  # both have checked, or the other one waits for this save
+        except threading.BrokenBarrierError:
+            pass
+    monkeypatch.setattr(product_data, "duplicate_ean", check)
+
+    def save(pid):
+        body = product_body(ean=EAN)
+        return client.put(f"/api/products/{pid}", json=body) if change else client.post("/api/products", json=body)
+    with ThreadPoolExecutor(2) as pool:
+        answers = sorted(pool.map(save, ids), key=lambda r: r.status_code)
+    assert [r.status_code for r in answers] == [200, 409], [r.text for r in answers]
+    assert answers[1].json()["detail"] == "Dieses Produkt ist schon gespeichert: „Frischkäse light“."
+    assert len(db.q("SELECT id FROM products WHERE ean=?", EAN)) == 1
 
 
 def test_lookup_own_product_first(client, monkeypatch):

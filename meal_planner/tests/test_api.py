@@ -3,13 +3,17 @@ import json
 import logging
 import os
 import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from app import claude, config, db, importer, jobs, nutrition, schema, share, state
+from app import categories, claude, config, db, importer, jobs, nutrition, schema, share, shopping, state
+from app.names import name_key
 from app.plan import plan_of_day
+from app.routes import recipes as recipe_routes
 
 ONION = ("Zwiebel", 1, "Stk.", "Obst & Gemüse")
 FLOUR = ("Mehl", 0.5, "kg", "Nudeln, Reis & Getreide")
@@ -259,6 +263,26 @@ def test_clear_checked_hides_derived_and_deletes_manual(client, make_recipe):
     assert items(client)["Mehl"] == (1000, "g", 0)
 
 
+def test_clear_removes_only_the_named_items_that_are_checked(client, make_recipe):
+    """BUG-167: what another phone has just ticked stays; name as name_key compares it, exact unit."""
+    client.post("/api/shopping/recipes", json={"plan_id": plan(client, make_recipe(ings=[ONION, FLOUR, MILK]))})
+    for name in ("Weißbrot", "Kaffee", "Tee"):
+        client.post("/api/shopping", json={"name": name})
+    for name in ("Mehl", "Milch", "Weißbrot", "Kaffee"):
+        check(client, name)
+    named = [("mehl", "g"), ("Milch", "Stk."), ("WEISSBROT", None), ("Tee", None), ("Fehlt", None)]
+    answer = client.post("/api/shopping/clear", json={"items": [{"name": n, "unit": u} for n, u in named]})
+    assert answer.json() == {"ok": True}
+    assert {n: c for n, (*_, c) in items(client).items()} == {"Zwiebel": 0, "Milch": 1, "Kaffee": 1, "Tee": 0}
+    client.post("/api/shopping/recipes", json={"plan_id": plan(client, make_recipe("B", 2, [ONION]))})
+    assert "Mehl" not in items(client)  # hidden like before, not deleted
+    assert client.post("/api/shopping/clear", json={"items": []}).json() == {"ok": True}
+    assert items(client)["Kaffee"][2] == 1  # none named: none removed
+    refused = client.post("/api/shopping/clear", json={"items": [{"name": "", "unit": None}]})
+    assert refused.status_code == 422 and "Name" in refused.json()["detail"]
+    assert client.post("/api/shopping/clear", json={}).status_code == 422
+
+
 def test_manual_items_survive_rebuilds(client, make_recipe):
     client.post("/api/shopping", json={"name": "Kaffee"})
     lid = client.post("/api/shopping/recipes", json={"plan_id": plan(client, make_recipe(ings=[ONION]))}).json()["id"]
@@ -320,6 +344,104 @@ def test_clear_all(client, make_recipe):
     client.post("/api/shopping", json={"name": "Kaffee"})
     client.delete("/api/shopping")
     assert client.get("/api/shopping").json() == {"recipes": [], "items": [], "pantry": [], "frequent": []}
+
+
+# --- A change of the app's queue that is sent again (decision 0103) ------------------------------------
+
+def tick_change(client, change_id, checked=True):
+    body = {"name": "Milch", "unit": None, "checked": checked, "change_id": change_id}
+    r = client.post("/api/shopping/check", json={k: v for k, v in body.items() if v is not None or k == "unit"})
+    assert r.status_code == 200
+    return r.json()
+
+
+def at_once(call, n=8):
+    with ThreadPoolExecutor(n) as pool:
+        return [f.result() for f in [pool.submit(call) for _ in range(n)]]
+
+
+@pytest.mark.parametrize("other", ["unticks", "clears and adds again"])
+def test_a_tick_sent_again_changes_nothing(client, other):
+    """BUG-138: the phone never saw the answer, and another one has changed the item since. Also after a restart."""
+    client.post("/api/shopping", json={"name": "Milch"})
+    assert tick_change(client, "tick-1") == {"updated": 1}
+    if other == "unticks":
+        check(client, "Milch", False)
+    else:
+        client.post("/api/shopping/clear", json={"items": [{"name": "Milch"}]})
+        client.post("/api/shopping", json={"name": "Milch"})
+    schema.init_db()
+    assert tick_change(client, "tick-1") == {"updated": 1}  # answered as the first time
+    assert items(client)["Milch"][2] == 0
+    tick_change(client, "tick-2")
+    assert items(client)["Milch"][2] == 1
+
+
+def test_an_added_item_sent_again_is_there_once(client):
+    """BUG-135: also when both requests come at once; the second one gets the first answer."""
+    add = lambda: client.post("/api/shopping", json={"name": "Brot", "change_id": "add-1"})
+    replies = at_once(add)
+    assert {r.status_code for r in replies} == {200}
+    [item] = client.get("/api/shopping").json()["items"]
+    assert {r.json()["id"] for r in replies} == {item["id"]}
+    assert db.q("SELECT count FROM manual_history") == [{"count": 1}]
+    client.delete("/api/shopping")
+    assert add().json() == {"id": item["id"]}
+    assert items(client) == {}  # removed since: it doesn't come back
+
+
+def test_a_clearing_and_its_undo_sent_again_change_nothing(client):
+    """BUG-135: what was done since stays."""
+    client.post("/api/shopping", json={"name": "Milch"})
+    check(client, "Milch")
+    clear = lambda: client.post("/api/shopping/clear", json={"items": [{"name": "Milch"}], "change_id": "clear-1"}).json()
+    undo = lambda: client.post("/api/shopping/restore", json={
+        "items": [{"name": "Milch", "checked": True, "manual": True}], "change_id": "undo-1"}).json()
+    assert clear() == {"ok": True} and items(client) == {}
+    assert undo() == {"ok": True} and list(items(client)) == ["Milch"]
+    assert clear() == {"ok": True} and list(items(client)) == ["Milch"]
+    client.delete("/api/shopping")
+    assert undo() == {"ok": True} and items(client) == {}
+
+
+def test_a_change_without_an_id_counts_every_time(client):
+    """An app from before, still open."""
+    client.post("/api/shopping", json={"name": "Milch"})
+    for checked in (True, False, True):
+        tick_change(client, None, checked)
+        assert items(client)["Milch"][2] == checked
+    assert db.q("SELECT * FROM applied_changes") == []
+
+
+def test_only_the_latest_changes_are_remembered(client, monkeypatch):
+    monkeypatch.setattr(shopping, "KEEP_CHANGES", 3)
+    for n in range(5):
+        tick_change(client, f"tick-{n}")
+    tick_change(client, "tick-4")
+    assert [r["id"] for r in db.q("SELECT id FROM applied_changes ORDER BY seq")] == ["tick-2", "tick-3", "tick-4"]
+
+
+def test_a_change_that_failed_is_applied_when_it_is_sent_again(client, monkeypatch):
+    """The id and the change are written together or not at all."""
+    client.post("/api/shopping", json={"name": "Milch"})
+    real = shopping.check_by_key
+
+    def fails(*a):
+        real(*a)
+        raise sqlite3.OperationalError("disk I/O error")
+    monkeypatch.setattr(shopping, "check_by_key", fails)
+    with pytest.raises(sqlite3.OperationalError):
+        tick_change(client, "tick-1")
+    monkeypatch.setattr(shopping, "check_by_key", real)
+    assert items(client)["Milch"][2] == 0
+    assert tick_change(client, "tick-1") == {"updated": 1}
+    assert items(client)["Milch"][2] == 1
+
+
+def test_an_odd_change_id_is_refused(client):
+    for odd in ("", "x" * 101, 5):
+        r = client.post("/api/shopping/check", json={"name": "Milch", "checked": True, "change_id": odd})
+        assert (r.status_code, r.json()["detail"]) == (422, "Ungültige Eingabe: Änderung")
 
 
 # --- Undo of removals (decision 0048) ----------------------------------------------
@@ -384,6 +506,70 @@ def test_restore_skips_what_is_gone(client, make_recipe):
     assert shopping_state(client) == ([], [])
     r = client.post("/api/shopping/restore", json={"items": [{"name": ""}]})
     assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: Artikel 1. Name"
+
+
+def waiting(client):
+    """{name: (category, since when it waits for one)} of the list."""
+    return {i["name"]: (i["category"], i["category_pending"]) for i in client.get("/api/shopping").json()["items"]}
+
+
+def sort_in(monkeypatch, category="Konserven & Vorräte"):
+    """Three minutes later the model gives every waiting item this category."""
+    monkeypatch.setattr(categories, "guess", lambda names, person: {name_key(n): category for n in names})
+    return categories.sort_in_list(datetime.now(UTC) + timedelta(minutes=3))
+
+
+def remove(client, how):
+    """Removes everything ("Liste leeren") or what is ticked ("Erledigte entfernen") → what the undo sends."""
+    if how == "clear all":
+        return client.delete("/api/shopping").json()
+    ticked = [i for i in client.get("/api/shopping").json()["items"] if i["checked"]]
+    client.post("/api/shopping/clear", json={"items": [{"name": i["name"], "unit": i["unit"]} for i in ticked]})
+    return {"items": ticked}
+
+
+@pytest.mark.parametrize("how", ["clear all", "clear checked"])
+def test_a_waiting_item_still_waits_after_the_undo(client, monkeypatch, claude_key, how):
+    """BUG-168: it came back without its mark and stayed in "Sonstiges"."""
+    client.post("/api/shopping", json={"name": "Grillanzünder"})
+    db.q("UPDATE shopping SET category_pending=?", (datetime.now(UTC) - timedelta(minutes=1)).isoformat(timespec="seconds"))
+    check(client, "Grillanzünder")
+    before = waiting(client)
+    removed = remove(client, how)
+    assert waiting(client) == {}
+    assert client.post("/api/shopping/restore", json=removed).status_code == 200
+    assert waiting(client) == before and before["Grillanzünder"][1]  # since the same moment
+    assert sort_in(monkeypatch) == 1
+    assert waiting(client) == {"Grillanzünder": ("Konserven & Vorräte", None)}
+
+
+@pytest.mark.parametrize("how", ["clear all", "clear checked"])
+def test_an_item_sorted_in_before_the_undo_keeps_its_category(client, monkeypatch, claude_key, how):
+    """BUG-168: another phone removed it and undoes that with the list from before."""
+    client.post("/api/shopping", json={"name": "Grillanzünder"})
+    check(client, "Grillanzünder")
+    old = {"items": client.get("/api/shopping").json()["items"]}
+    assert sort_in(monkeypatch) == 1
+    client.post("/api/shopping/restore", json=old)  # still on the list
+    assert waiting(client) == {"Grillanzünder": ("Konserven & Vorräte", None)}
+    remove(client, how)
+    client.post("/api/shopping/restore", json=old)
+    assert waiting(client) == {"Grillanzünder": ("Konserven & Vorräte", None)}
+
+
+def test_the_undo_of_an_item_the_app_has_only_added_itself(client, monkeypatch, claude_key):
+    """BUG-168: the app marks it with 1 until it has fetched the list; without a key nothing waits."""
+    item = {"name": "Grillanzünder", "category": "Sonstiges", "category_pending": 1, "checked": 1, "manual": 1}
+    assert client.post("/api/shopping/restore", json={"items": [item]}).status_code == 200
+    since = datetime.fromisoformat(waiting(client)["Grillanzünder"][1])
+    assert abs(datetime.now(UTC) - since) < timedelta(minutes=1)
+    client.delete("/api/shopping")
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    client.post("/api/shopping/restore", json={"items": [item]})
+    assert waiting(client) == {"Grillanzünder": ("Sonstiges", None)}
+    for odd in ("bald", "2026-12-31T10:00:00"):  # sorting in could not compare it
+        r = client.post("/api/shopping/restore", json={"items": [{**item, "category_pending": odd}]})
+        assert (r.status_code, r.json()["detail"]) == (422, "Ungültige Eingabe: Artikel 1. Wartet auf Kategorie")
 
 
 # --- Schema migration --------------------------------------------------------------
@@ -788,6 +974,67 @@ def test_photo_validation(client, make_recipe, monkeypatch):
     assert client.delete("/api/recipes/999/photo").status_code == 404
 
 
+def test_a_photo_for_a_recipe_deleted_meanwhile_is_not_stored(client, make_recipe, monkeypatch):
+    """BUG-148: deleted while its photo was uploaded: 404, and the picture doesn't stay behind for good."""
+    rid, store = make_recipe("Suppe"), recipe_routes.store_photo
+
+    def delete_first(*a):
+        assert client.delete(f"/api/recipes/{rid}").json() == {"ok": True}
+        return store(*a)
+    monkeypatch.setattr(recipe_routes, "store_photo", delete_first)
+    r = client.put(f"/api/recipes/{rid}/photo", content=JPEG, headers={"Content-Type": "image/jpeg"})
+    assert (r.status_code, r.json().get("detail")) == (404, "Rezept nicht gefunden")
+    assert not os.path.exists(f"{config.THUMBS}/{rid}.jpg")
+
+
+def test_an_imported_recipe_deleted_while_its_picture_loads_leaves_none(client, monkeypatch, claude_key):
+    """BUG-148: the same while an import downloads the picture; the import itself ends as usual."""
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: {**FAKE_RECIPE, "thumbnail": "https://cdn.example/a.jpg"})
+
+    def delete_meanwhile(url):
+        [r] = client.get("/api/recipes").json()
+        client.delete(f"/api/recipes/{r['id']}")
+        return JPEG
+    monkeypatch.setattr(importer, "fetch_image", delete_meanwhile)
+    r = client.post("/api/recipes/import", json={"caption": "Text"})
+    assert r.status_code == 200, r.text
+    assert not os.path.exists(f"{config.THUMBS}/{r.json()['id']}.jpg")
+
+
+def test_an_own_photo_saved_while_the_imports_picture_loads_stays(client, monkeypatch, claude_key):
+    """BUG-164: the recipe is in the list while its picture loads; the import's replaced a photo saved meanwhile."""
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: {**FAKE_RECIPE, "thumbnail": "https://cdn.example/a.jpg"})
+    saved = []
+
+    def photo_meanwhile(url):
+        [r] = client.get("/api/recipes").json()
+        saved.append(client.put(f"/api/recipes/{r['id']}/photo", content=JPEG + b"own").json()["thumbnail"])
+        return JPEG
+    monkeypatch.setattr(importer, "fetch_image", photo_meanwhile)
+    rid = client.post("/api/recipes/import", json={"caption": "Text"}).json()["id"]
+    assert Path(config.THUMBS, f"{rid}.jpg").read_bytes() == JPEG + b"own"
+    assert client.get(f"/api/recipes/{rid}").json()["thumbnail"] == saved[0]
+
+
+def test_removing_a_photo_keeps_one_saved_meanwhile(client, make_recipe, monkeypatch):
+    """BUG-151: the file was removed after the row was free again, so a photo saved in between lost its file."""
+    rid, remove = make_recipe("Suppe"), os.remove
+    client.put(f"/api/recipes/{rid}/photo", content=JPEG)
+    new = threading.Thread(target=lambda: client.put(f"/api/recipes/{rid}/photo", content=JPEG + b"new"))
+
+    def save_first(path):
+        monkeypatch.setattr(recipe_routes.os, "remove", remove)
+        new.start()
+        new.join(0.5)  # done by then, unless it has to wait for the removal
+        remove(path)
+    monkeypatch.setattr(recipe_routes.os, "remove", save_first)
+    assert client.delete(f"/api/recipes/{rid}/photo").json() == {"thumbnail": None}
+    new.join(10)
+    assert client.get(f"/api/recipes/{rid}").json()["thumbnail"].startswith(f"thumbs/{rid}.jpg?v=")
+    assert Path(config.THUMBS, f"{rid}.jpg").exists()
+    assert Path(config.THUMBS, f"{rid}.jpg").read_bytes() == JPEG + b"new"
+
+
 def test_a_photo_is_cut_off_at_the_limit_without_its_length(client, make_recipe, monkeypatch):
     """Sent in pieces without Content-Length: reading stops at the limit (review MP-7)."""
     rid = make_recipe("Suppe")
@@ -826,9 +1073,15 @@ def test_ingredient_suggestions(client, make_recipe):
 # --- Background import, duplicates, warnings (decision 0026) ----------------------
 
 def test_background_import_job(client, monkeypatch, claude_key):
-    monkeypatch.setattr(importer, "import_one", lambda *a, **k: {**FAKE_RECIPE, "warnings": ["Nur 2 Zutaten erkannt, bitte prüfen."]})
+    answered = threading.Event()
+
+    def import_one(*a, **k):
+        answered.wait(10)  # a quick import could be done before the answer reads the job (BUG-157)
+        return {**FAKE_RECIPE, "warnings": ["Nur 2 Zutaten erkannt, bitte prüfen."]}
+    monkeypatch.setattr(importer, "import_one", import_one)
     job = client.post("/api/imports", json={"url": "https://example.com/suppe", "collection": "Mittag"}).json()
     assert job["status"] == "running" and job["url"] == "https://example.com/suppe"
+    answered.set()
     state.import_jobs.join()
     [done] = [j for j in client.get("/api/imports").json() if j["id"] == job["id"]]
     assert (done["status"], done["title"], done["warnings"]) == ("done", "Suppe", ["Nur 2 Zutaten erkannt, bitte prüfen."])
@@ -951,6 +1204,141 @@ def test_deleting_the_cook_day_turns_leftovers_into_meals(client, make_recipe):
     assert (left["id"], left["leftover_of"]) == (ids[1], None)
 
 
+def test_removing_a_planned_meal_answers_its_list_recipe_for_undo(client, make_recipe):
+    """BUG-088: with the servings and the choice of the list; put back with the new plan id, the list is as before."""
+    rid = make_recipe("Chili", 2, [ONION, FLOUR])
+    pid, other = plan(client, rid, servings=2), plan(client, make_recipe("Brot", 2, [FLOUR]))
+    lid = client.post("/api/shopping/recipes", json={"plan_id": pid, "excluded": ["Mehl"]}).json()["id"]
+    client.put(f"/api/shopping/recipes/{lid}", json={"servings": 4})
+    before = items(client)
+    assert client.delete(f"/api/plan/{other}").json()["recipes"] == []  # it wasn't on the list
+    [removed] = client.delete(f"/api/plan/{pid}").json()["recipes"]
+    assert removed == {"plan_id": pid, "recipe_id": rid, "servings": 4, "excluded": ["mehl"]}
+    assert items(client) == {}
+    again = plan(client, rid, servings=2)
+    client.post("/api/shopping/restore", json={"recipes": [{**removed, "plan_id": again}]})
+    assert items(client) == before == {"Zwiebel": (2, "Stk.", 0)}
+
+
+def ticked(client):
+    """{name: (amount, ticked, hidden by "Erledigte entfernen")} of the derived items."""
+    return {r["name"]: (r["amount"], r["checked"], r["cleared"])
+            for r in db.q("SELECT name,amount,checked,cleared FROM shopping WHERE manual=0")}
+
+
+def undo_removal(client, rid, removed):
+    again = plan(client, rid)
+    body = {"recipes": [{**r, "plan_id": again} for r in removed["recipes"]], "items": removed["items"]}
+    assert client.post("/api/shopping/restore", json=body).status_code == 200
+
+
+def chili_and_soup(client, make_recipe):
+    """Chili (onions, flour, milk, planned) and a soup (onions, flour) on the list, onions, flour and milk ticked, the
+    milk hidden; → (the chili's recipe id, its plan id)."""
+    rid = make_recipe("Chili", 2, [ONION, FLOUR, MILK, ("Bohnen", 1, "Dose", "Konserven")])
+    pid, soup = plan(client, rid), plan(client, make_recipe("Suppe", 2, [ONION, ("Brühe", 1, "l", "Sonstiges")]))
+    for p in (pid, soup):
+        client.post("/api/shopping/recipes", json={"plan_id": p})
+    check(client, "Milch")
+    client.delete("/api/shopping/checked")
+    for name in ("Zwiebel", "Mehl", "Brühe"):
+        check(client, name)
+    return rid, pid
+
+
+def test_undoing_the_removal_of_a_meal_brings_back_its_ticks(client, make_recipe):
+    """BUG-171: gone with the meal (flour, the hidden milk), or still needed by the soup, but less of it (onions: more
+    again after the undo). What the removal didn't touch isn't answered."""
+    rid, pid = chili_and_soup(client, make_recipe)
+    before = ticked(client)
+    assert before == {"Zwiebel": (2, 1, 0), "Mehl": (500, 1, 0), "Milch": (1000, 1, 1), "Bohnen": (1, 0, 0), "Brühe": (1000, 1, 0)}
+    removed = client.delete(f"/api/plan/{pid}").json()
+    assert {(i["name"], i["checked"], i["cleared"]) for i in removed["items"]} == {("Zwiebel", 1, 0), ("Mehl", 1, 0), ("Milch", 1, 1)}
+    assert ticked(client) == {"Zwiebel": (1, 1, 0), "Brühe": (1000, 1, 0)}
+    undo_removal(client, rid, removed)
+    assert ticked(client) == before
+
+
+def test_undoing_the_removal_of_a_meal_keeps_ticks_changed_meanwhile(client, make_recipe):
+    """BUG-171: another phone unticked the onions and the stock, and put on a recipe that needs more flour, before
+    the undo: all three stay open. The milk nobody touched is ticked again."""
+    rid, pid = chili_and_soup(client, make_recipe)
+    removed = client.delete(f"/api/plan/{pid}").json()
+    check(client, "Zwiebel", False)
+    check(client, "Brühe", False)
+    client.post("/api/shopping/recipes", json={"recipe_id": make_recipe("Brot", 2, [FLOUR])})
+    undo_removal(client, rid, removed)
+    assert ticked(client) == {"Zwiebel": (2, 0, 0), "Mehl": (1000, 0, 0), "Milch": (1000, 1, 1), "Bohnen": (1, 0, 0),
+                              "Brühe": (1000, 0, 0)}
+
+
+def test_undoing_the_removal_of_a_meal_keeps_bought_items_hidden(client, make_recipe):
+    """BUG-171: another phone cleared the ticked onions away meanwhile: they were bought for both, and stay hidden."""
+    rid, pid = chili_and_soup(client, make_recipe)
+    removed = client.delete(f"/api/plan/{pid}").json()
+    client.delete("/api/shopping/checked")
+    undo_removal(client, rid, removed)
+    assert ticked(client)["Zwiebel"] == (2, 1, 1)
+
+
+def long_notes(client):
+    """Two recipes whose „Tomaten“ have different notes of 125 characters each; → their ids."""
+    return [client.post("/api/recipes", json={"title": title, "servings": 2, "ingredients": [
+        {"name": "Tomaten", "amount": 200, "unit": "g", "note": title * 25}]}).json()["id"] for title in ("Chili", "Suppe")]
+
+
+def test_undoing_the_removal_of_a_meal_with_long_notes(client):
+    """BUG-171: the list joins the notes of both recipes (over 200 characters); the undo needs only the item's state."""
+    chili, soup = long_notes(client)
+    pid = plan(client, chili)
+    for p in (pid, plan(client, soup)):
+        client.post("/api/shopping/recipes", json={"plan_id": p})
+    check(client, "Tomaten")
+    removed = client.delete(f"/api/plan/{pid}").json()
+    assert removed["items"] == [{"name": "Tomaten", "unit": "g", "checked": 1, "cleared": 0, "if_gone": True}]
+    undo_removal(client, chili, removed)
+    assert ticked(client) == {"Tomaten": (400, 1, 0)}
+
+
+@pytest.mark.parametrize("undo", ["Liste leeren", "Von der Liste nehmen"])
+def test_an_item_with_long_joined_notes_can_be_put_back(client, undo):
+    """BUG-194: the app joins the notes of all recipes itself, so it takes them back however long they are."""
+    lids = [client.post("/api/shopping/recipes", json={"recipe_id": rid}).json()["id"] for rid in long_notes(client)]
+    check(client, "Tomaten")
+    client.put("/api/shopping/item", json={"name": "Tomaten", "amount": 500, "unit": "g"})  # by hand now, with the notes
+    before = client.get("/api/shopping").json()["items"]
+    assert len(before[0]["note"]) > 200
+    removed = client.delete("/api/shopping" if undo == "Liste leeren" else f"/api/shopping/recipes/{lids[0]}").json()
+    r = client.post("/api/shopping/restore", json=removed)
+    assert (r.status_code, r.json()) == (200, {"ok": True})
+    after = client.get("/api/shopping").json()["items"]
+    assert [{**i, "id": None} for i in after] == [{**i, "id": None} for i in before]
+    assert ticked(client) == {"Tomaten": (400, 1, 1)}
+
+
+def test_a_backup_with_long_texts_the_app_wrote_can_be_restored(client):
+    """BUG-194: the joined notes; the estimate of an ingredient with a long name; a left-off name that gets longer
+    as a key (ß becomes ss)."""
+    rid = long_notes(client)[0]
+    street = "Weißkohl " * 11  # 98 characters, 109 as a key
+    long_name = "Tomaten " * 20
+    other = client.post("/api/recipes", json={"title": "Eintopf", "servings": 2, "ingredients": [
+        {"name": street, "amount": 1, "unit": "g"}, {"name": long_name, "amount": 1, "unit": "g"},
+        {"name": "Tomaten", "amount": 1, "unit": "g", "note": "Eintopf" * 20}]}).json()["id"]
+    client.post("/api/shopping/recipes", json={"recipe_id": rid})
+    client.post("/api/shopping/recipes", json={"recipe_id": other, "excluded": [street]})
+    nutrition.store_estimates([{"name": long_name.strip(), "units": ["g"]}], {})
+    backup = client.get("/api/backup").json()
+    before = shopping_state(client)
+    for table in ("shopping", "shopping_recipes", "recipes", "ingredient_estimates"):
+        db.q(f"DELETE FROM {table}")
+    r = client.post("/api/backup", json=backup)
+    assert (r.status_code, r.json()) == (200, {"added": 3, "skipped": 0, "planned": 0})
+    assert shopping_state(client)[1] == before[1]
+    assert [r["excluded"] for r in client.get("/api/shopping").json()["recipes"]] == [[], [street.strip().casefold()]]
+    assert [e["name"] for e in db.q("SELECT name FROM ingredient_estimates")] == [long_name.strip()]
+
+
 def test_a_meal_becomes_the_leftovers_of_a_cook_day_again(client, make_recipe):
     """BUG-004: the undo of removing a cook day links its former leftover days again, keeping their ids."""
     rid = make_recipe()
@@ -1018,6 +1406,42 @@ def test_leftovers_stay_on_or_after_their_cook_day(client, make_recipe):
     assert r.status_code == 400  # a leftover day isn't a cook day
     r = client.post("/api/plan", json={"days": [(TODAY - timedelta(days=1)).isoformat()], "recipe_id": rid, "leftover_of": cook})
     assert (r.status_code, r.json()["detail"]) == (409, "Reste können nicht vor ihrem Kochtag liegen.")
+
+
+def test_leftovers_planned_afterwards_link_to_the_cook_day_and_buy_nothing(client, make_recipe):
+    """Feature 0009, AC-4, AC-6, AC-7: the request of "Reste einplanen": more than the cook day has left over is fine,
+    its servings and the list stay, and removing the entry (undo) restores everything."""
+    rid = make_recipe("Chili", servings=3, ings=[ONION])
+    cook = plan(client, rid, servings=3)
+    client.post("/api/shopping/recipes", json={"plan_id": cook})
+    shopping, before = client.get("/api/shopping").json(), plan_entries(client)
+    day = (TODAY + timedelta(days=1)).isoformat()
+    new = client.post("/api/plan", json={"days": [day], "recipe_id": rid, "servings": 3, "meal": "Mittag", "leftover_of": cook}).json()["id"]
+    first, left = plan_entries(client)
+    assert (first["id"], first["servings"], first["eats"]) == (cook, 3, 0)
+    assert (left["id"], left["day"], left["servings"], left["meal"], left["leftover_of"], left["leftover_day"], left["list_id"]) == (
+        new, day, 3, "Mittag", cook, TODAY.isoformat(), None)
+    assert client.get("/api/shopping").json() == shopping
+    week = {"start": TODAY.isoformat(), "end": (TODAY + timedelta(days=7)).isoformat()}
+    assert client.post("/api/shopping/recipes/range", json=week).json()["added"] == 0
+    assert client.get("/api/shopping").json() == shopping
+    assert client.delete(f"/api/plan/{new}").json()["leftovers"] == []
+    assert plan_entries(client) == before
+    assert client.get("/api/shopping").json() == shopping
+
+
+def test_a_leftover_day_knows_whether_its_cook_day_is_on_the_list(client, make_recipe):
+    """BUG-087: also when the cook day is before the range asked for; leftover_list_id is its shopping_recipes id."""
+    rid, tomorrow = make_recipe(ings=[ONION]), TODAY + timedelta(days=1)
+    cook = plan(client, rid, servings=4)
+    left = client.post("/api/plan", json={"day": tomorrow.isoformat(), "recipe_id": rid, "servings": 1, "leftover_of": cook}).json()["id"]
+
+    def week():
+        return [(e["id"], e["list_id"], e["leftover_list_id"]) for e in plan_entries(client, tomorrow, 7)]
+    assert week() == [(left, None, None)]
+    lid = client.post("/api/shopping/recipes", json={"plan_id": cook}).json()["id"]
+    assert week() == [(left, None, lid)]
+    assert [(e["id"], e["list_id"], e["leftover_list_id"]) for e in plan_entries(client)] == [(cook, lid, None), (left, None, lid)]
 
 
 def test_copy_week_keeps_meal_prep(client, make_recipe):
@@ -1201,6 +1625,38 @@ def test_restoring_a_plan_next_to_another_one(client, make_recipe):
     week = client.get(f"/api/plan?start={TODAY.isoformat()}&days=3").json()
     assert sorted(e["title"] for e in week) == ["Curry", "Curry", "Essen bei Oma", "Salat", "Suppe"]
     assert {"Zwiebel", "Reis", "Kaffee"} <= set(items(client))
+
+
+@pytest.mark.parametrize("path", ["shopping/restore", "backup"])
+@pytest.mark.parametrize("since, status", [
+    ("0001-01-01T00:00:00+14:00", 422), ("9999-12-31T23:59:59-10:00", 422),  # no such time in UTC
+    ("9999-12-31T23:59:59+00:00", 200), ("2026-12-31T10:00:00+14:00", 200)])
+def test_an_odd_time_of_waiting_is_refused_or_sorted_in(client, monkeypatch, claude_key, path, since, status):
+    """BUG-168: the first two ended in a server error, and an item waiting since a day to come was never sorted in."""
+    items = {"items": [{"name": "Grillanzünder", "category": "Sonstiges", "category_pending": since, "manual": True}]}
+    body = items if path == "shopping/restore" else {"format": "essensplaner", "version": 2, "recipes": [], "shopping": items}
+    r = client.post(f"/api/{path}", json=body)
+    assert r.status_code == status
+    if status == 422:
+        assert r.json()["detail"].startswith("Ungültige Eingabe: ") and r.json()["detail"].endswith("Artikel 1. Wartet auf Kategorie")
+    else:
+        stored = datetime.fromisoformat(waiting(client)["Grillanzünder"][1])
+        assert stored.utcoffset() == timedelta(0) and stored <= datetime.now(UTC)
+        assert sort_in(monkeypatch) == 1
+
+
+def test_an_item_waiting_for_its_category_still_waits_after_restoring_a_backup(client, monkeypatch, claude_key):
+    """BUG-168: the backup file goes the same way as the undo."""
+    client.post("/api/shopping", json={"name": "Grillanzünder"})
+    before = waiting(client)
+    backup = client.get("/api/backup").json()
+    db.q("DELETE FROM shopping")
+    assert client.post("/api/backup", json=backup).status_code == 200
+    assert waiting(client) == before and before["Grillanzünder"][1]
+    db.q("DELETE FROM shopping")
+    backup["shopping"]["items"][0].pop("category_pending")  # a file from before
+    assert client.post("/api/backup", json=backup).status_code == 200
+    assert waiting(client) == {"Grillanzünder": ("Sonstiges", None)}
 
 
 def test_a_version_1_backup_still_restores(client):

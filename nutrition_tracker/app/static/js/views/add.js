@@ -4,13 +4,13 @@
 // no quick entry). Offline (decision 0041) search, favourites, recipes and recent items come from the copy on the
 // phone, and an unknown barcode is parked with its amount.
 import { api } from '../api.js';
-import { $, choose, closeDialog, on, once, openDialog, render, segmented, sheetHeader, spinner, toast } from '../core.js';
+import { $, choose, closeDialog, on, once, openDialog, render, renderChanged, segmented, sheetHeader, spinner, toastKept } from '../core.js';
 import { html, newId, nowTime, slotAt, slotName, today } from '../format.js';
 import { icon } from '../icons.js';
 import { basisOf, cached, copyOf, isOnline, park, profile, searchCopy } from '../store.js';
 import { LOOKUP_MS, MODEL_MS, kcalText, productForm, productLabel, productThumb, scanDialog } from './products.js';
 import { decimal } from '../recipe-form.js';
-import { amountForm, amountText, ctx, defaultTime, deleteEntryNow, recipeNote, saveEntryOf, whenFields } from './entry-form.js';
+import { amountForm, amountText, ctx, defaultTime, deleteEntryNow, recipeNote, saveEntryOf, unitOptions, whenFields } from './entry-form.js';
 
 const SEARCH_DELAY = 250;
 // Open Food Facts is searched by itself (decision 0079) once typing has paused this long, when fewer than OFF_FEW
@@ -271,12 +271,14 @@ on('estimateFood', async (el) => {
   }
 });
 
-on('pickProduct', async (el) => chosen(await fetchOr('products/' + el.dataset.id, 'products', el.dataset.id)));
+const pickProduct = async (id) => chosen(await fetchOr('products/' + id, 'products', id));
+const pickRecipe = async (id) => amountForm({ recipe: await fetchOr('recipes/' + id, 'recipes', id) });
+on('pickProduct', (el) => pickProduct(el.dataset.id));
 on('pickSearched', async (el) => {
   remember(el.dataset.id);
-  return chosen(await fetchOr('products/' + el.dataset.id, 'products', el.dataset.id));
+  return pickProduct(el.dataset.id);
 });
-on('pickRecipe', async (el) => amountForm({ recipe: await fetchOr('recipes/' + el.dataset.id, 'recipes', el.dataset.id) }));
+on('pickRecipe', (el) => pickRecipe(el.dataset.id));
 on('pickPlanner', async (el) => amountForm({ recipe: await fetchOr('planner/recipes/' + el.dataset.id, 'planner/recipes', el.dataset.id) }));
 on('addScan', () => scanDialog({ onProduct: chosen, onUnknownOffline: ctx.pick ? null : parkDialog }));
 
@@ -288,9 +290,9 @@ function parkDialog(ean) {
     <h3>Unbekanntes Produkt</h3>
     <p class="mut">EAN ${ean} ist nicht auf dem Handy, und ohne Verbindung lässt es sich nicht nachschlagen. Die Menge wird gemerkt; sobald Home Assistant erreichbar ist, wird das Produkt bei Open Food Facts gesucht und eingetragen.</p>
     <label>Menge (g)<input enterkeyhint="done" id="pa" inputmode="decimal" autocomplete="off" value="100" data-enter="parkEntry"></label>
-    ${whenFields(ctx.slot, ctx.day === today() ? nowTime() : defaultTime(ctx.slot))}
-    <p class="err" id="fm" role="status"></p>
+    ${whenFields(ctx.slot, ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times))}
     <div class="actions sticky">
+      <p class="err" id="fm" role="status"></p>
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="parkEntry">Merken</button>
     </div>`);
@@ -300,21 +302,29 @@ on('parkEntry', async () => {
   const amount = decimal($('#pa').value);
   if (!(amount > 0)) return ($('#fm').textContent = 'Bitte eine Menge eingeben.');
   if (!$('#ft').value) return ($('#fm').textContent = 'Bitte eine Uhrzeit angeben.');
-  park({ id: newId(), ean: parkEan, day: ctx.day, time: $('#ft').value, slot: $('#fs').value, amount, unknown: false });
+  const id = newId();
+  park({ id, ean: parkEan, day: ctx.day, time: $('#ft').value, slot: $('#fs').value, amount, unknown: false });
   closeDialog();
   await render();
-  toast('Gemerkt, wird mit Verbindung eingetragen');
+  toastKept([id], 'Gemerkt, wird mit Verbindung eingetragen');
 });
 
-// "+" on a recent item: the same amount again, now, without a dialog.
+// "+" on a recent item: the same amount again, now, without a dialog. When the server would refuse that, the amount
+// form opens as on a tap on the item: the item no longer has that unit (its portion deleted, its piece or package
+// weight removed, BUG-083; a recipe in g that has no weight any more, BUG-102) or no kcal (BUG-096). An Essensplaner
+// recipe always has both, its values come from that entry.
 on('enterAgain', async (el) => {
   const p = recent[el.dataset.key];
+  const basis = p.recipe || p.planner ? p.basis : basisOf(p);
+  const unit = p.last_unit === 'portion' ? `portion:${p.last_portion}` : p.last_unit;
+  if (basis.kcal == null || !unitOptions(basis, p.recipe).some(([k]) => k === unit)) {
+    return once(el, () => (p.recipe ? pickRecipe(p.id) : pickProduct(p.id)));
+  }
   const id = newId();
-  const time = ctx.day === today() ? nowTime() : defaultTime(ctx.slot);
+  const time = ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times);
   const kind = p.planner ? 'planner_recipe_id' : p.recipe ? 'recipe_id' : 'product_id';
-  saveEntryOf(id, { day: ctx.day, time, slot: ctx.slot, [kind]: p.id,
-    amount: p.last_amount, unit: p.last_unit, portion: p.last_portion }, { ...p, basis: p.recipe || p.planner ? p.basis : basisOf(p) });
+  const saved = saveEntryOf(id, { day: ctx.day, time, slot: ctx.slot, [kind]: p.id,
+    amount: p.last_amount, unit: p.last_unit, portion: p.last_portion }, { ...p, basis });
   el.disabled = true;
-  await render();
-  toast(`${p.name} eingetragen`, { action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); } });
+  return renderChanged(saved, `${p.name} eingetragen`, { action: 'Rückgängig', run: () => { deleteEntryNow(id); return render(); } });
 });

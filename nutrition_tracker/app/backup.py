@@ -13,7 +13,7 @@ from app import config, products
 from app.catalog import product_here
 from app.db import run
 from app.diary import ENTRY_COLUMNS, insert_entry, stamp
-from app.models import BACKUP_FORMAT, BackupIn
+from app.models import BACKUP_FORMAT, DEFAULT_SLOT_START, BackupIn
 from app.planner import planner_plan
 from app.product_data import PRODUCT_COLUMNS, photo_bytes
 from app.recipes import image_path, store_recipe_image
@@ -115,8 +115,11 @@ def restore(c, me, b: BackupIn, photos, plan):
 
     if b.profile and not run(c, "SELECT 1 FROM profiles WHERE person_id=?", me["id"]):
         p = b.profile
+        noon, evening = p.noon_from, p.evening_from
+        if evening <= noon:  # refused by PUT api/profile; only in a file changed by hand (BUG-106)
+            noon, evening = DEFAULT_SLOT_START["noon"], DEFAULT_SLOT_START["evening"]
         run(c, f"INSERT INTO profiles(person_id,{','.join(PROFILE_COLUMNS)}) VALUES(?{',?' * len(PROFILE_COLUMNS)})", me["id"],
-            p.height_cm, p.start_weight, p.target_weight, *(getattr(p.goals, k) for k in products.MACROS), p.noon_from, p.evening_from)
+            p.height_cm, p.start_weight, p.target_weight, *(getattr(p.goals, k) for k in products.MACROS), noon, evening)
 
     recipe_ids = {}
     mine = {r["name"].casefold(): r["id"] for r in run(c, "SELECT id, name FROM recipes WHERE owner_id=?", me["id"])}

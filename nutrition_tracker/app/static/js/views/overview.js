@@ -4,10 +4,9 @@
 import { registerView, state } from '../core.js';
 import { html, int, today } from '../format.js';
 import { dayData, isOnline, loadWeek, profile, weekData } from '../store.js';
-import { dayMissing, dayNav, unknownDay, weekStrip } from '../week.js';
+import { dayMissing, dayNav, goalMark, kcalLeft, pct, unknownDay, weekStrip } from '../week.js';
 
 const MACROS = [['fat', 'Fett', 9], ['carbs', 'Kohlenhydrate', 4], ['protein', 'Eiweiß', 4]]; // kcal per gram
-const pct = (v, goal) => Math.round((v / goal) * 100);
 
 registerView('overview', async () => {
   await profile().catch(() => null);
@@ -22,7 +21,7 @@ registerView('overview', async () => {
     ${weekStrip(week, state.day)}
     ${have === true ? html`<h4>Dein Tag</h4>
     <div class="panel">
-      ${gauge(totals.kcal, goals.kcal)}
+      ${gauge(totals.kcal, goals.kcal, goalMark(week.days.find((d) => d.day === state.day), goals.kcal))}
       ${MACROS.map(([k, label]) => macroBar(label, totals[k], goals[k], k))}
       ${goals.kcal ? '' : html`<p class="mut small-print">Ohne Ziel gibt es nichts zu vergleichen. <button class="link" data-act="tab" data-tab="profile">Ziele festlegen</button></p>`}
     </div>
@@ -32,16 +31,16 @@ registerView('overview', async () => {
     <div class="panel">${weekChart(week, state.day)}${weekTable(week, missing)}</div>`}`;
 });
 
-// Half circle: eaten against the goal; red when over.
-function gauge(kcal, goal) {
+// Half circle: eaten against the goal; mark (goalMark): red when over, green when a past day kept it.
+function gauge(kcal, goal, mark) {
   const share = goal ? Math.min(100, (kcal / goal) * 100) : 0;
-  const left = goal ? Math.round(goal - kcal) : null;
+  const left = goal ? kcalLeft(kcal, goal) : null;
   const arc = 'M 10 50 A 40 40 0 0 1 90 50';
   return html`
     <div class="gauge">
       <svg viewBox="0 0 100 56" aria-hidden="true">
         <path class="track" d="${arc}" pathLength="100"></path>
-        ${share ? html`<path class="fill ${left < 0 ? 'over' : ''}" d="${arc}" pathLength="100" stroke-dasharray="${share.toFixed(1)} 100"></path>` : ''}
+        ${share ? html`<path class="fill ${mark}" d="${arc}" pathLength="100" stroke-dasharray="${share.toFixed(1)} 100"></path>` : ''}
       </svg>
       <div class="gauge-text"><b>${int(kcal)}</b><small>${goal ? `von ${int(goal)} kcal` : 'kcal'}</small></div>
     </div>
@@ -51,7 +50,7 @@ function gauge(kcal, goal) {
 const macroBar = (label, v, goal, key) => html`
   <div class="mbar">
     <div class="mbar-hd"><span>${label}</span><span>${int(v)}${goal ? ` / ${int(goal)}` : ''} g${goal ? html` <small>${pct(v, goal)} %</small>` : ''}</span></div>
-    ${goal ? html`<div class="bar-track"><span class="${key} ${v > goal ? 'over' : ''}" style="width: ${Math.min(100, (v / goal) * 100).toFixed(1)}%"></span></div>` : ''}
+    ${goal ? html`<div class="bar-track"><span class="${key} ${kcalLeft(v, goal) < 0 ? 'over' : ''}" style="width: ${Math.min(100, (v / goal) * 100).toFixed(1)}%"></span></div>` : ''}
   </div>`;
 
 // Where the kcal come from: Fett 9 kcal/g, Kohlenhydrate and Eiweiß 4 kcal/g.
@@ -77,7 +76,7 @@ function weekChart(week, day) {
     <div class="chart" role="img" aria-label="kcal pro Tag">
       ${goal ? html`<span class="goal-line" style="bottom: calc(20px + (100% - 20px) * ${(goal / top).toFixed(3)})"></span>` : ''}
       ${week.days.map((d) => html`<div class="col ${d.day === day ? 'on' : ''} ${unknownDay(d) ? 'missing' : ''}">
-        ${unknownDay(d) ? html`<span class="bar"></span>` : html`<span class="bar ${goal && d.kcal > goal ? 'over' : ''}" style="height: ${((d.kcal / top) * 100).toFixed(1)}%"></span>`}
+        ${unknownDay(d) ? html`<span class="bar"></span>` : html`<span class="bar ${goalMark(d, goal)}" style="height: ${((d.kcal / top) * 100).toFixed(1)}%"></span>`}
         <small>${new Date(d.day + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')}</small></div>`)}
     </div>`;
 }
@@ -90,11 +89,12 @@ function weekTable(week, missing) {
   const goal = week.goals.kcal;
   const now = today();
   const eaten = week.days.filter((d) => d.count);
+  const left = goal ? kcalLeft(week.totals.kcal, goal * 7) : null;
   const average = eaten.length ? week.totals.kcal / eaten.length : null;
   const rows = week.days.map((d) => {
     const future = d.day > now;
     if (unknownDay(d)) return html`<tr class="mut"><td>${dayCell(d.day)}</td><td>–</td><td></td><td></td></tr>`;
-    const diff = goal && !future ? Math.round(d.kcal - goal) : null;
+    const diff = goal && !future ? -kcalLeft(d.kcal, goal) : null;
     return html`<tr class="${future ? 'mut' : ''}">
       <td>${dayCell(d.day)}</td>
       <td>${future && !d.count ? '–' : int(d.kcal)}${goal ? html`<small> / ${int(goal)}</small>` : ''}</td>
@@ -110,7 +110,7 @@ function weekTable(week, missing) {
       : 'Nicht alle Tage dieser Woche sind auf dem Handy gespeichert. Die Summen der Woche erscheinen, sobald Home Assistant erreichbar ist.'}</p>` : html`<div class="week-sum">
       <span>Gegessen<b>${int(week.totals.kcal)} kcal</b></span>
       ${goal ? html`<span>Wochenziel<b>${int(goal * 7)} kcal</b></span>
-        <span>${goal * 7 - week.totals.kcal < 0 ? 'Zu viel' : 'Übrig'}<b class="${goal * 7 - week.totals.kcal < 0 ? 'over' : ''}">${int(Math.abs(goal * 7 - week.totals.kcal))} kcal</b></span>
+        <span>${left < 0 ? 'Zu viel' : 'Übrig'}<b class="${left < 0 ? 'over' : ''}">${int(Math.abs(left))} kcal</b></span>
         <span>Erreicht<b>${pct(week.totals.kcal, goal * 7)} %</b></span>` : ''}
       <span>Ø pro Tag<b>${int(average)} kcal</b><small>${eaten.length} ${eaten.length === 1 ? 'Tag' : 'Tage'} mit Einträgen</small></span>
     </div>`}`;

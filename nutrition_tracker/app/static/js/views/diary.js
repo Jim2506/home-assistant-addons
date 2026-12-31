@@ -3,14 +3,15 @@
 // the copy on the phone and works offline (decision 0041); changes are queued.
 // Edit mode selects entries to move, copy or delete them together (with undo); a slot or the whole
 // day can be copied from another day (decision 0038).
-import { $, closeDialog, fab, on, openDialog, registerView, render, state, toast } from '../core.js';
+import { api } from '../api.js';
+import { $, closeDialog, fab, on, once, openDialog, registerView, render, renderChanged, state, toast } from '../core.js';
 import { SLOTS, dayLabel, html, int, newId, num, round, slotName } from '../format.js';
 import { icon } from '../icons.js';
 import { change, dayData, enterParked, isOnline, loadWeek, park, parked, profile, unpark, weekData } from '../store.js';
-import { dayMissing, dayNav, notLoadedText, shiftDay, weekStrip } from '../week.js';
+import { dayMissing, dayNav, goalMark, kcalLeft, notLoadedText, shiftDay, weekStrip } from '../week.js';
 import { addDialog } from './add.js';
 import { amountText, deleteEntryWithUndo, editEntry } from './entry-form.js';
-import { productThumb, unknownProduct } from './products.js';
+import { productForm, productThumb, unknownProduct } from './products.js';
 
 let current = null; // the day as last loaded from /api/diary
 
@@ -18,7 +19,7 @@ let current = null; // the day as last loaded from /api/diary
 const MACROS = [['fat', 'Fett'], ['carbs', 'Kohlenhydrate'], ['protein', 'Eiweiß']];
 const delta = (v, goal) => {
   if (!goal) return html`<em>kein Ziel</em>`;
-  const left = Math.round(goal - v);
+  const left = kcalLeft(v, goal);
   return left < 0 ? html`<em class="over">${int(-left)} g zu viel</em>` : html`<em>noch ${int(left)} g</em>`;
 };
 
@@ -29,7 +30,8 @@ registerView('diary', async () => {
   const week = weekData(state.day);
   const { totals, goals } = current;
   const editing = state.selected != null;
-  const left = goals.kcal ? Math.round(goals.kcal - totals.kcal) : null;
+  const left = goals.kcal ? kcalLeft(totals.kcal, goals.kcal) : null;
+  const mark = goalMark(week.days.find((d) => d.day === state.day), goals.kcal);
   return html`
     <div class="hd">
       <h2>Tagebuch</h2>
@@ -43,7 +45,7 @@ registerView('diary', async () => {
       <div class="kcal-line"><span><b>${int(totals.kcal)}</b> kcal gegessen${goals.kcal ? html` <small>von ${int(goals.kcal)}</small>` : ''}</span>
         ${left == null ? html`<button class="link" data-act="tab" data-tab="profile">Ziel festlegen</button>`
           : html`<span class="${left < 0 ? 'over' : ''}">${left < 0 ? `${int(-left)} kcal zu viel` : `noch ${int(left)} kcal`}</span>`}</div>
-      ${goals.kcal ? html`<div class="bar-track"><span style="width: ${Math.min(100, (totals.kcal / goals.kcal) * 100).toFixed(1)}%" class="${left < 0 ? 'over' : ''}"></span></div>` : ''}
+      ${goals.kcal ? html`<div class="bar-track"><span style="width: ${Math.min(100, (totals.kcal / goals.kcal) * 100).toFixed(1)}%" class="${mark}"></span></div>` : ''}
       <div class="macros">
         ${MACROS.map(([k, label]) => html`<span>${label}<b>${int(totals[k])}${goals[k] ? html`<small>/${int(goals[k])}</small>` : ''} g</b>${delta(totals[k], goals[k])}</span>`)}
       </div>
@@ -82,29 +84,54 @@ function entryRow(e) {
   return html`<button class="row entry" data-act="openEntry" data-swipe="swipeDeleteEntry" data-id="${e.id}">${body}</button>`;
 }
 
-// A barcode scanned offline that the phone didn't know: entered once Home Assistant can look it up.
+// A barcode scanned offline that the phone didn't know: entered once Home Assistant can look it up, and its product has
+// kcal (BUG-153).
+const withoutKcal = (x) => !x.unknown && x.product;
+const parkedName = (x) => (withoutKcal(x) ? x.product.name : 'Unbekanntes Produkt');
 const parkedRow = (x) => html`<button class="row entry parked" data-act="openParked" data-id="${x.id}">
   <div class="ph quick" aria-hidden="true">${icon('barcode')}</div>
-  <span>Unbekanntes Produkt<small class="note">EAN ${x.ean} · ${num(x.amount)} g · ${x.time}</small>
-    <small class="note">${x.unknown ? 'Nicht gefunden: antippen zum Anlegen' : 'Wird ergänzt, sobald Home Assistant erreichbar ist'}</small></span>
+  <span>${parkedName(x)}<small class="note">EAN ${x.ean} · ${num(x.amount)} g · ${x.time}</small>
+    <small class="note">${x.unknown ? 'Nicht gefunden: antippen zum Anlegen' : withoutKcal(x) ? 'Ohne kcal: ergänzen' : 'Wird ergänzt, sobald Home Assistant erreichbar ist'}</small></span>
   <span class="q">? kcal</span></button>`;
+
+// The product was created or completed: enters the barcode with its amount and time, if there are kcal now.
+async function enterNow(x, product) {
+  const saved = enterParked(x, product);
+  closeDialog();
+  if (saved) return renderChanged(saved, `${product.name} eingetragen`);
+  await render();
+  return toast(`„${product.name}“ hat noch keine kcal und ist nicht eingetragen.`);
+}
 
 on('openParked', (el) => {
   const x = parked().find((p) => p.id === el.dataset.id);
   if (!x) return render();
   if (x.unknown && isOnline()) {
-    return unknownProduct(x.ean, (product) => { enterParked(x, product); closeDialog(); render(); toast(`${product.name} eingetragen`); });
+    return once(el, async () => { // someone else may have saved the product since: it goes on with that (BUG-153)
+      const own = (await api('products').catch(() => [])).find((p) => p.ean === x.ean);
+      return own ? enterNow(x, own) : unknownProduct(x.ean, (product) => enterNow(x, product));
+    });
   }
   openDialog(html`
-    <h3>Unbekanntes Produkt</h3>
+    <h3>${parkedName(x)}</h3>
     <p>EAN ${x.ean}, ${num(x.amount)} g, ${slotName(x.slot)} um ${x.time}.</p>
     <p class="mut">${x.unknown ? 'Open Food Facts kennt es nicht. Mit Verbindung lässt es sich hier anlegen (Fotos oder von Hand).'
+      : withoutKcal(x) ? `Für „${x.product.name}“ sind keine kcal bekannt. Sobald sie im Produkt stehen, wird es eingetragen.`
       : 'Ohne Verbindung lässt es sich nicht nachschlagen. Sobald Home Assistant erreichbar ist, wird es bei Open Food Facts gesucht und eingetragen.'}</p>
     <div class="actions">
       <button class="btn danger" data-act="dropParked" data-id="${x.id}">${icon('delete')}Verwerfen</button>
       <button class="btn secondary" data-act="closeDialog">Schließen</button>
+      ${withoutKcal(x) ? html`<button class="btn" data-act="completeParked" data-id="${x.id}">Produkt bearbeiten</button>` : ''}
     </div>`);
 });
+on('completeParked', (el) => once(el, async () => {
+  const x = parked().find((p) => p.id === el.dataset.id);
+  if (!x?.product) { // entered meanwhile: someone else added the kcal
+    closeDialog();
+    return render();
+  }
+  return productForm(await api('products/' + x.product.id), { onSaved: (product) => enterNow(x, product) });
+}));
 on('dropParked', (el) => {
   const x = parked().find((p) => p.id === el.dataset.id);
   unpark(el.dataset.id);
@@ -114,7 +141,7 @@ on('dropParked', (el) => {
 });
 
 // The bar itself says that these are selected: a hint before the first pick, then just the count.
-const selectedText = (n) => (n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'}` : 'Einträge antippen');
+const selectedText = (n) => (n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'}` : 'Antippen');
 const selectBar = () => html`
   <div class="bar select-bar">
     <span>${selectedText(state.selected.size)}</span>
@@ -170,21 +197,19 @@ on('bulkRun', async (el) => {
   const before = current.entries.filter((e) => state.selected.has(e.id));
   const ids = before.map((e) => e.id);
   if (el.dataset.action === 'move') {
-    move(before, day, slot);
+    const moved = move(before, day, slot);
     closeDialog();
     state.selected = null;
-    await render();
     // Undo: each entry back to its own day and slot.
-    return toast(`${ids.length} verschoben`, { action: 'Rückgängig', run: () => {
+    return renderChanged(moved, `${ids.length} verschoben`, { action: 'Rückgängig', run: () => {
       for (const group of groupBy(before, (e) => `${e.day}|${e.slot}`)) move(group, group[0].day, group[0].slot);
       return render();
     } });
   }
-  const copies = copyEntries(before, day, slot);
+  const { copies, copied } = copyEntries(before, day, slot);
   closeDialog();
   state.selected = null;
-  await render();
-  toast(`${ids.length} kopiert nach ${dayLabel(day)}`, { action: 'Rückgängig', run: () => { removeEntries(copies); return render(); } });
+  return renderChanged(copied, `${ids.length} kopiert nach ${dayLabel(day)}`, { action: 'Rückgängig', run: () => { removeEntries(copies); return render(); } });
 });
 
 const groupBy = (items, key) => Object.values(items.reduce((g, x) => ((g[key(x)] ||= []).push(x), g), {}));
@@ -195,13 +220,13 @@ const move = (entries, day, slot) => change({ path: 'entries/bulk', method: 'POS
 
 function copyEntries(entries, day, slot) {
   const copies = entries.map((e) => ({ ...e, id: newId(), day, slot: slot || e.slot }));
-  change({ path: 'entries/bulk', method: 'POST', body: { action: 'copy', ids: entries.map((e) => e.id), new_ids: copies.map((c) => c.id), day, slot } },
+  const copied = change({ path: 'entries/bulk', method: 'POST', body: { action: 'copy', ids: entries.map((e) => e.id), new_ids: copies.map((c) => c.id), day, slot } },
     copies.map((c) => ({ set: c })));
-  return copies;
+  return { copies, copied };
 }
 
 export function removeEntries(entries) {
-  change({ path: 'entries/bulk', method: 'POST', body: { action: 'delete', ids: entries.map((e) => e.id) } }, entries.map((e) => ({ remove: e.id })));
+  return change({ path: 'entries/bulk', method: 'POST', body: { action: 'delete', ids: entries.map((e) => e.id) } }, entries.map((e) => ({ remove: e.id })));
 }
 export function restoreEntries(entries) {
   change({ path: 'entries/bulk', method: 'POST', body: { action: 'restore', ids: entries.map((e) => e.id) } }, entries.map((e) => ({ set: e })));
@@ -209,10 +234,9 @@ export function restoreEntries(entries) {
 
 on('bulkDelete', async () => {
   const before = current.entries.filter((e) => state.selected.has(e.id));
-  removeEntries(before);
+  const removed = removeEntries(before);
   state.selected = null;
-  await render();
-  toast(`${before.length} gelöscht`, { action: 'Rückgängig', run: () => { restoreEntries(before); return render(); } });
+  return renderChanged(removed, `${before.length} gelöscht`, { action: 'Rückgängig', run: () => { restoreEntries(before); return render(); } });
 });
 
 // --- Copy from another day ------------------------------------------------------------------------
@@ -267,9 +291,8 @@ on('loadSource', loadSource);
 
 on('copyRun', async () => {
   const slot = document.querySelector('input[name=cslot]:checked')?.value || null;
-  const copies = copyEntries(source.entries.filter((e) => !slot || e.slot === slot), state.day, null);
+  const { copies, copied } = copyEntries(source.entries.filter((e) => !slot || e.slot === slot), state.day, null);
   closeDialog();
-  await render();
-  toast(`${slot ? slotName(slot) : 'Tag'} kopiert`, { action: 'Rückgängig', run: () => { removeEntries(copies); return render(); } });
+  return renderChanged(copied, `${slot ? slotName(slot) : 'Tag'} kopiert`, { action: 'Rückgängig', run: () => { removeEntries(copies); return render(); } });
 });
 

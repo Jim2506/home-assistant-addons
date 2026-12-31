@@ -58,15 +58,15 @@ def get_product(pid, me=None):
 
 def product_here(b: ProductIn):
     """(id, new): the same product already here, or this one added; a broken picture is left off."""
-    with tx() as c:
-        pid = same_product(c, b)
-    if pid is not None:
-        return pid, False
-    b = b.model_copy(update={"image_url": None})
     try:
-        return insert_product(b), True
+        picture = jpeg_of(b.model_copy(update={"image_url": None}))
     except HTTPException:
-        return insert_product(b.model_copy(update={"photo": None})), True
+        picture = None
+    with tx(immediate=True) as c:  # checked and inserted in one: someone may save the same one right now (BUG-085)
+        pid = same_product(c, b)
+        if pid is not None:
+            return pid, False
+        return write_product(c, b, picture), True
 
 
 def recipes_follow(c, pid):
@@ -134,5 +134,5 @@ def sync_foods(c):
 
 def insert_product(b: ProductIn):
     data = jpeg_of(b)
-    with tx() as c:
+    with tx(immediate=True) as c:  # the EAN is checked, then written: someone else may save it right now (BUG-092)
         return write_product(c, b, data)

@@ -143,6 +143,10 @@ MIGRATIONS = (
     ("shopping_recipes.recipe_id, plan.leftover_of indexes", lambda c: (
         c.execute("CREATE INDEX IF NOT EXISTS shopping_recipes_recipe ON shopping_recipes(recipe_id)"),
         c.execute("CREATE INDEX IF NOT EXISTS plan_leftover_of ON plan(leftover_of)"))),
+    # The latest changes of the app's shopping list queue, by the id the app gave them, with their answer (JSON): one
+    # sent again changes nothing (decision 0103). seq: their order, the oldest are dropped (shopping.once).
+    ("applied_changes", lambda c: c.execute(
+        "CREATE TABLE IF NOT EXISTS applied_changes(seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, answer TEXT NOT NULL)")),
 )
 
 

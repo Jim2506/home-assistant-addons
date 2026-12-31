@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app import config
 from app.db import on_rollback, run
-from app.off import NUTRIENTS, USER_AGENT, valid_ean
+from app.off import NUTRIENTS, USER_AGENT, deadline, valid_ean, within
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -87,32 +87,41 @@ def photo_bytes(photo):
     return data
 
 
-def jpeg_of(b: ProductIn):
-    """The picture to store: the own photo, else the downloaded image_url; None if there is none (or it fails)."""
+def jpeg_of(b: ProductIn, until=None):
+    """The picture to store: the own photo, else the downloaded image_url; None if there is none (or it fails).
+    until: see off_image."""
     if b.photo:
         return photo_bytes(b.photo)
-    return off_image(b.image_url)
+    return off_image(b.image_url, until)
 
 
-def off_image(image_url):
+def off_image(image_url, until=None):
     """A product picture from Open Food Facts: only from its hosts, no redirects, at most 5 MB, JPEG
-    (decision 0044). None if it can't be had; the product is then saved without picture."""
+    (decision 0044). until: the deadline of the work it belongs to (off.deadline(); default: its own). None if it
+    can't be had by then; the product is then saved without picture (BUG-078)."""
     url = urlparse(image_url or "")
     host = (url.hostname or "").lower()
     if url.scheme != "https" or not any(host == h or host.endswith("." + h) for h in IMAGE_HOSTS):
         return None
-    data = bytearray()
-    try:
-        with requests.get(image_url, timeout=20, headers={"User-Agent": USER_AGENT},
-                          allow_redirects=False, stream=True) as img:
-            if img.status_code != 200:
-                return None
-            for chunk in img.iter_content(65536):
-                data += chunk
-                if len(data) > config.PHOTO_MAX_BYTES:
-                    return None
-    except requests.RequestException:
+    until = deadline() if until is None else until
+    if time.monotonic() >= until:
         return None
+    try:
+        return within(until, lambda: download_jpeg(image_url, until))
+    except (requests.RequestException, TimeoutError):
+        return None
+
+
+def download_jpeg(image_url, until):
+    data = bytearray()
+    with requests.get(image_url, timeout=20, headers={"User-Agent": USER_AGENT},
+                      allow_redirects=False, stream=True) as img:
+        if img.status_code != 200:
+            return None
+        for chunk in img.iter_content(1024):  # small: a slow download, too, soon notices that nobody waits any more
+            data += chunk
+            if len(data) > config.PHOTO_MAX_BYTES or time.monotonic() >= until:
+                return None
     return bytes(data) if data.startswith(b"\xff\xd8\xff") else None
 
 

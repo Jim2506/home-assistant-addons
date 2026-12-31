@@ -2,13 +2,15 @@
 (app/validation.py; decision 0084). The same file in both add-ons (tests/test_shared.py)."""
 import base64
 import io
+import threading
+import time
 from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app import config, product_data
+from app import config, off, product_data
 from app.db import q, tx
 from app.product_data import ProductIn
 from app.validation import german_detail
@@ -42,6 +44,37 @@ def test_product_pictures_only_from_open_food_facts(monkeypatch):
     for url in ("https://evilopenfoodfacts.org/a.jpg", "http://images.openfoodfacts.org/a.jpg", "https://172.30.32.1/a.jpg", None):
         assert product_data.off_image(url) is None
     assert len(asked) == 4
+
+
+def test_a_picture_that_trickles_in_is_ended_by_the_deadline(monkeypatch):
+    """BUG-078: requests' timeout counts per read. The wait ends at the deadline, and so does the download."""
+    monkeypatch.setattr(off, "OFF_DEADLINE_S", 0.3, raising=False)
+    sent, closed = [], threading.Event()
+
+    class Trickle:
+        status_code = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            closed.set()
+
+        def iter_content(self, size):
+            for part in (JPEG, *[b"x"] * 30):
+                sent.append(part)
+                yield part
+                time.sleep(0.1)
+    monkeypatch.setattr(product_data.requests, "get", lambda url, **k: Trickle())
+    started = time.monotonic()
+    assert product_data.off_image("https://images.openfoodfacts.org/a.jpg") is None
+    assert time.monotonic() - started < 1.5
+    assert closed.wait(5) and len(sent) < 20
+
+
+def test_no_picture_is_asked_for_once_the_deadline_is_past(monkeypatch):
+    monkeypatch.setattr(product_data.requests, "get", lambda url, **k: pytest.fail("asked for the picture"))
+    assert product_data.off_image("https://images.openfoodfacts.org/a.jpg", time.monotonic()) is None
 
 
 def test_own_photo_must_be_a_small_jpeg(monkeypatch):
