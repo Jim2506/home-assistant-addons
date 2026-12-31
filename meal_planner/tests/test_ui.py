@@ -3204,6 +3204,25 @@ def test_without_the_ernaehrungstagebuch_there_is_no_gegessen(open_page, client)
 
 # --- UX quick wins (decision 0048) -------------------------------------------------------------------
 
+def test_gegessen_shows_once_the_ernaehrungstagebuch_is_back(open_page, client, monkeypatch):
+    """BUG-118: „not there“ (stopped, updating) was kept until the page was loaded again."""
+    from test_tracker import FakeTracker
+    fake = FakeTracker()
+    fake.up = False
+    monkeypatch.setattr(state, "tracker", fake)
+    client.post("/api/recipes", json={"title": "Pfannkuchen", "servings": 2, "steps": ["Backen"], "ingredients": []})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    expect(pg.locator("#dlg")).to_have_class("cooking")
+    expect(pg.locator("#dlg [data-act=cookEaten]")).to_have_count(0)
+    fake.up = True
+    pg.click("dialog >> text=Fertig")
+    pg.click("#dlg [data-act=cook]")
+    expect(pg.locator("#dlg [data-act=cookEaten]")).to_have_count(1)
+
+
 def test_the_keyboard_stays_open_for_the_next_item(open_page):
     pg = open_page()
     pg.click("nav >> text=Einkaufsliste")
