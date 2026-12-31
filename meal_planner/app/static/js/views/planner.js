@@ -222,21 +222,25 @@ function freezerPicker(p, recipe) {
 // The ⋮ of a meal. Its day: the shown week and the next as tiles, other days through the calendar (decision 0102).
 on('mealMenu', (el) => mealMenu(el.dataset.id));
 const menuOpenFor = (id) => !!$(`#dlg[open] [data-act=swapMeal][data-id="${id}"]`);
-// swapped: drawn again after "Anderes Rezept", only while it is still open for this meal (BUG-140).
+// swapped: drawn again after "Anderes Rezept", only while it is still open for this meal (BUG-140), with the
+// portions, the slot and the day as they stand in it (BUG-109).
 async function mealMenu(id, { swapped = false } = {}) {
   if (swapped && !menuOpenFor(id)) return;
   const p = byId(id);
   const recipe = p.recipe_id != null && !p.leftover_of ? await api('recipes/' + p.recipe_id) : null;
   if (swapped && !menuOpenFor(id)) return; // left while the recipe was on its way
+  const now = swapped
+    ? { servings: $('#mp').value, meal: $('#mm').value, day: $('#md input:checked').value, start: fromIso($('#md input[type=radio]').value) }
+    : { servings: p.servings, meal: p.meal || '', day: p.day, start: state.week };
   openDialog(html`
     <h3>${p.title}</h3>
     ${p.leftover_of ? html`<p class="mut">Reste vom ${dayShort(p.leftover_day)}.</p>` : ''}
     ${p.recipe_id == null ? html`<label>Was gibt es?<input id="mt" maxlength="100" value="${p.title}"></label>` : ''}
     <div class="two">
-      ${p.recipe_id == null ? '' : html`<label>Portionen<input id="mp" inputmode="numeric" enterkeyhint="done" value="${p.servings}"></label>`}
-      <label>Mahlzeit${mealSelect('mm', p.meal || '')}</label>
+      ${p.recipe_id == null ? '' : html`<label>Portionen<input id="mp" inputmode="numeric" enterkeyhint="done" value="${now.servings}"></label>`}
+      <label>Mahlzeit${mealSelect('mm', now.meal)}</label>
     </div>
-    ${dayTiles({ id: 'md', legend: 'An welchem Tag?', start: state.week, selected: p.day, calendar: true })}
+    ${dayTiles({ id: 'md', legend: 'An welchem Tag?', start: now.start, selected: now.day, calendar: true })}
     ${recipe ? freezerPicker(p, recipe) : ''}
     ${p.recipe_id != null ? html`<button class="btn secondary block" data-act="planLeftovers" data-id="${p.id}">${icon('leftovers')}Reste einplanen</button>` : ''}
     ${recipe ? html`<button class="btn secondary block" data-act="swapMeal" data-id="${p.id}">${icon('shuffle')}Anderes Rezept</button>` : ''}

@@ -322,13 +322,13 @@
 2. Keep tapping until no suggestion is left.
 3. On a slow network: ⋮ → **Anderes Rezept**, then **Abbrechen** at once.
 **Expected:**
-- The menu stays open and shows the new recipe title; the leftover day shows the new recipe too; servings and day unchanged; the freezer mark is cleared.
+- The menu stays open and shows the new recipe title; the leftover day shows the new recipe too; servings and day unchanged, also those (and the slot) chosen in the dialog but not saved yet; the freezer mark is cleared.
 - The shopping list now contains the new recipe's ingredients (pantry staples left off) instead of the old ones.
 - Each tap offers a recipe not offered before for this entry, not planned in that week, in season, with a main ingredient not yet in the week, from „Abends“.
 - When none is left: toast „Kein weiterer Vorschlag für diese Woche.“
 - 3: The dialog stays closed; the card shows the new recipe.
 - API: swapping a leftover entry or an entry without recipe → 400 „Nur ein geplantes Rezept lässt sich tauschen, keine Reste und keine eigenen Einträge.“
-**Automated:** `meal_planner/tests/test_ideas.py::test_swapping_an_entry_takes_the_next_suggestion`, `meal_planner/tests/test_ideas.py::test_a_swap_keeps_the_variety_of_the_week`, `meal_planner/tests/test_ideas.py::test_swapping_keeps_to_the_collections_of_the_last_fill`, `meal_planner/tests/test_ui.py::test_a_meal_sheet_left_during_a_swap_does_not_come_back`
+**Automated:** `meal_planner/tests/test_ideas.py::test_swapping_an_entry_takes_the_next_suggestion`, `meal_planner/tests/test_ideas.py::test_a_swap_keeps_the_variety_of_the_week`, `meal_planner/tests/test_ideas.py::test_swapping_keeps_to_the_collections_of_the_last_fill`, `meal_planner/tests/test_ui.py::test_a_meal_sheet_left_during_a_swap_does_not_come_back`, `meal_planner/tests/test_ui.py::test_another_recipe_keeps_what_was_changed_in_the_sheet`
 
 ### MP-PLAN-023 — „Vorwoche übernehmen“
 **Priority:** P2   **Type:** Functional

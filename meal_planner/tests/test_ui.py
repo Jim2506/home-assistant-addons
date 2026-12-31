@@ -2298,6 +2298,40 @@ def test_a_meal_sheet_opened_again_during_a_swap_shows_the_new_recipe(open_page,
     expect(pg.locator("#dlg h3")).to_have_text(SWAPPED)
 
 
+@pytest.mark.parametrize("weeks", [0, 3], ids=["tile", "calendar"])
+def test_another_recipe_keeps_what_was_changed_in_the_sheet(open_page, client, weeks):
+    """BUG-109: portions, slot and day chosen but not saved yet, also what is typed while the swap runs; „Speichern“
+    then saves them for the new recipe."""
+    pg, monday, pid = swap_next_week(open_page, client)
+    day = monday + timedelta(days=3, weeks=weeks)
+    if weeks:
+        pg.fill("#md input[type=date]", day.isoformat())
+    else:
+        pg.click(f"#md input[value='{day.isoformat()}']")
+    tiles = pg.locator("#md input[type=radio]")
+    first_tile = (monday + timedelta(weeks=weeks)).isoformat()
+    expect(tiles.first).to_have_value(first_tile)
+    pg.select_option("#mm", "Mittag")
+    held = hold(pg, "**/api/plan/*/swap")
+    pg.click("#dlg >> text=Anderes Rezept")
+    request = arrived(pg, held)
+    pg.fill("#mp", "5")
+    request.continue_()
+    expect(pg.locator("#dlg h3")).to_have_text(SWAPPED)
+    expect(pg.locator("#mp")).to_have_value("5")
+    expect(pg.locator("#mm")).to_have_value("Mittag")
+    expect(tiles).to_have_count(14)
+    expect(tiles.first).to_have_value(first_tile)
+    expect(pg.locator("#md input:checked")).to_have_value(day.isoformat())
+    expect(pg.locator("#md input[type=date]")).to_have_value(day.isoformat())
+    expect(pg.locator("#mz")).not_to_contain_text("Sahne")  # the new recipe's ingredients
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    [entry] = [e for e in client.get(f"/api/plan?start={monday.isoformat()}&days=40").json() if e["id"] == pid]
+    assert (entry["day"], entry["meal"], entry["servings"]) == (day.isoformat(), "Mittag", 5)
+    assert SWAPPED.fullmatch(entry["title"])
+
+
 def test_a_double_tap_on_cook_more_adds_the_portions_once(open_page, client):
     """BUG-136: a second tap on „2 mehr kochen“ sends nothing: 2 + 2 portions, planned and on the shopping list."""
     client.put("/api/household", json={"persons": 4})
