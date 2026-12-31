@@ -122,6 +122,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-162](BUG-162-first-row-change-after-waiting-deletion.md) | Ernährungstagebuch | A waiting deletion of the last value before the period gives the first row of the Bericht a wrong change |
 | [BUG-163](BUG-163-form-shows-one-kcal-less-than-entry.md) | Ernährungstagebuch | The amount form can show 1 kcal less than the entry it saves |
 | [BUG-164](BUG-164-import-picture-replaces-own-photo.md) | Essensplaner | An import's picture replaces an own photo saved while it was loading |
+| [BUG-166](BUG-166-focused-field-hidden-behind-sticky-bar.md) | both (shared) | In a sheet with a sticky button bar, the focused field can lie hidden behind the bar |
 
 ## Not a bug?
 
