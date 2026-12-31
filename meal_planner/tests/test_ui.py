@@ -1051,7 +1051,6 @@ def add_and_tick(app):
 
 
 LEFT_WITH = {  # what is done before the page is left, the list after the app was opened again
-    "a tick": (lambda app: tick(app, "Milch"), [("Eier", 0), ("Milch", 1)]),
     "cleared, then a tick": (clear_then_tick, [("Eier", 1)]),
     "cleared and undone": (clear_and_undo, [("Eier", 0), ("Milch", 1)]),
     "ticked and unticked": (tick_and_untick, [("Eier", 0), ("Milch", 0)]),
@@ -1073,6 +1072,95 @@ def test_stored_changes_keep_their_order_when_the_page_is_left(open_page, client
     wait_for_server(page, client, then)
     page.wait_for_function("() => !JSON.parse(localStorage['meal_planner.queue'] || '[]').length")
     assert on_server(client) == then
+
+
+@pytest.mark.parametrize("held", [False, True], ids=["free", "waiting"])
+@pytest.mark.parametrize("how", ["iframe", "navigate"])
+def test_ticks_made_right_before_the_page_is_left_arrive_at_once(open_page, client, base_url, how, held):
+    """BUG-138: not only when the app is opened again. held: the usual sending doesn't get its turn before."""
+    page, app = list_in_an_iframe(open_page, client, base_url)
+    if held:
+        hold_the_queue(app)
+    tick(app, "Milch")
+    tick(app, "Eier")
+    leave(page, how)
+    wait_for_server(page, client, [("Eier", 1), ("Milch", 1)])
+    page.goto(base_url)  # there they go out again, as the page didn't see the answer
+    page.wait_for_function("() => !JSON.parse(localStorage['meal_planner.queue'] || '[]').length")
+    assert on_server(client) == [("Eier", 1), ("Milch", 1)]
+
+
+def page_hidden(page):
+    """The page is left (pagehide), but goes on here, so what it does then can be seen: the names of what it sends
+    with keepalive."""
+    return page.evaluate("""() => {
+      const sent = [], send = window.fetch;
+      window.fetch = (path, options) => {
+        if (options?.keepalive) sent.push(JSON.parse(options.body).name);
+        return send(path, options);
+      };
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      window.fetch = send;
+      return sent;
+    }""")
+
+
+@pytest.mark.parametrize("answer", ["arrives", "is lost"])
+def test_a_tick_sent_on_leaving_waits_until_its_answer_is_known(open_page, client, answer):
+    page = paused_list(open_page, client, ("Eier", "Milch"))
+    hold_the_queue(page)
+    held = []
+    page.route("**/api/shopping/check", held.append)
+    tick(page, "Milch")
+    assert page_hidden(page) == ["Milch"]
+    while not held:
+        page.wait_for_load_state()
+        page.evaluate("0")
+    assert [op["name"] for op in stored_queue(page)] == ["Milch"]
+    if answer == "arrives":
+        held[0].continue_()
+        wait_for_waiting(page, [])
+    else:
+        with page.expect_event("requestfailed"):
+            held[0].abort()
+        assert waiting_names(page) == ["Milch"]
+        page.unroute("**/api/shopping/check")
+        page.reload()
+        wait_for_waiting(page, [])
+    assert on_server(client) == [("Eier", 0), ("Milch", 1)]
+
+
+def test_a_tick_behind_an_added_item_stays_queued_on_leaving(open_page, client):
+    """BUG-138: a tick isn't sent ahead of another change, and an added item that is on its way isn't sent again."""
+    page = paused_list(open_page, client, ("Eier", "Milch"))
+    sent = sent_changes(page)
+    held = []
+    page.route("**/api/shopping", lambda route: held.append(route) if route.request.method == "POST" else route.fallback())
+    with page.expect_request(lambda r: r.method == "POST"):
+        add_to_list(page, "Brot")
+    tick(page, "Milch")
+    assert page_hidden(page) == []
+    assert [op["name"] for op in stored_queue(page)] == ["Brot", "Milch"]
+    held[0].continue_()
+    wait_for_waiting(page, [])
+    assert sent == [("shopping", "Brot", None), ("shopping/check", "Milch", True)]
+    assert on_server(client) == [("Brot", 0), ("Eier", 0), ("Milch", 1)]
+
+
+def test_a_tick_behind_another_one_of_the_item_stays_queued_on_leaving(open_page, client):
+    """BUG-138: sent ahead, the older one would follow and count."""
+    page = paused_list(open_page, client, ("Eier", "Milch"))
+    hold_the_queue(page)
+    tick(page, "Milch")
+    page.clock.run_for(600)
+    wait_for_waiting(page, ["Milch"])
+    row(page, "Milch").locator("input").uncheck()
+    wait_for_waiting(page, ["Milch", "Milch"])
+    tick(page, "Eier")
+    assert page_hidden(page) == ["Eier"]
+    page.reload()
+    wait_for_waiting(page, [])
+    assert on_server(client) == [("Eier", 1), ("Milch", 0)]
 
 
 @pytest.mark.parametrize("storage", ["normal", "full"])

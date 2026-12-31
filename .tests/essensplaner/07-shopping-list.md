@@ -88,8 +88,8 @@
 - Step 2: nothing sent, no toast (taken back in time).
 - Undo unticks Milch; it returns to its category.
 - Step 4: only one toast exists at a time, B's toast replaces A's; A must be unticked by hand.
-- Ticking and leaving the app at once (switch app / lock phone) still sends the tick (flushed on `visibilitychange`/`pagehide`).
-**Automated:** `meal_planner/tests/test_ui.py::test_a_checked_item_stays_in_place_for_a_moment`, `meal_planner/tests/test_ui.py::test_a_tick_can_be_taken_back_from_the_toast`
+- Ticking and leaving the app at once (switch app / lock phone, or another page in the Home Assistant sidebar) still sends the tick: phone B shows it within ~5 s (flushed on `visibilitychange`/`pagehide`, BUG-138).
+**Automated:** `meal_planner/tests/test_ui.py::test_a_checked_item_stays_in_place_for_a_moment`, `meal_planner/tests/test_ui.py::test_a_tick_can_be_taken_back_from_the_toast`, `meal_planner/tests/test_ui.py::test_ticks_made_right_before_the_page_is_left_arrive_at_once`
 
 ### MP-SHOP-007 — Checked items stay checked unless more is needed
 **Priority:** P1   **Type:** Functional
