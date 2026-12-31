@@ -254,4 +254,4 @@ class Publisher:
                 await asyncio.wait_for(self.wake.wait(), self.check_s)
                 woken = True
             except TimeoutError:
-                woken = False
+                woken = self.wake.is_set()  # a change that came as the check ran out (BUG-215)

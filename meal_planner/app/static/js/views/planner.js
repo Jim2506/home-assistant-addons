@@ -1,5 +1,5 @@
 // Planner tab: one week, meals per day, cart toggle per meal.
-import { api } from '../api.js';
+import { api, refused } from '../api.js';
 import { $, closeDialog, on, once, openDialog, periodNav, registerView, render, state, toast } from '../core.js';
 import { addDays, dayShort, html, iso, monday, recipeCount, thumb } from '../format.js';
 import { eatenChip, toggleEaten } from '../eaten.js';
@@ -354,18 +354,18 @@ on('deletePlan', (el) => once(el, async () => {
   toast(`„${p.title}“ entfernt`, {
     action: 'Rückgängig',
     run: async () => {
-      if (p.recipe_id == null) {
-        await api('plan', 'POST', { day: p.day, title: p.title, meal: p.meal });
-        return render();
-      }
-      const again = await api('plan', 'POST', { day: p.day, recipe_id: p.recipe_id, servings: p.servings, meal: p.meal, leftover_of: p.leftover_of })
-        .catch(() => api('plan', 'POST', { day: p.day, recipe_id: p.recipe_id, servings: p.servings, meal: p.meal })); // cook day gone meanwhile
+      const meal = { day: p.day, meal: p.meal,
+        ...(p.recipe_id == null ? { title: p.title } : { recipe_id: p.recipe_id, servings: p.servings, leftover_of: p.leftover_of }) };
       try {
+        const again = await api('plan', 'POST', meal).catch((e) => {
+          if (p.leftover_of == null || !refused(e)) throw e; // it may be planned already: not sent again (BUG-216)
+          return api('plan', 'POST', { ...meal, leftover_of: null }); // cook day gone meanwhile
+        });
         if (p.thaw.length) await api('plan/' + again.id, 'PUT', { thaw: p.thaw });
         for (const id of leftovers) await api('plan/' + id, 'PUT', { leftover_of: again.id }).catch(() => {}); // moved or gone meanwhile
         if (recipes.length) await api('shopping/restore', 'POST', { recipes: recipes.map((r) => ({ ...r, plan_id: again.id, recipe_id: p.recipe_id })), items });
       } finally {
-        await render(); // planned again, whatever failed after it
+        await render(); // what is planned shows, whatever failed
       }
     },
   });

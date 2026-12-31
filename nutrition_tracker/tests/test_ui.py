@@ -1578,9 +1578,9 @@ def test_undo_of_a_move_puts_the_value_back(page, local):
     page.locator("#mx").fill("85")
     page.locator("#dlg").get_by_role("button", name="Speichern").click()
     expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
-    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
-    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
-    page.wait_for_load_state("networkidle")
+    with page.expect_response(lambda r: r.request.method == "PUT" and r.request.post_data_json["value"] == 86):  # shown before (BUG-114)
+        page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+        expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
     assert [(v["day"], v["value"]) for v in local.get("/api/report?kind=weight").json()["values"]] == [(day_a, 86)]
 
 
@@ -3000,11 +3000,21 @@ def connection_back(page):
     back_online(page)
 
 
-def sent_changes(page):
-    """The changes the page sends from now on, as (path, body)."""
-    out = []
-    page.on("request", lambda r: out.append((r.url.split("/api/")[1], r.post_data_json))
-            if r.method in ("PUT", "DELETE") or r.url.endswith("/bulk") else None)
+def sent_changes(page, faked=False):
+    """The changes the page sends from now on, as (path, body). A sync (the 15 s tick, a redraw) may be sending one at
+    this moment, whose request the page didn't report any more: it counts once it is answered. A try that a route of the
+    test ends doesn't count, as the change is sent again later: aborted, or, unless faked, answered by the route
+    (BUG-155, BUG-182, BUG-204)."""
+    tries, out = [], []
+
+    def count(r, counts):
+        if not (r.method in ("PUT", "DELETE") or r.url.endswith("/bulk")) or counts == (r in tries):
+            return
+        tries.append(r) if counts else tries.remove(r)
+        out[:] = [(t.url.split("/api/")[1], t.post_data_json) for t in tries]
+    page.on("request", lambda r: count(r, True))
+    page.on("requestfailed", lambda r: count(r, r in tries and r.failure != "net::ERR_FAILED"))  # what route.abort() gives
+    page.on("response", lambda r: count(r.request, faked or "server" in r.headers))  # uvicorn's; a route's answer has none
     return out
 
 
@@ -3228,12 +3238,11 @@ def test_undo_of_changes_only_the_page_has(page, local, stored_before):
     expect(page.locator("#toast")).to_contain_text(STORAGE_FULL)
     page.locator("#toast").get_by_role("button", name="Rückgängig").click()
     expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
-    sent = []  # only what is answered: a redraw may be sending the change right now (BUG-125)
-    page.on("requestfinished", lambda r: sent.append(r.post_data_json["value"]) if r.method == "PUT" else None)
+    sent = sent_changes(page)
     connection_back(page)
     expect(page.locator(".status")).to_have_count(0)
     page.wait_for_load_state("networkidle")
-    assert sent == [87, 85, 88, 86]  # the undo that waited right after its change
+    assert [body["value"] for _, body in sent] == [87, 85, 88, 86]  # the undo that waited right after its change
     assert weights(local) == [(before_period, 85), (TODAY, 86)]
 
 
@@ -3278,7 +3287,7 @@ def test_a_failing_change_is_given_up_with_a_full_storage(page, local, stored_be
     if not stored_before:
         fill_storage(page)
     page.route("**/api/measurements/**", lambda route: route.fulfill(status=500, body="Internal Server Error"))
-    sent = sent_changes(page)
+    sent = sent_changes(page, faked=True)
     save_weight(page, TODAY, 85)
     expect(page.locator("#toast")).to_contain_text("Gewicht gespeichert" + ("" if stored_before else f". {STORAGE_FULL}"))
     if stored_before:
@@ -3509,8 +3518,9 @@ def test_changes_without_an_id_keep_their_order_with_a_full_storage(page, local)
       for (const k of Object.keys(localStorage)) if (/\\.(get:.*|entries|fetched)$/.test(k)) localStorage.removeItem(k);
     }""", TODAY)
     fill_storage(page, 0)  # no copies left to make room; what gets shorter can still be written
-    changes_fail(page, lambda route: route.fulfill(status=500, body="Internal Server Error"))
-    sent = sent_changes(page)
+    tried = []  # one server error; a sync in between (the 15 s tick) doesn't get through
+    changes_fail(page, lambda route: route.abort() if tried else (tried.append(1), route.fulfill(status=500, body="Internal Server Error")))
+    sent = sent_changes(page, faked=True)
     back_online(page)
     wait_for_queue(page, lambda tries: sorted(tries) == [0, 1])
     changes_pass(page)
@@ -5236,7 +5246,7 @@ def test_short_right_and_vertical_drags_delete_and_open_nothing(touch, local):
     day as it is and open no sheet; the rows keep vertical scrolling to the browser. Then a full swipe does delete."""
     page = touch
     two_breakfast_entries(local, page)
-    assert page.locator(ENTRY).first.evaluate("el => getComputedStyle(el).touchAction") == "pan-y"
+    expect(page.locator(ENTRY).first).to_have_css("touch-action", "pan-y")  # a redraw may replace the row meanwhile (BUG-113)
     for dx, dy, click in [(-100, 0, True), (200, 0, False), (-200, 120, False), (-10, 200, False)]:
         swipe(page, dx, dy, index=0, click=click)
         page.wait_for_timeout(400)
