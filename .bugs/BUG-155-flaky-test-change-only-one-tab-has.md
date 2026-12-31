@@ -2,21 +2,21 @@
 
 - **Add-on:** Ernährungstagebuch (tests)
 - **Severity:** low
-- **Status:** open (seen once; cause not proven, could be a fault in the app)
+- **Status:** open (cause proven: a race in the test, the app is right)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-096, in a full `-m ui` run and once alone)
 - **Test cases:** none
 
 ## What happens
-`nutrition_tracker/tests/test_ui.py::test_a_change_only_one_tab_has_goes_out_after_the_shared_queue` fails with `At index 0 diff: 88 != 87`: the first tab sent its own 88 without the 87 that waits before it.
+`nutrition_tracker/tests/test_ui.py::test_a_change_only_one_tab_has_goes_out_after_the_shared_queue` sometimes fails with `At index 0 diff: 88 != 87`, although the first tab sent 87 and then 88.
 
 ## Steps to reproduce
-Repeat the test while other suites run. Seen in 1 of 1 full run and 1 of 30 single runs; one more failure in 58 runs without the fixer's change, its reason not captured.
+Repeat the test while other suites run, or hold the first tab's first PUT until `unroute`: then it fails every time (3 of 3).
 
 ## Expected
-It passes every time.
+It passes whenever the first tab sends 87 and then 88.
 
 ## Cause
-Not proven. Either the second tab sends its own 87 before `connection_back(two)`, which the test then counts as wrong, or the first tab really skips the 87, which would be a fault in `store.js` (`flush`).
+Saving 88 starts the first tab's first try of 87. The test then adds its listener (`sent_changes`) and `connection_back` calls `unroute`. If that request is already out but its `route.abort()` hasn't run, `unroute` lets it through to the server, uncounted. The order at the server is right.
 
 ## Fix idea
-First let the failure show `sent_two` as well, to tell the two apart. Then correct the test or `store.js`.
+Wait for the aborted try before adding the listener, e.g. `with one.expect_event("requestfailed", lambda r: r.method == "PUT"): save_weight(one, TODAY, 88)`. Look for the same gap in the other tests that use `no_connection`, then `sent_changes`, then `connection_back`.
