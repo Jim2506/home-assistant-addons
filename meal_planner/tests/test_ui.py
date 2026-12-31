@@ -3199,6 +3199,32 @@ def test_backup_and_restore(open_page, client, tmp_path):
     assert sorted(r["title"] for r in client.get("/api/recipes").json()) == ["Linsensuppe", "Linsensuppe (alt)"]
 
 
+def test_a_refused_backup_says_why_and_saves_no_file(open_page, client):
+    """BUG-152: „Datei sichern“ asks first: a refusal (the Ernährungstagebuch is stopped) is said in the dialog, and
+    the browser neither opens nor saves the error; the next try downloads the file."""
+    seed_recipe(client, "Linsensuppe")
+    pg = open_page()
+    downloads, asked = [], []
+    pg.on("download", downloads.append)
+    pg.on("request", lambda r: asked.append(r.url) if r.url.endswith("/api/backup") else None)
+    more(pg, "Sichern und wiederherstellen")
+    held = hold(pg, "**/api/backup/check", "GET")
+    save = pg.locator("dialog a.btn", has_text="Datei sichern")
+    save.click()
+    request = arrived(pg, held)
+    expect(save).to_have_attribute("aria-busy", "true")
+    save.click()  # no second one meanwhile
+    request.fulfill(status=424, json={"detail": "Das Ernährungstagebuch läuft nicht."})
+    expect(pg.locator("#bm")).to_have_text("Das Ernährungstagebuch läuft nicht.")
+    expect(save).not_to_have_attribute("aria-busy", "true")
+    assert (downloads, asked, held) == ([], [], [])
+    with pg.expect_download() as saved:
+        save.click()
+        arrived(pg, held).fallback()
+    assert re.fullmatch(r"essensplaner-\d{4}-\d\d-\d\d\.json", saved.value.suggested_filename)
+    expect(pg.locator("#bm")).to_have_text("")
+
+
 # --- Batch 2: meal slots, suggestions, notes, timers, photos, frequent items ---------------------
 
 def test_meal_slot_in_plan_form_and_menu(open_page, client):

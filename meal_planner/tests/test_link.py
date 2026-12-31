@@ -71,6 +71,52 @@ def test_not_installed_or_stopped_means_not_available(partner, monkeypatch):
     assert partner.address(fresh=True) is None
 
 
+# What the Supervisor answers for an add-on it only knows from its store (GET /addons/<slug>/info).
+IN_THE_STORE = {"slug": "5c53de3b_nutrition_tracker", "state": "unknown", "installed": False, "version": None, "version_latest": "0.18.1"}
+
+
+@pytest.mark.parametrize("info, absent", [
+    (IN_THE_STORE, True),
+    ({**OTHER, "version": "0.18.1", "state": "stopped"}, False),
+    ({**OTHER, "version": "0.18.1", "state": "unknown"}, False),  # installed, its state not known yet
+    ({**OTHER, "version": "0.18.1"}, False),  # running
+    ({"state": "stopped"}, False),  # no version said: can't tell
+])
+def test_only_a_clear_answer_means_not_installed(partner, monkeypatch, info, absent):
+    """BUG-152: "not installed" and "installed but stopped" are told apart (decision 0104)."""
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME, "5c53de3b_nutrition_tracker": info}))
+    assert partner.absent() is absent
+
+
+def test_an_add_on_the_supervisor_does_not_know_is_not_installed(partner, monkeypatch):
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME}))  # 404 for the other
+    assert partner.absent()
+
+
+def test_without_an_answer_the_other_does_not_count_as_not_installed(partner, monkeypatch):
+    """BUG-152: Supervisor not reachable, not ready (400), failing or unreadable: can't tell, so not absent."""
+    def down(*a, **k):
+        raise link.requests.ConnectionError("refused")
+
+    class Unreadable(Reply):
+        def json(self):
+            raise ValueError("no JSON")
+
+    def other_answers(reply):
+        return lambda url, headers=None, timeout=None: Reply(200, ME) if url.endswith("/self/info") else reply
+    for get in (down, supervisor({}), other_answers(Reply(400)), other_answers(Reply(403)), other_answers(Reply(500)),
+                other_answers(Unreadable(404)), other_answers(Unreadable(200)), other_answers(Reply(200, None))):
+        monkeypatch.setattr(link.requests, "get", get)
+        assert not partner.absent() and partner.address() is None
+
+
+def test_absent_asks_again_instead_of_using_the_last_answer(partner, monkeypatch):
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME, "5c53de3b_nutrition_tracker": IN_THE_STORE}))
+    assert partner.absent()
+    monkeypatch.setattr(link.requests, "get", supervisor({"self": ME, "5c53de3b_nutrition_tracker": {**OTHER, "state": "stopped"}}))
+    assert not partner.absent()
+
+
 def test_a_local_copy_finds_its_local_partner(partner, monkeypatch):
     monkeypatch.setattr(link.requests, "get", supervisor({"self": {**ME, "slug": "local_meal_planner"},
                                                           "local_nutrition_tracker": OTHER}))
@@ -120,9 +166,10 @@ def test_outside_home_assistant_everyone_is_admitted_except_to_links(partner, mo
 def test_outside_home_assistant_only_the_variable_links(partner, monkeypatch):
     monkeypatch.delenv("SUPERVISOR_TOKEN")
     assert not partner.available() and not partner.calls_from("127.0.0.1")
+    assert partner.absent()
     monkeypatch.setenv("PARTNER_URL", "http://localhost:8100/")
     assert partner.address() == {"url": "http://localhost:8100", "ip": None}
-    assert partner.calls_from("127.0.0.1")
+    assert partner.calls_from("127.0.0.1") and not partner.absent()
 
 
 def test_a_call_forwards_the_ha_user_and_fails_softly(partner, monkeypatch):

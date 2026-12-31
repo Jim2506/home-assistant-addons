@@ -35,9 +35,13 @@ class FakeTracker:
         self.products = {p["id"]: p for p in products}
         self.imported, self.eaten, self.calls, self.users = [], {}, [], []
         self.up = True
+        self.gone = False  # with up = False: not installed, else only stopped
 
     def available(self):
         return self.up
+
+    def absent(self):
+        return self.gone
 
     def calls_from(self, ip):
         return ip == "testclient"
@@ -265,6 +269,72 @@ def test_backup_and_restore_after_the_move(client, tracker):
     assert db.q("SELECT * FROM products") == []  # not into the old table
     client.post("/api/backup", json=backup)  # twice: the same product
     assert len(tracker.products) == 1
+
+
+def test_a_backup_while_the_tracker_is_stopped_is_refused(client, tracker):
+    """BUG-152: after the move the own table has the products of that day; while the Ernährungstagebuch is stopped a
+    backup is refused instead of holding them. The app asks api/backup/check first, to show the message."""
+    db.q("INSERT INTO products(id,name,kcal) VALUES(1,?,?)", "Quark von früher", 60)
+    client.get("/api/products")  # the move
+    tracker.up = False
+    for path in ("/api/backup", "/api/backup/check"):
+        r = client.get(path)
+        assert r.status_code == 424 and "starte es" in r.json()["detail"], path
+        assert "content-disposition" not in r.headers
+    tracker.up = True
+    assert client.get("/api/backup/check").status_code == 200
+    assert [p["name"] for p in client.get("/api/backup").json()["products"]] == ["Quark von früher"]  # from there
+
+
+def test_a_backup_without_the_tracker_installed_has_the_own_products(client, tracker):
+    """BUG-152: the Ernährungstagebuch was removed for good: the own products are the ones in use again."""
+    client.get("/api/products")  # the (empty) move
+    tracker.up, tracker.gone = False, True
+    own_product(client, "Quark")
+    assert client.get("/api/backup/check").status_code == 200
+    assert [p["name"] for p in client.get("/api/backup").json()["products"]] == ["Quark"]
+
+
+def test_a_backup_before_the_move_has_the_own_products(client, tracker):
+    """BUG-152: never moved: the own table is current, whether the Ernährungstagebuch runs or not."""
+    tracker.up = False
+    own_product(client, "Quark")
+    assert client.get("/api/backup/check").status_code == 200
+    assert [p["name"] for p in client.get("/api/backup").json()["products"]] == ["Quark"]
+
+
+def test_a_backup_right_after_the_tracker_started_works(client, tracker, monkeypatch):
+    """BUG-152: the kept answer still says "stopped"; the question behind absent() finds it running."""
+    client.get("/api/products")  # the (empty) move
+    tracker.products[100] = {"id": 100, "name": "Quark", "image": None}
+    tracker.up = False
+
+    def absent():
+        tracker.up = True  # what asking the Supervisor again finds
+        return False
+    monkeypatch.setattr(tracker, "absent", absent)
+    assert [p["name"] for p in client.get("/api/backup").json()["products"]] == ["Quark"]
+
+
+def test_a_backup_the_tracker_stops_answering_is_refused(client, tracker, monkeypatch):
+    """BUG-152: stopped less than a minute ago (still taken for running), or during the pictures: no file either."""
+    client.get("/api/products")  # the (empty) move
+    made = client.post("/api/products", json={"name": "Quark", "kcal": 67}).json()
+    tracker.products[made["id"]]["image"] = "thumbs/p100.jpg?v=1"
+    call = tracker.call
+
+    def failing(at):
+        def answer(method, path, **k):
+            if path.startswith(at):
+                raise link.Unavailable("nutrition_tracker")
+            return call(method, path, **k)
+        return answer
+    monkeypatch.setattr(tracker, "call", failing("/thumbs/"))
+    assert client.get("/api/backup").status_code == 424
+    monkeypatch.setattr(tracker, "call", failing("/api/link/products"))
+    for path in ("/api/backup", "/api/backup/check"):
+        r = client.get(path)
+        assert r.status_code == 424 and r.json()["detail"] == "Das Ernährungstagebuch ist gerade nicht erreichbar.", path
 
 
 def test_a_restore_the_tracker_refuses_changes_nothing(client, tracker, monkeypatch):
