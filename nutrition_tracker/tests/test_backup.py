@@ -183,3 +183,25 @@ def test_a_backup_keeps_the_meals_moved_by_new_slot_times_and_a_restore_moves_no
     assert ben.post("/api/backup", json=backup).json()["entries"] == 1
     assert ben.get("/api/profile").json()["evening_from"] == "15:00"
     assert [(e["time"], e["slot"]) for e in ben.get(f"/api/entries?from={DAY}&to={DAY}").json()] == [("15:00", "noon")]
+
+
+@pytest.mark.parametrize("times, restored", [
+    ({"noon_from": "18:00", "evening_from": "12:00"}, ("11:00", "15:00")),
+    ({"noon_from": "14:00", "evening_from": "14:00"}, ("11:00", "15:00")),  # equal: nothing would be Mittag
+    ({"noon_from": "16:00"}, ("11:00", "15:00")),  # the missing time is the default one, 15:00
+    ({"evening_from": "10:00"}, ("11:00", "15:00")),
+    ({"noon_from": "12:00"}, ("12:00", "15:00")),  # possible times stay, also with one missing
+    ({"noon_from": "11:30", "evening_from": "17:00"}, ("11:30", "17:00")),
+])
+def test_a_restore_replaces_impossible_slot_times_by_the_default_ones(client, ben, make_product, times, restored):
+    """BUG-106: a file changed by hand with „Abend ab“ not after „Mittag ab“ is restored whole, with the default times."""
+    fill(client, ben, make_product)
+    before = state_of(client)
+    backup = client.get("/api/backup").json()
+    backup["profile"] = {k: v for k, v in backup["profile"].items() if k not in ("noon_from", "evening_from")} | times
+    wipe()
+    assert client.post("/api/backup", json=backup).status_code == 200
+    after = state_of(client)
+    assert (after["profile"]["noon_from"], after["profile"]["evening_from"]) == restored
+    before["profile"] |= {"noon_from": restored[0], "evening_from": restored[1]}
+    assert after == before  # everything else as in the file
