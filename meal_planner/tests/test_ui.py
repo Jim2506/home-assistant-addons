@@ -3708,6 +3708,60 @@ def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatc
     expect(pg.locator("#toast")).not_to_contain_text("ermittelt")
 
 
+def batch_fails_at_once(monkeypatch, runs):
+    """Sending a batch fails, and (forced) before the start of the run is answered."""
+    from app import claude
+
+    def fail(requests):
+        raise RuntimeError("Kaputt")
+    monkeypatch.setattr(claude, "submit_batch", fail)
+    start = runs.start
+
+    def start_and_finish(self, batch=False):
+        start(self, batch)
+        state.batches.join()
+    monkeypatch.setattr(runs, "start", start_and_finish)
+
+
+def open_after_the_announcement(open_page):
+    """The page, once it has asked for batch results by itself (1.5 s after loading): from then on only the
+    start's answer can announce one."""
+    pg = open_page()
+    with pg.expect_response("**/api/batches"):
+        pg.reload()
+    return pg
+
+
+def test_a_times_batch_that_fails_at_once_says_so(open_page, client, monkeypatch, claude_key):
+    """BUG-119: the dialog closed and nothing else happened until the app was loaded again."""
+    from app import jobs
+    batch_fails_at_once(monkeypatch, jobs.FactsFiller)
+    seed_recipe(client, "Suppe")
+    pg = open_after_the_announcement(open_page)
+    pg.click("[aria-label=Mehr]")
+    pg.click("#dlg .hint >> text=Ermitteln")
+    pg.click("#dlg .actions >> text=Im Batch")
+    expect(pg.locator("#toast")).to_contain_text("1 nicht möglich: Kaputt")
+    with pg.expect_response("**/api/batches"):
+        pg.reload()
+    pg.wait_for_timeout(500)
+    expect(pg.locator("#toast")).not_to_contain_text("Kaputt")  # said once
+
+
+def test_a_tidy_batch_that_fails_at_once_says_so(open_page, client, monkeypatch, claude_key):
+    """BUG-119: the same on the page of the ingredients."""
+    from app import tidy
+    batch_fails_at_once(monkeypatch, tidy.Tidier)
+    seed_recipe(client, "Pesto")
+    db.q("UPDATE recipes SET tidied=0")
+    pg = open_after_the_announcement(open_page)
+    more(pg, "Zutaten und Vorrat")
+    pg.click("#tidy button")
+    pg.click("#dlg .actions >> text=Im Batch")
+    expect(pg.locator("#toast")).to_contain_text("1 nicht möglich: Kaputt")
+    expect(pg.locator("#tidy")).to_contain_text("1 Rezept stammt von früher.")  # can be tried again
+
+
 def test_a_recipe_in_several_collections(open_page, client):
     seed_recipe(client, "Salat", collection="Schnell")
     rid = seed_recipe(client, "Linsensuppe", collection="Abends")

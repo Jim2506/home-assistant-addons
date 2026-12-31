@@ -169,9 +169,9 @@ async function refreshFacts(start = null) {
   showDot();
   if (facts.running || facts.batch) {
     factsPoll = setTimeout(() => refreshFacts().catch(() => {}), pollAfter(facts, FACTS_POLL_MS));
-  // a run that ended before its start was answered (quick, or failing at once) is over too (BUG-069, as BUG-052)
-  } else if (was.running || was.batch || (start && !start.batch && facts.done + facts.failed > 0)) {
-    const r = was.batch ? unseenBatch('facts', facts.batch_result) : facts; // a batch's: once per phone (0075)
+  // a run that ended before its start was answered (quick, or failing at once) is over too (BUG-069, as BUG-052, BUG-119)
+  } else if (was.running || was.batch || (start && (start.batch ? facts.batch_result : facts.done + facts.failed > 0))) {
+    const r = was.batch || start?.batch ? unseenBatch('facts', facts.batch_result) : facts; // a batch's: once per phone (0075)
     if (r) toast(resultText('facts', r), { ms: r.failed ? 15000 : 5000 });
     await render(); // the cards show the times
   }
