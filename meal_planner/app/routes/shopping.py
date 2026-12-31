@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 
 from app import categories, shopping as service
 from app.db import tx
-from app.models import CheckByKeyIn, ItemEditIn, ItemIn, ListRecipeIn, ListServingsIn, PantryIn, RangeIn, RestoreIn
+from app.models import CheckByKeyIn, ClearIn, ItemEditIn, ItemIn, ListRecipeIn, ListServingsIn, PantryIn, RangeIn, RestoreIn
 from app.names import name_key
 from app.shopping import add_manual, pantry_list, restore_state
 
@@ -102,11 +102,20 @@ def edit_item(b: ItemEditIn):
     return {"ok": True}
 
 
+@router.post("/api/shopping/clear")
+def clear_items(b: ClearIn):
+    """Removes those of the named items that are checked: what another phone has just checked stays (BUG-167).
+    Manual ones are deleted; derived ones are hidden (see rebuild_list). The app keeps what it removed for
+    undo (restore), also offline."""
+    with tx(immediate=True) as c:
+        service.clear_checked(c, [(i.name, i.unit) for i in b.items])
+    return {"ok": True}
+
+
 @router.delete("/api/shopping/checked")
 def clear_checked():
-    """Manual checked items are deleted; derived ones are hidden (see rebuild_list). The app keeps what it
-    removed for undo (restore), also offline."""
-    with tx() as c:
+    """Every checked item: what an app of the version before still sends, or has queued offline."""
+    with tx(immediate=True) as c:
         service.clear_checked(c)
     return {"ok": True}
 

@@ -3,7 +3,8 @@
 // The last server state is cached in localStorage. Check-offs, added items, "clear checked" and its
 // undo go into a persistent queue: they are applied to the displayed list immediately and replayed
 // in order once Home Assistant is reachable. Check-offs are addressed by (name, unit) because
-// item ids change on every server-side list rebuild.
+// item ids change on every server-side list rebuild. A sent change goes into the cached list, so it stays shown until
+// the list is fetched again, also when the connection drops before (BUG-160).
 // With the storage full, the queue comes before the cached list, and what still doesn't fit is kept in the page (BUG-130).
 import { api, refused, RETRIES } from './api.js';
 import { nameKey, newId, sleep } from './format.js';
@@ -102,10 +103,18 @@ function keep(ops) {
   tellWaiting();
 }
 
-function finish(op) {
+// A sent (or refused) op leaves the queue. stored: whether a tab that reads the list from the storage sees it there.
+function finish(op, wasRefused = false) {
   done.add(op.id);
-  tell({ done: op.id });
   keep(queue());
+  if (!wasRefused) applySent(op);
+  tell({ done: op.id, op: wasRefused ? null : op, stored: listStored });
+}
+function applySent(op) {
+  const data = cachedList();
+  if (!data) return;
+  apply(data, op);
+  keepList(data);
 }
 
 if (tabs) tabs.onmessage = ({ data }) => {
@@ -113,6 +122,7 @@ if (tabs) tabs.onmessage = ({ data }) => {
     done.add(data.done);
     sent++;
     if (memory.delete(data.done)) keep(queue()); // this page may have stored it meanwhile
+    if (data.op && !(data.stored && listStored)) applySent(data.op);
   } else if (data.waiting) {
     data.waiting.filter((op) => !done.has(op.id)).forEach((op) => memory.set(op.id, op));
   } else {
@@ -133,26 +143,32 @@ export const onDropped = (fn) => { droppedFn = fn; };
 // The server's name_key (decision 0063): case and ß/ss don't make another item.
 const sameItem = (item, op) => nameKey(item.name) === nameKey(op.name) && (item.unit || null) === (op.unit || null);
 
-// Cached server state with the pending queue applied. sig changes whenever the visible state does.
+// Changes the list as the server does. mark: { pending: 1 } while the op waits. A list fetched while an op was on its way
+// may already have it: applying it again changes nothing.
+function apply(data, op, mark = {}) {
+  if (op.k === 'check') {
+    data.items.forEach((i) => { if (sameItem(i, op)) i.checked = op.checked ? 1 : 0; });
+  } else if (op.k === 'add') {
+    if (!mark.pending && data.items.some((i) => !i.checked && sameItem(i, op))) return;
+    data.items.push({ id: null, name: op.name, amount: null, unit: null, category: 'Sonstiges', category_pending: 1, checked: 0, manual: 1, ...mark });
+  } else if (op.k === 'clear') {
+    data.items = data.items.filter((i) => !(i.checked && (!op.items || op.items.some((k) => sameItem(i, k)))));
+  } else if (op.k === 'restore') {
+    data.items.push(...op.items.filter((r) => !data.items.some((i) => sameItem(i, r))).map((r) => ({ ...r, ...mark })));
+  }
+}
+
+// Cached list with the pending queue applied. sig changes whenever the visible state does.
 export function current() {
   const data = cachedList() || { recipes: [], items: [] };
   const ops = queue();
-  for (const op of ops) {
-    if (op.k === 'check') {
-      data.items.forEach((i) => { if (sameItem(i, op)) i.checked = op.checked ? 1 : 0; });
-    } else if (op.k === 'add') {
-      data.items.push({ id: null, name: op.name, amount: null, unit: null, category: 'Sonstiges', category_pending: 1, checked: 0, manual: 1, pending: 1 });
-    } else if (op.k === 'clear') {
-      data.items = data.items.filter((i) => !i.checked);
-    } else if (op.k === 'restore') {
-      data.items.push(...op.items.filter((r) => !data.items.some((i) => sameItem(i, r))).map((r) => ({ ...r, pending: 1 })));
-    }
-  }
+  ops.forEach((op) => apply(data, op, { pending: 1 }));
   return { data, sig: JSON.stringify([data, online, ops.length, anyOnlyHere()]) };
 }
 
-// Queue a change: { k: 'check', name, unit, checked } | { k: 'add', name } | { k: 'clear' }
-// | { k: 'restore', items } (undo of 'clear': the items it removed, decision 0048). Returns its id.
+// Queue a change: { k: 'check', name, unit, checked } | { k: 'add', name }
+// | { k: 'clear', items } (their name and unit; those ticked go, BUG-167; without items, from the version before: all
+// ticked) | { k: 'restore', items } (undo of 'clear': the items it removed, decision 0048). Returns its id.
 export function enqueue(op) {
   const ops = queue();
   const id = newId();
@@ -165,7 +181,8 @@ const send = (op, request = api) =>
   op.k === 'check' ? request('shopping/check', 'POST', { name: op.name, unit: op.unit, checked: op.checked })
     : op.k === 'add' ? request('shopping', 'POST', { name: op.name })
       : op.k === 'restore' ? request('shopping/restore', 'POST', { items: op.items })
-        : request('shopping/checked', 'DELETE');
+        : op.items ? request('shopping/clear', 'POST', { items: op.items })
+          : request('shopping/checked', 'DELETE');
 
 // Every tab knows the whole queue: where the browser has Web Locks (only over HTTPS) one sends at a time.
 const exclusive = (fn) => (navigator.locks ? navigator.locks.request(PREFIX + 'flush', fn) : fn());
@@ -234,6 +251,8 @@ async function sendWaiting() {
         break;
       }
       droppedFn(op, e);
+      finish(op, true);
+      continue;
     }
     finish(op);
   }

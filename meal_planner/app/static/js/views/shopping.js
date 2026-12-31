@@ -17,6 +17,8 @@ const FULL = 'Der Speicher auf dem Handy ist voll:'; // what is changed offline 
 
 const POLL_MS = 5000;
 let shownSig = '';
+let shownTicked = new Set(); // itemKey of what is drawn as ticked
+const itemKey = (i) => JSON.stringify([i.name, i.unit ?? null]);
 
 // Don't redraw while another tab is shown, the app is hidden, a dialog is open, the user types or a tick
 // waits for its moment (the row would lose its tick and flicker, review FE-14).
@@ -57,6 +59,7 @@ function build() {
   const frequent = (data.frequent || []).filter((n) => !onList.has(nameKey(n))); // also hides offline adds
   const pending = list.queue().length;
   shownSig = sig;
+  shownTicked = new Set(items.filter((i) => i.checked).map(itemKey));
 
   // A row whose tick waits for its moment keeps it when the list is drawn again (another tick was sent).
   const itemRow = (g) => {
@@ -178,14 +181,23 @@ function change(...ops) {
   refreshQuietly();
   return ids;
 }
+// The success toasts in the order of what they are about: one that waited doesn't replace a later one (BUG-108).
+let turns = 0;
+let shownTurn = 0;
+function toastInTurn(turn, message, options) {
+  if (turn < shownTurn) return;
+  shownTurn = turn;
+  toast(message, options);
+}
 // The success toast of changes (their ids); without options only when they are lost with the page (BUG-130). One that is
 // only in the page is tried first, and a refused one keeps its "Nicht gespeichert".
 async function toastKept(ids, message, options) {
+  const turn = ++turns;
   const onlyHere = () => ids.some(list.onlyHere);
   if (onlyHere() && list.isOnline()) await list.flush();
   if (ids.some((id) => dropped.has(id))) return;
-  if (onlyHere()) toast(`${message}. ${FULL} Die Änderung bleibt nur erhalten, bis die App geschlossen wird.`, { ...options, ms: 8000 });
-  else if (options) toast(message, options);
+  if (onlyHere()) toastInTurn(turn, `${message}. ${FULL} Die Änderung bleibt nur erhalten, bis die App geschlossen wird.`, { ...options, ms: 8000 });
+  else if (options) toastInTurn(turn, message, options);
 }
 // A checked item stays where it is for a moment before it moves to "Erledigt", so rows don't shift under the
 // thumb during fast check-offs; ticking it again meanwhile takes it back without a change (review UX-13).
@@ -214,7 +226,8 @@ on('checkItem', (el) => {
     checkNow(el);
   }, CHECK_DELAY_MS) });
 });
-// Leaving the app right after a tick must not lose it: send what is waiting at once.
+// Send the ticks waiting for their moment at once: leaving the app must not lose them, and a removal takes them along
+// and shows its toast after theirs (BUG-108).
 const flushChecks = () => {
   for (const [id, { el, timer }] of checking) {
     clearTimeout(timer);
@@ -232,10 +245,15 @@ on('addItem', () => {
   addByName(name);
   $('#n')?.focus(); // the keyboard stays open for the next item
 });
-// What "clear checked" removed is kept for undo, which works offline too (decision 0048).
+// "Clear checked" removes what the list shows as ticked, also a tick still waiting for its moment, but nothing another
+// phone has ticked or unticked meanwhile (BUG-167). It is kept for undo, which works offline too (decision 0048).
 on('clearChecked', () => {
-  const items = list.current().data.items.filter((i) => i.checked).map(({ id, pending, ...item }) => item);
-  toastKept(change({ k: 'clear' }), items.length === 1 ? '1 Artikel entfernt' : `${items.length} Artikel entfernt`, {
+  const ticking = [...checking.keys()].flatMap((keys) => JSON.parse(keys).map(([name, unit]) => itemKey({ name, unit })));
+  const shown = new Set([...shownTicked, ...ticking]);
+  flushChecks();
+  const items = list.current().data.items.filter((i) => i.checked && shown.has(itemKey(i))).map(({ id, pending, ...item }) => item);
+  if (!items.length) return change(); // removed or unticked on another phone: draws the newer list
+  return toastKept(change({ k: 'clear', items: items.map(({ name, unit }) => ({ name, unit })) }), items.length === 1 ? '1 Artikel entfernt' : `${items.length} Artikel entfernt`, {
     action: UNDO, run: () => change({ k: 'restore', items }),
   });
 });
@@ -311,8 +329,14 @@ async function needsServer(request) {
 }
 // Removed recipes and items come back with undo (the delete answers what it removed).
 async function removeWithUndo(request, message) {
+  flushChecks();
   const removed = await needsServer(request);
-  if (removed) toast(message, { action: UNDO, run: () => needsServer(() => api('shopping/restore', 'POST', removed)) });
+  if (!removed) return;
+  flushChecks(); // ticked while the server was asked
+  const turn = ++turns; // the last toast, so it speaks for a tick only the page has
+  if (list.anyOnlyHere() && list.isOnline()) await list.flush();
+  const text = list.anyOnlyHere() ? `${message}. ${FULL} Eine Änderung bleibt nur erhalten, bis die App geschlossen wird.` : message;
+  toastInTurn(turn, text, { action: UNDO, run: () => needsServer(() => api('shopping/restore', 'POST', removed)) });
 }
 on('clearList', () => removeWithUndo(() => api('shopping', 'DELETE'), 'Einkaufsliste geleert'));
 // Counts from the number shown and updates it at once, so fast taps add up; requests run in order.
