@@ -1,6 +1,6 @@
 # 0007: A faster Open Food Facts pick
 
-- **Status:** verifying
+- **Status:** done
 - **Kind:** improvement
 - **Requested:** 2026-12-28
 - **Branch:** feature/0007-faster-off-pick
@@ -51,3 +51,4 @@ Open points for the analysis:
 - 2026-12-31: tests and test plan written (feature-qa), QA commit dfe81c3; checked: only the new tests fail. BUG-221 (product ids reused in the Essensplaner) found and filed on bugfix/2026-12-31-4; waiting for the user's approval (Gate B).
 - 2026-12-31: paused by the user until the running work is finished. BUG-221 (product ids reused in the Essensplaner) is a rare case and stays unfixed: no migration. The implementation itself must keep a late picture off another product, e.g. deleting a product ends its download (`test_a_product_deleted_meanwhile_stays_deleted[another-saved-after-it]`).
 - 2026-12-31: test plan approved by the user (Gate B); main (e94467e) merged, implemented in 4da5727; verification started.
+- 2026-12-31: verified (feature-verifier, PASS on AC-1 to AC-7, see verification.md); merged into main at the user's request.
