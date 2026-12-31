@@ -214,8 +214,8 @@ button.chip { margin-top: 6px; }
 .chip-row .chip { margin: 0; }
 dialog .chip-row { margin: 12px 0 4px; }
 .panel + .chip-row { margin-top: 12px; }
-/* A chip with a checkbox inside: picked or not */
-label.chip.toggle { cursor: pointer; gap: 6px; padding: 0 12px 0 8px; font-size: 14px; color: var(--primary-text-color); margin: 0; }
+/* A chip with a checkbox inside: picked or not. In a sheet too, where a label is a block otherwise (BUG-098) */
+label.chip.toggle { display: inline-flex; cursor: pointer; gap: 6px; padding: 0 12px 0 8px; font-size: 14px; color: var(--primary-text-color); margin: 0; }
 label.chip.toggle:has(input:checked) { background: var(--tint); border-color: transparent; color: var(--primary-color); }
 label.chip.toggle input { margin: 0; }
 /* − value + */

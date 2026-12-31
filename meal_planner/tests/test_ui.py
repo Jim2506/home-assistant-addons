@@ -2191,6 +2191,33 @@ def test_fill_the_week_and_swap_a_day(open_page, client):
     expect(pg.locator(".card.meal")).to_have_count(3)
 
 
+def test_a_toggle_chip_in_a_sheet_has_its_circle_beside_the_text(open_page, client):
+    """BUG-098: in a sheet the circle sat above the text (a sheet's label rule won over the chip's), 48 px high."""
+    for name in ("Mittag", "Abends"):
+        seed_recipe(client, f"Suppe {name}", collection=name)
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, "Chili")})
+    pg = open_page()
+
+    def check(chips):
+        expect(pg.locator(f"{chips} label.chip.toggle").first).to_be_visible()
+        for chip in pg.locator(f"{chips} label.chip.toggle").all():
+            box, circle = chip.bounding_box(), chip.locator("input").bounding_box()
+            assert abs(box["y"] + box["height"] / 2 - circle["y"] - circle["height"] / 2) <= 1, (chips, box, circle)
+            assert box["height"] <= 34, (chips, box)
+    pg.click("nav >> text=Planer")
+    pg.click(".card.meal [data-act=mealMenu]")
+    check("#mz")  # „Liegt im Tiefkühler“
+    pg.click("#dlg >> text=Abbrechen")
+    pg.click("text=Woche füllen")
+    check("#fwc")
+    pg.click("#dlg >> text=Abbrechen")
+    pg.click("nav >> text=Sammlungen")
+    pg.click("[aria-label='Rezept hinzufügen']")
+    pg.click("dialog >> text=Manuell eingeben")
+    check("#ecs")
+    check("#esea")
+
+
 def test_a_double_tap_on_another_recipe_swaps_once(open_page, client):
     """BUG-110: a second tap on „Anderes Rezept“ while the first runs sends nothing, so no suggestion passes unseen."""
     seed_recipe(client, "Ratatouille", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse")))
