@@ -44,6 +44,16 @@ def test_report_with_change_bmi_and_progress(client):
     assert len(client.get("/api/report?kind=weight&days=90").json()["values"]) == 4
 
 
+def test_report_has_the_last_value_before_the_period(client):
+    """BUG-122: with its day, so the phone can lay waiting changes of older days over the report."""
+    assert client.get("/api/report?days=30").json()["before"] is None
+    for n, v in ((90, 90), (60, 88), (5, 86)):
+        measure(client, "weight", ago(n), v)
+    assert client.get("/api/report?days=30").json()["before"] == {"day": ago(60), "value": 88}
+    assert client.get("/api/report?days=80").json()["before"] == {"day": ago(90), "value": 90}
+    assert client.get("/api/report?days=180").json()["before"] is None
+
+
 def test_start_is_the_first_weight_without_profile(client):
     measure(client, "weight", ago(5), 70)
     measure(client, "weight", ago(1), 71.5)

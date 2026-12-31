@@ -3866,6 +3866,22 @@ def test_a_weight_entered_offline_shows_in_the_card_chart_and_list(page, local):
     assert local.get("/api/report?kind=weight").json()["latest"]["value"] == 85
 
 
+def test_a_waiting_edit_of_the_first_weight_keeps_the_change_in_the_period(page, local):
+    """BUG-122: the first value of the period keeps its change to the last value before the period while an edit of
+    an older day waits."""
+    first, last, shown = ((date.today() - timedelta(days=n)).isoformat() for n in (90, 60, 5))
+    for day, value in ((first, 90), (last, 88), (shown, 86)):
+        local.put(f"/api/measurements/weight/{day}", json={"value": value})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_contain_text("−2,0 kg")
+    go_offline(page)
+    save_weight(page, first, 91)
+    expect(page.locator(".notice", has_text="Noch nicht übertragen")).to_contain_text("91,0 kg")
+    expect(page.locator(".row.measure")).to_contain_text("−2,0 kg")
+    save_weight(page, last, 87)  # the last one before the period does count
+    expect(page.locator(".row.measure")).to_contain_text("−1,0 kg")
+
+
 def test_a_shared_phone_sends_no_change_as_another_person(browser, base_url, local):
     """SEC-4: Anna's change queued offline isn't sent with Ben's session, even when his profile is slow, and
     Ben doesn't see Anna's copy; it goes out when Anna opens the app again."""
@@ -4038,7 +4054,8 @@ def test_js_measurements_waiting_to_be_sent(js):
     """FE-7: the report with the measurements still in the queue, as the server would answer once they are sent."""
     since = "2026-11-22"
     server = {"kind": "weight", "since": since, "height_cm": 180, "target": 80, "start": 90,
-              "first": {"day": "2026-10-01", "value": 90}, "latest": {"day": "2026-12-15", "value": 86},
+              "first": {"day": "2026-10-01", "value": 92}, "before": {"day": "2026-11-10", "value": 90},
+              "latest": {"day": "2026-12-15", "value": 86},
               "values": [{"day": "2026-12-01", "value": 88, "change": -2, "bmi": 27.2},
                          {"day": "2026-12-15", "value": 86, "change": -2, "bmi": 26.5}]}
     put = lambda day, v: {"req": {"path": f"measurements/weight/{day}", "method": "PUT", "body": {"value": v}}}  # noqa: E731
@@ -4054,9 +4071,13 @@ def test_js_measurements_waiting_to_be_sent(js):
     assert got["latest"] == {"day": "2026-12-01", "value": 88} and [v["day"] for v in got["values"]] == ["2026-12-01"]
     got = js("store.js", "withWaiting", server, [put("2026-12-01", 87.5), delete("2026-12-01")], 90)  # in order
     assert [v["value"] for v in got["values"]] == [86] and got["values"][0]["change"] == -4  # from the 90 before
-    got = js("store.js", "withWaiting", {**server, "kind": "waist", "values": [], "first": None, "latest": None}, [other])
+    got = js("store.js", "withWaiting", {**server, "kind": "waist", "values": [], "first": None, "before": None, "latest": None}, [other])
     assert got["latest"] == {"day": "2026-12-20", "value": 90, "pending": True} and got["values"][0]["change"] is None
-    got = js("store.js", "withWaiting", {**server, "start": 86, "first": server["latest"], "values": server["values"][1:]},
+    got = js("store.js", "withWaiting", server, [put("2026-10-01", 95), put("2026-10-20", 94)], 90)  # BUG-122: older ones
+    assert [v["change"] for v in got["values"]] == [-2, -2] and got["first"]["value"] == 95
+    got = js("store.js", "withWaiting", server, [put("2026-11-10", 91)], 90)  # the last one before the period itself
+    assert [v["change"] for v in got["values"]] == [-3, -2]
+    got = js("store.js", "withWaiting", {**server, "start": 86, "first": server["latest"], "before": None, "values": server["values"][1:]},
              [put("2026-11-01", 87)], None)  # before the period, earlier than the first: the new start
     assert got["first"]["value"] == 87 and got["start"] == 87
 
@@ -4065,7 +4086,7 @@ def test_js_an_undone_measurement_is_not_shown_but_waits(js):
     """BUG-074: a waiting change whose undo waits too (marked undo) doesn't count; its day is still marked as
     waiting, and a later change of the day counts."""
     server = {"kind": "waist", "since": "2026-11-22", "height_cm": None, "target": None,
-              "first": {"day": "2026-12-01", "value": 88}, "latest": {"day": "2026-12-15", "value": 86},
+              "first": {"day": "2026-12-01", "value": 88}, "before": None, "latest": {"day": "2026-12-15", "value": 86},
               "values": [{"day": "2026-12-01", "value": 88, "change": None, "bmi": None},
                          {"day": "2026-12-15", "value": 86, "change": -2, "bmi": None}]}
     put = lambda day, v: {"req": {"path": f"measurements/waist/{day}", "method": "PUT", "body": {"value": v}}}  # noqa: E731

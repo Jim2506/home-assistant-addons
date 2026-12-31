@@ -56,20 +56,23 @@ def delete_measurement(kind: Kind, day: date, me: Person):
 @router.get("/api/report")
 def report(me: Person, kind: Kind = "weight", days: Annotated[int, Query(ge=7, le=3660)] = 30):
     """The Bericht of one kind: values of the last `days` days (oldest first) with the change to the value
-    before and, for weight, the BMI; the latest value overall; for weight start, target and progress.
+    before and, for weight, the BMI; the last value before them (before) and the latest value overall;
+    for weight start, target and progress.
     start: the start weight of the profile, else the first weight entered."""
     rows = q("SELECT day, value FROM measurements WHERE person_id=? AND kind=? ORDER BY day", me["id"], kind)
     profile = profile_of(me["id"])
     since = (date.today() - timedelta(days=days)).isoformat()
-    values, before = [], None
+    values, previous, before = [], None, None
     for r in rows:
         if r["day"] >= since:
             values.append({"day": r["day"], "value": r["value"],
-                           "change": None if before is None else round(r["value"] - before, 2),
+                           "change": None if previous is None else round(r["value"] - previous["value"], 2),
                            "bmi": bmi(r["value"], profile["height_cm"]) if kind == "weight" else None})
-        before = r["value"]
+        else:
+            before = r
+        previous = r
     latest = rows[-1] if rows else None
-    out = {"kind": kind, "days": days, "since": since, "values": values, "latest": latest,
+    out = {"kind": kind, "days": days, "since": since, "values": values, "before": before, "latest": latest,
            "first": rows[0] if rows else None, "height_cm": profile["height_cm"]}
     if kind == "weight":
         start = profile["start_weight"] or (rows[0]["value"] if rows else None)
