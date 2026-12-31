@@ -3282,6 +3282,24 @@ def test_an_item_ticked_and_sent_before_the_list_is_fetched_again_is_cleared_wit
     wait_for_server(pg, client, [("Kaffee", 1), ("Sahne", 1)])
 
 
+def test_a_removal_says_that_a_tick_made_meanwhile_is_only_in_the_page(open_page, client):
+    """BUG-108: the tick fails, so it waits, and the storage is full: the removal's toast, the last one, says so."""
+    pg = open_list(open_page, client, items=("Kaffee", "Sahne"))
+    fill_storage(pg)
+    pg.route("**/api/shopping/check", lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    held = []
+    pg.route("**/api/shopping", lambda route: held.append(route) if route.request.method == "DELETE" else route.fallback())
+    pg.click("[data-act=clearList]")
+    while not held:
+        pg.wait_for_timeout(20)
+    pg.evaluate("document.querySelector(\"input[data-name='Sahne']\").click()")
+    held[0].continue_()
+    expect(pg.locator("#toast")).to_contain_text(
+        f"Einkaufsliste geleert. {STORAGE_FULL}: Eine Änderung bleibt nur erhalten, bis die App geschlossen wird.")
+    pg.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    wait_for_server(pg, client, [("Kaffee", 0), ("Sahne", 0)])
+
+
 # --- A change that was sent, before the list is fetched again (BUG-160) ------------------------------
 
 def hold_list(page):

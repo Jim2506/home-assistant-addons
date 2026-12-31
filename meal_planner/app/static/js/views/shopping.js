@@ -333,7 +333,10 @@ async function removeWithUndo(request, message) {
   const removed = await needsServer(request);
   if (!removed) return;
   flushChecks(); // ticked while the server was asked
-  toastInTurn(++turns, message, { action: UNDO, run: () => needsServer(() => api('shopping/restore', 'POST', removed)) });
+  const turn = ++turns; // the last toast, so it speaks for a tick only the page has
+  if (list.anyOnlyHere() && list.isOnline()) await list.flush();
+  const text = list.anyOnlyHere() ? `${message}. ${FULL} Eine Änderung bleibt nur erhalten, bis die App geschlossen wird.` : message;
+  toastInTurn(turn, text, { action: UNDO, run: () => needsServer(() => api('shopping/restore', 'POST', removed)) });
 }
 on('clearList', () => removeWithUndo(() => api('shopping', 'DELETE'), 'Einkaufsliste geleert'));
 // Counts from the number shown and updates it at once, so fast taps add up; requests run in order.
