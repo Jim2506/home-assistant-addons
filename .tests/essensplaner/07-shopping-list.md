@@ -223,10 +223,12 @@
 **Steps:**
 1. Before it is sorted in, tap its pencil, enter „1“ „Packung“, leave category as shown („Sonstiges“) → **Speichern**.
 2. Wait 3 minutes.
-**Expected (per code):**
-- The item is re-created as a hand item without its waiting mark (`shopping.edit_item` inserts a new row without `category_pending`), so it stays in „Sonstiges“ and is never sorted in.
-- Expected by the feature intent: it should still be sorted in. Raise as a bug if confirmed.
-**Automated:** none (manual only)
+3. Add „Kerzen“, edit it before it is sorted in and choose a category yourself; wait 3 minutes.
+**Expected:**
+- After 1: the item shows „1 Packung“ and still sits under **Noch nicht einsortiert**.
+- After 2: it is sorted into its category like an item that wasn't edited, with its quantity.
+- After 3: „Kerzen“ keeps the category you chose.
+**Automated:** `meal_planner/tests/test_categories.py::test_a_waiting_item_still_waits_after_its_quantity_changed`
 
 ### MP-SHOP-017 — Frequent items („Häufig“ chips)
 **Priority:** P3   **Type:** Functional
@@ -320,7 +322,6 @@
 **Expected:**
 - Each shows toast „Dafür ist eine Verbindung zu Home Assistant nötig.“ and changes nothing; the status line switches to „Offline …“.
 - After the toast the servings stepper shows the saved count again (not the tapped one), its buttons enabled as before (BUG-038).
-**Note:** DOCS.md („Einkaufen ohne Empfang“) lists only reopening the app, removing recipes and emptying the list as impossible offline; changing servings, „Zutaten auswählen“ and editing an item also need the connection.
 **Automated:** `meal_planner/tests/test_ui.py::test_list_servings_changed_offline_show_the_saved_count_again` (the servings stepper; the other actions manual)
 
 ### MP-SHOP-025 — Offline conflict: item cleared on another phone

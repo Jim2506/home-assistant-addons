@@ -99,16 +99,17 @@
 ### X-INST-008 — Essensplaner without API key: planner and list work, import says why it can't
 **Priority:** P1   **Type:** Negative
 **Applies to:** Essensplaner
-**Preconditions:** `anthropic_api_key` empty; add-on restarted.
+**Preconditions:** `anthropic_api_key` empty, `claude_daily_limit: 1`; no request to Claude yet today; add-on restarted.
 **Steps:**
 1. Create a recipe by hand, plan it, open the Einkaufsliste.
-2. Import a recipe from a link.
+2. Import a recipe from a link; tap „Importieren“ a second time.
 3. In a product, read a package photo.
+4. Enter the key, restart the add-on and import the link again.
 **Expected:**
 - Step 1 works fully.
-- The import fails with the German message „Kein Anthropic-API-Key in der Add-on-Konfiguration eingetragen“; no Claude call appears on KI-Nutzung.
-- Observe (likely minor bug): each failed attempt still counts one action towards `claude_daily_limit`, because `claude.spend_or_429()` runs before the key check (`meal_planner/app/routes/imports.py:14`). With `claude_daily_limit: 2`, the third attempt answers the daily-limit message instead of the missing-key one.
-**Automated:** partial: `meal_planner/tests/test_claude.py::test_without_key_nothing_is_called`
+- Step 2: the dialog says „Fehlgeschlagen: Kein Anthropic-API-Key in der Add-on-Konfiguration eingetragen“ both times (API: 503). Step 3 shows the same reason. No Claude call appears on KI-Nutzung.
+- Step 4: the import works: attempts without a key don't count towards `claude_daily_limit`.
+**Automated:** partial: `meal_planner/tests/test_api.py::test_without_api_key_claude_requests_dont_count`, `meal_planner/tests/test_claude.py::test_a_route_without_key_is_refused_before_counting`, `meal_planner/tests/test_claude.py::test_without_key_nothing_is_called`
 
 ### X-INST-009 — Ernährungstagebuch without API key: AI calls refused, diary works
 **Priority:** P1   **Type:** Functional

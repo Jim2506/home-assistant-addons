@@ -68,18 +68,20 @@
 - Comma and point decimals ("85,5", "85.5") are both accepted.
 **Automated:** none (manual only)
 
-### NT-BODY-006 — Out-of-range values are refused by the server
+### NT-BODY-006 — Out-of-range values are refused in the form
 **Priority:** P2   **Type:** Negative
 **Preconditions:** Online.
 **Steps:**
-1. Gewicht: enter "15" → **Eintragen**.
-2. Gewicht: enter "401".
-3. Taille: enter "25".
+1. Gewicht: enter "15" next to "Heute" → **Eintragen**.
+2. Gewicht: enter "401" → **Eintragen**.
+3. Taille: tap **+** ("Taille für einen anderen Tag"), enter "25" → **Speichern**.
+4. Send `PUT api/measurements/weight/<today>` with `{"value": 900}`.
 **Expected:**
-- The value briefly appears, then disappears; toast "Nicht gespeichert: Gewicht muss zwischen 20 und 400 kg liegen." (8 s).
-- Taille: "Nicht gespeichert: Taille muss zwischen 30 und 300 cm liegen."; Hüfte the same with "Hüfte".
-- Nothing is stored (`GET api/report` unchanged).
-**Automated:** partial: `nutrition_tracker/tests/test_body.py::test_values_are_checked` (API only)
+- Steps 1 and 2: "Gewicht muss zwischen 20 und 400 kg liegen." under the field, no toast; the typed value stays.
+- Step 3: "Taille muss zwischen 30 und 300 cm liegen." in the dialog, which stays open; Hüfte the same with "Hüfte".
+- Nothing is sent or stored (`GET api/report` unchanged).
+- Step 4: 400 with the same text.
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_a_value_out_of_range_is_refused_before_sending`, `nutrition_tracker/tests/test_body.py::test_values_are_checked` (API), `nutrition_tracker/tests/test_frontend.py::test_body_ranges_on_the_phone_match_the_server`
 
 ### NT-BODY-007 — Future days are refused
 **Priority:** P2   **Type:** Negative
@@ -128,30 +130,37 @@
 **Expected:**
 - After 1: day A has no value, day B has 86,0 kg.
 - After 2: day A has 86,0 kg again, day B has none.
-**Automated:** none (manual only)
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_undo_of_a_move_puts_the_value_back`, `nutrition_tracker/tests/test_body.py::test_move_to_another_day_is_one_change`
 
 ### NT-BODY-011 — Moving onto a day that already has a value
 **Priority:** P2   **Type:** Edge case
-**Preconditions:** Weight 86 on day A (5 days ago) and 85 on day B (3 days ago); repeat once with day B 60 days ago while the period "1 Monat" is shown.
+**Preconditions:** Weight 86 on day A (5 days ago), 85 on day B (3 days ago) and 84 on day C (60 days ago); the period "1 Monat" is shown.
 **Steps:**
 1. Edit day A, set "Tag" to day B → **Speichern** (no warning is shown).
 2. Tap **Rückgängig**.
+3. Edit day A, set "Tag" to day C → **Speichern**.
+4. Tap **Rückgängig**; then choose "3 Monate".
+5. Go offline and repeat steps 3 and 4; go online again.
 **Expected:**
-- Step 1 overwrites day B with 86 (one value per day) and deletes day A.
-- Undo restores A = 86 and B = 85.
-**Note:** The previous value of the target day is read from the loaded period only (`valueOn`, `report.js`); when day B lies outside the shown period, undo deletes B instead of restoring 85. Likely bug: check and record.
-**Automated:** none (manual only)
+- Step 1 replaces the value of day B with 86 (one value per day) and removes day A.
+- Step 2 restores A = 86 and B = 85.
+- Step 3: day A's row is gone; day C isn't shown in this period.
+- Step 4 restores A = 86 and C = 84, although day C lies before the shown period.
+- Step 5: the undo says "Wird rückgängig gemacht, sobald Home Assistant erreichbar ist."; once online, A = 86 and C = 84.
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_undo_of_a_move_onto_a_day_with_a_value_puts_both_back`, `nutrition_tracker/tests/test_ui.py::test_undo_of_a_move_onto_a_day_outside_the_period_puts_its_value_back`, `nutrition_tracker/tests/test_ui.py::test_undo_of_a_move_made_offline_waits_for_the_answer`
 
 ### NT-BODY-012 — Moving with a refused value must not lose the original
 **Priority:** P1   **Type:** Negative
 **Preconditions:** Weight 86 kg on day A (5 days ago).
 **Steps:**
 1. Tap the row of day A, change "Tag" to day B (3 days ago) and the value to "500" → **Speichern**.
-2. Reload the Bericht.
+2. Tap **Abbrechen** and reload the Bericht.
+3. Send `PUT api/measurements/weight/<day B>` with `{"value": 500, "from_day": "<day A>"}`; reload the Bericht.
 **Expected:**
-- The refused value is reported ("Nicht gespeichert: Gewicht muss zwischen 20 und 400 kg liegen.") and day A still has 86 kg.
-**Note:** The move is sent as `DELETE` of day A, then `PUT` of day B (`saveMeasure`, `report.js`); the `DELETE` succeeds and the `PUT` is refused, so day A's value is lost, and the "Nicht gespeichert" toast replaces the undo toast. Likely data-loss bug: record what happens.
-**Automated:** none (manual only)
+- Step 1: "Gewicht muss zwischen 20 und 400 kg liegen." in the dialog, which stays open; nothing is sent.
+- Step 3: 400 with the same text. A move is one request, so a refused one changes neither day.
+- After steps 2 and 3 day A still has 86 kg and day B none.
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_a_value_out_of_range_is_refused_before_sending`, `nutrition_tracker/tests/test_ui.py::test_a_refused_move_keeps_the_old_day`, `nutrition_tracker/tests/test_body.py::test_a_refused_move_keeps_the_old_day`
 
 ### NT-REP-001 — Weight card with progress and BMI
 **Priority:** P1   **Type:** Functional

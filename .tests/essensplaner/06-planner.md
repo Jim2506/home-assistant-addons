@@ -179,9 +179,9 @@
 4. Tap **Woche auf die Einkaufsliste**.
 **Expected:**
 - After 1: Tuesday/Wednesday become ordinary meals (no „Reste vom …“, cart chip shown) with their 2 servings each; Monday's recipe leaves the shopping list.
-- After 3: Monday is back with 6 servings and back on the list; Tuesday/Wednesday stay ordinary meals (the link is not restored), so the card on Monday no longer shows „Meal Prep“.
-- Step 4 then also lists Tuesday and Wednesday, i.e. the leftovers would be bought again. Report this if product owner expects a full restore.
-**Automated:** partial: `meal_planner/tests/test_api.py::test_deleting_the_cook_day_turns_leftovers_into_meals` (undo relinking: none)
+- After 3: Monday is back with „6 Portionen · Meal Prep“ and back on the list; Tuesday/Wednesday show „Reste vom Mo…“ again, without a cart chip.
+- Step 4 adds nothing for Tuesday and Wednesday. With no other meals in the week: „Alle Rezepte der Woche stehen schon auf der Liste.“
+**Automated:** `meal_planner/tests/test_api.py::test_deleting_the_cook_day_turns_leftovers_into_meals`, `meal_planner/tests/test_api.py::test_a_meal_becomes_the_leftovers_of_a_cook_day_again`, `meal_planner/tests/test_ui.py::test_undoing_the_removal_of_a_cook_day_relinks_its_leftovers`
 
 ### MP-PLAN-013 — Household size setting
 **Priority:** P2   **Type:** Functional

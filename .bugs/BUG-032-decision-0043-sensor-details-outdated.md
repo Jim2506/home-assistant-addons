@@ -24,6 +24,6 @@ These were decided later: [0046](../.docs/decisions/0046-ha-fit.md) (check every
 ## Fix idea
 Don't rewrite 0043's body. Follow the repository's convention for partly superseded decisions and only extend its Status line, e.g.:
 
-> - **Status:** accepted; the restart gap superseded by [0046](0046-ha-fit.md) (back within a minute), the daily sums' `state_class` by [0054](0054-log-level-addon-config-statistics.md) (`total` with `last_reset`), the plain states by [0055](0055-sensors-as-mqtt-entities.md) (MQTT entities with Mosquitto)
+> - **Status:** accepted; the restart gap superseded by [0046](../.docs/decisions/0046-ha-fit.md) (back within a minute), the daily sums' `state_class` by [0054](../.docs/decisions/0054-log-level-addon-config-statistics.md) (`total` with `last_reset`), the plain states by [0055](../.docs/decisions/0055-sensors-as-mqtt-entities.md) (MQTT entities with Mosquitto)
 
 No new decision is needed (the superseding ones exist). Developer docs only: no version bump, no CHANGELOG entry.
