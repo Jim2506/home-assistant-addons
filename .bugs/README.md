@@ -155,6 +155,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-197](BUG-197-quick-item-kcal-unreadable-at-320.md) | Ernährungstagebuch | At 320 px, the kcal of an ingredient „Ohne Produkt“ can't be read in the recipe editor |
 | [BUG-199](BUG-199-error-covers-swap-button-in-meal-sheet.md) | Essensplaner | When „Anderes Rezept“ fails, the message covers the button for 8 seconds |
 | [BUG-200](BUG-200-new-recipe-saved-twice-after-redraw.md) | Essensplaner | A new recipe is saved twice when the editor is redrawn during the save |
+| [BUG-201](BUG-201-linking-product-closes-other-dialog.md) | Essensplaner | On „Produkte und Nährwerte“, linking a product closes another dialog opened meanwhile |
 
 ## Not a bug?
 
