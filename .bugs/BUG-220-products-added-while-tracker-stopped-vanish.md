@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** medium
-- **Status:** open (confirmed in code; needs a decision by the user)
+- **Status:** open (confirmed in code)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-152)
 - **Test cases:** none
 
@@ -20,6 +20,9 @@ The product and its link are still there, or adding it is refused with a message
 
 ## Cause
 `create_product`, `update_product`, `delete_product` and the link route in `meal_planner/app/routes/products.py` fall back to the own tables when `in_tracker()` is false. `move_products()` in `meal_planner/app/tracker_bridge.py` returns at once when `products_moved` is set.
+
+## Decision by the user (2026-12-31)
+"Refuse with a message": option 1. While the Ernährungstagebuch is installed but stopped, adding, changing, deleting and linking a product is refused with a message that says to start it. Looking at products still works. If the Ernährungstagebuch isn't installed at all, everything works as before.
 
 ## Fix idea
 Options, a decision by the user, as `DOCS.md` says the Essensplaner uses its own products again while the Ernährungstagebuch is stopped:

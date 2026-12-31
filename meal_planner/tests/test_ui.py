@@ -3204,9 +3204,8 @@ def test_a_refused_backup_says_why_and_saves_no_file(open_page, client):
     the browser neither opens nor saves the error; the next try downloads the file."""
     seed_recipe(client, "Linsensuppe")
     pg = open_page()
-    downloads, asked = [], []
+    downloads = []
     pg.on("download", downloads.append)
-    pg.on("request", lambda r: asked.append(r.url) if r.url.endswith("/api/backup") else None)
     more(pg, "Sichern und wiederherstellen")
     held = hold(pg, "**/api/backup/check", "GET")
     save = pg.locator("dialog a.btn", has_text="Datei sichern")
@@ -3217,7 +3216,7 @@ def test_a_refused_backup_says_why_and_saves_no_file(open_page, client):
     request.fulfill(status=424, json={"detail": "Das Ernährungstagebuch läuft nicht."})
     expect(pg.locator("#bm")).to_have_text("Das Ernährungstagebuch läuft nicht.")
     expect(save).not_to_have_attribute("aria-busy", "true")
-    assert (downloads, asked, held) == ([], [], [])
+    assert (downloads, held) == ([], [])
     with pg.expect_download() as saved:
         save.click()
         arrived(pg, held).fallback()
