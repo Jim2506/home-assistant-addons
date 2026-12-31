@@ -1860,6 +1860,19 @@ def test_drawing_the_bericht_uses_up_no_try_of_an_entry(page, local):
     assert weights(local) == [(day, 85)]
 
 
+def test_a_waiting_undo_holds_back_only_its_own_kind(page, local):
+    """BUG-125: the undo of a weight waits behind an entry that can't be sent: „Hüfte“ has nothing to do with it and is
+    loaded, also without a copy."""
+    local.put(f"/api/measurements/hip/{TODAY}", json={"value": 100})
+    entry_before_a_waiting_undo(page, local, (date.today() - timedelta(days=60)).isoformat())
+    version = local.get("/api/health").headers["X-Addon-Version"]
+    page.route("**/api/entries/*", lambda route: route.fulfill(
+        status=503, json={"detail": "Der Essensplaner ist gerade nicht erreichbar."}, headers={"X-Addon-Version": version}))
+    page.unroute("**/api/**")
+    page.get_by_role("button", name="Hüfte").click()
+    expect(page.locator(".row.measure")).to_contain_text("100,0 cm")
+
+
 def test_a_sync_that_joins_the_berichts_sending_counts_its_try(page, local):
     """BUG-125: a sync while the Bericht is sending the queue waits for that; its server error counts as one try, so
     an entry the server never takes is still given up some day."""

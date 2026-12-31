@@ -252,8 +252,8 @@ const ownedHere = (op) => !op.owner || op.owner === person;
 
 // --- Cached reads -------------------------------------------------------------------------------
 // A measurement whose undo waits may be on the server already (its answer was lost): the queue goes out before a
-// fresh Bericht is loaded, else that shows the undone value (BUG-125). While it can't be sent, none is loaded.
-const undoWaits = (path) => path.startsWith('report?') && queue().some((op) => op.undo && ownedHere(op));
+// fresh Bericht of its kind is loaded, else that shows the undone value (BUG-125). While it can't be sent, none is loaded.
+const undoWaits = (path) => queue().some((op) => op.undo && ownedHere(op) && path.startsWith(`report?kind=${op.req.path.split('/')[1]}&`));
 const undoSent = (path) => flush(false).then((failed) => { if (undoWaits(path)) throw failed || offlineError(); });
 
 // The response of path, fresh if Home Assistant answers in time, else the copy on the phone. Without
