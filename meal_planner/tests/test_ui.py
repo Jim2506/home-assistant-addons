@@ -1090,6 +1090,29 @@ def test_ticks_made_right_before_the_page_is_left_arrive_at_once(open_page, clie
     assert on_server(client) == [("Eier", 1), ("Milch", 1)]
 
 
+@pytest.mark.parametrize("other", ["unticks", "clears and adds again"])
+def test_a_tick_sent_on_leaving_does_not_come_back(open_page, client, base_url, other):
+    """BUG-138: the page is gone before the answer, so the tick is sent again at the next opening. What another phone
+    did in between stays."""
+    page, app = list_in_an_iframe(open_page, client, base_url)
+    hold_the_queue(app)
+    tick(app, "Milch")
+    leave(page, "iframe")
+    wait_for_server(page, client, [("Eier", 0), ("Milch", 1)])
+    assert [op["name"] for op in stored_queue(page)] == ["Milch"]
+    if other == "unticks":
+        client.post("/api/shopping/check", json={"name": "Milch", "unit": None, "checked": False})
+    else:
+        client.post("/api/shopping/clear", json={"items": [{"name": "Milch"}]})
+        client.post("/api/shopping", json={"name": "Milch"})
+    page.goto(base_url)
+    page.wait_for_function("() => !JSON.parse(localStorage['meal_planner.queue'] || '[]').length")
+    assert on_server(client) == [("Eier", 0), ("Milch", 0)]
+    page.click("nav >> text=Einkaufsliste")
+    expect(row(page, "Milch")).to_have_count(1)
+    expect(row(page, "Milch")).not_to_have_class(re.compile(r"\bdone\b"))
+
+
 def page_hidden(page):
     """The page is left (pagehide), but goes on here, so what it does then can be seen: the names of what it sends
     with keepalive."""

@@ -216,6 +216,12 @@ class RangeIn(BaseModel):
     end: date  # exclusive
 
 
+class ChangeIn(BaseModel):
+    """A change from the app's shopping list queue. change_id: the app's id of it, so one sent again is applied once
+    (decision 0103); None: always applied."""
+    change_id: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
+
+
 class ItemIn(BaseModel):
     name: str = Field(max_length=200)
 
@@ -281,7 +287,7 @@ class ItemKeyIn(BaseModel):
     unit: Text | None = None
 
 
-class CheckByKeyIn(ItemKeyIn):
+class CheckByKeyIn(ItemKeyIn, ChangeIn):
     checked: bool
 
 
@@ -442,5 +448,5 @@ FIELD_LABELS = {
     "id": "Nummer", "version": "Version", "plan": "Plan", "shopping": "Einkaufsliste", "estimates": "Nährwert-Schätzungen",
     "unit_grams": "Gramm pro Einheit", "manual_history": "Häufig von Hand", "count": "Anzahl",
     "servings_guessed": "Portionen geschätzt", "collections": "Sammlungen", "persons": "Personen", "seasons": "Saison",
-    "category_pending": "Wartet auf Kategorie",
+    "category_pending": "Wartet auf Kategorie", "change_id": "Änderung",
 }

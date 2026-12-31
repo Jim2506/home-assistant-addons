@@ -131,5 +131,5 @@ def clear_list():
 def check_by_key(b: CheckByKeyIn):
     """Used by the frontend's offline queue (decision 0010). Case-insensitive name match,
     exact unit match; updating nothing is not an error (item may be gone meanwhile)."""
-    with tx() as c:
-        return {"updated": service.check_by_key(c, b.name, b.unit, b.checked)}
+    with tx(immediate=True) as c:
+        return service.once(c, b.change_id, lambda: {"updated": service.check_by_key(c, b.name, b.unit, b.checked)})

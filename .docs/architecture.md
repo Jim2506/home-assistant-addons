@@ -63,6 +63,7 @@ Backend layers ([0049](decisions/0049-module-split-and-shared-files.md); the tra
 | `claude_usage` | `person, day, actions` | Claude actions per person today (0.26.7, [0050](decisions/0050-claude-limits.md)); earlier days are deleted. The tracker has the same table (0.6.7). |
 | `claude_calls` | `id, at, purpose, model, input_tokens, output_tokens, ok` | Every answered Claude call ([0051](decisions/0051-claude-call-log-and-simple-model.md)); `ok=0`: paid for but unusable. Kept 400 days. The tracker has the same table. |
 | `not_duplicates` | `a, b` | Pairs of recipes marked "Kein Duplikat" (`a < b`), deleted with either recipe (`ON DELETE CASCADE`, [0068](decisions/0068-tidy-older-recipes-and-duplicates.md)). |
+| `applied_changes` | `seq, id, answer` | The latest 1000 changes of the app's shopping list queue by the id the app gave them, with their answer (JSON): one sent again is answered, not applied ([0103](decisions/0103-shopping-changes-applied-once.md)). |
 | `todo_sync` | `name, checked` | HA to-do sync: state per lowercased item name as of the last sync, for the three-way merge ([0022](decisions/0022-todo-sync.md)). |
 
 Ingredient JSON (from the LLM tool schema): `{name, amount|null, unit|null, note|null, prep|null, category}`. `note` is a variant that matters when buying ("light", "Bio") and goes on the shopping list; `prep` a preparation hint ("gewürfelt", "zimmerwarm") shown only in the recipe. Units are limited to `g kg ml l EL TL Stk. Prise Bund Dose Packung`; categories to `importer.CATEGORIES`.
@@ -145,7 +146,7 @@ All under the ingress root; JSON in/out; error `detail` strings are German (show
 | DELETE | `api/shopping/recipes/{id}` | Take a recipe off the list → `{ok, recipes, items}`: the removed recipe and the checked/cleared derived items, for undo |
 | POST | `api/shopping` | `{name}`: manual item; the category known for the name (recipes, `manual_history`), else "Sonstiges" with `category_pending` set: `categories.sort_in_list` (every 30 s from `main.py`) asks the model for all waiting names in one call once none came for 2 min, or one waited 10 (person "list"; 0077) |
 | PUT | `api/shopping/item` | `{name, category?, amount?, unit?}`: the row of that name (all units). `category`: for the name on the list, in `manual_history` and in every recipe's ingredients. `amount`/`unit` (when sent, null allowed): the derived rows become `cleared`, one manual row with that quantity replaces them (0077) |
-| POST | `api/shopping/check` | `{name, unit, checked}`: check by key, survives rebuilds; used by the frontend → `{updated}` |
+| POST | `api/shopping/check` | `{name, unit, checked, change_id?}`: check by key, survives rebuilds; used by the frontend → `{updated}`. `change_id`: the queue's id of the change; one already applied changes nothing and gets its first answer (0103) |
 | POST | `api/shopping/clear` | `{items: [{name, unit}]}`: of these, delete the checked manual items and hide the checked derived ones; what another phone has just checked stays (the app keeps what it removed for undo, offline too) |
 | DELETE | `api/shopping/checked` | The same for every checked item: sent only by an app of the version before, or a clearing it queued offline |
 | DELETE | `api/shopping` | Empty the whole list → `{ok, recipes, items}`: everything removed, for undo |

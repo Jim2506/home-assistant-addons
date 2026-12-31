@@ -15,9 +15,24 @@ CAT_ORDER = {c: n for n, c in enumerate(importer.CATEGORIES)}
 
 FREQUENT_MIN = 2  # added at least this often to count as a regular item
 FREQUENT_LIMIT = 8
+KEEP_CHANGES = 1000  # ids of applied changes remembered: weeks of shopping, for a phone that opens the app again late
 
 LIST_RECIPE_COLUMNS = "plan_id,recipe_id,servings,excluded"
 ITEM_COLUMNS = "name,amount,unit,category,category_pending,note,to_taste,checked,manual,cleared"
+
+
+def once(c, change_id, apply):
+    """apply()'s answer (JSON). A change of the app's queue whose id was applied before isn't applied again and gets its
+    first answer: the app sends one again when it hasn't seen the answer (decision 0103). c: an immediate tx(), so the
+    same change twice at once waits here, and the id is kept only together with the change."""
+    if change_id is None:
+        return apply()
+    if before := run(c, "SELECT answer FROM applied_changes WHERE id=?", change_id):
+        return json.loads(before[0]["answer"])
+    answer = apply()
+    seq = run(c, "INSERT INTO applied_changes(id, answer) VALUES(?,?)", change_id, json.dumps(answer))
+    run(c, "DELETE FROM applied_changes WHERE seq<=?", seq - KEEP_CHANGES)
+    return answer
 
 
 def aggregate(entries):

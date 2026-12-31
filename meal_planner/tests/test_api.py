@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from app import categories, claude, config, db, importer, jobs, nutrition, schema, share, state
+from app import categories, claude, config, db, importer, jobs, nutrition, schema, share, shopping, state
 from app.names import name_key
 from app.plan import plan_of_day
 from app.routes import recipes as recipe_routes
@@ -343,6 +343,72 @@ def test_clear_all(client, make_recipe):
     client.post("/api/shopping", json={"name": "Kaffee"})
     client.delete("/api/shopping")
     assert client.get("/api/shopping").json() == {"recipes": [], "items": [], "pantry": [], "frequent": []}
+
+
+# --- A change of the app's queue that is sent again (decision 0103) ------------------------------------
+
+def tick_change(client, change_id, checked=True):
+    body = {"name": "Milch", "unit": None, "checked": checked, "change_id": change_id}
+    r = client.post("/api/shopping/check", json={k: v for k, v in body.items() if v is not None or k == "unit"})
+    assert r.status_code == 200
+    return r.json()
+
+
+@pytest.mark.parametrize("other", ["unticks", "clears and adds again"])
+def test_a_tick_sent_again_changes_nothing(client, other):
+    """BUG-138: the phone never saw the answer, and another one has changed the item since. Also after a restart."""
+    client.post("/api/shopping", json={"name": "Milch"})
+    assert tick_change(client, "tick-1") == {"updated": 1}
+    if other == "unticks":
+        check(client, "Milch", False)
+    else:
+        client.post("/api/shopping/clear", json={"items": [{"name": "Milch"}]})
+        client.post("/api/shopping", json={"name": "Milch"})
+    schema.init_db()
+    assert tick_change(client, "tick-1") == {"updated": 1}  # answered as the first time
+    assert items(client)["Milch"][2] == 0
+    tick_change(client, "tick-2")
+    assert items(client)["Milch"][2] == 1
+
+
+def test_a_change_without_an_id_counts_every_time(client):
+    """An app from before, still open."""
+    client.post("/api/shopping", json={"name": "Milch"})
+    for checked in (True, False, True):
+        tick_change(client, None, checked)
+        assert items(client)["Milch"][2] == checked
+    assert db.q("SELECT * FROM applied_changes") == []
+
+
+def test_only_the_latest_changes_are_remembered(client, monkeypatch):
+    monkeypatch.setattr(shopping, "KEEP_CHANGES", 3)
+    for n in range(5):
+        tick_change(client, f"tick-{n}")
+    tick_change(client, "tick-4")
+    assert [r["id"] for r in db.q("SELECT id FROM applied_changes ORDER BY seq")] == ["tick-2", "tick-3", "tick-4"]
+
+
+def test_a_change_that_failed_is_applied_when_it_is_sent_again(client, monkeypatch):
+    """The id and the change are written together or not at all."""
+    client.post("/api/shopping", json={"name": "Milch"})
+    real = shopping.check_by_key
+
+    def fails(*a):
+        real(*a)
+        raise sqlite3.OperationalError("disk I/O error")
+    monkeypatch.setattr(shopping, "check_by_key", fails)
+    with pytest.raises(sqlite3.OperationalError):
+        tick_change(client, "tick-1")
+    monkeypatch.setattr(shopping, "check_by_key", real)
+    assert items(client)["Milch"][2] == 0
+    assert tick_change(client, "tick-1") == {"updated": 1}
+    assert items(client)["Milch"][2] == 1
+
+
+def test_an_odd_change_id_is_refused(client):
+    for odd in ("", "x" * 101, 5):
+        r = client.post("/api/shopping/check", json={"name": "Milch", "checked": True, "change_id": odd})
+        assert (r.status_code, r.json()["detail"]) == (422, "Ungültige Eingabe: Änderung")
 
 
 # --- Undo of removals (decision 0048) ----------------------------------------------
