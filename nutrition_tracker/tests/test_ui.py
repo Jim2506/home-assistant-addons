@@ -3088,7 +3088,8 @@ def test_with_a_full_storage_an_entry_can_be_changed_again(page, local, monkeypa
     for amount in (70, 80):
         row.click()
         page.locator("#fa").fill(str(amount))
-        page.get_by_role("button", name="Speichern").click()
+        with page.expect_response(lambda r: r.request.method == "PUT" and "/api/entries/" in r.url):
+            page.get_by_role("button", name="Speichern").click()
         expect(page.locator("#toast")).to_contain_text("Gespeichert")
         expect(row).to_contain_text(f"{amount} g")
         page.wait_for_load_state("networkidle")

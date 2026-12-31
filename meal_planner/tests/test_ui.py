@@ -4464,6 +4464,7 @@ def test_an_ingredient_renamed_in_two_saves_keeps_its_mark(open_page, client, mo
     expect(pg.locator("#em")).to_have_text(UNSAVED)
     assert excluded() == '["minze"]'
     names.nth(0).fill("Koriander")
+    pg.wait_for_timeout(400)  # faster than that, the second tap on the redrawn button is a double tap (BUG-139)
     save.click()
     arrived(pg, saves).continue_()
     expect(pg.locator("#dlg .hero")).to_be_visible()
