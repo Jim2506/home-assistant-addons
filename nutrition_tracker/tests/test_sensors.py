@@ -68,6 +68,25 @@ def test_states_of_a_day():
     assert empty["sensor.ernaehrung_jona_gewicht"]["state"] == "unknown"
 
 
+@pytest.mark.parametrize("goal, eaten, shown_goal, shown, left", [
+    (370, 370.5, 370, 371, -1),     # half a unit rounds up, as Math.round in the app; round() gives 370
+    (370, 370.3, 370, 370, 0),
+    (370.5, 371.4, 371, 371, 0),    # goal and value rounded, then compared
+    (370, 370.45, 370, 371, -1),    # the app rounds a day's sum to tenths first
+])
+def test_the_sensors_round_as_the_app(goal, eaten, shown_goal, shown, left):
+    """BUG-128: the numbers of the Übersicht and the Tagebuch, for kcal and macros."""
+    keys = ("kcal", "protein", "carbs", "fat")
+    s = sensor_states("jona", "Jona", {"day": "2026-12-21", "totals": dict.fromkeys(keys, eaten), "goals": dict.fromkeys(keys, goal),
+                                       "entries": 1, "weight": None})
+    for x in ("kcal_heute", "eiweiss_heute", "kohlenhydrate_heute", "fett_heute"):
+        sensor = s[f"sensor.ernaehrung_jona_{x}"]
+        assert (sensor["state"], sensor["attributes"]["goal"]) == (shown, shown_goal), x
+    assert s["sensor.ernaehrung_jona_kcal_heute"]["attributes"]["remaining"] == left
+    rest = s["sensor.ernaehrung_jona_kcal_uebrig"]
+    assert (rest["state"], rest["attributes"]["goal"]) == (left, shown_goal)
+
+
 def test_daily_sums_keep_statistics_per_day():
     """Review HA-4: the sums of a day are totals since local midnight, so HA's statistics don't see a fall
     (an entry deleted) as a new day. Remaining kcal and weight stay measurements."""
