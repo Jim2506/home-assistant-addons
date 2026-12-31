@@ -939,6 +939,149 @@ def test_changes_queued_by_the_version_before_are_sent_in_order(open_page, clien
     assert on_server(client) == [("Milch", 1)]
 
 
+def list_in_an_iframe(open_page, client, base_url):
+    """The shopping list as Home Assistant shows it: in an iframe that is removed when the add-on is left."""
+    for name in ("Milch", "Eier"):
+        client.post("/api/shopping", json={"name": name})
+    page = open_page()
+    page.goto(base_url + "api/health")  # not a routed page: a request Playwright intercepts dies with the page
+    page.evaluate("""() => new Promise((loaded) => {
+      const app = Object.assign(document.createElement('iframe'), { src: '../', style: 'width:380px; height:780px', onload: loaded });
+      document.body.replaceChildren(app);
+    })""")
+    app = page.frames[1]
+    app.click("nav >> text=Einkaufsliste")
+    expect(row(app, "Milch")).to_have_count(1)
+    page.wait_for_load_state("networkidle")
+    return page, app
+
+
+def leave(page, how):
+    if how == "iframe":
+        page.evaluate("document.querySelector('iframe').remove()")
+    else:
+        page.goto("about:blank")
+
+
+@pytest.mark.parametrize("how", ["iframe", "navigate"])
+def test_ticks_only_the_page_has_are_sent_when_it_is_left(open_page, client, base_url, how):
+    """BUG-130: with a full storage a tick made right before (it still stays in place) would be lost with the page."""
+    page, app = list_in_an_iframe(open_page, client, base_url)
+    app.evaluate("localStorage.removeItem('meal_planner.shop')")
+    fill_storage(app)
+    tick(app, "Milch")
+    tick(app, "Eier")
+    leave(page, how)
+    wait_for_server(page, client, [("Eier", 1), ("Milch", 1)])
+
+
+def hold_the_queue(app):
+    """The app's changes wait from now on, as for the lock another page has."""
+    app.evaluate("() => { navigator.locks.request('meal_planner.flush', () => new Promise(() => {})); }")
+
+
+def test_changes_only_the_page_has_dont_wait_when_it_is_left(open_page, client, base_url):
+    """BUG-130: with a full storage those that wait for their turn go out, once."""
+    page, app = list_in_an_iframe(open_page, client, base_url)
+    hold_the_queue(app)
+    fill_storage(app)
+    add_to_list(app, "Brot")
+    tick(app, "Milch")
+    wait_for_waiting(app, ["Brot", "Milch"])
+    page.wait_for_timeout(300)
+    assert on_server(client) == [("Eier", 0), ("Milch", 0)]
+    leave(page, "iframe")
+    wait_for_server(page, client, [("Brot", 0), ("Eier", 0), ("Milch", 1)])
+    page.goto(base_url)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(500)
+    assert on_server(client) == [("Brot", 0), ("Eier", 0), ("Milch", 1)]
+
+
+def tick_and_clear(app):
+    tick(app, "Milch")
+    wait_for_waiting(app, ["Milch"])
+    app.click("[aria-label='Erledigte entfernen']")
+    wait_for_waiting(app, ["Milch", None])
+
+
+def clear_then_tick(app):
+    tick_and_clear(app)
+    tick(app, "Eier")
+
+
+def clear_and_undo(app):
+    tick_and_clear(app)
+    app.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    wait_for_waiting(app, ["Milch", None, None])
+
+
+def tick_and_untick(app):
+    tick(app, "Milch")
+    wait_for_waiting(app, ["Milch"])
+    row(app, "Milch").locator("input").uncheck()
+
+
+def add_and_tick(app):
+    add_to_list(app, "Brot")
+    tick(app, "Brot")
+
+
+LEFT_WITH = {  # what is done before the page is left, the list after the app was opened again
+    "a tick": (lambda app: tick(app, "Milch"), [("Eier", 0), ("Milch", 1)]),
+    "cleared, then a tick": (clear_then_tick, [("Eier", 1)]),
+    "cleared and undone": (clear_and_undo, [("Eier", 0), ("Milch", 1)]),
+    "ticked and unticked": (tick_and_untick, [("Eier", 0), ("Milch", 0)]),
+    "added and ticked": (add_and_tick, [("Brot", 1), ("Eier", 0), ("Milch", 0)]),
+}
+
+
+@pytest.mark.parametrize("last", LEFT_WITH)
+def test_stored_changes_keep_their_order_when_the_page_is_left(open_page, client, base_url, last):
+    """BUG-130: they aren't lost, so none is sent ahead of the others; all go out when the app is opened again."""
+    page, app = list_in_an_iframe(open_page, client, base_url)
+    hold_the_queue(app)
+    steps, then = LEFT_WITH[last]
+    steps(app)
+    leave(page, "iframe")
+    page.wait_for_timeout(500)
+    assert on_server(client) == [("Eier", 0), ("Milch", 0)]
+    page.goto(base_url)
+    wait_for_server(page, client, then)
+    page.wait_for_function("() => !JSON.parse(localStorage['meal_planner.queue'] || '[]').length")
+    assert on_server(client) == then
+
+
+@pytest.mark.parametrize("storage", ["normal", "full"])
+def test_the_app_goes_on_when_the_page_comes_back(open_page, client, storage):
+    """BUG-130: from the browser's back/forward cache: what waits goes out in its order, nothing twice."""
+    page = open_list(open_page, client, items=("Milch", "Eier"))
+    if storage == "full":
+        fill_storage(page)
+    sent = sent_changes(page)
+    tick(page, "Milch")
+    page.evaluate("""() => { for (const type of ['pagehide', 'pageshow'])
+      window.dispatchEvent(new PageTransitionEvent(type, { persisted: true })); }""")
+    wait_for_server(page, client, [("Eier", 0), ("Milch", 1)])
+    tick(page, "Eier")
+    wait_for_server(page, client, [("Eier", 1), ("Milch", 1)])
+    page.wait_for_timeout(500)
+    assert sent == [("shopping/check", "Milch", True), ("shopping/check", "Eier", True)]
+
+
+@pytest.mark.parametrize("channel", ["undefined", "class { constructor() { throw new DOMException('no', 'SecurityError'); } }"],
+                         ids=["missing", "throws"])
+def test_the_app_works_without_a_broadcast_channel(open_page, client, channel):
+    """BUG-130: the page then can't tell other tabs, but starts and sends, also with a full storage."""
+    context = open_page.new_context()
+    context.add_init_script(f"window.BroadcastChannel = {channel};")
+    page = open_list(open_page, client, context)
+    fill_storage(page)
+    tick(page, "Milch")
+    wait_for_server(page, client, [("Milch", 1)])
+    expect(page.locator(".off")).to_have_count(0)
+
+
 # --- Collections -------------------------------------------------------------------------
 
 def test_collections_grid_search_rename_delete(open_page, client):

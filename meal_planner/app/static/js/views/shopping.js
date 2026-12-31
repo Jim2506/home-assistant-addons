@@ -223,7 +223,7 @@ const flushChecks = () => {
   }
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushChecks(); });
-addEventListener('pagehide', flushChecks);
+addEventListener('pagehide', () => list.leave(flushChecks));
 const addByName = (name) => toastKept(change({ k: 'add', name }), `„${name}“ hinzugefügt`);
 on('addItem', () => {
   const name = $('#n').value.trim();
@@ -356,5 +356,6 @@ export function startSync() {
   setInterval(() => { if (!busy()) refreshQuietly(); }, POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshQuietly(); });
   window.addEventListener('online', refreshQuietly);
+  window.addEventListener('pageshow', (e) => { if (e.persisted) refreshQuietly(); }); // from the back/forward cache
   if (list.queue().length) list.flush(); // changes left over from an earlier session
 }

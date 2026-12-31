@@ -52,8 +52,15 @@ function keepList(data) {
 // it in the same order, and none brings back a sent op.
 const memory = new Map(); // id -> op that isn't in the storage, or not with its counted tries
 const done = new Set(); // ids of ops sent or refused, here or in another tab
-const tabs = new BroadcastChannel(PREFIX + 'queue');
-const tellWaiting = () => { if (memory.size) tabs.postMessage({ waiting: [...memory.values()] }); };
+const own = new Set(); // ids of the ops made in this page
+let tabs = null;
+try {
+  tabs = new BroadcastChannel(PREFIX + 'queue');
+} catch (e) {
+  console.warn('Andere Tabs erfahren nichts von dieser Seite', e); // it works on alone
+}
+const tell = (message) => tabs?.postMessage(message);
+const tellWaiting = () => { if (memory.size) tell({ waiting: [...memory.values()] }); };
 
 const writeFirst = (ops) => {
   if (write('queue', ops)) return true;
@@ -97,11 +104,11 @@ function keep(ops) {
 
 function finish(op) {
   done.add(op.id);
-  tabs.postMessage({ done: op.id });
+  tell({ done: op.id });
   keep(queue());
 }
 
-tabs.onmessage = ({ data }) => {
+if (tabs) tabs.onmessage = ({ data }) => {
   if (data.done) {
     done.add(data.done);
     sent++;
@@ -112,7 +119,7 @@ tabs.onmessage = ({ data }) => {
     tellWaiting(); // a tab was opened
   }
 };
-tabs.postMessage({ opened: true });
+tell({ opened: true });
 
 // Whether the op with this id is lost when the app is closed; anyOnlyHere: whether any is.
 export const onlyHere = (id) => memory.has(id) && !storedQueue().some((op) => op.id === id);
@@ -149,15 +156,16 @@ export function current() {
 export function enqueue(op) {
   const ops = queue();
   const id = newId();
+  own.add(id);
   keep([...ops, { ...op, id, at: Math.max(Date.now(), (ops.at(-1)?.at ?? 0) + 1) }]);
   return id;
 }
 
-const send = (op) =>
-  op.k === 'check' ? api('shopping/check', 'POST', { name: op.name, unit: op.unit, checked: op.checked })
-    : op.k === 'add' ? api('shopping', 'POST', { name: op.name })
-      : op.k === 'restore' ? api('shopping/restore', 'POST', { items: op.items })
-        : api('shopping/checked', 'DELETE');
+const send = (op, request = api) =>
+  op.k === 'check' ? request('shopping/check', 'POST', { name: op.name, unit: op.unit, checked: op.checked })
+    : op.k === 'add' ? request('shopping', 'POST', { name: op.name })
+      : op.k === 'restore' ? request('shopping/restore', 'POST', { items: op.items })
+        : request('shopping/checked', 'DELETE');
 
 // Every tab knows the whole queue: where the browser has Web Locks (only over HTTPS) one sends at a time.
 const exclusive = (fn) => (navigator.locks ? navigator.locks.request(PREFIX + 'flush', fn) : fn());
@@ -166,13 +174,43 @@ const TELL_MS = 100; // what another tab has just told arrives within it
 // Replay the queue in order; stop at the first connection problem or server error (the op stays and is
 // tried again with the next flush, at most RETRIES times), drop ops the server refuses.
 export function flush() {
+  if (leaving) return sendLast();
   if (flushing) return flushing;
   const run = exclusive(sendWaiting).finally(() => { if (flushing === run) flushing = null; });
   flushing = run;
   return run;
 }
 
+// --- The page goes away ---
+// Nothing that waits (for the lock, another tab's word, an answer) goes on then, and the browser breaks off its
+// requests, except with keepalive. What would be lost with the page goes out at once; what is stored goes out in its
+// order when the app is opened again (BUG-130).
+let leaving = false;
+const LAST_MS = 8000;
+const last = new Map(); // id -> promise of its request: should the page come back, it isn't sent twice
+const lastRequest = async (path, method, body) => {
+  const r = await fetch('api/' + path, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true, signal: AbortSignal.timeout(LAST_MS),
+  });
+  if (!r.ok) throw new Error(`Fehler im Add-on (${r.status})`);
+};
+function sendLast() {
+  queue().filter((op) => own.has(op.id) && onlyHere(op.id) && !last.has(op.id))
+    .forEach((op) => last.set(op.id, send(op, lastRequest)
+      .then(() => { sent++; finish(op); }, (e) => console.warn(e)) // still queued, should the page come back
+      .finally(() => last.delete(op.id))));
+  return Promise.all(last.values());
+}
+// changes: makes the page's last changes.
+export function leave(changes) {
+  leaving = true;
+  changes();
+  sendLast();
+}
+addEventListener('pageshow', () => { leaving = false; }); // back from the browser's back/forward cache
+
 async function sendWaiting() {
+  await Promise.all(last.values());
   if (memory.size) {
     await sleep(TELL_MS);
     keep(queue()); // the storage may have room again
