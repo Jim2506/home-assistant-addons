@@ -4325,6 +4325,27 @@ def test_saving_a_recipe_shows_that_it_works(open_page):
     expect(pg.locator("dialog h3")).to_have_text("Testsuppe")
 
 
+def test_the_text_of_a_menu_row_stays_in_place_while_it_is_busy(open_page, client):
+    """BUG-142: the icon in front stays, the spinner comes at the end of the row."""
+    client.put("/api/household", json={"persons": 4})
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, "Chili"), "servings": 2})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click(".chip.warn")
+    held = hold(pg, "**/api/plan/*/more")
+    cook = pg.locator("#dlg button", has_text="2 mehr kochen")
+    text = cook.locator("span").first
+    before = text.bounding_box()
+    cook.click()
+    request = arrived(pg, held)
+    expect_busy(cook)
+    assert text.bounding_box()["x"] == before["x"]
+    expect(cook.locator("> .i").first).to_be_visible()
+    assert cook.locator(".spinner").bounding_box()["x"] > text.bounding_box()["x"] + text.bounding_box()["width"]
+    request.fallback()
+    expect(pg.locator("#dlg")).to_be_hidden()
+
+
 def test_saving_a_product_shows_that_it_works(open_page, client):
     """AC-6: "Speichern" in the shared product form, in the Essensplaner: busy while it runs; after an error
     usable again with the message in #pm; the next try saves."""

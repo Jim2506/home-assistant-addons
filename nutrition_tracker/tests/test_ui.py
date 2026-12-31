@@ -4622,6 +4622,27 @@ def test_js_a_busy_element_is_shown_at_full_opacity_with_a_visible_spinner(js):
     assert got["row"]["rightHalf"], f"the row's spinner is not at its end: {got['row']}"
 
 
+def test_the_text_of_a_menu_row_stays_in_place_while_it_is_busy(page):
+    """BUG-142: the icon in front stays; the spinner takes the place of the chevron at the end."""
+    got = page.evaluate("""async () => {
+        const { menuRow, once, openDialog } = await import('./js/ui.js');
+        openDialog(`<h3>Mehr</h3><div class="list menu">${menuRow({ attrs: '', ic: 'report', label: 'Bericht' })}</div>`);
+        const row = document.querySelector('#dlg .row');
+        const look = () => [row.querySelector('span:not(.spinner)').getBoundingClientRect().x,
+            [...row.children].filter((c) => c.getClientRects().length).map((c) => c.classList[0] || c.localName)];
+        const before = look();
+        let done;
+        const run = once(row, () => new Promise((r) => { done = r; }));
+        await new Promise((r) => setTimeout(r, 400));
+        const busy = look();
+        done();
+        await run;
+        return [before, busy, look()];
+    }""")
+    x = got[0][0]
+    assert got == [[x, ["i", "span", "i"]], [x, ["i", "span", "spinner"]], [x, ["i", "span", "i"]]]
+
+
 def test_js_the_busy_spinner_turns_slowly_with_reduced_motion(js):
     """AC-3: with prefers-reduced-motion the spinner turns at the slow rate of .spinner (2.4 s)."""
     js.page.emulate_media(reduced_motion="reduce")
