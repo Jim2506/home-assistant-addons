@@ -156,6 +156,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-199](BUG-199-error-covers-swap-button-in-meal-sheet.md) | Essensplaner | When „Anderes Rezept“ fails, the message covers the button for 8 seconds |
 | [BUG-200](BUG-200-new-recipe-saved-twice-after-redraw.md) | Essensplaner | A new recipe is saved twice when the editor is redrawn during the save |
 | [BUG-201](BUG-201-linking-product-closes-other-dialog.md) | Essensplaner | On „Produkte und Nährwerte“, linking a product closes another dialog opened meanwhile |
+| [BUG-202](BUG-202-huge-amount-makes-restore-fail.md) | Essensplaner | A backup can't be restored when the list needs more than 1,000,000 g or ml of an item |
 
 ## Not a bug?
 
