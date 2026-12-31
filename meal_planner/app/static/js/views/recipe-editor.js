@@ -18,6 +18,7 @@ let meta = null; // { units, categories } from the server
 const loadMeta = async () => (meta ||= await api('meta'));
 let known = new Map(); // ingredient name key -> its main category in the recipes
 let draft = null;
+let drafts = 0; // draft.n: drawn again it is the same sheet (js/sheet.js), also once a new recipe has its id
 
 // Tags the editor suggests (decisions 0076, 0077); they count only once ticked:
 // vegetarisch: nothing from the meat and fish counter; vegan: nor from the dairy counter, no honey;
@@ -87,7 +88,7 @@ function showEditor() {
   const f = d.factsRaw;
   const numberField = (fid, label) => html`<label>${label}<input id="${fid}" inputmode="decimal" value="${f[fid] ?? ''}" data-input="refreshTags"></label>`;
   openDialog(html`
-    <h3 data-sheet="edit-${d.id ?? ''}">${d.id ? 'Rezept bearbeiten' : 'Neues Rezept'}</h3>
+    <h3 data-sheet="edit-${d.n}">${d.id ? 'Rezept bearbeiten' : 'Neues Rezept'}</h3>
     ${photoField(d.photoSrc, { pick: 'photoPicked', drop: 'removePhoto' })}
     <label>Titel<input id="et" value="${d.title}"></label>
     <label>Portionen<input id="es" inputmode="numeric" value="${d.servings}">${d.servings_guessed
@@ -154,7 +155,7 @@ async function editRecipe(id) {
   const n = f.nutrition || {};
   editFacts = v.facts || null;
   draft = {
-    id, title: v.title, servings: v.servings, servings_guessed: v.servings_guessed, source_url: v.source_url || '',
+    n: ++drafts, id, title: v.title, servings: v.servings, servings_guessed: v.servings_guessed, source_url: v.source_url || '',
     allCollections: collections.map((c) => c.name), collections: recipeCollections(v).filter(Boolean), newCollection: '', mainBefore: v.collection,
     tags: [...v.tags], seasons: v.seasons, seasonsBefore: JSON.stringify(v.seasons), knownTags: [...new Set(all.flatMap((x) => x.tags))].sort((a, b) => a.localeCompare(b, 'de')),
     ingredients: (v.ingredients.length ? v.ingredients : [{}]).map((i) => ({ ...i, amount: i.amount == null ? '' : num(i.amount) })),
@@ -348,8 +349,7 @@ on('saveRecipe', (el) => once(el, async () => {
   const { body, error } = readEditor();
   if (error) return ($('#em').textContent = error);
   // Sorting in new ingredients takes a while: the editor may be closed or show another recipe by then (BUG-170).
-  const [saving, open] = [draft, sheetWatch()];
-  const still = () => open() && draft === saving;
+  const [saving, still] = [draft, sheetWatch()];
   try {
     // Saving asks Claude for the categories of new ingredient names (0076): the model's timeout, not the
     // short one, or a second tap after "Keine Verbindung" saves the recipe twice (review FE-2).

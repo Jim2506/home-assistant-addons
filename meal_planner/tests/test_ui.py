@@ -3398,6 +3398,22 @@ def test_photos_of_two_editors_stay_apart(open_page, client):
     assert has_photo(client, "Salat")
 
 
+def test_a_new_recipe_shows_after_the_editor_was_redrawn_during_the_save(open_page, client):
+    """BUG-170: with its new id the editor counted as another sheet, and it stayed open without a word."""
+    pg = open_page()
+    pg.click("[aria-label='Rezept hinzufügen']")
+    pg.click("#dlg >> text=Manuell eingeben")
+    pg.fill("#et", "Testsuppe")
+    pick_photo(pg)
+    held = hold(pg, "**/api/recipes/1/photo", method="PUT")
+    pg.click(SAVE)
+    request = arrived(pg, held)
+    pg.click("[data-act=addIngredient]")
+    request.continue_()
+    expect(pg.locator("#dlg .hero")).to_be_visible()
+    expect(pg.locator("#dlg h3")).to_have_text("Testsuppe")
+
+
 # --- Products (decision 0034) -----------------------------------------------------------
 
 EAN = "4006040000006"
