@@ -1864,9 +1864,8 @@ def test_a_sync_that_joins_the_berichts_sending_counts_its_try(page, local):
     """BUG-125: a sync while the Bericht is sending the queue waits for that; its server error counts as one try, so
     an entry the server never takes is still given up some day."""
     entry_before_a_waiting_undo(page, local, (date.today() - timedelta(days=60)).isoformat())
-    page.route("**/api/**", lambda route: None)
-    held = []
-    page.route("**/api/entries/*", held.append)
+    held = []  # one route for all: a redraw may be sending the entry right now
+    page.route("**/api/**", lambda route: held.append(route) if "/api/entries/" in route.request.url else None)
     page.get_by_role("button", name="3 Monate").click()
     put = arrived(page, held)
     wait_for_queue(page, lambda tries: tries == [0, 0])
