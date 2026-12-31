@@ -252,9 +252,9 @@ const ownedHere = (op) => !op.owner || op.owner === person;
 
 // --- Cached reads -------------------------------------------------------------------------------
 // A measurement whose undo waits may be on the server already (its answer was lost): the queue goes out before a
-// fresh Bericht is loaded, else that shows the undone value (BUG-125). Without a connection none is loaded.
-const undoWaits = (path) => path.startsWith('report?') && queue().some((op) => op.undo);
-const undoSent = (path) => flush().then(() => { if (!online && undoWaits(path)) throw offlineError(); });
+// fresh Bericht is loaded, else that shows the undone value (BUG-125). While it can't be sent, none is loaded.
+const undoWaits = (path) => path.startsWith('report?') && queue().some((op) => op.undo && ownedHere(op));
+const undoSent = (path) => flush(false).then((failed) => { if (undoWaits(path)) throw failed || offlineError(); });
 
 // The response of path, fresh if Home Assistant answers in time, else the copy on the phone. Without
 // a copy it waits for the answer (and throws when offline).
@@ -477,10 +477,15 @@ function bodyOf(op) {
 const sameOp = (a, b) => (a.id || b.id ? a.id === b.id : JSON.stringify(a) === JSON.stringify(b));
 const exclusive = (fn) => (navigator.locks ? navigator.locks.request(ROOT + 'flush', fn) : fn());
 
-export function flush() {
+// Returns the last error, if any. A server error uses up one of the change's tries, but not when only a page
+// being drawn asked for it (counts false): the person can open pages faster than the server recovers (BUG-125).
+let counting = false; // whether any caller of the running flush counts
+export function flush(counts = true) {
+  counting ||= counts;
   flushing ||= exclusive(async () => {
     if (!(await personKnown())) return; // nothing goes out before Home Assistant named the person (SEC-4)
     let did = false;
+    let failed;
     for (let op; (op = queue().find(ownedHere));) {
       try {
         const answer = await api(op.req.path, op.req.method, bodyOf(op));
@@ -494,15 +499,16 @@ export function flush() {
           keep('queue', queue().flatMap((o) => (sameOp(o, op) ? [o, ...back] : [o])));
         }
       } catch (e) {
+        failed = e;
         if (e.offline) {
           offline(e);
           break;
         }
         answeredWithError(e); // BUG-091
         if (e.unavailable) break; // the add-on answered, a service behind it didn't: keep the change, no try used up
-        const tries = (op.tries || 0) + 1;
+        const tries = (op.tries || 0) + (counting ? 1 : 0);
         if (!refused(e) && tries < RETRIES) { // a server error: keep the change, try again later (FE-1)
-          keep('queue', queue().map((o) => (sameOp(o, op) ? { ...o, tries } : o)));
+          if (counting) keep('queue', queue().map((o) => (sameOp(o, op) ? { ...o, tries } : o)));
           break;
         }
         rejectedFn(op, e);
@@ -516,7 +522,8 @@ export function flush() {
       did = true;
     }
     if (did) updated();
-  }).finally(() => { flushing = null; });
+    return failed;
+  }).finally(() => { flushing = null; counting = false; });
   return flushing;
 }
 

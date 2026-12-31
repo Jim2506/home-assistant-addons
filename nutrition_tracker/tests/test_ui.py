@@ -1785,6 +1785,98 @@ def test_a_bericht_is_not_loaded_while_an_undo_cannot_be_sent(page, local):
     expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
 
 
+@pytest.mark.parametrize("status", [500, 503])
+@pytest.mark.parametrize("copy", [False, True], ids=["no copy", "copy"])
+def test_an_undone_value_stays_away_while_its_change_gets_a_server_error(page, local, status, copy):
+    """BUG-125: the change reached the server but its undo can't be sent, as the add-on answers with an error: the
+    Bericht shows its copy, or without one that error, and a later edit starts from the value before the undone one."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    if copy:
+        local.put(f"/api/measurements/weight/{day}", json={"value": 85})
+        page.get_by_role("button", name="Bericht").click()
+        page.get_by_role("button", name="3 Monate").click()
+        expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+        page.get_by_role("button", name="1 Monat").click()
+        expect(page.locator(".row.measure")).to_have_count(0)
+    undone_after_a_lost_answer(page, local, day)
+    version = local.get("/api/health").headers["X-Addon-Version"]
+    page.route("**/api/measurements/**", lambda route: route.fulfill(
+        status=status, json={"detail": "Datenbank gesperrt"}, headers={"X-Addon-Version": version}))
+    page.unroute("**/api/**")
+    with page.expect_response("**/api/measurements/**"):
+        page.get_by_role("button", name="3 Monate").click()
+    page.wait_for_timeout(700)  # a fresh report would be shown by now
+    if copy:
+        expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+        page.locator(".row.measure").click()
+        page.locator("#mx").fill("88")
+        page.locator("#dlg").get_by_role("button", name="Speichern").click()
+        expect(page.locator(".row.measure")).to_contain_text("88,0 kg")
+        page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    else:
+        expect(page.locator(".error-state")).to_contain_text("Datenbank gesperrt")
+    page.unroute("**/api/measurements/**")
+    back_online(page)
+    expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+    wait_until_sent(page)
+    assert weights(local) == [(day, 85)]
+
+
+def entry_before_a_waiting_undo(page, local, day):
+    """An entry waits first in the queue, behind it a weight with its undo; all periods of the Bericht have a copy."""
+    seed_product(local)
+    local.put(f"/api/measurements/weight/{day}", json={"value": 85})
+    page.reload()
+    page.get_by_role("button", name="Bericht").click()
+    for period in ("3 Monate", "6 Monate", "1 Jahr", "1 Monat"):
+        with page.expect_response("**/api/report?*"):
+            page.get_by_role("button", name=period).click()
+    page.get_by_role("button", name="Tagebuch").click()
+    no_connection(page)
+    enter_oats(page)
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    page.get_by_role("button", name="Bericht").click()
+    save_weight(page, day, 87)
+    expect(page.locator(".status")).to_contain_text("Offline")
+    undo_that_waits(page)
+
+
+def test_drawing_the_bericht_uses_up_no_try_of_an_entry(page, local):
+    """BUG-125: the Bericht sends the queue while an undo waits; with a server error for the entry before it, opening
+    period after period must not use up the entry's tries, or it would be dropped within seconds."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    entry_before_a_waiting_undo(page, local, day)
+    page.route("**/api/entries/*", lambda route: route.fulfill(status=500, json={"detail": "Datenbank gesperrt"}))
+    page.unroute("**/api/**")
+    for period in ("3 Monate", "6 Monate", "1 Jahr", "1 Monat", "3 Monate", "6 Monate"):
+        with page.expect_response("**/api/entries/*"):
+            page.get_by_role("button", name=period).click()
+        page.wait_for_timeout(100)
+    expect(page.locator("#toast")).not_to_contain_text("Nicht gespeichert")
+    page.unroute("**/api/entries/*")
+    back_online(page)
+    wait_until_sent(page)
+    assert entries(local) == [("Haferflocken", 60)]
+    assert weights(local) == [(day, 85)]
+
+
+def test_a_sync_that_joins_the_berichts_sending_counts_its_try(page, local):
+    """BUG-125: a sync while the Bericht is sending the queue waits for that; its server error counts as one try, so
+    an entry the server never takes is still given up some day."""
+    entry_before_a_waiting_undo(page, local, (date.today() - timedelta(days=60)).isoformat())
+    page.route("**/api/**", lambda route: None)
+    held = []
+    page.route("**/api/entries/*", held.append)
+    page.get_by_role("button", name="3 Monate").click()
+    put = arrived(page, held)
+    wait_for_queue(page, lambda tries: tries == [0, 0])
+    back_online(page)  # joins
+    page.wait_for_timeout(100)
+    assert held == []
+    put.fulfill(status=500, json={"detail": "Datenbank gesperrt"})
+    wait_for_queue(page, lambda tries: tries == [1, 0])
+
+
 def test_an_undo_that_waits_keeps_an_edit_made_and_sent_in_another_tab(browser, base_url, local):
     """BUG-074: two tabs share the queue: the other tab edits the day later and sends everything."""
     day = (date.today() - timedelta(days=60)).isoformat()
