@@ -319,11 +319,12 @@ on('saveMeal', async (el) => {
   if (day !== p.day) toast(`„${p.title}“ verschoben auf ${long(fromIso(day))}`);
 });
 
-// Removed at once; "Rückgängig" plans it again (and puts it back on the list if it was there).
+// Removed at once; "Rückgängig" plans it again, and puts it back on the list if it was there, with the servings and
+// the choice it had there (the server answers them: the list keeps its own, decision 0028).
 // A cook day's leftover days become ordinary meals; the undo links them to it again.
 on('deletePlan', (el) => once(el, async () => {
   const p = byId(el.dataset.id);
-  const { leftovers } = await api('plan/' + p.id, 'DELETE');
+  const { leftovers, recipes } = await api('plan/' + p.id, 'DELETE');
   closeDialog();
   await render();
   toast(`„${p.title}“ entfernt`, {
@@ -337,7 +338,7 @@ on('deletePlan', (el) => once(el, async () => {
         .catch(() => api('plan', 'POST', { day: p.day, recipe_id: p.recipe_id, servings: p.servings, meal: p.meal })); // cook day gone meanwhile
       if (p.thaw.length) await api('plan/' + again.id, 'PUT', { thaw: p.thaw });
       for (const id of leftovers) await api('plan/' + id, 'PUT', { leftover_of: again.id }).catch(() => {}); // moved or gone meanwhile
-      if (p.list_id) await api('shopping/recipes', 'POST', { plan_id: again.id });
+      if (recipes.length) await api('shopping/restore', 'POST', { recipes: recipes.map((r) => ({ ...r, plan_id: again.id, recipe_id: p.recipe_id })) });
       return render();
     },
   });

@@ -123,9 +123,9 @@
 3. Repeat step 1 and let the toast expire.
 **Expected:**
 - Entry disappears at once without a question; toast „„<Titel>“ entfernt“ with **Rückgängig**; its recipe is taken off the shopping list.
-- Undo re-creates the entry (same day, servings, slot), puts the freezer mark back and puts it back on the shopping list (with the default left-offs: pantry staples + freezer ingredients; a custom „Zutaten auswählen“ choice from before is not restored).
+- Undo re-creates the entry (same day, servings, slot), puts the freezer mark back and puts it back on the shopping list with the portions and the „Zutaten auswählen“ choice it had there. What was put on or changed on the list meanwhile stays.
 - After the toast expires (5 s) there is no way back.
-**Automated:** `meal_planner/tests/test_ui.py::test_remove_planned_meal_and_undo`, `meal_planner/tests/test_api.py::test_deleting_plan_entry_takes_it_off_the_list`
+**Automated:** `meal_planner/tests/test_ui.py::test_remove_planned_meal_and_undo`, `meal_planner/tests/test_ui.py::test_undoing_a_removal_brings_back_the_lists_own_servings_and_choice`, `meal_planner/tests/test_api.py::test_deleting_plan_entry_takes_it_off_the_list`, `meal_planner/tests/test_api.py::test_removing_a_planned_meal_answers_its_list_recipe_for_undo`
 
 ### MP-PLAN-009 — Meal prep without household
 **Priority:** P1   **Type:** Functional

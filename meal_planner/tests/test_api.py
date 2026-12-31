@@ -999,6 +999,22 @@ def test_deleting_the_cook_day_turns_leftovers_into_meals(client, make_recipe):
     assert (left["id"], left["leftover_of"]) == (ids[1], None)
 
 
+def test_removing_a_planned_meal_answers_its_list_recipe_for_undo(client, make_recipe):
+    """BUG-088: with the servings and the choice of the list; put back with the new plan id, the list is as before."""
+    rid = make_recipe("Chili", 2, [ONION, FLOUR])
+    pid, other = plan(client, rid, servings=2), plan(client, make_recipe("Brot", 2, [FLOUR]))
+    lid = client.post("/api/shopping/recipes", json={"plan_id": pid, "excluded": ["Mehl"]}).json()["id"]
+    client.put(f"/api/shopping/recipes/{lid}", json={"servings": 4})
+    before = items(client)
+    assert client.delete(f"/api/plan/{other}").json()["recipes"] == []  # it wasn't on the list
+    [removed] = client.delete(f"/api/plan/{pid}").json()["recipes"]
+    assert removed == {"plan_id": pid, "recipe_id": rid, "servings": 4, "excluded": ["mehl"]}
+    assert items(client) == {}
+    again = plan(client, rid, servings=2)
+    client.post("/api/shopping/restore", json={"recipes": [{**removed, "plan_id": again}]})
+    assert items(client) == before == {"Zwiebel": (2, "Stk.", 0)}
+
+
 def test_a_meal_becomes_the_leftovers_of_a_cook_day_again(client, make_recipe):
     """BUG-004: the undo of removing a cook day links its former leftover days again, keeping their ids."""
     rid = make_recipe()

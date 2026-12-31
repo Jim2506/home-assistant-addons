@@ -1577,6 +1577,54 @@ def test_undoing_the_removal_of_a_cook_day_relinks_its_leftovers(open_page, clie
     assert [r["title"] for r in client.get("/api/shopping").json()["recipes"]] == ["Chili"]
 
 
+def test_undoing_a_removal_brings_back_the_lists_own_servings_and_choice(open_page, client):
+    """BUG-088: planned with 2 portions, bought for 4, without Sahne, with Salz (always at home, but ticked). What
+    another phone does to the list between „Entfernen“ and „Rückgängig“ stays."""
+    client.put("/api/pantry", json={"name": "Salz", "have": True})
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    chili, soup = (client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": rid, "servings": 2}).json()["id"]
+                   for rid in (seed_recipe(client, "Chili"), seed_recipe(client, "Suppe", ingredients=ings(("Linsen", 200, "g", "Sonstiges")))))
+    lid = client.post("/api/shopping/recipes", json={"plan_id": chili, "excluded": ["Sahne"]}).json()["id"]
+    client.put(f"/api/shopping/recipes/{lid}", json={"servings": 4})
+    soup_lid = client.post("/api/shopping/recipes", json={"plan_id": soup}).json()["id"]
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    pg.click("dialog >> text=Entfernen")
+    expect(pg.locator(".card.meal")).to_have_count(1)
+
+    client.put(f"/api/shopping/recipes/{soup_lid}", json={"servings": 6})
+    client.post("/api/shopping", json={"name": "Brot"})
+    for name, unit in (("Brot", None), ("Linsen", "g")):
+        client.post("/api/shopping/check", json={"name": name, "unit": unit, "checked": True})
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.meal", has_text="Chili").locator(".cart.on")).to_have_count(1)
+    expect(pg.locator(".card.meal", has_text="Chili")).to_contain_text("2 Portionen")  # the plan's own
+    shopping = client.get("/api/shopping").json()
+    assert {r["title"]: (r["servings"], r["excluded"]) for r in shopping["recipes"]} == {"Chili": (4, ["sahne"]), "Suppe": (6, [])}
+    assert {i["name"]: (i["amount"], i["checked"]) for i in shopping["items"]} == {
+        "Kartoffeln": (1000, 0), "Salz": (None, 0), "Linsen": (600, 1), "Brot": (None, 1)}
+
+
+def test_undoing_a_removal_leaves_a_meal_off_the_list_it_was_taken_from_meanwhile(open_page, client):
+    """BUG-088: another phone took the meal off the list after this one loaded the week: the undo doesn't put it back."""
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    pid = client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": seed_recipe(client, "Chili")}).json()["id"]
+    lid = client.post("/api/shopping/recipes", json={"plan_id": pid}).json()["id"]
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    expect(pg.locator(".cart.on")).to_have_count(1)
+    client.delete(f"/api/shopping/recipes/{lid}")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    pg.click("dialog >> text=Entfernen")
+    expect(pg.locator(".card.meal")).to_have_count(0)
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.meal")).to_have_count(1)
+    assert client.get("/api/shopping").json()["recipes"] == []
+
+
 def test_a_double_tap_on_remove_keeps_the_undo_of_a_cook_day(open_page, client):
     """BUG-097: a second tap on „Entfernen“ sends nothing, so "Rückgängig" still links the leftover day again."""
     rid = seed_recipe(client, "Chili", servings=4)
