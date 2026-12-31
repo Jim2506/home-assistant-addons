@@ -125,6 +125,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-168](BUG-168-undo-of-removal-drops-waiting-mark.md) | Essensplaner | After „Rückgängig“, a removed item that was still waiting for its category is never sorted in |
 | [BUG-169](BUG-169-full-storage-changes-out-of-order-on-leaving.md) | Essensplaner | With the phone's storage full, the last changes to the shopping list can end up wrong when the page is left |
 | [BUG-170](BUG-170-closed-recipe-reopens-after-short-load.md) | Essensplaner | A recipe sheet closed while the recipe is still loading opens again by itself |
+| [BUG-171](BUG-171-undoing-meal-removal-loses-list-ticks.md) | Essensplaner | Undoing the removal of a planned meal loses the ticks on the shopping list |
 
 ## Not a bug?
 
