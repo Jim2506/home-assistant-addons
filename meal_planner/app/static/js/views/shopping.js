@@ -20,13 +20,13 @@ let shownSig = '';
 let shownTicked = new Set(); // itemKey of what is drawn as ticked
 const itemKey = (i) => JSON.stringify([i.name, i.unit ?? null]);
 
-// Don't redraw while another tab is shown, the app is hidden, a dialog is open, the user types or a tick
-// waits for its moment (the row would lose its tick and flicker, review FE-14).
-const busy = () => state.tab !== 'shop' || document.hidden || $('#dlg').open || document.activeElement?.id === 'n' || checking.size > 0;
+// Don't redraw while another tab is shown, the app is hidden, a dialog is open or a tick waits for its moment
+// (the row would lose its tick and flicker, review FE-14). Typing in "Artikel hinzufügen" goes on: see drawAround().
+const busy = () => state.tab !== 'shop' || document.hidden || $('#dlg').open || checking.size > 0;
 
 async function refresh() {
   await list.sync();
-  if (!busy() && list.current().sig !== shownSig) setApp(build());
+  if (!busy() && list.current().sig !== shownSig) drawAround();
 }
 const refreshQuietly = () => refresh().catch((e) => console.warn(e));
 
@@ -47,6 +47,28 @@ function restoreTyping() {
     field.focus();
     field.setSelectionRange(typing.start, typing.end);
   }
+}
+
+const rowBoxes = () => new Map([...document.querySelectorAll('#app label.row')]
+  .map((r) => [r.querySelector('input').dataset.name, r.getBoundingClientRect()]));
+
+// Draws the list around "Artikel hinzufügen": the field stays the same element, so the phone's keyboard, the word being
+// typed and the caret stay as they are (BUG-193). What came or went above the screen doesn't move the rows on it, except
+// at the top of the page, where new items should show.
+function drawAround() {
+  const bar = $('#n')?.closest('.bar');
+  if (!bar) return setApp(build());
+  const page = document.createElement('template');
+  page.innerHTML = String(build());
+  page.content.querySelector('.bar').remove();
+  const before = window.scrollY > 0 ? [...rowBoxes()].filter(([, r]) => r.bottom > 0 && r.top < window.innerHeight) : [];
+  while (bar.previousSibling) bar.previousSibling.remove();
+  bar.before(page.content);
+  const after = rowBoxes();
+  const moved = before.filter(([name]) => after.has(name)).map(([name, r]) => after.get(name).top - r.top);
+  // the least any of them moved: one may have gone to "Erledigt"
+  if (moved.length) window.scrollBy(0, moved.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a)));
+  return undefined;
 }
 
 function build() {

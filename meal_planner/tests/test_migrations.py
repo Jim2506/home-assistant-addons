@@ -105,6 +105,17 @@ def test_items_added_by_hand_wait_for_no_category(old_db):
     assert db.q("SELECT category FROM manual_history") == [{"category": None}]
 
 
+def test_changes_already_applied_are_remembered(old_db):
+    """Decision 0103: an existing database starts with none, each id is there once, and a restart keeps them."""
+    schema.init_db()
+    assert db.q("SELECT * FROM applied_changes") == []
+    db.q("INSERT INTO applied_changes(id, answer) VALUES('a', '{}')")
+    with pytest.raises(sqlite3.IntegrityError):
+        db.q("INSERT INTO applied_changes(id, answer) VALUES('a', '{}')")
+    schema.init_db()
+    assert db.q("SELECT id FROM applied_changes") == [{"id": "a"}]
+
+
 def test_older_recipes_have_no_seasons_yet(old_db):
     schema.init_db()
     assert db.q("SELECT seasons FROM recipes") == [{"seasons": None}]  # determined by the next bulk run (0078)
