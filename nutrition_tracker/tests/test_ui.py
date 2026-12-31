@@ -1169,8 +1169,31 @@ def test_the_entry_form_says_where_a_recipe_without_weight_is_from(page, local, 
         db.run(c, "UPDATE entries SET name='Resteessen', planner_recipe_id=NULL, plan_id=7 WHERE id=?", recorded)
     local.delete(f"/api/recipes/{made[1]}")
     page.reload()
+    page.wait_for_function("() => Object.keys(localStorage).some((k) => k.endsWith('.get:recipes') && localStorage[k].includes('Kakao'))")
     for name, about in (("Kakao", "Eigenes Rezept"), ("Kaba", "300 kcal pro Portion"),
                         (planner_recipe["name"], "Aus dem Essensplaner"), ("Resteessen", "Aus dem Essensplaner")):
+        page.locator(".row.entry", has_text=name).click()
+        expect(page.locator("#dlg .dlg-hd")).to_contain_text(name)
+        expect(page.locator("#dlg .dlg-hd + small")).to_have_text(about)
+        page.locator("#dlg").get_by_role("button", name="Abbrechen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+
+
+def test_an_entry_of_a_shared_recipe_says_whose_it_is(page, local):
+    """BUG-195: it said „Eigenes Rezept“. No longer shared, the phone doesn't know whose it is: only „Rezept“."""
+    ben = TestClient(main.app, headers={"X-Remote-User-Id": "u-ben", "X-Remote-User-Display-Name": "Ben"})
+    bread = seed_product(local, "Brot")
+    made = {}
+    for name, item_ in (("Kakao", {"quick": {"name": "Kakao fertig", "kcal": 300}, "amount": 1}),
+                        ("Toast", {"product_id": bread["id"], "amount": 50, "unit": "g"}),
+                        ("Waffel", {"product_id": bread["id"], "amount": 80, "unit": "g"})):
+        made[name] = ben.post("/api/recipes", json={"name": name, "servings": 1, "items": [item_]}).json()["id"]
+        ben.put(f"/api/recipes/{made[name]}/sharing", json={"all": True, "persons": []})
+        seed_entry(local, None, recipe_id=made[name], amount=1, unit="portion", portion="Portion")
+    ben.put(f"/api/recipes/{made['Waffel']}/sharing", json={"all": False, "persons": []})
+    page.reload()
+    page.wait_for_function("() => Object.keys(localStorage).some((k) => k.endsWith('.get:recipes') && localStorage[k].includes('Kakao'))")
+    for name, about in (("Kakao", "Rezept von Ben"), ("Toast", "Rezept von Ben"), ("Waffel", "Rezept")):
         page.locator(".row.entry", has_text=name).click()
         expect(page.locator("#dlg .dlg-hd")).to_contain_text(name)
         expect(page.locator("#dlg .dlg-hd + small")).to_have_text(about)

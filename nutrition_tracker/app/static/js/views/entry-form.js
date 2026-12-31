@@ -160,6 +160,13 @@ on('saveItems', async () => {
   });
 });
 
+// Whose recipe an entry is of, from the copy of the recipes on the phone: one that isn't there (no longer shared, or not
+// loaded yet) can be anyone's (BUG-195).
+function recipeOrigin(id) {
+  const r = copyOf('recipes', []).find((x) => x.id === id);
+  return !r ? 'Rezept' : r.mine ? 'Eigenes Rezept' : `Rezept von ${r.owner.name}`;
+}
+
 export function amountForm({ product = null, recipe = null, entry = null, keep = null }) {
   const item = product || recipe;
   const basis = entry ? entry.basis : recipe ? recipe.basis : product;
@@ -186,7 +193,7 @@ export function amountForm({ product = null, recipe = null, entry = null, keep =
   // An entry keeps no more of a deleted own recipe than its values: without weight (per_portion) those of a portion (BUG-154).
   const about = recipe?.planner ? `${int(recipe.per_portion.kcal)} kcal pro Portion · aus dem Essensplaner${recipe.estimated ? ' (geschätzt)' : ''}`
     : recipe ? html`${int(recipe.per_portion.kcal)} kcal pro Portion${recipe.portion_grams ? ` (${num(recipe.portion_grams)} g)` : ''}${recipe.mine ? '' : ` · von ${recipe.owner.name}`}`
-    : isRecipe ? 'Eigenes Rezept' : form.plannerId != null || entry?.plan_id != null ? 'Aus dem Essensplaner'
+    : isRecipe ? recipeOrigin(entry.recipe_id) : form.plannerId != null || entry?.plan_id != null ? 'Aus dem Essensplaner'
     : basis.per_portion ? `${int(basis.kcal)} kcal pro Portion` : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
   openDialog(html`
     ${sheetHeader({ title: productLabel(p), lead: productThumb(p), close: false, actions: favId != null && !entry ? favoriteButton('toggleFavorite', form.favorite) : '' })}
