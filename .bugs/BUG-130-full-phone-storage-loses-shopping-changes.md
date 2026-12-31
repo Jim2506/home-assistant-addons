@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** high (data loss, for ticks without any message; but rare)
-- **Status:** fixed, unreleased (Essensplaner)
+- **Status:** fixed in Essensplaner 0.44.0
 - **Found:** 2026-12-30, during `/bugfix` (the fixer of BUG-105; checked in the code by the session)
 - **Test cases:** none yet
 

@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner (tests)
 - **Severity:** low
-- **Status:** fixed, unreleased (Essensplaner)
+- **Status:** fixed in Essensplaner 0.44.0
 - **Found:** 2026-12-28, while implementing feature 0002: failed once in `pytest -m ui -k fill`, passed three times alone right after and in the following full `-m ui` run; it also passed on the branch without the feature's change
 - **Test cases:** none yet
 

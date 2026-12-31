@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** fixed, unreleased (Ernährungstagebuch)
+- **Status:** fixed in Ernährungstagebuch 0.19.0
 - **Found:** 2026-12-29, CI run of `main` at `bbca049` (job "nutrition_tracker pytest -m ui (Playwright)"): `test_select_bar_names_the_count_on_one_line` failed. It is the test of BUG-065, whose flakiness was handled as [BUG-068](BUG-068-select-bar-one-line-test-flaky.md); this is the real cause behind it.
 - **Test cases:** none yet
 

@@ -2,7 +2,7 @@
 
 - **Add-on:** both (Ernährungstagebuch; the Essensplaner when its products live in the tracker)
 - **Severity:** low
-- **Status:** fixed, unreleased (both)
+- **Status:** fixed in both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0
 - **Found:** 2026-12-28, by the analysis of feature 0006 at commit `f18aeff` (Essensplaner 0.43.0, Ernährungstagebuch 0.16.0)
 - **Test cases:** none yet
 

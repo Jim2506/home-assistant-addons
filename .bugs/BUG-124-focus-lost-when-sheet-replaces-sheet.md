@@ -2,7 +2,7 @@
 
 - **Add-on:** both (shared `js/ui.js`)
 - **Severity:** low
-- **Status:** fixed, unreleased (both)
+- **Status:** fixed in both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0
 - **Found:** 2026-12-30, by the verification of feature 0009 at commit `9906bee` (reproduced in the browser for ⋮ → „Reste einplanen“)
 - **Test cases:** none yet
 

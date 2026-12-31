@@ -2,7 +2,7 @@
 
 - **Add-on:** both (Essensplaner reproduced; the shared product form read in the code)
 - **Severity:** medium
-- **Status:** fixed, unreleased (both)
+- **Status:** fixed in both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0
 - **Found:** 2026-12-30, by the verification of feature 0008 at commit `ba76c45` (the recipe editor is the same on `main`, `4616df0`)
 - **Test cases:** none yet
 

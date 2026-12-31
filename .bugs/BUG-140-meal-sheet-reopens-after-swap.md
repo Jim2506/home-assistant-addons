@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** fixed, unreleased (Essensplaner)
+- **Status:** fixed in Essensplaner 0.44.0
 - **Found:** 2026-12-31, during `/bugfix` (the verifier of BUG-110; the same before that fix)
 - **Test cases:** none yet
 

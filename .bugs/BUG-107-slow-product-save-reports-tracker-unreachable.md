@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** fixed, unreleased (both)
+- **Status:** fixed in both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0
 - **Found:** 2026-12-30, during `/bugfix` (the verifier of BUG-078, reproduced with a slow stub server and a locked database)
 - **Test cases:** none yet
 

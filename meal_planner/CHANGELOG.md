@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.44.0
+
+### Features
+
+- Leftovers can be planned afterwards: if a dish lasts for one more day, tap „⋮“ on it in the Planer, then „Reste einplanen“, and choose the day. It shows „Reste vom …“ and isn't added to the shopping list. Today's dish no longer shows „Portionen fehlen“ because of leftovers planned from it.
+- Moving a planned meal: in „⋮“, tap the new day instead of picking it from a long list. The shown week and the next are there as tiles, as in „Einplanen“; the date beside them opens the calendar for any other day. The buttons stay visible while the dialog scrolls.
+- Saving a scanned product no longer waits for a slow picture from Open Food Facts: it is added as soon as it arrives.
+
+### Fixes
+
+- Einkaufsliste: ticks and added items are no longer lost when the phone's storage is full or two open tabs send at once. Without a connection, the app says when changes are only kept until it is closed.
+- Einkaufsliste: if Home Assistant's answer didn't reach the phone, an added item is no longer saved twice, and an old tick no longer comes back after another phone has changed the item.
+- Einkaufsliste: it also shows what other phones tick, add and remove while the cursor is in „Artikel hinzufügen“. A tick made right before switching to another Home Assistant page reaches the other phones at once.
+- „Erledigte entfernen“ removes only what your phone showed as ticked: an item just ticked on another phone stays on the list.
+- „Rückgängig“ after „Erledigte entfernen“, „Liste leeren“ or „Von der Liste nehmen“ brings back everything that was removed, also right after a tick, with long notes, and for items still under „Noch nicht einsortiert“.
+- On a slow connection, an item just ticked or added on the Einkaufsliste no longer looks undone for a moment.
+- „Rückgängig“ after removing a planned meal puts it back on the Einkaufsliste as it was, with its portions, chosen ingredients and ticks. A cook day comes back with its leftover days, and a slow answer no longer plans the meal twice.
+- „Anderes Rezept“ keeps the Portionen, the Mahlzeit and the day already changed in „⋮“, always ends on the new recipe, and no longer opens the sheet again after it was closed.
+- A double tap counts as one tap: „Anderes Rezept“, „2 mehr kochen“, „Füllen“, „Woche auf die Einkaufsliste“ and „Auf der Liste“ no longer run twice or lose their „Rückgängig“.
+- Recipe editor: what you type while the recipe is being saved or „Aufräumen“ runs is no longer lost, and the cursor stays where it was. A new recipe is no longer saved twice by tapping „Speichern“ again.
+- Recipe editor: when an ingredient is removed or added, the ones after it no longer take over another one's product, „Habe ich immer da“, or what was left off the list or marked as frozen.
+- A product added, changed, deleted or linked while the Ernährungstagebuch is stopped no longer disappears once it runs again: the app says that the Ernährungstagebuch must be started first. Looking at products still works. A product opened before the Ernährungstagebuch was started or uninstalled has to be opened again before it can be changed.
+- „Datei sichern“ no longer saves outdated products while the Ernährungstagebuch is stopped: the app says so instead. After the Ernährungstagebuch was uninstalled, saving and restoring a file work with the Essensplaner's own products; if it is installed again later, they move there once more.
+- A recipe or the Kochmodus closed while it is still loading no longer opens again by itself, and no longer replaces another recipe opened meanwhile.
+- Kochmodus: ✕ always leaves it, also without a connection. If „Fertig“ can't reach Home Assistant, the Kochmodus keeps working and the screen stays on. „Gegessen“ shows again once the Ernährungstagebuch is back after a restart.
+- An invalid number in „Portionen“ is refused with a message when a meal is planned or changed, instead of being replaced without a word.
+- Planer: a cook day says „Meal Prep“ also when its leftovers are only in the next week, and „Portionen fehlen“ says that the Einkaufsliste changes too when the cook day is in the week before.
+- Recipe photos: a photo saved while an import still loads its picture is no longer replaced by it, and removing a photo while another device saves a new one no longer leaves a broken picture.
+- Scanning or saving a product no longer reports „Keine Verbindung zu Home Assistant“ or „Das Ernährungstagebuch ist gerade nicht erreichbar“ when only Open Food Facts is slow.
+- In the sheet of an item on the Einkaufsliste, the amount can be read again: „Menge“ and unit share the row.
+- Messages in a sheet sit above its buttons instead of covering them, stay visible when the sheet is drawn again, opened or closed, and in long forms show directly above „Speichern“.
+- In long forms, the field you type in is no longer hidden behind the buttons at the bottom. Very long words in the title of a sheet break onto the next line, and the chips to pick from have their check circle beside the text again.
+- The keyboard stays open while typing in „Rezepte durchsuchen“, „Zutaten filtern“ or „Artikel hinzufügen“ when a run in the background ends meanwhile.
+- „Im Batch“ says right away when the batch can't be sent, and determining values for all recipes reports its result also when it ends right away. The dot on „⋮“ in Sammlungen no longer comes back for hints already seen.
+- The Home Assistant sensors no longer miss a change for up to 10 minutes when it was made at the moment they were checked.
+- Two changes at the same moment, e.g. saving a product with the same EAN or renaming two Sammlungen to the same name, no longer end in a server error or overwrite each other.
+- A connection that breaks off while an answer arrives counts as offline instead of showing English browser text, and a single waiting change is called „1 Änderung wartet“.
+- Screen readers and the keyboard continue at the heading when a sheet opens from another one, and errors in „Zutat umbenennen“ and „Zutaten zusammenführen“ are read out.
+- Internal: updated Python packages (anthropic, fastapi) and shared code for both add-ons.
+
 ## 0.43.2
 
 - Slow actions now show that they are working: after a moment, the tapped button gets a small spinner in place of its icon, instead of only turning pale. This covers „Speichern“ of a recipe (which may sort new ingredients into categories first), „Speichern“ of a product (which may load its picture), „Importieren“ and „Aus Datei wiederherstellen“. A restore can no longer be started twice at once. Screen readers hear „Lädt …“.

@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** fixed, unreleased (Ernährungstagebuch)
+- **Status:** fixed in Ernährungstagebuch 0.19.0
 - **Found:** 2026-12-28, during `/bugfix` (the verifier of BUG-057; first filed as BUG-069, renumbered because that number was taken the same evening; checked in the code by the session)
 - **Test cases:** none yet (closest: NT-OFF parked barcodes in .tests/ernaehrungstagebuch/09-offline.md)
 

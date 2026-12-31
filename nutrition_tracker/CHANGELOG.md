@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.19.0
+
+### Features
+
+- Past days that kept the kcal goal are green: the ring in the week, the bar in „Deine Woche“, and the kcal display of the day in Übersicht and Tagebuch. A day counts from 80 % of the goal on, so days that were hardly filled in don't turn green.
+- Picking an Open Food Facts result in „Eintragen“ is faster: the product is saved from what the search found, and a slow picture no longer holds it up. The picture is added as soon as it arrives, also to what was entered meanwhile. Saving a scanned product no longer waits for a slow picture either.
+
+### Fixes
+
+- Entries and barcodes saved when the app was first opened on a phone without a connection are now sent once Home Assistant can be reached; before, they stayed on the phone. Entries left over from such a start are sent too.
+- With the phone's storage full, changes are no longer lost while the app says „gespeichert“: they are sent as usual, and without a connection the app says when a change is only kept until it is closed.
+- A barcode scanned offline is no longer lost when its product has no kcal: it stays in the Tagebuch as „Ohne kcal: ergänzen“ and is entered with its amount and time once the kcal are added.
+- A barcode scanned offline is looked up only once when the app is open in two tabs, is no longer entered if you discard it meanwhile, and isn't reported as „Offline“ when only Open Food Facts is slow.
+- Scanning, searching or saving a product no longer reports „Keine Verbindung zu Home Assistant“ when only Open Food Facts is slow; the message names Open Food Facts.
+- When Home Assistant refuses a change, „Nicht gespeichert“ stays visible instead of being covered by „eingetragen“, „gelöscht“ or „Gespeichert“.
+- When Home Assistant answers with an error, Übersicht, Tagebuch and Bericht show that error instead of „Keine Verbindung“ or a day that isn't on the phone, and the „Offline“ line goes away as soon as it answers.
+- „+“ (Noch einmal eintragen) on something that can't be entered as before (its portion was removed, it has no kcal, or the recipe has no weight any more) opens the amount form instead of showing an entry that was never saved.
+- The kcal and macros are the same everywhere: while entering, in Übersicht, Tagebuch and „Deine Woche“, in the Home Assistant sensors, and before and after an entry is sent. „noch -0 g“, „Zu viel 0 kcal“ and a red bar at „70 / 70 g“ no longer appear.
+- Bericht: body values changed, deleted or undone offline show the right change, latest value and progress, undone values no longer come back, and saving one no longer fails now and then. „Rückgängig“ that comes too late says so.
+- An entry for another day, also from „Gegessen?“ in the Essensplaner, gets a time inside its meal when „Mittag ab“ or „Abend ab“ were changed.
+- Changing an entry says correctly where its recipe is from: „Eigenes Rezept“, „Rezept von <Name>“ or „Aus dem Essensplaner“.
+- On phones, the title of a recipe stands below its picture and buttons, over the full width. The hint in the selection bar of the Tagebuch is now „Antippen“, so it is no longer cut off.
+- Messages in a sheet sit above its buttons instead of covering them, stay visible when the sheet is drawn again, opened or closed, and in long forms show directly above „Speichern“.
+- In long forms, the field you type in is no longer hidden behind the buttons at the bottom and keeps the cursor when the sheet is drawn again. Very long words in the title of a sheet break onto the next line.
+- A double tap on a button counts as one tap, also when Home Assistant answers very quickly.
+- Two people changing the same thing at the same moment (saving the same product, deleting a product or recipe someone else is using, moving products over from the Essensplaner) no longer causes errors, duplicates or stray data, and nobody has to wait for the Essensplaner's answer to someone else's change.
+- The Home Assistant sensors no longer miss a change for up to 10 minutes when it was made at the moment they were checked.
+- Restoring a backup file in which „Abend ab“ isn't later than „Mittag ab“ uses the default times for the two; everything else is restored as before.
+- A connection that breaks off while an answer arrives counts as offline instead of showing English browser text, and a single waiting change is called „1 Änderung wartet“.
+- Screen readers and the keyboard continue at the heading when a sheet opens from another one.
+- Internal: updated Python packages (anthropic, fastapi) and shared code for both add-ons.
+
 ## 0.18.1
 
 - Picking an Open Food Facts result in „Eintragen“ no longer looks stuck: while the product and its picture load, the row shows a spinner. The same goes for „Speichern“ in the product form and „Aus Datei wiederherstellen“, which can no longer be started twice at once. Screen readers hear „Lädt …“.

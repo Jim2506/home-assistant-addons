@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** fixed, unreleased (Ernährungstagebuch)
+- **Status:** fixed in Ernährungstagebuch 0.19.0
 - **Found:** 2026-12-30, during the analysis of feature 0010 at commit `4616df0` (read in the code, not reproduced in the app)
 - **Test cases:** none yet
 

@@ -2,7 +2,7 @@
 
 - **Add-on:** both (shared)
 - **Severity:** low
-- **Status:** fixed, unreleased (both)
+- **Status:** fixed in both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0
 - **Found:** 2026-12-30, during `/bugfix` (the verifier of BUG-067, seen in the Ernährungstagebuch in Edge; checked in the code by the session)
 - **Test cases:** none yet
 

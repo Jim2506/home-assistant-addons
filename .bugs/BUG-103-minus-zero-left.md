@@ -2,7 +2,7 @@
 
 - **Add-on:** both (shared `js/format.js`; seen in the Ernährungstagebuch)
 - **Severity:** low
-- **Status:** fixed, unreleased (both)
+- **Status:** fixed in both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0
 - **Found:** 2026-12-30, while writing the tests of feature 0010 (seen at 370,5 kcal; the arithmetic checked in Node for 370,3 too)
 - **Test cases:** none yet
 

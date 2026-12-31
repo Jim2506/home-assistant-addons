@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** fixed, unreleased (Essensplaner)
+- **Status:** fixed in Essensplaner 0.44.0
 - **Found:** 2026-12-30, during `/bugfix` (the verifier of BUG-069, reproduced in a browser test for „Zeiten und Nährwerte“)
 - **Test cases:** none yet
 

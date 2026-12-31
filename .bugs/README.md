@@ -166,121 +166,121 @@ Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-onl
 | [BUG-064](BUG-064-cooking-mode-ingredients-clipped.md) | Essensplaner | In cooking mode, the open ingredient list is cut off and cannot be scrolled when the step is long | Essensplaner 0.43.1 |
 | [BUG-065](BUG-065-select-bar-zero-ausgewaehlt.md) | Ernährungstagebuch | The diary's selection bar says „0 ausgewählt“ and wraps it onto two lines | Ernährungstagebuch 0.16.1 |
 | [BUG-068](BUG-068-select-bar-one-line-test-flaky.md) | Ernährungstagebuch (tests) | UI test `test_select_bar_names_the_count_on_one_line` failed once in a full run | (tests) |
-| [BUG-093](BUG-093-day-just-over-goal-red-only-in-week.md) | Ernährungstagebuch | A day less than half a kcal over the goal is red in the week but not in „Dein Tag“ | unreleased |
-| [BUG-067](BUG-067-server-error-read-as-offline-in-store.md) | Ernährungstagebuch | A server error from the profile, or right after an offline spell, is still shown as "not on the phone" | unreleased |
-| [BUG-069](BUG-069-fill-times-ui-test-flaky.md) | Essensplaner | The UI test of filling times and nutrition for all recipes failed once | unreleased |
-| [BUG-070](BUG-070-parallel-off-save-same-ean-500.md) | Ernährungstagebuch | Two saves of the same Open Food Facts product at once end in a server error | unreleased |
-| [BUG-071](BUG-071-success-toast-covers-refusal.md) | Ernährungstagebuch | A quickly refused change in the Ernährungstagebuch is covered by a success toast | unreleased |
-| [BUG-073](BUG-073-body-undo-silent-when-other-tab-sent.md) | Ernährungstagebuch | Rückgängig on a body value before the period does nothing when another tab sent the change | unreleased |
-| [BUG-074](BUG-074-waiting-body-undo-overwrites-later-edit.md) | Ernährungstagebuch | An undo that waited for the answer goes out after later changes and can overwrite them | unreleased |
-| [BUG-075](BUG-075-parked-barcodes-resolved-twice-at-once.md) | Ernährungstagebuch | Two syncs at once look up the same parked barcode twice | unreleased |
+| [BUG-093](BUG-093-day-just-over-goal-red-only-in-week.md) | Ernährungstagebuch | A day less than half a kcal over the goal is red in the week but not in „Dein Tag“ | Ernährungstagebuch 0.19.0 |
+| [BUG-067](BUG-067-server-error-read-as-offline-in-store.md) | Ernährungstagebuch | A server error from the profile, or right after an offline spell, is still shown as "not on the phone" | Ernährungstagebuch 0.19.0 |
+| [BUG-069](BUG-069-fill-times-ui-test-flaky.md) | Essensplaner | The UI test of filling times and nutrition for all recipes failed once | Essensplaner 0.44.0 |
+| [BUG-070](BUG-070-parallel-off-save-same-ean-500.md) | Ernährungstagebuch | Two saves of the same Open Food Facts product at once end in a server error | Ernährungstagebuch 0.19.0 |
+| [BUG-071](BUG-071-success-toast-covers-refusal.md) | Ernährungstagebuch | A quickly refused change in the Ernährungstagebuch is covered by a success toast | Ernährungstagebuch 0.19.0 |
+| [BUG-073](BUG-073-body-undo-silent-when-other-tab-sent.md) | Ernährungstagebuch | Rückgängig on a body value before the period does nothing when another tab sent the change | Ernährungstagebuch 0.19.0 |
+| [BUG-074](BUG-074-waiting-body-undo-overwrites-later-edit.md) | Ernährungstagebuch | An undo that waited for the answer goes out after later changes and can overwrite them | Ernährungstagebuch 0.19.0 |
+| [BUG-075](BUG-075-parked-barcodes-resolved-twice-at-once.md) | Ernährungstagebuch | Two syncs at once look up the same parked barcode twice | Ernährungstagebuch 0.19.0 |
 | [BUG-076](BUG-076-stale-profile-test-scenarios.md) | Ernährungstagebuch (test cases) | Two manual profile scenarios still describe behaviour that later fixes changed | (docs) |
-| [BUG-077](BUG-077-default-time-outside-meal.md) | Ernährungstagebuch | An entry for another day gets a fixed time that can fall outside its meal | unreleased |
-| [BUG-078](BUG-078-slow-off-pick-reported-as-no-connection.md) | both | A slow Open Food Facts pick or product save is reported as „Keine Verbindung zu Home Assistant“ | unreleased |
-| [BUG-079](BUG-079-toast-lost-when-sheet-redrawn.md) | both (shared) | A toast shown while a sheet is open is lost when the sheet is drawn again | unreleased |
-| [BUG-080](BUG-080-select-bar-hint-cut-off.md) | Ernährungstagebuch | The selection bar cuts „Einträge antippen“ off on narrow phones and with wider fonts (CI's UI job fails every run) | unreleased |
+| [BUG-077](BUG-077-default-time-outside-meal.md) | Ernährungstagebuch | An entry for another day gets a fixed time that can fall outside its meal | Ernährungstagebuch 0.19.0 |
+| [BUG-078](BUG-078-slow-off-pick-reported-as-no-connection.md) | both | A slow Open Food Facts pick or product save is reported as „Keine Verbindung zu Home Assistant“ | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-079](BUG-079-toast-lost-when-sheet-redrawn.md) | both (shared) | A toast shown while a sheet is open is lost when the sheet is drawn again | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-080](BUG-080-select-bar-hint-cut-off.md) | Ernährungstagebuch | The selection bar cuts „Einträge antippen“ off on narrow phones and with wider fonts (CI's UI job fails every run) | Ernährungstagebuch 0.19.0 |
 | [BUG-081](BUG-081-tracker-check-ui-test-flaky.md) | Essensplaner | The UI test of asking the tracker again after a failed check fails often under load | (tests) |
 | [BUG-082](BUG-082-import-ui-tests-time-out-on-slow-sdk-import.md) | Essensplaner | UI tests of failed imports time out where importing the Anthropic SDK is slow | (tests) |
-| [BUG-083](BUG-083-enter-again-deleted-portion-refused.md) | Ernährungstagebuch | „+“ on a recent item whose portion was deleted is refused and shows an entry with 0 kcal | unreleased |
-| [BUG-084](BUG-084-parallel-bls-pick-saved-twice.md) | Ernährungstagebuch | Two picks of the same BLS food at once save it twice | unreleased |
-| [BUG-085](BUG-085-product-import-races-with-save.md) | Ernährungstagebuch | Moving products over or restoring a backup can fail when the same product is saved at that moment | unreleased |
-| [BUG-086](BUG-086-cook-day-lacks-meal-prep-across-weeks.md) | Essensplaner | A Sunday cook day lacks „Meal Prep“ when its leftovers are in the next week | unreleased |
-| [BUG-087](BUG-087-missing-portions-sheet-omits-list-note.md) | Essensplaner | The „Portionen fehlen“ sheet doesn't say the shopping list changes when the cook day is in the previous week | unreleased |
-| [BUG-088](BUG-088-undo-plan-removal-loses-list-servings.md) | Essensplaner | Undoing the removal of a planned meal loses the portions set on the shopping list | unreleased |
+| [BUG-083](BUG-083-enter-again-deleted-portion-refused.md) | Ernährungstagebuch | „+“ on a recent item whose portion was deleted is refused and shows an entry with 0 kcal | Ernährungstagebuch 0.19.0 |
+| [BUG-084](BUG-084-parallel-bls-pick-saved-twice.md) | Ernährungstagebuch | Two picks of the same BLS food at once save it twice | Ernährungstagebuch 0.19.0 |
+| [BUG-085](BUG-085-product-import-races-with-save.md) | Ernährungstagebuch | Moving products over or restoring a backup can fail when the same product is saved at that moment | Ernährungstagebuch 0.19.0 |
+| [BUG-086](BUG-086-cook-day-lacks-meal-prep-across-weeks.md) | Essensplaner | A Sunday cook day lacks „Meal Prep“ when its leftovers are in the next week | Essensplaner 0.44.0 |
+| [BUG-087](BUG-087-missing-portions-sheet-omits-list-note.md) | Essensplaner | The „Portionen fehlen“ sheet doesn't say the shopping list changes when the cook day is in the previous week | Essensplaner 0.44.0 |
+| [BUG-088](BUG-088-undo-plan-removal-loses-list-servings.md) | Essensplaner | Undoing the removal of a planned meal loses the portions set on the shopping list | Essensplaner 0.44.0 |
 | [BUG-089](BUG-089-decision-0078-broken-link.md) | Essensplaner (docs) | Decision 0078 links a file that doesn't exist | (docs) |
-| [BUG-090](BUG-090-page-without-copy-says-offline-on-profile-error.md) | Ernährungstagebuch | A page without a copy on the phone says „Keine Verbindung“ when the profile answers with a server error | unreleased |
-| [BUG-091](BUG-091-queued-change-server-error-stays-offline.md) | Ernährungstagebuch | After an offline spell, a waiting change answered with a server error leaves the app on „Offline“ | unreleased |
-| [BUG-092](BUG-092-parallel-manual-product-save-same-ean-500.md) | both | Two manual saves of a product with the same EAN at once can end in a server error | unreleased |
+| [BUG-090](BUG-090-page-without-copy-says-offline-on-profile-error.md) | Ernährungstagebuch | A page without a copy on the phone says „Keine Verbindung“ when the profile answers with a server error | Ernährungstagebuch 0.19.0 |
+| [BUG-091](BUG-091-queued-change-server-error-stays-offline.md) | Ernährungstagebuch | After an offline spell, a waiting change answered with a server error leaves the app on „Offline“ | Ernährungstagebuch 0.19.0 |
+| [BUG-092](BUG-092-parallel-manual-product-save-same-ean-500.md) | both | Two manual saves of a product with the same EAN at once can end in a server error | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
 | [BUG-094](BUG-094-stale-overview-offline-scenario.md) | Ernährungstagebuch (test cases) | The manual scenario NT-OVW-025 still describes a fixed bug as open | (docs) |
-| [BUG-095](BUG-095-closed-recipe-reopens-after-facts.md) | Essensplaner | A recipe closed while „Zeiten und Nährwerte ermitteln“ runs opens again by itself | unreleased |
-| [BUG-096](BUG-096-enter-again-without-kcal-lost.md) | Ernährungstagebuch | „+“ on a recent product that no longer has kcal says „eingetragen“, but nothing is saved | unreleased |
-| [BUG-097](BUG-097-double-tap-remove-breaks-cook-day-undo.md) | Essensplaner | A double tap on „Entfernen“ breaks the undo of a cook day | unreleased |
-| [BUG-098](BUG-098-toggle-chips-stacked-in-sheets.md) | both (shared CSS) | Chips with a checkbox are stacked in sheets instead of on one line | unreleased |
-| [BUG-099](BUG-099-connection-lost-while-reading-answer.md) | both (shared) | A connection lost while an answer is being read shows English browser text instead of „offline“ | unreleased |
-| [BUG-100](BUG-100-page-toast-covered-by-new-sheet.md) | both (shared) | A toast on the page is covered and can't be tapped once a sheet opens | unreleased |
-| [BUG-101](BUG-101-toast-lost-when-question-replaced.md) | both (shared) | A question that replaces an open question drops the toast in it | unreleased |
-| [BUG-102](BUG-102-enter-again-recipe-in-grams-without-weight.md) | Ernährungstagebuch | „+“ on an own recipe last entered in grams is refused once the recipe has no weight any more | unreleased |
-| [BUG-103](BUG-103-minus-zero-left.md) | both (shared) | „noch -0 kcal“ or „noch -0 g“ when a value is up to half a unit over its goal | unreleased |
+| [BUG-095](BUG-095-closed-recipe-reopens-after-facts.md) | Essensplaner | A recipe closed while „Zeiten und Nährwerte ermitteln“ runs opens again by itself | Essensplaner 0.44.0 |
+| [BUG-096](BUG-096-enter-again-without-kcal-lost.md) | Ernährungstagebuch | „+“ on a recent product that no longer has kcal says „eingetragen“, but nothing is saved | Ernährungstagebuch 0.19.0 |
+| [BUG-097](BUG-097-double-tap-remove-breaks-cook-day-undo.md) | Essensplaner | A double tap on „Entfernen“ breaks the undo of a cook day | Essensplaner 0.44.0 |
+| [BUG-098](BUG-098-toggle-chips-stacked-in-sheets.md) | both (shared CSS) | Chips with a checkbox are stacked in sheets instead of on one line | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-099](BUG-099-connection-lost-while-reading-answer.md) | both (shared) | A connection lost while an answer is being read shows English browser text instead of „offline“ | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-100](BUG-100-page-toast-covered-by-new-sheet.md) | both (shared) | A toast on the page is covered and can't be tapped once a sheet opens | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-101](BUG-101-toast-lost-when-question-replaced.md) | both (shared) | A question that replaces an open question drops the toast in it | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-102](BUG-102-enter-again-recipe-in-grams-without-weight.md) | Ernährungstagebuch | „+“ on an own recipe last entered in grams is refused once the recipe has no weight any more | Ernährungstagebuch 0.19.0 |
+| [BUG-103](BUG-103-minus-zero-left.md) | both (shared) | „noch -0 kcal“ or „noch -0 g“ when a value is up to half a unit over its goal | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
 | [BUG-104](BUG-104-cook-day-undo-ui-test-flaky.md) | Essensplaner | The UI test of undoing the removal of a cook day failed once under load | (tests) |
-| [BUG-105](BUG-105-full-phone-storage-loses-change.md) | Ernährungstagebuch | With the phone's storage full, a change is lost while the app says it was saved | unreleased |
-| [BUG-106](BUG-106-restore-accepts-evening-before-noon.md) | Ernährungstagebuch | Restoring a backup accepts „Abend ab“ before „Mittag ab“ | unreleased |
-| [BUG-107](BUG-107-slow-product-save-reports-tracker-unreachable.md) | Essensplaner | A product save can report the Ernährungstagebuch as unreachable although it saves the product | unreleased |
-| [BUG-108](BUG-108-clear-checked-undo-replaced-by-tick.md) | Essensplaner | „Rückgängig“ after „Erledigte entfernen“ can undo the wrong thing | unreleased |
-| [BUG-109](BUG-109-swap-drops-unsaved-meal-changes.md) | Essensplaner | „Anderes Rezept“ drops unsaved changes in the ⋮ dialog of a meal | unreleased |
-| [BUG-110](BUG-110-double-tap-swap-swaps-twice.md) | Essensplaner | A double tap on „Anderes Rezept“ swaps twice | unreleased |
+| [BUG-105](BUG-105-full-phone-storage-loses-change.md) | Ernährungstagebuch | With the phone's storage full, a change is lost while the app says it was saved | Ernährungstagebuch 0.19.0 |
+| [BUG-106](BUG-106-restore-accepts-evening-before-noon.md) | Ernährungstagebuch | Restoring a backup accepts „Abend ab“ before „Mittag ab“ | Ernährungstagebuch 0.19.0 |
+| [BUG-107](BUG-107-slow-product-save-reports-tracker-unreachable.md) | Essensplaner | A product save can report the Ernährungstagebuch as unreachable although it saves the product | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-108](BUG-108-clear-checked-undo-replaced-by-tick.md) | Essensplaner | „Rückgängig“ after „Erledigte entfernen“ can undo the wrong thing | Essensplaner 0.44.0 |
+| [BUG-109](BUG-109-swap-drops-unsaved-meal-changes.md) | Essensplaner | „Anderes Rezept“ drops unsaved changes in the ⋮ dialog of a meal | Essensplaner 0.44.0 |
+| [BUG-110](BUG-110-double-tap-swap-swaps-twice.md) | Essensplaner | A double tap on „Anderes Rezept“ swaps twice | Essensplaner 0.44.0 |
 | [BUG-111](BUG-111-fill-week-undo-ui-test-flaky.md) | Essensplaner (tests) | The UI test of filling a week with a leftover day failed once under load | (tests) |
 | [BUG-112](BUG-112-publisher-wake-test-flaky.md) | both (shared test) | The test of the sensor publisher waking on a change fails under load | (tests) |
 | [BUG-113](BUG-113-swipe-touch-action-test-flaky.md) | Ernährungstagebuch (tests) | The UI test of short and vertical drags sometimes reads an empty `touchAction` | (tests) |
 | [BUG-114](BUG-114-undo-of-a-move-test-flaky.md) | Ernährungstagebuch (tests) | The UI test of undoing a moved weight sometimes reads the server before the undo has arrived | (tests) |
-| [BUG-115](BUG-115-cooking-mode-broken-after-failed-finish.md) | Essensplaner | After a failed „Fertig“ in the cooking mode, „Zurück“ shows an English error and does nothing | unreleased |
-| [BUG-116](BUG-116-hint-dot-back-after-early-menu.md) | Essensplaner | Opening the ⋮ menu before the hints have loaded brings the dot back | unreleased |
+| [BUG-115](BUG-115-cooking-mode-broken-after-failed-finish.md) | Essensplaner | After a failed „Fertig“ in the cooking mode, „Zurück“ shows an English error and does nothing | Essensplaner 0.44.0 |
+| [BUG-116](BUG-116-hint-dot-back-after-early-menu.md) | Essensplaner | Opening the ⋮ menu before the hints have loaded brings the dot back | Essensplaner 0.44.0 |
 | [BUG-117](BUG-117-more-stale-manual-test-cases.md) | both (manual test cases) | More manual test cases still describe bugs that are already fixed | (docs) |
-| [BUG-118](BUG-118-eaten-hidden-after-tracker-was-away.md) | Essensplaner | „Gegessen“ in the cooking mode stays hidden until a reload if the Ernährungstagebuch wasn't running at the first check | unreleased |
-| [BUG-119](BUG-119-batch-failing-at-once-says-nothing.md) | Essensplaner | A batch run that fails at once says nothing | unreleased |
-| [BUG-120](BUG-120-body-value-save-database-locked.md) | Ernährungstagebuch | Saving a body value can fail with a 500 (`database is locked`) when something else writes at the same moment | unreleased |
-| [BUG-121](BUG-121-older-refusal-covered-by-new-success.md) | Ernährungstagebuch | The refusal of an older waiting change is covered by the success toast of a new one | unreleased |
-| [BUG-122](BUG-122-waiting-edit-of-first-value-wrong-change.md) | Ernährungstagebuch | A waiting edit of the very first body value shows a wrong change on the first row of the period | unreleased |
-| [BUG-123](BUG-123-invalid-portions-replaced-silently.md) | Essensplaner | An invalid number in „Portionen“ is replaced without a word when a meal is planned or changed | unreleased |
-| [BUG-124](BUG-124-focus-lost-when-sheet-replaces-sheet.md) | both (shared) | Keyboard focus is lost when one sheet replaces another | unreleased |
-| [BUG-125](BUG-125-undone-body-value-back-after-lost-answer.md) | Ernährungstagebuch | After a lost answer, an undone body value shows again and can become the "earlier value" of the next undo | unreleased |
-| [BUG-126](BUG-126-error-line-hidden-below-sticky-buttons.md) | both (shared) | In long sheets an error message stands below the visible part, so „Speichern“ seems to do nothing | unreleased |
-| [BUG-127](BUG-127-week-sum-and-macros-red-by-fractions.md) | Ernährungstagebuch | The week's sum and the macro bars are red when over by less than half a unit | unreleased |
-| [BUG-128](BUG-128-sensors-round-half-kcal-down.md) | Ernährungstagebuch | At exactly half a kcal the HA sensors differ from the app by 1 kcal | unreleased |
+| [BUG-118](BUG-118-eaten-hidden-after-tracker-was-away.md) | Essensplaner | „Gegessen“ in the cooking mode stays hidden until a reload if the Ernährungstagebuch wasn't running at the first check | Essensplaner 0.44.0 |
+| [BUG-119](BUG-119-batch-failing-at-once-says-nothing.md) | Essensplaner | A batch run that fails at once says nothing | Essensplaner 0.44.0 |
+| [BUG-120](BUG-120-body-value-save-database-locked.md) | Ernährungstagebuch | Saving a body value can fail with a 500 (`database is locked`) when something else writes at the same moment | Ernährungstagebuch 0.19.0 |
+| [BUG-121](BUG-121-older-refusal-covered-by-new-success.md) | Ernährungstagebuch | The refusal of an older waiting change is covered by the success toast of a new one | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-122](BUG-122-waiting-edit-of-first-value-wrong-change.md) | Ernährungstagebuch | A waiting edit of the very first body value shows a wrong change on the first row of the period | Ernährungstagebuch 0.19.0 |
+| [BUG-123](BUG-123-invalid-portions-replaced-silently.md) | Essensplaner | An invalid number in „Portionen“ is replaced without a word when a meal is planned or changed | Essensplaner 0.44.0 |
+| [BUG-124](BUG-124-focus-lost-when-sheet-replaces-sheet.md) | both (shared) | Keyboard focus is lost when one sheet replaces another | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-125](BUG-125-undone-body-value-back-after-lost-answer.md) | Ernährungstagebuch | After a lost answer, an undone body value shows again and can become the "earlier value" of the next undo | Ernährungstagebuch 0.19.0 |
+| [BUG-126](BUG-126-error-line-hidden-below-sticky-buttons.md) | both (shared) | In long sheets an error message stands below the visible part, so „Speichern“ seems to do nothing | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-127](BUG-127-week-sum-and-macros-red-by-fractions.md) | Ernährungstagebuch | The week's sum and the macro bars are red when over by less than half a unit | Ernährungstagebuch 0.19.0 |
+| [BUG-128](BUG-128-sensors-round-half-kcal-down.md) | Ernährungstagebuch | At exactly half a kcal the HA sensors differ from the app by 1 kcal | Ernährungstagebuch 0.19.0 |
 | [BUG-129](BUG-129-test-case-counts-outdated.md) | both (test cases) | The case counts in `.tests/README.md` don't match the files | (docs) |
-| [BUG-130](BUG-130-full-phone-storage-loses-shopping-changes.md) | Essensplaner | With the phone's storage full, items added to the shopping list and ticks are lost | unreleased |
-| [BUG-131](BUG-131-offline-line-one-change-warten.md) | both (shared) | The offline status line says „1 Änderung warten“ | unreleased |
-| [BUG-132](BUG-132-change-before-person-known-goes-to-last-person.md) | Ernährungstagebuch | On a shared phone, a change made before the person is known can land in another person's diary | unreleased |
-| [BUG-135](BUG-135-two-tabs-over-http-send-shopping-change-twice.md) | Essensplaner | Over plain HTTP, two open tabs send the same waiting shopping list change twice | unreleased |
-| [BUG-136](BUG-136-double-tap-cook-more-adds-twice.md) | Essensplaner | A double tap on „N mehr kochen“ adds the missing portions twice | unreleased |
-| [BUG-137](BUG-137-double-taps-in-planner-lose-undo.md) | Essensplaner | A double tap on three more buttons of the Planer loses „Rückgängig“ | unreleased |
-| [BUG-138](BUG-138-tick-before-leaving-sent-at-next-opening.md) | Essensplaner | A tick made right before switching to another Home Assistant page is only sent at the next opening | unreleased |
-| [BUG-139](BUG-139-second-tap-hits-redrawn-button.md) | both (shared) | With a fast server, the second tap of a double tap hits the button that was just redrawn | unreleased |
-| [BUG-140](BUG-140-meal-sheet-reopens-after-swap.md) | Essensplaner | The ⋮ sheet of a meal opens again by itself after „Anderes Rezept“ | unreleased |
-| [BUG-141](BUG-141-error-toast-covers-sheet-buttons.md) | both (shared) | An error toast covers the buttons of a sheet for 8 seconds | unreleased |
-| [BUG-142](BUG-142-menu-row-text-jumps-while-busy.md) | both (shared) | The text of a menu row jumps to the left while it is busy | unreleased |
-| [BUG-143](BUG-143-read-then-write-collisions.md) | Essensplaner | Changes that read first and then write can collide with another change at the same moment | unreleased |
-| [BUG-144](BUG-144-product-change-while-deleted-500.md) | Ernährungstagebuch | Changing a product that someone deletes at the same moment ends in a server error | unreleased |
-| [BUG-145](BUG-145-recipe-saved-with-deleted-product.md) | Ernährungstagebuch | A recipe saved while one of its products is deleted keeps pointing to the deleted product | unreleased |
-| [BUG-146](BUG-146-copy-of-recipe-deleted-meanwhile-is-empty.md) | Ernährungstagebuch | Copying a shared recipe while its owner deletes it makes an empty copy | unreleased |
-| [BUG-147](BUG-147-entry-save-asks-essensplaner-under-lock.md) | Ernährungstagebuch | Saving an entry can ask the Essensplaner while it holds the write lock | unreleased |
-| [BUG-148](BUG-148-photo-for-deleted-recipe-left-behind.md) | Essensplaner | Saving a photo for a recipe that is deleted meanwhile answers "saved" and leaves the picture behind | unreleased |
-| [BUG-149](BUG-149-mark-or-share-deleted-item-leaves-row.md) | Ernährungstagebuch | Marking or sharing something that is deleted at the same moment leaves a row pointing nowhere | unreleased |
-| [BUG-150](BUG-150-tenths-rounded-differently-on-server.md) | Ernährungstagebuch | A value at exactly x,x5 changes by up to 1 kcal once it is sent | unreleased |
-| [BUG-151](BUG-151-removing-photo-deletes-newer-one.md) | Essensplaner | Removing a recipe's photo while another device saves a new one deletes the new picture | unreleased |
-| [BUG-152](BUG-152-backup-with-tracker-stopped-has-old-products.md) | Essensplaner | An Essensplaner backup made while the Ernährungstagebuch is stopped holds old products and doesn't say so | unreleased |
-| [BUG-153](BUG-153-parked-barcode-lost-when-product-has-no-kcal.md) | Ernährungstagebuch | A barcode scanned offline is lost when its product has no kcal | unreleased |
-| [BUG-154](BUG-154-own-recipe-without-weight-says-essensplaner.md) | Ernährungstagebuch | Changing an entry of an own recipe without weight says „Aus dem Essensplaner“ | unreleased |
+| [BUG-130](BUG-130-full-phone-storage-loses-shopping-changes.md) | Essensplaner | With the phone's storage full, items added to the shopping list and ticks are lost | Essensplaner 0.44.0 |
+| [BUG-131](BUG-131-offline-line-one-change-warten.md) | both (shared) | The offline status line says „1 Änderung warten“ | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-132](BUG-132-change-before-person-known-goes-to-last-person.md) | Ernährungstagebuch | On a shared phone, a change made before the person is known can land in another person's diary | Ernährungstagebuch 0.19.0 |
+| [BUG-135](BUG-135-two-tabs-over-http-send-shopping-change-twice.md) | Essensplaner | Over plain HTTP, two open tabs send the same waiting shopping list change twice | Essensplaner 0.44.0 |
+| [BUG-136](BUG-136-double-tap-cook-more-adds-twice.md) | Essensplaner | A double tap on „N mehr kochen“ adds the missing portions twice | Essensplaner 0.44.0 |
+| [BUG-137](BUG-137-double-taps-in-planner-lose-undo.md) | Essensplaner | A double tap on three more buttons of the Planer loses „Rückgängig“ | Essensplaner 0.44.0 |
+| [BUG-138](BUG-138-tick-before-leaving-sent-at-next-opening.md) | Essensplaner | A tick made right before switching to another Home Assistant page is only sent at the next opening | Essensplaner 0.44.0 |
+| [BUG-139](BUG-139-second-tap-hits-redrawn-button.md) | both (shared) | With a fast server, the second tap of a double tap hits the button that was just redrawn | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-140](BUG-140-meal-sheet-reopens-after-swap.md) | Essensplaner | The ⋮ sheet of a meal opens again by itself after „Anderes Rezept“ | Essensplaner 0.44.0 |
+| [BUG-141](BUG-141-error-toast-covers-sheet-buttons.md) | both (shared) | An error toast covers the buttons of a sheet for 8 seconds | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-142](BUG-142-menu-row-text-jumps-while-busy.md) | both (shared) | The text of a menu row jumps to the left while it is busy | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-143](BUG-143-read-then-write-collisions.md) | Essensplaner | Changes that read first and then write can collide with another change at the same moment | Essensplaner 0.44.0 |
+| [BUG-144](BUG-144-product-change-while-deleted-500.md) | Ernährungstagebuch | Changing a product that someone deletes at the same moment ends in a server error | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-145](BUG-145-recipe-saved-with-deleted-product.md) | Ernährungstagebuch | A recipe saved while one of its products is deleted keeps pointing to the deleted product | Ernährungstagebuch 0.19.0 |
+| [BUG-146](BUG-146-copy-of-recipe-deleted-meanwhile-is-empty.md) | Ernährungstagebuch | Copying a shared recipe while its owner deletes it makes an empty copy | Ernährungstagebuch 0.19.0 |
+| [BUG-147](BUG-147-entry-save-asks-essensplaner-under-lock.md) | Ernährungstagebuch | Saving an entry can ask the Essensplaner while it holds the write lock | Ernährungstagebuch 0.19.0 |
+| [BUG-148](BUG-148-photo-for-deleted-recipe-left-behind.md) | Essensplaner | Saving a photo for a recipe that is deleted meanwhile answers "saved" and leaves the picture behind | Essensplaner 0.44.0 |
+| [BUG-149](BUG-149-mark-or-share-deleted-item-leaves-row.md) | Ernährungstagebuch | Marking or sharing something that is deleted at the same moment leaves a row pointing nowhere | Ernährungstagebuch 0.19.0 |
+| [BUG-150](BUG-150-tenths-rounded-differently-on-server.md) | Ernährungstagebuch | A value at exactly x,x5 changes by up to 1 kcal once it is sent | Ernährungstagebuch 0.19.0 |
+| [BUG-151](BUG-151-removing-photo-deletes-newer-one.md) | Essensplaner | Removing a recipe's photo while another device saves a new one deletes the new picture | Essensplaner 0.44.0 |
+| [BUG-152](BUG-152-backup-with-tracker-stopped-has-old-products.md) | Essensplaner | An Essensplaner backup made while the Ernährungstagebuch is stopped holds old products and doesn't say so | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-153](BUG-153-parked-barcode-lost-when-product-has-no-kcal.md) | Ernährungstagebuch | A barcode scanned offline is lost when its product has no kcal | Ernährungstagebuch 0.19.0 |
+| [BUG-154](BUG-154-own-recipe-without-weight-says-essensplaner.md) | Ernährungstagebuch | Changing an entry of an own recipe without weight says „Aus dem Essensplaner“ | Ernährungstagebuch 0.19.0 |
 | [BUG-155](BUG-155-flaky-test-change-only-one-tab-has.md) | Ernährungstagebuch (tests) | The UI test of a change only one tab has sometimes fails | (tests) |
-| [BUG-156](BUG-156-weight-progress-rounded-differently-on-server.md) | Ernährungstagebuch | The weight progress can change by 1 % once a value is sent | unreleased |
+| [BUG-156](BUG-156-weight-progress-rounded-differently-on-server.md) | Ernährungstagebuch | The weight progress can change by 1 % once a value is sent | Ernährungstagebuch 0.19.0 |
 | [BUG-157](BUG-157-flaky-test-background-import-job.md) | Essensplaner (tests) | The test of a background import sometimes finds it already finished | (tests) |
-| [BUG-158](BUG-158-long-word-in-sheet-title-under-button.md) | both (shared) | A long word in a sheet's title runs under the button beside it | unreleased |
-| [BUG-159](BUG-159-rename-ingredient-error-not-announced.md) | Essensplaner | The error in „Zutat umbenennen“ and „Zutaten zusammenführen“ isn't announced to screen readers | unreleased |
-| [BUG-160](BUG-160-sent-change-shown-undone-until-list-fetched.md) | Essensplaner | A shopping list change just sent is shown as undone until the list is fetched again | unreleased |
+| [BUG-158](BUG-158-long-word-in-sheet-title-under-button.md) | both (shared) | A long word in a sheet's title runs under the button beside it | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-159](BUG-159-rename-ingredient-error-not-announced.md) | Essensplaner | The error in „Zutat umbenennen“ and „Zutaten zusammenführen“ isn't announced to screen readers | Essensplaner 0.44.0 |
+| [BUG-160](BUG-160-sent-change-shown-undone-until-list-fetched.md) | Essensplaner | A shopping list change just sent is shown as undone until the list is fetched again | Essensplaner 0.44.0 |
 | [BUG-161](BUG-161-flaky-test-tick-waiting-for-its-moment.md) | Essensplaner (tests) | The UI test of a tick waiting for its moment sometimes finds it already done | (tests) |
-| [BUG-162](BUG-162-first-row-change-after-waiting-deletion.md) | Ernährungstagebuch | A waiting deletion of the last value before the period gives the first row of the Bericht a wrong change | unreleased |
-| [BUG-163](BUG-163-form-shows-one-kcal-less-than-entry.md) | Ernährungstagebuch | The amount form can show 1 kcal less than the entry it saves | unreleased |
-| [BUG-164](BUG-164-import-picture-replaces-own-photo.md) | Essensplaner | An import's picture replaces an own photo saved while it was loading | unreleased |
-| [BUG-165](BUG-165-shopping-item-amount-field-too-narrow.md) | Essensplaner | The „Menge“ field in a shopping item's sheet is 26 px wide and shows nothing | unreleased |
-| [BUG-166](BUG-166-focused-field-hidden-behind-sticky-bar.md) | both (shared) | In a sheet with a sticky button bar, the focused field can lie hidden behind the bar | unreleased |
-| [BUG-167](BUG-167-clear-checked-removes-others-ticks-without-undo.md) | Essensplaner | „Erledigte entfernen“ also removes what another phone has just ticked, without undo | unreleased |
-| [BUG-168](BUG-168-undo-of-removal-drops-waiting-mark.md) | Essensplaner | After „Rückgängig“, a removed item that was still waiting for its category is never sorted in | unreleased |
-| [BUG-170](BUG-170-closed-recipe-reopens-after-short-load.md) | Essensplaner | A recipe sheet closed while the recipe is still loading opens again by itself | unreleased |
-| [BUG-171](BUG-171-undoing-meal-removal-loses-list-ticks.md) | Essensplaner | Undoing the removal of a planned meal loses the ticks on the shopping list | unreleased |
-| [BUG-172](BUG-172-cooking-mode-opens-after-recipe-was-closed.md) | Essensplaner | The Kochmodus opens by itself after the recipe was closed while it was loading | unreleased |
-| [BUG-173](BUG-173-cooking-mode-cannot-be-left-without-connection.md) | Essensplaner | ✕ can't leave the Kochmodus without a connection or when the recipe was deleted | unreleased |
-| [BUG-174](BUG-174-search-loses-focus-when-facts-arrive.md) | Essensplaner | The keyboard closes while typing when „Zeiten und Nährwerte ermitteln“ or a bulk run ends | unreleased |
-| [BUG-176](BUG-176-item-added-before-closing-sent-twice-full-storage.md) | Essensplaner | With the phone's storage full, an item added right before the app is closed can be added twice | unreleased |
+| [BUG-162](BUG-162-first-row-change-after-waiting-deletion.md) | Ernährungstagebuch | A waiting deletion of the last value before the period gives the first row of the Bericht a wrong change | Ernährungstagebuch 0.19.0 |
+| [BUG-163](BUG-163-form-shows-one-kcal-less-than-entry.md) | Ernährungstagebuch | The amount form can show 1 kcal less than the entry it saves | Ernährungstagebuch 0.19.0 |
+| [BUG-164](BUG-164-import-picture-replaces-own-photo.md) | Essensplaner | An import's picture replaces an own photo saved while it was loading | Essensplaner 0.44.0 |
+| [BUG-165](BUG-165-shopping-item-amount-field-too-narrow.md) | Essensplaner | The „Menge“ field in a shopping item's sheet is 26 px wide and shows nothing | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-166](BUG-166-focused-field-hidden-behind-sticky-bar.md) | both (shared) | In a sheet with a sticky button bar, the focused field can lie hidden behind the bar | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-167](BUG-167-clear-checked-removes-others-ticks-without-undo.md) | Essensplaner | „Erledigte entfernen“ also removes what another phone has just ticked, without undo | Essensplaner 0.44.0 |
+| [BUG-168](BUG-168-undo-of-removal-drops-waiting-mark.md) | Essensplaner | After „Rückgängig“, a removed item that was still waiting for its category is never sorted in | Essensplaner 0.44.0 |
+| [BUG-170](BUG-170-closed-recipe-reopens-after-short-load.md) | Essensplaner | A recipe sheet closed while the recipe is still loading opens again by itself | Essensplaner 0.44.0 |
+| [BUG-171](BUG-171-undoing-meal-removal-loses-list-ticks.md) | Essensplaner | Undoing the removal of a planned meal loses the ticks on the shopping list | Essensplaner 0.44.0 |
+| [BUG-172](BUG-172-cooking-mode-opens-after-recipe-was-closed.md) | Essensplaner | The Kochmodus opens by itself after the recipe was closed while it was loading | Essensplaner 0.44.0 |
+| [BUG-173](BUG-173-cooking-mode-cannot-be-left-without-connection.md) | Essensplaner | ✕ can't leave the Kochmodus without a connection or when the recipe was deleted | Essensplaner 0.44.0 |
+| [BUG-174](BUG-174-search-loses-focus-when-facts-arrive.md) | Essensplaner | The keyboard closes while typing when „Zeiten und Nährwerte ermitteln“ or a bulk run ends | Essensplaner 0.44.0 |
+| [BUG-176](BUG-176-item-added-before-closing-sent-twice-full-storage.md) | Essensplaner | With the phone's storage full, an item added right before the app is closed can be added twice | Essensplaner 0.44.0 |
 | [BUG-182](BUG-182-undo-only-in-page-test-misses-first-change.md) | Ernährungstagebuch (tests) | The UI test of an undo that only the page has sometimes misses the first change sent | (tests) |
-| [BUG-193](BUG-193-list-does-not-follow-while-field-has-focus.md) | Essensplaner | After an item was added, the Einkaufsliste no longer follows the other phones | unreleased |
-| [BUG-194](BUG-194-long-joined-notes-make-restore-fail.md) | Essensplaner | A backup can't be restored and „Liste leeren“ can't be undone when an item's joined notes are longer than 200 characters | unreleased |
-| [BUG-195](BUG-195-shared-recipe-entry-says-own-recipe.md) | Ernährungstagebuch | Changing an entry of a recipe shared by someone else says „Eigenes Rezept“ | unreleased |
-| [BUG-196](BUG-196-long-word-runs-out-of-plain-sheet-title.md) | both (shared) | A long word in the title of a sheet without buttons beside it runs out of the sheet | unreleased |
-| [BUG-198](BUG-198-typing-lost-while-tidying-in-editor.md) | Essensplaner | What is typed in the recipe editor while „Aufräumen“ runs is lost | unreleased |
-| [BUG-200](BUG-200-new-recipe-saved-twice-after-redraw.md) | Essensplaner | A new recipe is saved twice when the editor is redrawn during the save | unreleased |
+| [BUG-193](BUG-193-list-does-not-follow-while-field-has-focus.md) | Essensplaner | After an item was added, the Einkaufsliste no longer follows the other phones | Essensplaner 0.44.0 |
+| [BUG-194](BUG-194-long-joined-notes-make-restore-fail.md) | Essensplaner | A backup can't be restored and „Liste leeren“ can't be undone when an item's joined notes are longer than 200 characters | Essensplaner 0.44.0 |
+| [BUG-195](BUG-195-shared-recipe-entry-says-own-recipe.md) | Ernährungstagebuch | Changing an entry of a recipe shared by someone else says „Eigenes Rezept“ | Ernährungstagebuch 0.19.0 |
+| [BUG-196](BUG-196-long-word-runs-out-of-plain-sheet-title.md) | both (shared) | A long word in the title of a sheet without buttons beside it runs out of the sheet | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-198](BUG-198-typing-lost-while-tidying-in-editor.md) | Essensplaner | What is typed in the recipe editor while „Aufräumen“ runs is lost | Essensplaner 0.44.0 |
+| [BUG-200](BUG-200-new-recipe-saved-twice-after-redraw.md) | Essensplaner | A new recipe is saved twice when the editor is redrawn during the save | Essensplaner 0.44.0 |
 | [BUG-204](BUG-204-undo-order-test-misses-request-under-way.md) | Ernährungstagebuch (tests) | The UI test of an undo that another tab queued sometimes misses the first change | (tests) |
-| [BUG-208](BUG-208-typing-lost-while-recipe-is-saved.md) | Essensplaner | What is typed in the recipe editor while the recipe is being saved is lost | unreleased |
-| [BUG-211](BUG-211-removed-ingredient-passes-its-product-to-the-next.md) | Essensplaner | After an ingredient is removed, the next one can take over its product and marks | unreleased |
-| [BUG-215](BUG-215-sensor-change-lost-at-end-of-check.md) | both (shared) | A change can be missing from the HA sensors for up to 10 minutes | unreleased |
-| [BUG-216](BUG-216-undo-of-removed-meal-plans-it-twice.md) | Essensplaner | „Rückgängig“ after removing a meal can plan it twice when the answer is slow | unreleased |
-| [BUG-219](BUG-219-restore-impossible-after-tracker-uninstalled.md) | Essensplaner | After the Ernährungstagebuch is uninstalled for good, a backup with products can never be restored | unreleased |
-| [BUG-220](BUG-220-products-added-while-tracker-stopped-vanish.md) | Essensplaner | Products added in the Essensplaner while the Ernährungstagebuch is stopped disappear once it runs again | unreleased |
+| [BUG-208](BUG-208-typing-lost-while-recipe-is-saved.md) | Essensplaner | What is typed in the recipe editor while the recipe is being saved is lost | Essensplaner 0.44.0 |
+| [BUG-211](BUG-211-removed-ingredient-passes-its-product-to-the-next.md) | Essensplaner | After an ingredient is removed, the next one can take over its product and marks | Essensplaner 0.44.0 |
+| [BUG-215](BUG-215-sensor-change-lost-at-end-of-check.md) | both (shared) | A change can be missing from the HA sensors for up to 10 minutes | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-216](BUG-216-undo-of-removed-meal-plans-it-twice.md) | Essensplaner | „Rückgängig“ after removing a meal can plan it twice when the answer is slow | Essensplaner 0.44.0 |
+| [BUG-219](BUG-219-restore-impossible-after-tracker-uninstalled.md) | Essensplaner | After the Ernährungstagebuch is uninstalled for good, a backup with products can never be restored | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |
+| [BUG-220](BUG-220-products-added-while-tracker-stopped-vanish.md) | Essensplaner | Products added in the Essensplaner while the Ernährungstagebuch is stopped disappear once it runs again | both Essensplaner 0.44.0 / Ernährungstagebuch 0.19.0 |

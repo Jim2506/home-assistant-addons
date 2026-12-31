@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** Low
-- **Status:** fixed, unreleased (Ernährungstagebuch)
+- **Status:** fixed in Ernährungstagebuch 0.19.0
 - **Found:** 2026-12-28, by the analysis of feature [0005](../.features/0005-reslot-entries-on-slot-times/)
 - **Test cases:** none yet
 

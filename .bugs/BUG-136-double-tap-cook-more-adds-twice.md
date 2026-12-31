@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** medium (wrong amounts, no undo)
-- **Status:** fixed, unreleased (Essensplaner)
+- **Status:** fixed in Essensplaner 0.44.0
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-097)
 - **Test cases:** none yet
 

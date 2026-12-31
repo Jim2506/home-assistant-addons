@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** fixed, unreleased (Ernährungstagebuch)
+- **Status:** fixed in Ernährungstagebuch 0.19.0
 - **Found:** 2026-12-28, during `/bugfix` (the verifier of BUG-062; checked in the code by the session)
 - **Test cases:** none yet (closest: `test_a_day_that_fails_to_load_says_so_not_offline` and `test_a_week_that_fails_to_load_isnt_called_not_on_the_phone` in nutrition_tracker/tests/test_ui.py)
 
