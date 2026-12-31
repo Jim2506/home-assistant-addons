@@ -150,6 +150,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-191](BUG-191-long-name-from-ha-list-blocks-clearing.md) | Essensplaner | An item with a name over 200 characters from the HA to-do list can't be ticked in the app and blocks „Erledigte entfernen“ |
 | [BUG-192](BUG-192-shopping-list-vanishes-behind-loading.md) | Essensplaner | On a slow connection the Einkaufsliste appears, vanishes behind „Lädt …“ and comes back |
 | [BUG-195](BUG-195-shared-recipe-entry-says-own-recipe.md) | Ernährungstagebuch | Changing an entry of a recipe shared by someone else says „Eigenes Rezept“ |
+| [BUG-196](BUG-196-long-word-runs-out-of-plain-sheet-title.md) | both (shared) | A long word in the title of a sheet without buttons beside it runs out of the sheet |
 
 ## Not a bug?
 
