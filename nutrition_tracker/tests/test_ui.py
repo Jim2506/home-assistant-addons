@@ -2919,7 +2919,8 @@ def test_a_change_from_a_tab_with_an_older_version_goes_out_in_its_place(two_tab
     count_a_try_in_one_tab_only(one, two, local, "weight")
     two.evaluate("""(day) => {
       const key = 'nutrition_tracker.local.queue';
-      const later = { id: 'older-version', req: { path: 'measurements/weight/' + day, method: 'PUT', body: { value: 88 } }, effects: [], owner: 'local' };
+      const req = { path: 'measurements/weight/' + day, method: 'PUT', body: { value: 88 } };
+      const later = { id: 'older-version', req, effects: [], owner: 'local' };
       localStorage[key] = JSON.stringify([...JSON.parse(localStorage[key]), later]);
     }""", TODAY)
     sent = sent_changes(one)
