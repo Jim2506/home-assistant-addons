@@ -38,6 +38,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | Bug | Add-on | Title |
 |---|---|---|
 | [BUG-152](BUG-152-backup-with-tracker-stopped-has-old-products.md) | Essensplaner | An Essensplaner backup made while the Ernährungstagebuch is stopped holds old products and doesn't say so |
+| [BUG-219](BUG-219-restore-impossible-after-tracker-uninstalled.md) | Essensplaner | After the Ernährungstagebuch is uninstalled for good, a backup with products can never be restored |
 
 ### Low
 
