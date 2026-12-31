@@ -78,7 +78,7 @@ def entry_values(b: EntryIn, me, old, planner=None):
         totals = {k: getattr(b, k, None) for k in products.NUTRIENTS}
         return dict(person_id=me["id"], day=b.day.isoformat(), time=b.time, slot=slot, product_id=None, recipe_id=None,
                     planner_recipe_id=None, plan_id=plan_id, name=b.name, brand=None, image=None, amount=None, unit=None,
-                    portion=None, grams=None, basis=None, **{k: None if v is None else round(v, 1) for k, v in totals.items()})
+                    portion=None, grams=None, basis=None, **{k: None if v is None else products.tenths(v) for k, v in totals.items()})
     if b.amount is None:
         raise HTTPException(400, "Bitte eine Menge angeben.")
     same = old and old["basis"] and (old["product_id"], old["recipe_id"], old["planner_recipe_id"]) == source
@@ -114,12 +114,21 @@ def entry_values(b: EntryIn, me, old, planner=None):
     per_unit = products.unit_grams(basis, b.unit, b.portion)
     if not per_unit:
         raise HTTPException(400, "Für diese Einheit ist kein Gewicht bekannt.")
-    grams = round(b.amount * per_unit, 1)
+    grams = products.tenths(b.amount * per_unit)
     return dict(person_id=me["id"], day=b.day.isoformat(), time=b.time, slot=slot, product_id=b.product_id,
                 recipe_id=b.recipe_id, planner_recipe_id=b.planner_recipe_id, plan_id=plan_id, name=name, brand=brand,
                 image=image, amount=b.amount, unit=b.unit, portion=b.portion if b.unit == "portion" else None,
                 grams=None if basis.get("per_portion") else grams, basis=json.dumps(basis, ensure_ascii=False),
                 **products.values_of(basis, grams))
+
+
+def sent_again(b: EntryIn, v, old):
+    """Whether old holds what b gives (v). An entry stored before BUG-150 has its tenths from round(): one with a
+    basis is compared by what they are computed from, a quick entry with what round() made of the values sent."""
+    if v["basis"]:
+        return all(v[k] == old[k] for k in ENTRY_COLUMNS if k not in ("grams", *products.NUTRIENTS))
+    before = {k: round(x, 1) for k in products.NUTRIENTS if (x := getattr(b, k, None)) is not None}
+    return all(old[k] in (v[k], before.get(k, v[k])) for k in ENTRY_COLUMNS)
 
 
 def refuse_outdated(b: EntryIn, old):
@@ -141,8 +150,10 @@ def save_entry(c, me, eid, b: EntryIn, planner=None):
     except PlannerNeeded:
         refuse_outdated(b, old)  # another item by now, so not the same entry sent again: no need to ask
         raise
-    if old and not old["deleted"] and all(v[k] == old[k] for k in ENTRY_COLUMNS):
-        return entry_out(old)  # sent again (the answer got lost): nothing to do
+    # Sent again (the answer got lost): nothing to do. A change made from the current state is none that was sent before.
+    if old and not old["deleted"] and (all(v[k] == old[k] for k in ENTRY_COLUMNS)
+                                       or b.base != old["updated"] and sent_again(b, v, old)):
+        return entry_out(old)
     refuse_outdated(b, old)
     now = stamp()
     try:

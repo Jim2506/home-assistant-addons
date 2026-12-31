@@ -7,7 +7,7 @@ PORTION = "Portion"  # the unit name of a recipe's portion in the diary
 
 def totals(entries):
     """Sum per nutrient; a nutrient unknown for an entry counts as 0 (the app shows kcal and macros)."""
-    return {k: round(sum(e[k] or 0 for e in entries), 1) for k in products.NUTRIENTS}
+    return {k: products.tenths(sum(e[k] or 0 for e in entries)) for k in products.NUTRIENTS}
 
 
 def recipe_out(r, items, me, shares=()):
@@ -42,4 +42,4 @@ def portion_basis(per_portion):
 
 
 def bmi(weight, height_cm):
-    return round(weight / (height_cm / 100) ** 2, 1) if weight and height_cm else None
+    return products.tenths(weight / (height_cm / 100) ** 2) if weight and height_cm else None
