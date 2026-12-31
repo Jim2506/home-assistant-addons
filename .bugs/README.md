@@ -151,6 +151,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-203](BUG-203-long-ingredient-name-cannot-be-left-off.md) | Essensplaner | „Was brauchst du?“ is refused when an unticked ingredient has a name over 100 characters |
 | [BUG-204](BUG-204-undo-order-test-misses-request-under-way.md) | Ernährungstagebuch (tests) | The UI test of an undo that another tab queued sometimes misses the first change |
 | [BUG-205](BUG-205-bericht-locked-by-period-not-on-phone.md) | Ernährungstagebuch | Offline, choosing a period that isn't on the phone locks the whole Bericht |
+| [BUG-206](BUG-206-parked-barcode-discarded-in-other-tab-still-entered.md) | Ernährungstagebuch | A barcode discarded in another tab is still entered when its product is found |
 
 ## Not a bug?
 
