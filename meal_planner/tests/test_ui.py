@@ -596,6 +596,492 @@ def test_a_check_off_answered_with_a_server_error_is_kept_and_sent_again(open_pa
     expect(page.locator("#toast")).not_to_contain_text("Nicht gespeichert")
 
 
+# --- The phone's storage is full (BUG-130) -----------------------------------------------------------
+
+STORAGE_FULL = "Der Speicher auf dem Handy ist voll"
+ONLY_HERE = f"{STORAGE_FULL}: Die Änderung bleibt nur erhalten, bis die App geschlossen wird."
+# As browsers do it: a value that is no longer than the one before always fits; without spare nothing does.
+FILL_STORAGE = """(spare) => {
+  const set = window.setItem ||= Storage.prototype.setItem;
+  const size = () => Object.values(localStorage).reduce((n, v) => n + v.length, 0);
+  const most = spare == null ? -1 : size() + spare;
+  Storage.prototype.setItem = function (k, v) {
+    const before = this.getItem(k)?.length ?? 0;
+    if (most < 0 || (v.length > before && size() - before + v.length > most)) throw new DOMException('full', 'QuotaExceededError');
+    set.call(this, k, v);
+  };
+}"""
+
+
+def fill_storage(page, spare=None):
+    """From now on nothing can be written to the page's storage; with spare, only so many characters more."""
+    page.evaluate(FILL_STORAGE, spare)
+
+
+def open_list(open_page, client, context=None, items=("Milch",)):
+    """The app on the shopping list with these items."""
+    have = {i["name"] for i in client.get("/api/shopping").json()["items"]}
+    for name in items:
+        if name not in have:
+            client.post("/api/shopping", json={"name": name})
+    page = open_page(context)
+    page.click("nav >> text=Einkaufsliste")
+    for name in items:
+        expect(row(page, name)).to_have_count(1)
+    page.wait_for_load_state("networkidle")
+    return page
+
+
+def no_connection(page):
+    page.route("**/api/**", lambda route: route.abort())
+
+
+def connection_back(page):
+    page.unroute("**/api/**")
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+
+
+def sent_changes(page):
+    """What the page sends from now on and gets an answer for: (path, name, checked)."""
+    out = []
+
+    def note(r):
+        if "/api/shopping" in r.url and r.method != "GET":
+            body = r.post_data_json or {}
+            out.append((r.url.split("/api/")[1], body.get("name"), body.get("checked")))
+    page.on("requestfinished", note)
+    return out
+
+
+def stored_queue(page):
+    return page.evaluate("JSON.parse(localStorage['meal_planner.queue'] || '[]')")
+
+
+def waiting_names(page):
+    return page.evaluate("async () => (await import('./js/shopping-store.js')).queue().map((op) => op.name)")
+
+
+def wait_for_waiting(page, names):
+    """Until the page knows of these waiting changes, in this order."""
+    deadline = time.monotonic() + 10
+    while (got := waiting_names(page)) != names:
+        assert time.monotonic() < deadline, f"waiting: {got}, expected {names}"
+        page.wait_for_timeout(20)
+
+
+def add_to_list(page, name):
+    page.fill("#n", name)
+    page.press("#n", "Enter")
+
+
+def tick(page, name):
+    row(page, name).locator("input").check()
+
+
+def on_server(client):
+    return sorted((i["name"], i["checked"]) for i in client.get("/api/shopping").json()["items"])
+
+
+def wait_for_server(page, client, want):
+    deadline = time.monotonic() + 10
+    while (got := on_server(client)) != want:
+        assert time.monotonic() < deadline, f"on the server: {got}, expected {want}"
+        page.wait_for_timeout(50)
+
+
+def test_with_a_full_storage_an_added_item_and_a_tick_are_sent(open_page, client):
+    """With a connection both reach the server, once, and nothing speaks of the storage. The list goes on in
+    the page: what another phone adds shows with the poll."""
+    page = open_list(open_page, client)
+    fill_storage(page)
+    sent = sent_changes(page)
+    add_to_list(page, "Brot")
+    wait_for_server(page, client, [("Brot", 0), ("Milch", 0)])
+    expect(page.locator("#toast")).not_to_be_visible()
+    tick(page, "Milch")
+    expect(page.locator("#toast")).to_contain_text("„Milch“ abgehakt")
+    wait_for_server(page, client, [("Brot", 0), ("Milch", 1)])
+    expect(page.locator("#toast")).not_to_contain_text(STORAGE_FULL)
+    page.locator("#n").blur()  # the poll waits while the field has the focus
+    client.post("/api/shopping", json={"name": "Eier"})
+    expect(row(page, "Eier")).to_have_count(1, timeout=8000)
+    expect(row(page, "Brot").locator(".pending")).to_have_count(0)
+    expect(page.locator(".off")).to_have_count(0)
+    assert sent == [("shopping", "Brot", None), ("shopping/check", "Milch", True)]
+
+
+def test_a_full_storage_without_connection_says_so_and_sends_later(open_page, client):
+    """Without a connection the changes wait in the page: the toasts and the status line say how long. The page's
+    redraws keep them, „Rückgängig“ works, and back online everything goes out once, in order."""
+    page = open_list(open_page, client, items=("Milch", "Eier"))
+    no_connection(page)
+    fill_storage(page)
+    add_to_list(page, "Brot")
+    expect(page.locator("#toast")).to_have_text(f"„Brot“ hinzugefügt. {ONLY_HERE}")
+    page.locator("#n").blur()
+    tick(page, "Milch")
+    expect(page.locator("#toast")).to_contain_text(f"„Milch“ abgehakt. {ONLY_HERE}")
+    expect(page.locator(".off")).to_contain_text(f"{STORAGE_FULL}: Neue Änderungen bleiben nur, bis die App geschlossen wird.")
+    expect(page.locator(".off")).to_contain_text("2 Änderungen warten")
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(row(page, "Milch")).not_to_have_class(re.compile(r"\bdone\b"))
+    tick(page, "Eier")
+    expect(row(page, "Eier")).to_have_class(re.compile(r"\bdone\b"))
+    page.click("nav >> text=Sammlungen")
+    page.click("nav >> text=Einkaufsliste")
+    expect(row(page, "Brot").locator(".pending")).to_have_count(1)
+    expect(row(page, "Eier")).to_have_class(re.compile(r"\bdone\b"))
+    sent = sent_changes(page)
+    connection_back(page)
+    expect(page.locator(".off")).to_have_count(0)
+    wait_for_server(page, client, [("Brot", 0), ("Eier", 1), ("Milch", 0)])
+    page.wait_for_timeout(500)
+    assert sent == [("shopping", "Brot", None), ("shopping/check", "Milch", True), ("shopping/check", "Milch", False),
+                    ("shopping/check", "Eier", True)]
+
+
+def test_cleared_items_and_their_undo_with_a_full_storage(open_page, client):
+    page = open_list(open_page, client)
+    tick(page, "Milch")
+    wait_for_server(page, client, [("Milch", 1)])
+    expect(row(page, "Milch")).to_have_class(re.compile(r"\bdone\b"))
+    no_connection(page)
+    fill_storage(page)
+    page.click("[aria-label='Erledigte entfernen']")
+    expect(page.locator("#toast")).to_contain_text(f"1 Artikel entfernt. {ONLY_HERE}")
+    expect(row(page, "Milch")).to_have_count(0)
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(row(page, "Milch")).to_have_count(1)
+    connection_back(page)
+    expect(page.locator(".off")).to_have_count(0)
+    wait_for_server(page, client, [("Milch", 1)])
+
+
+def test_the_cached_list_makes_room_for_a_change(open_page, client):
+    """The server has the list, so it leaves the storage first: the change is on the phone also after the app was
+    closed, and nothing speaks of the storage. The open page goes on with its list."""
+    context = open_page.new_context()
+    page = open_list(open_page, client, context, items=("Milch", "Eier"))
+    no_connection(page)
+    fill_storage(page, 0)
+    add_to_list(page, "Brot")
+    page.locator("#n").blur()
+    expect(page.locator(".off")).to_contain_text("Änderungen werden auf dem Handy gespeichert.")
+    expect(page.locator("#toast")).not_to_be_visible()
+    expect(row(page, "Eier")).to_have_count(1)
+    assert [op["name"] for op in stored_queue(page)] == ["Brot"]
+    page.close()
+    page = open_page(context)
+    wait_for_server(page, client, [("Brot", 0), ("Eier", 0), ("Milch", 0)])
+
+
+def test_the_storage_has_room_again(open_page, client):
+    """What was only in the page is stored with the next try to send, and the status line stops warning."""
+    page = open_list(open_page, client)
+    no_connection(page)
+    fill_storage(page)
+    tick(page, "Milch")
+    expect(page.locator(".off")).to_contain_text(STORAGE_FULL)
+    assert stored_queue(page) == []
+    page.evaluate("() => { Storage.prototype.setItem = window.setItem; }")
+    expect(page.locator(".off")).to_contain_text("Änderungen werden auf dem Handy gespeichert.", timeout=8000)
+    assert [op["name"] for op in stored_queue(page)] == ["Milch"]
+
+
+def test_a_stored_change_is_sent_once_when_the_storage_takes_nothing_any_more(open_page, client):
+    """A sent change that can't be taken off the stored queue isn't sent again, not even after a reload."""
+    page = open_list(open_page, client)
+    no_connection(page)
+    add_to_list(page, "Brot")
+    add_to_list(page, "Käse")
+    page.locator("#n").blur()
+    expect(page.locator(".off")).to_contain_text("2 Änderungen warten")
+    fill_storage(page)
+    sent = sent_changes(page)
+    connection_back(page)
+    expect(page.locator(".off")).to_have_count(0)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(300)
+    assert sent == [("shopping", "Brot", None), ("shopping", "Käse", None)]
+    assert on_server(client) == [("Brot", 0), ("Käse", 0), ("Milch", 0)]
+
+
+def test_a_refused_change_with_a_full_storage_says_so(open_page, client):
+    """„Nicht gespeichert“ stays; the success toast that waited for the answer doesn't cover it."""
+    page = open_list(open_page, client)
+    fill_storage(page)
+    page.route("**/api/shopping/check", lambda route: route.fulfill(status=400, json={"detail": "Abgelehnt."}))
+    tick(page, "Milch")
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert („Milch“): Abgelehnt.")
+    page.wait_for_timeout(300)
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert („Milch“): Abgelehnt.")
+    expect(row(page, "Milch")).not_to_have_class(re.compile(r"\bdone\b"))
+
+
+def test_a_failing_change_is_given_up_with_a_full_storage(open_page, client):
+    """The tries are counted although they can't be stored."""
+    page = open_list(open_page, client)
+    fill_storage(page)
+    page.route("**/api/shopping/check", lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    sent = sent_changes(page)
+    tick(page, "Milch")
+    expect(page.locator("#toast")).to_contain_text(ONLY_HERE)
+    for _ in range(4):
+        with page.expect_response("**/api/shopping/check"):
+            page.evaluate("window.dispatchEvent(new Event('online'))")
+        page.wait_for_timeout(100)
+    expect(page.locator("#toast")).to_contain_text("Nicht gespeichert")
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    page.wait_for_timeout(500)
+    assert len(sent) == 5
+
+
+def two_tabs_without_connection(open_page, client):
+    context = open_page.new_context()
+    tabs = [open_list(open_page, client, context) for _ in range(2)]
+    for pg in tabs:
+        no_connection(pg)
+    return tabs
+
+
+@pytest.mark.parametrize("full", ["first", "both"])
+@pytest.mark.parametrize("sender", ["first", "second"])
+def test_two_tabs_send_a_change_only_one_page_has_in_order(open_page, client, full, sender):
+    """The first tab's tick is only in its page, the second one takes it back later: whichever tab sends, the
+    tick goes out before, once, and the later change counts."""
+    one, two = two_tabs_without_connection(open_page, client)
+    fill_storage(one)
+    if full == "both":
+        fill_storage(two)
+    tick(one, "Milch")
+    expect(one.locator("#toast")).to_contain_text(ONLY_HERE)
+    wait_for_waiting(two, ["Milch"])
+    two.evaluate("window.dispatchEvent(new Event('online'))")  # a try to send: the tab draws what it knows
+    expect(row(two, "Milch")).to_have_class(re.compile(r"\bdone\b"), timeout=8000)
+    row(two, "Milch").locator("input").uncheck()
+    wait_for_waiting(one, ["Milch", "Milch"])
+    sent = [sent_changes(one), sent_changes(two)]
+    first, second = (one, two) if sender == "first" else (two, one)
+    connection_back(first)
+    wait_for_waiting(first, [])
+    wait_for_waiting(second, [])
+    connection_back(second)
+    second.wait_for_timeout(500)
+    assert sent[first is two] == [("shopping/check", "Milch", True), ("shopping/check", "Milch", False)]
+    assert sent[second is two] == []
+    assert on_server(client) == [("Milch", 0)]
+
+
+def test_two_tabs_back_online_at_once_send_each_change_once(open_page, client):
+    one, two = two_tabs_without_connection(open_page, client)
+    for pg in (one, two):
+        fill_storage(pg)
+    add_to_list(one, "Brot")
+    wait_for_waiting(two, ["Brot"])
+    add_to_list(two, "Käse")
+    wait_for_waiting(one, ["Brot", "Käse"])
+    sent_one, sent_two = sent_changes(one), sent_changes(two)
+    for pg in (one, two):
+        pg.unroute("**/api/**")
+    for pg in (one, two):
+        pg.evaluate("window.dispatchEvent(new Event('online'))")
+    for pg in (one, two):
+        wait_for_waiting(pg, [])
+    one.wait_for_timeout(500)
+    assert sorted(sent_one + sent_two) == [("shopping", "Brot", None), ("shopping", "Käse", None)]
+    assert on_server(client) == [("Brot", 0), ("Käse", 0), ("Milch", 0)]
+
+
+def test_a_tab_opened_later_learns_of_a_change_only_the_other_page_has(open_page, client):
+    """It would send its own later change first, and it still sends the first tab's when that one is closed."""
+    context = open_page.new_context()
+    one = open_list(open_page, client, context)
+    no_connection(one)
+    fill_storage(one)
+    tick(one, "Milch")
+    expect(one.locator("#toast")).to_contain_text(ONLY_HERE)
+    two = open_page(context)
+    wait_for_server(two, client, [("Milch", 0)])
+    sent = sent_changes(two)
+    wait_for_waiting(two, ["Milch"])
+    one.close()
+    two.click("nav >> text=Einkaufsliste")
+    wait_for_server(two, client, [("Milch", 1)])
+    wait_for_waiting(two, [])
+    assert sent == [("shopping/check", "Milch", True)]
+
+
+def test_the_other_tab_keeps_its_list_when_it_makes_room_for_a_change(open_page, client):
+    """The cached list leaves the storage both tabs share, not the page of the other one."""
+    one, two = two_tabs_without_connection(open_page, client)
+    fill_storage(one)
+    add_to_list(one, "Brot")
+    wait_for_waiting(two, ["Brot"])
+    assert two.evaluate("localStorage['meal_planner.shop']") is None
+    two.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(row(two, "Brot")).to_have_count(1, timeout=8000)
+    expect(row(two, "Milch")).to_have_count(1)
+
+
+def test_changes_queued_by_the_version_before_are_sent_in_order(open_page, client):
+    """They have no id and no time yet; the storage may be full then, too."""
+    page = open_list(open_page, client)
+    no_connection(page)
+    page.evaluate("""localStorage['meal_planner.queue'] = JSON.stringify([
+      {k: 'check', name: 'Milch', unit: null, checked: true}, {k: 'check', name: 'Milch', unit: null, checked: false},
+      {k: 'check', name: 'Milch', unit: null, checked: true}])""")
+    fill_storage(page)
+    sent = sent_changes(page)
+    connection_back(page)
+    wait_for_waiting(page, [])
+    assert [checked for *_, checked in sent] == [True, False, True]
+    assert on_server(client) == [("Milch", 1)]
+
+
+def list_in_an_iframe(open_page, client, base_url):
+    """The shopping list as Home Assistant shows it: in an iframe that is removed when the add-on is left."""
+    for name in ("Milch", "Eier"):
+        client.post("/api/shopping", json={"name": name})
+    page = open_page()
+    page.goto(base_url + "api/health")  # not a routed page: a request Playwright intercepts dies with the page
+    page.evaluate("""() => new Promise((loaded) => {
+      const app = Object.assign(document.createElement('iframe'), { src: '../', style: 'width:380px; height:780px', onload: loaded });
+      document.body.replaceChildren(app);
+    })""")
+    app = page.frames[1]
+    app.click("nav >> text=Einkaufsliste")
+    expect(row(app, "Milch")).to_have_count(1)
+    page.wait_for_load_state("networkidle")
+    return page, app
+
+
+def leave(page, how):
+    if how == "iframe":
+        page.evaluate("document.querySelector('iframe').remove()")
+    else:
+        page.goto("about:blank")
+
+
+@pytest.mark.parametrize("how", ["iframe", "navigate"])
+def test_ticks_only_the_page_has_are_sent_when_it_is_left(open_page, client, base_url, how):
+    """BUG-130: with a full storage a tick made right before (it still stays in place) would be lost with the page."""
+    page, app = list_in_an_iframe(open_page, client, base_url)
+    app.evaluate("localStorage.removeItem('meal_planner.shop')")
+    fill_storage(app)
+    tick(app, "Milch")
+    tick(app, "Eier")
+    leave(page, how)
+    wait_for_server(page, client, [("Eier", 1), ("Milch", 1)])
+
+
+def hold_the_queue(app):
+    """The app's changes wait from now on, as for the lock another page has."""
+    app.evaluate("() => { navigator.locks.request('meal_planner.flush', () => new Promise(() => {})); }")
+
+
+def test_changes_only_the_page_has_dont_wait_when_it_is_left(open_page, client, base_url):
+    """BUG-130: with a full storage those that wait for their turn go out, once."""
+    page, app = list_in_an_iframe(open_page, client, base_url)
+    hold_the_queue(app)
+    fill_storage(app)
+    add_to_list(app, "Brot")
+    tick(app, "Milch")
+    wait_for_waiting(app, ["Brot", "Milch"])
+    page.wait_for_timeout(300)
+    assert on_server(client) == [("Eier", 0), ("Milch", 0)]
+    leave(page, "iframe")
+    wait_for_server(page, client, [("Brot", 0), ("Eier", 0), ("Milch", 1)])
+    page.goto(base_url)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(500)
+    assert on_server(client) == [("Brot", 0), ("Eier", 0), ("Milch", 1)]
+
+
+def tick_and_clear(app):
+    tick(app, "Milch")
+    wait_for_waiting(app, ["Milch"])
+    app.click("[aria-label='Erledigte entfernen']")
+    wait_for_waiting(app, ["Milch", None])
+
+
+def clear_then_tick(app):
+    tick_and_clear(app)
+    tick(app, "Eier")
+
+
+def clear_and_undo(app):
+    tick_and_clear(app)
+    app.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    wait_for_waiting(app, ["Milch", None, None])
+
+
+def tick_and_untick(app):
+    tick(app, "Milch")
+    wait_for_waiting(app, ["Milch"])
+    row(app, "Milch").locator("input").uncheck()
+
+
+def add_and_tick(app):
+    add_to_list(app, "Brot")
+    tick(app, "Brot")
+
+
+LEFT_WITH = {  # what is done before the page is left, the list after the app was opened again
+    "a tick": (lambda app: tick(app, "Milch"), [("Eier", 0), ("Milch", 1)]),
+    "cleared, then a tick": (clear_then_tick, [("Eier", 1)]),
+    "cleared and undone": (clear_and_undo, [("Eier", 0), ("Milch", 1)]),
+    "ticked and unticked": (tick_and_untick, [("Eier", 0), ("Milch", 0)]),
+    "added and ticked": (add_and_tick, [("Brot", 1), ("Eier", 0), ("Milch", 0)]),
+}
+
+
+@pytest.mark.parametrize("last", LEFT_WITH)
+def test_stored_changes_keep_their_order_when_the_page_is_left(open_page, client, base_url, last):
+    """BUG-130: they aren't lost, so none is sent ahead of the others; all go out when the app is opened again."""
+    page, app = list_in_an_iframe(open_page, client, base_url)
+    hold_the_queue(app)
+    steps, then = LEFT_WITH[last]
+    steps(app)
+    leave(page, "iframe")
+    page.wait_for_timeout(500)
+    assert on_server(client) == [("Eier", 0), ("Milch", 0)]
+    page.goto(base_url)
+    wait_for_server(page, client, then)
+    page.wait_for_function("() => !JSON.parse(localStorage['meal_planner.queue'] || '[]').length")
+    assert on_server(client) == then
+
+
+@pytest.mark.parametrize("storage", ["normal", "full"])
+def test_the_app_goes_on_when_the_page_comes_back(open_page, client, storage):
+    """BUG-130: from the browser's back/forward cache: what waits goes out in its order, nothing twice."""
+    page = open_list(open_page, client, items=("Milch", "Eier"))
+    if storage == "full":
+        fill_storage(page)
+    sent = sent_changes(page)
+    tick(page, "Milch")
+    page.evaluate("""() => { for (const type of ['pagehide', 'pageshow'])
+      window.dispatchEvent(new PageTransitionEvent(type, { persisted: true })); }""")
+    wait_for_server(page, client, [("Eier", 0), ("Milch", 1)])
+    tick(page, "Eier")
+    wait_for_server(page, client, [("Eier", 1), ("Milch", 1)])
+    page.wait_for_timeout(500)
+    assert sent == [("shopping/check", "Milch", True), ("shopping/check", "Eier", True)]
+
+
+@pytest.mark.parametrize("channel", ["undefined", "class { constructor() { throw new DOMException('no', 'SecurityError'); } }"],
+                         ids=["missing", "throws"])
+def test_the_app_works_without_a_broadcast_channel(open_page, client, channel):
+    """BUG-130: the page then can't tell other tabs, but starts and sends, also with a full storage."""
+    context = open_page.new_context()
+    context.add_init_script(f"window.BroadcastChannel = {channel};")
+    page = open_list(open_page, client, context)
+    fill_storage(page)
+    tick(page, "Milch")
+    wait_for_server(page, client, [("Milch", 1)])
+    expect(page.locator(".off")).to_have_count(0)
+
+
 # --- Collections -------------------------------------------------------------------------
 
 def test_collections_grid_search_rename_delete(open_page, client):
@@ -4057,3 +4543,46 @@ def test_leftovers_of_a_later_dish_ask_to_cook_more(open_page, client):
     entries = planned(client)
     assert (entries.pop(cook)["servings"], [e["servings"] for e in entries.values()]) == (6, [3])
     assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == [6]
+
+
+def shows_above_the_buttons(page, line, text):
+    """The message is in view without scrolling, over the full width of the bar and above its buttons, and
+    the empty line leaves no gap there (BUG-126)."""
+    expect(page.locator(line)).to_have_text(text)
+    expect(page.locator(line)).to_be_in_viewport(ratio=0.99)
+    assert page.evaluate("document.querySelector('#dlg').scrollTop") == 0
+    message, buttons = page.locator(line).bounding_box(), page.locator("#dlg .actions.sticky .btn").all()
+    boxes = [b.bounding_box() for b in buttons]
+    assert message["y"] + message["height"] <= min(b["y"] for b in boxes)
+    assert message["width"] >= max(b["x"] + b["width"] for b in boxes) - min(b["x"] for b in boxes) - 1
+    empty, without = page.evaluate("""(line) => {
+        const p = document.querySelector(line), bar = p.closest('.actions.sticky'), height = () => bar.getBoundingClientRect().height;
+        p.textContent = '';
+        const empty = height();
+        p.remove();
+        return [empty, height()]; }""", line)
+    assert empty == without
+
+
+@pytest.mark.parametrize("width", [390, 320])
+def test_a_refused_value_shows_above_the_buttons_of_a_long_sheet(open_page, client, width):
+    """BUG-126: „Speichern“ at the top of the recipe editor or the product form seemed to do nothing: the message
+    stood at the end of the sheet."""
+    seed_recipe(client, "Linsensuppe")
+    client.post("/api/products", json={"name": "Skyr"})
+    pg = open_page()
+    pg.set_viewport_size({"width": width, "height": 640})
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    pg.fill("#et", "")
+    pg.click("#dlg .actions >> text=Speichern")
+    shows_above_the_buttons(pg, "#em", "Bitte einen Titel eingeben.")
+    pg.click("#dlg .actions >> text=Abbrechen")
+    pg.click("#dlg [aria-label=Schließen]")
+    pg.click("[aria-label=Zurück]")
+    more(pg, "Produkte")
+    pg.click(".row.product >> text=Skyr")
+    pg.fill("#pn", "")
+    pg.click("#dlg .actions >> text=Speichern")
+    shows_above_the_buttons(pg, "#pm", "Bitte einen Namen angeben.")

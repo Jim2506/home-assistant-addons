@@ -4862,3 +4862,41 @@ def test_success_shows_before_a_slow_answer_and_a_late_refusal_replaces_it(page,
     expect(page.locator("#toast").get_by_role("button", name="Rückgängig")).to_be_visible()
     answer.fulfill(status=400, json={"detail": "Abgelehnt."})
     expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Abgelehnt.")
+
+
+def shows_above_the_buttons(page, line, text):
+    """The message is in view without scrolling, over the full width of the bar and above its buttons, and
+    the empty line leaves no gap there (BUG-126)."""
+    expect(page.locator(line)).to_have_text(text)
+    expect(page.locator(line)).to_be_in_viewport(ratio=0.99)
+    assert page.evaluate("document.querySelector('#dlg').scrollTop") == 0
+    message, buttons = page.locator(line).bounding_box(), page.locator("#dlg .actions.sticky .btn").all()
+    boxes = [b.bounding_box() for b in buttons]
+    assert message["y"] + message["height"] <= min(b["y"] for b in boxes)
+    assert message["width"] >= max(b["x"] + b["width"] for b in boxes) - min(b["x"] for b in boxes) - 1
+    empty, without = page.evaluate("""(line) => {
+        const p = document.querySelector(line), bar = p.closest('.actions.sticky'), height = () => bar.getBoundingClientRect().height;
+        p.textContent = '';
+        const empty = height();
+        p.remove();
+        return [empty, height()]; }""", line)
+    assert empty == without
+
+
+@pytest.mark.parametrize("width", [390, 320])
+def test_a_refused_value_shows_above_the_buttons_of_a_long_sheet(page, local, width):
+    """BUG-126: „Speichern“ at the top of the recipe editor or the product form seemed to do nothing: the message
+    stood at the end of the sheet."""
+    seed_product(local, "Skyr")
+    page.set_viewport_size({"width": width, "height": 500})
+    page.get_by_role("button", name="Rezepte").click()
+    page.get_by_role("button", name="Rezept hinzufügen").click()
+    page.locator("#dlg .actions").get_by_role("button", name="Speichern").click()
+    shows_above_the_buttons(page, "#rm", "Bitte einen Namen angeben.")
+    page.locator("#dlg .actions").get_by_role("button", name="Abbrechen").click()
+    page.get_by_role("button", name="Profil").click()
+    page.get_by_role("button", name="Produkte und Nährwerte").click()
+    page.locator(".row.product", has_text="Skyr").click()
+    page.locator("#pn").fill("")
+    page.locator("#dlg .actions").get_by_role("button", name="Speichern").click()
+    shows_above_the_buttons(page, "#pm", "Bitte einen Namen angeben.")

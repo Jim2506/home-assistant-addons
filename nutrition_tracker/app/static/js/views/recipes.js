@@ -142,8 +142,8 @@ on('shareRecipe', async () => {
     <div id="sp" class="share-persons" ${mode === 'some' ? '' : html`hidden`}>
       ${persons.map((p) => html`<label class="row toggle"><input type="checkbox" name="person" value="${p.id}" ${r.shared_with.includes(p.id) ? html`checked` : ''}><span>${p.name}</span></label>`)}
     </div>
-    <p class="err" id="sm" role="status"></p>
     <div class="actions sticky">
+      <p class="err" id="sm" role="status"></p>
       <button class="btn secondary" data-act="backToRecipe">Abbrechen</button>
       <button class="btn" data-act="saveSharing">Speichern</button>
     </div>`);
@@ -188,8 +188,8 @@ function recipeEditor() {
     ${ingredientActions([['addIngredient', 'search', 'Zutat suchen'], ['scanIngredient', 'barcode', 'Scannen'], ['addQuickItem', 'plus', 'Ohne Produkt']])}
     <p class="mut small-print">„Ohne Produkt“ für Kleinigkeiten wie eine Prise Salz oder einen Löffel Öl: nur Name und kcal.</p>
     <div class="values" id="rv"></div>
-    <p class="err" id="rm" role="status"></p>
     <div class="actions sticky">
+      <p class="err" id="rm" role="status"></p>
       ${d.id ? html`<button class="btn danger" data-act="deleteRecipe">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="${d.id ? 'cancelRecipeEdit' : 'closeDialog'}">Abbrechen</button>
       <button class="btn" data-act="saveRecipe">Speichern</button>

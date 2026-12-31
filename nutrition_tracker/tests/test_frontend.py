@@ -127,3 +127,20 @@ def test_a_parked_barcode_is_looked_up_as_long_as_a_scanned_one():
     wait = ms(store, calls[0])
     assert wait == ms(SOURCES[STATIC / "js" / "product-form.js"], "LOOKUP_MS")
     assert wait >= (off.OFF_DEADLINE_S + 15) * 1000
+
+
+def test_the_error_line_of_a_sheet_with_sticky_buttons_is_in_their_bar():
+    """BUG-126: the end of a long sheet is out of view, its button bar isn't. So the line for a refused value is
+    the first thing in the bar, in every sheet that has one (role=status, or screen readers don't say it)."""
+    in_bar = re.compile(r'<div class="actions sticky">\s*<p class="err" id="\w+" role="status">')
+    found, wrong = 0, []
+    for path in JS:
+        for sheet in re.split(r"\bopenDialog\(", SOURCES[path])[1:]:
+            if 'class="actions sticky"' not in sheet:
+                continue
+            lines, inside = len(re.findall(r'<\w+\b[^>]*class="err"', sheet)), len(in_bar.findall(sheet))
+            found += inside
+            if lines != inside:
+                wrong.append(f"{path.name}: {sheet.strip()[:80]}")
+    assert not wrong, wrong
+    assert found, "no error line in a sticky bar found - did the markup convention change?"
