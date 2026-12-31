@@ -78,6 +78,11 @@ const inBoth = (stored, own) => {
   const tries = Math.max(stored.tries || 0, own.tries || 0);
   return { ...stored, ...own, ...(tries && { tries }) }; // only a waiting change has an undo, and it is never taken back
 };
+// The times of a list. An item an older version stored has none: its place is right after the one before it.
+const timesOf = (list) => {
+  let last = 0;
+  return list.map((x) => (last = x.at || last + 1));
+};
 function kept(k) {
   const stored = get(k, []);
   const { items, seen } = unsaved.get(key(k)) || {};
@@ -86,22 +91,21 @@ function kept(k) {
     const own = items.find((y) => sameOp(x, y));
     return own ? inBoth(x, own) : x;
   });
-  all.push(...items.filter((x) => !hasItem(stored, x) && !seen.includes(x.id)));
-  return all.sort((a, b) => (a.at || 0) - (b.at || 0));
+  const times = timesOf(all);
+  // An own item without a time has no id either (before 0.15.2). With a counted try it doesn't match its stored copy any
+  // more, and only the first one waiting is ever tried: it stays the first.
+  const own = items.filter((x) => !hasItem(stored, x) && !seen.includes(x.id));
+  return [...all.map((x, i) => [times[i], x]), ...own.map((x) => [x.at || 0, x])].sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 }
 // The time of a new item: later than all this page knows, also when the clock was set back.
-const nextTime = (items) => Math.max(Date.now(), ...items.map((x) => (x.at || 0) + 1));
+const nextTime = (items) => Math.max(Date.now(), ...timesOf(items).map((at) => at + 1));
 // Always counts for this page, so a sent change never comes back. Without room the stored items stay as they are,
-// except those not in the list any more. Items of an app version without times get one here, before all new ones.
+// except those not in the list any more.
 function keep(k, list) {
   const full = key(k);
   unsaved.delete(full);
-  let last = 0;
-  const items = list.map((x) => {
-    const item = x.at || !x.id ? x : { ...x, at: last + 1 }; // one without an id is only known by its content
-    last = item.at || last;
-    return item;
-  });
+  const times = timesOf(list);
+  const items = list.map((x, i) => (x.at || !x.id ? x : { ...x, at: times[i] })); // without an id only its content tells which it is
   if (writeFirst(full, JSON.stringify(items))) return;
   let stored = get(k, []).filter((x) => hasItem(items, x));
   if (!write(full, JSON.stringify(stored))) {
@@ -483,7 +487,7 @@ export function flush() {
         sent++; // after the answer: a fetch answered before it may miss it (review FE-11)
       }
       keep('queue', queue().filter((o) => !sameOp(o, op)));
-      dropParked(op.req.path.replace(/^entries\//, '')); // the entry of a parked barcode (enterParked)
+      dropParked(op.req.path.replace(/^entries\//, '')); // a barcode whose entry was only in this page (enterParked)
       did = true;
     }
     if (did) updated();
@@ -596,7 +600,7 @@ export function withWaiting(r, ops, startWeight = null) {
 // --- Barcodes scanned offline ---------------------------------------------------------------------
 // { id (the entry id to use), ean, day, time, slot, amount, unknown (Open Food Facts doesn't know it),
 //   tries (failed lookups so far) }
-// One whose entry waits in the queue isn't listed, but kept until that is sent: the entry may be in this page only.
+// One whose entry is only in this page (storage full) stays stored until that is sent, but isn't listed.
 export const parked = () => {
   const paths = new Set(queue().map((op) => op.req.path));
   return kept('parked').filter((x) => !paths.has('entries/' + x.id));
@@ -657,10 +661,12 @@ async function lookUpParked() {
     else updated();
   }
 }
-// Returns change()'s promise; the barcode is taken off the list once the entry is sent (flush).
+// Returns change()'s promise. The barcode is taken off the list as soon as its entry is stored, as another tab could look
+// it up again; one whose entry is only in this page stays until that is sent (flush).
 export function enterParked(x, product) {
   const body = { day: x.day, time: x.time, slot: x.slot, product_id: product.id, amount: x.amount, unit: 'g', portion: null };
   const saved = change({ path: 'entries/' + x.id, method: 'PUT', body }, [{ set: entryOf(x.id, body, { ...product, basis: basisOf(product) }) }]);
+  if (!onlyHere(saved.id)) dropParked(x.id);
   updated();
   return saved;
 }

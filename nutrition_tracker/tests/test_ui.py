@@ -2774,6 +2774,25 @@ def test_a_barcode_stays_parked_until_its_entry_is_sent(page, local, monkeypatch
     assert stored(page, "parked") == []
 
 
+def test_a_barcode_is_off_the_list_once_its_entry_is_stored(page, local, monkeypatch):
+    """BUG-105: with room in the storage the waiting entry replaces the barcode there. Otherwise a tab that still runs an
+    older version, which doesn't connect the two, looks the barcode up again and overwrites or brings back the entry."""
+    stub_milk(monkeypatch)
+    no_connection(page)
+    scan_unknown(page)
+    assert len(stored(page, "parked")) == 1
+    page.unroute("**/api/**")
+    page.route("**/api/entries/*", lambda route: route.abort())
+    back_online(page)
+    expect(page.locator(ENTRY)).to_contain_text("Vollmilch")
+    expect(page.locator(".status")).to_contain_text("1 Änderung")
+    assert len(stored(page, "queue")) == 1 and stored(page, "parked") == []
+    page.unroute("**/api/entries/*")
+    back_online(page)
+    wait_until_sent(page)
+    assert entries(local) == [("Vollmilch", 250)]
+
+
 def test_a_barcode_not_found_is_entered_by_hand_with_a_full_storage(page, local, monkeypatch):
     """BUG-105: the entry of a barcode completed by hand is sent, and the barcode is gone with it."""
     monkeypatch.setattr(products, "lookup_off", lambda ean: None)
@@ -2891,6 +2910,44 @@ def test_the_full_storage_is_not_named_when_nothing_is_only_in_the_page(two_tabs
     no_connection(one)
     one.get_by_role("button", name="Tagebuch").click()
     expect(one.locator(".status")).to_have_text("Offline. Einträge werden auf dem Handy gespeichert.")
+
+
+def test_a_change_from_a_tab_with_an_older_version_goes_out_in_its_place(two_tabs, local):
+    """BUG-105: a tab still running an older version stores its changes without a time. What it changes after the change
+    this tab counted a try for goes out after that, so the last value counts."""
+    one, two = two_tabs
+    count_a_try_in_one_tab_only(one, two, local, "weight")
+    two.evaluate("""(day) => {
+      const key = 'nutrition_tracker.local.queue';
+      const later = { id: 'older-version', req: { path: 'measurements/weight/' + day, method: 'PUT', body: { value: 88 } }, effects: [], owner: 'local' };
+      localStorage[key] = JSON.stringify([...JSON.parse(localStorage[key]), later]);
+    }""", TODAY)
+    sent = sent_changes(one)
+    changes_pass(one)
+    wait_for_queue(one, lambda tries: not tries)
+    assert [body["value"] for _, body in sent] == [86, 88]
+    assert weights(local) == [(TODAY, 88)]
+
+
+def test_changes_without_an_id_keep_their_order_with_a_full_storage(page, local):
+    """BUG-105: a queue an app version without ids left (before 0.15.2). The first change gets a server error, so it
+    differs from its stored copy by the counted try: it still goes out before the later one, which counts."""
+    page.get_by_role("button", name="Bericht").click()
+    page.wait_for_load_state("networkidle")
+    page.evaluate("""(day) => {
+      localStorage['nutrition_tracker.local.queue'] = JSON.stringify([86, 88].map((value) => (
+        { req: { path: 'measurements/weight/' + day, method: 'PUT', body: { value } }, effects: [], owner: 'local' })));
+      for (const k of Object.keys(localStorage)) if (/\\.(get:.*|entries|fetched)$/.test(k)) localStorage.removeItem(k);
+    }""", TODAY)
+    fill_storage(page, 0)  # no copies left to make room; what gets shorter can still be written
+    changes_fail(page, lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    sent = sent_changes(page)
+    back_online(page)
+    wait_for_queue(page, lambda tries: sorted(tries) == [0, 1])
+    changes_pass(page)
+    wait_for_queue(page, lambda tries: not tries)
+    assert [body["value"] for _, body in sent] == [86, 86, 88]
+    assert weights(local) == [(TODAY, 88)]
 
 
 def bericht_with_a_value_before_the_period(tabs, local):
