@@ -4084,6 +4084,100 @@ def test_what_is_typed_while_the_saved_recipe_loads_stays(open_page, client):
     expect(pg.locator("#et")).to_have_value("Salat")
 
 
+def scale_by_hand(page):
+    """Picked photos wait to be scaled down until the returned function is called with their number; ok=False: the
+    browser can't open the picture."""
+    page.evaluate("""() => {
+      const real = window.createImageBitmap.bind(window);
+      window.scalings = [];
+      window.createImageBitmap = (file) => new Promise((resolve, reject) => window.scalings.push(
+        (ok) => (ok ? resolve(real(file)) : reject(new Error('no picture')))));
+    }""")
+    return lambda n, ok=True: page.evaluate("([n, ok]) => window.scalings[n](ok)", [n, ok])
+
+
+def choose_photo(page, *size):
+    """Picks a photo of this size without waiting for its preview."""
+    count = page.evaluate("window.scalings.length")
+    page.set_input_files("#dlg .photo input[type=file]", files=[{"name": "suppe.png", "mimeType": "image/png", "buffer": png(*size)}])
+    page.wait_for_function("(n) => window.scalings.length > n", arg=count)
+
+
+def photo_size(client, title):
+    """[width, height] of the recipe's stored photo, None without one."""
+    if not has_photo(client, title):
+        return None
+    with open(f"{config.THUMBS}/1.jpg", "rb") as f:
+        data = f.read()
+    at = data.index(b"\xff\xc0") + 5  # start of frame: length (2), precision (1), height (2), width (2)
+    return [int.from_bytes(data[at + 2:at + 4], "big"), int.from_bytes(data[at:at + 2], "big")]
+
+
+@pytest.mark.parametrize("then", ["nothing", "another", "removed", "unreadable", "closed"])
+def test_a_photo_still_scaled_down_at_the_save_counts(open_page, client, then):
+    """BUG-170: „Speichern“ tapped before the picked photo was ready lost it without a word. The last action counts."""
+    seed_recipe(client, "Suppe")
+    client.put("/api/recipes/1/photo", content=b"\xff\xd8\xff old")
+    old = client.get("/api/recipes/1").json()["thumbnail"]
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    open_editor(pg, "Suppe")
+    pg.fill("#et", "Lauchsuppe")
+    scaled = scale_by_hand(pg)
+    choose_photo(pg, 40, 30)
+    with pg.expect_response("**/api/recipes/1") as saved:
+        pg.click(SAVE)
+    saved.value.finished()
+    expect_busy(pg.locator("#dlg [data-act=saveRecipe]"))
+    if then == "another":
+        choose_photo(pg, 20, 50)
+        scaled(1)
+        expect(pg.locator(".photo-preview")).to_have_attribute("src", re.compile("^blob:"))
+    elif then == "removed":
+        drop_photo(pg)
+    elif then == "closed":
+        close_sheet(pg, "Escape")
+    if then == "closed":
+        with pg.expect_response("**/api/recipes/1/photo") as uploaded:
+            scaled(0)
+        uploaded.value.finished()
+        pg.wait_for_load_state("networkidle")
+        expect(pg.locator("#dlg")).to_be_hidden()
+    else:
+        scaled(0, ok=then != "unreadable")
+        expect(pg.locator("#dlg .hero")).to_be_visible()
+        expect(pg.locator("#dlg h3")).to_have_text("Lauchsuppe")
+    if then == "unreadable":
+        expect(pg.locator("#toast")).to_have_text("Das Bild lässt sich nicht öffnen.")
+        assert client.get("/api/recipes/1").json()["thumbnail"] == old
+    else:
+        assert photo_size(client, "Lauchsuppe") == {"nothing": [40, 30], "another": [20, 50], "removed": None, "closed": [40, 30]}[then]
+
+
+@pytest.mark.parametrize("then", ["another", "another, unreadable first", "removed"])
+def test_the_last_photo_picked_or_removed_stays(open_page, client, then):
+    """BUG-170: a photo that took longer to scale down replaced the one picked after it, or came back after „Entfernen“."""
+    seed_recipe(client, "Suppe")
+    client.put("/api/recipes/1/photo", content=b"\xff\xd8\xff old")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    open_editor(pg, "Suppe")
+    scaled = scale_by_hand(pg)
+    choose_photo(pg, 40, 30)
+    if then == "removed":
+        drop_photo(pg)
+    else:
+        choose_photo(pg, 20, 50)
+        scaled(1)
+        expect(pg.locator(".photo-preview")).to_have_attribute("src", re.compile("^blob:"))
+    scaled(0, ok="unreadable" not in then)
+    pg.evaluate("async () => { for (let i = 0; i < 3; i++) await (await fetch('api/health')).text(); }")
+    expect(pg.locator("#toast")).to_be_hidden()
+    pg.click(SAVE)
+    expect(pg.locator("#dlg .hero")).to_be_visible()
+    assert photo_size(client, "Suppe") == (None if then == "removed" else [20, 50])
+
+
 # --- Products (decision 0034) -----------------------------------------------------------
 
 EAN = "4006040000006"

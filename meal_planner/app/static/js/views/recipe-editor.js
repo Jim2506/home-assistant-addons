@@ -282,6 +282,8 @@ on('deleteRecipe', async (el) => {
 
 // --- Photo: chosen in the editor, uploaded on save ----------------------------------------------
 // draft.photoChange: null: unchanged, a Blob: new photo, 'remove': delete the current one.
+// draft.scaling: a picked photo still being scaled down (a promise); „Speichern“ waits for it. Of several photos
+// picked and „Entfernen“ the last action counts, also when an earlier photo is ready later.
 const PHOTO_MAX_PX = 1600;
 const PHOTO_TIMEOUT_MS = 30000;
 
@@ -290,12 +292,23 @@ on('photoPicked', async (el) => {
   el.value = ''; // the same file can be picked again
   if (!file) return;
   const [mine, still] = [draft, sheetWatch()];
-  const photo = await shrinkPhoto(file, PHOTO_MAX_PX);
-  mine.photoChange = photo;
-  mine.photoSrc = URL.createObjectURL(photo);
+  const scaling = shrinkPhoto(file, PHOTO_MAX_PX);
+  mine.scaling = scaling;
+  try {
+    const photo = await scaling;
+    if (mine.scaling !== scaling) return;
+    mine.photoChange = photo;
+    mine.photoSrc = URL.createObjectURL(photo);
+  } catch (e) {
+    if (mine.scaling === scaling) throw e;
+    return;
+  } finally {
+    if (mine.scaling === scaling) mine.scaling = null;
+  }
   if (still()) redraw();
 });
 on('removePhoto', () => {
+  draft.scaling = null;
   draft.photoChange = 'remove';
   draft.photoSrc = null;
   redraw();
@@ -303,7 +316,11 @@ on('removePhoto', () => {
 
 // The photo of draft d; one picked or removed while this runs counts too.
 async function savePhoto(d) {
-  while (d.photoChange) {
+  while (d.scaling || d.photoChange) {
+    if (d.scaling) {
+      await d.scaling.catch(() => {}); // photoPicked, waiting for it first, takes the photo or shows the error
+      continue;
+    }
     const change = d.photoChange;
     if (change === 'remove') await api(`recipes/${d.id}/photo`, 'DELETE');
     else await api(`recipes/${d.id}/photo`, 'PUT', change, { timeout: PHOTO_TIMEOUT_MS });
@@ -386,7 +403,7 @@ const formOf = ({ seasons, tidied, ...body }) => JSON.stringify([{ ...body, tags
   draft.newTag.trim()]);
 function changedSince(sent) {
   const { body, error } = readEditor();
-  return !!error || formOf(body) !== sent || !!draft.photoChange;
+  return !!error || formOf(body) !== sent || !!draft.scaling || !!draft.photoChange;
 }
 const UNSAVED = 'Gespeichert, aber deine Änderungen seitdem noch nicht. Bitte noch einmal auf „Speichern“ tippen.';
 

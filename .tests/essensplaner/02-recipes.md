@@ -264,11 +264,13 @@
 2. Editor → „Foto“ → choose a large gallery picture (e.g. 12 MP HEIC/JPEG) → „Speichern“.
 3. Editor → „Entfernen“ → „Speichern“.
 4. Editor → „Foto“ → pick a picture → „Abbrechen“.
+5. Editor → „Foto“ → choose a large picture and tap „Speichern“ at once, before its preview shows. Repeat, but tap „Entfernen“ or pick another picture right after the first one.
 **Expected:**
 - Step 1/2: preview in the editor before saving; after saving the new picture shows on the sheet and card (scaled to max. 1600 px, stored as JPEG; other phones load the new file thanks to `?v=`).
 - Step 3: placeholder letter; file deleted.
 - Step 4: nothing changes.
-**Automated:** `meal_planner/tests/test_ui.py::test_own_photo_for_a_recipe`; `meal_planner/tests/test_api.py::test_photo_upload_replace_and_remove`; `meal_planner/tests/test_api.py::test_editor_save_keeps_own_photo`
+- Step 5: „Speichern“ waits for the picture, which is on the recipe that opens. The last action counts. A file that is no picture: „Das Bild lässt sich nicht öffnen.“; the recipe is saved and keeps its photo.
+**Automated:** `meal_planner/tests/test_ui.py::test_own_photo_for_a_recipe`; `meal_planner/tests/test_ui.py::test_a_photo_still_scaled_down_at_the_save_counts`; `meal_planner/tests/test_ui.py::test_the_last_photo_picked_or_removed_stays`; `meal_planner/tests/test_api.py::test_photo_upload_replace_and_remove`; `meal_planner/tests/test_api.py::test_editor_save_keeps_own_photo`
 
 ### MP-REC-021 — Photo API limits
 **Priority:** P2   **Type:** Security
