@@ -1735,6 +1735,56 @@ def test_an_undone_change_sent_again_keeps_a_later_edit(page, local):
     assert weights(local) == [(day, 85)]
 
 
+def undone_after_a_lost_answer(page, local, day):
+    """The day has 85; 87 reached the server, its answer was lost, and its undo waits."""
+    local.put(f"/api/measurements/weight/{day}", json={"value": 85})
+    page.get_by_role("button", name="Bericht").click()
+    page.wait_for_load_state("networkidle")
+    lost = []
+
+    def lose_the_answer(route):
+        if not lost and route.request.method == "PUT":
+            lost.append(route.fetch().status)
+        route.abort()
+    page.route("**/api/**", lose_the_answer)
+    save_weight(page, day, 87)
+    expect(page.locator(".status")).to_contain_text("Offline")  # the answer is lost
+    undo_that_waits(page)
+    assert lost == [200] and weights(local) == [(day, 87)]
+
+
+def test_a_fresh_bericht_comes_without_a_value_undone_after_a_lost_answer(page, local):
+    """BUG-125: the undo goes out before a fresh report is loaded, so the undone value isn't shown again and isn't
+    the earlier value of the next undo."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    undone_after_a_lost_answer(page, local, day)
+    page.unroute("**/api/**")
+    page.get_by_role("button", name="3 Monate").click()  # before the next sync
+    expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+    page.locator(".row.measure").click()
+    page.locator("#mx").fill("88")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_contain_text("88,0 kg")
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+    wait_until_sent(page)
+    assert weights(local) == [(day, 85)]
+
+
+def test_a_bericht_is_not_loaded_while_an_undo_cannot_be_sent(page, local):
+    """BUG-125: as long as sending the undo fails for lack of a connection, a report without a copy isn't shown with
+    the undone value; it comes once the undo is sent."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    undone_after_a_lost_answer(page, local, day)
+    page.route("**/api/measurements/**", lambda route: route.abort())  # before the rest is back: a redraw sends too
+    page.unroute("**/api/**")
+    page.get_by_role("button", name="3 Monate").click()
+    expect(page.locator("#app")).to_contain_text("diese Seite ist nicht auf dem Handy gespeichert")
+    page.unroute("**/api/measurements/**")
+    back_online(page)
+    expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+
+
 def test_an_undo_that_waits_keeps_an_edit_made_and_sent_in_another_tab(browser, base_url, local):
     """BUG-074: two tabs share the queue: the other tab edits the day later and sends everything."""
     day = (date.today() - timedelta(days=60)).isoformat()
@@ -2782,11 +2832,12 @@ def test_undo_of_changes_only_the_page_has(page, local, stored_before):
     expect(page.locator("#toast")).to_contain_text(STORAGE_FULL)
     page.locator("#toast").get_by_role("button", name="Rückgängig").click()
     expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
-    sent = sent_changes(page)
+    sent = []  # only what is answered: a redraw may be sending the change right now (BUG-125)
+    page.on("requestfinished", lambda r: sent.append(r.post_data_json["value"]) if r.method == "PUT" else None)
     connection_back(page)
     expect(page.locator(".status")).to_have_count(0)
     page.wait_for_load_state("networkidle")
-    assert [body["value"] for _, body in sent] == [87, 85, 88, 86]  # the undo that waited right after its change
+    assert sent == [87, 85, 88, 86]  # the undo that waited right after its change
     assert weights(local) == [(before_period, 85), (TODAY, 86)]
 
 

@@ -251,6 +251,11 @@ function forgetOthers() {
 const ownedHere = (op) => !op.owner || op.owner === person;
 
 // --- Cached reads -------------------------------------------------------------------------------
+// A measurement whose undo waits may be on the server already (its answer was lost): the queue goes out before a
+// fresh Bericht is loaded, else that shows the undone value (BUG-125). Without a connection none is loaded.
+const undoWaits = (path) => path.startsWith('report?') && queue().some((op) => op.undo);
+const undoSent = (path) => flush().then(() => { if (!online && undoWaits(path)) throw offlineError(); });
+
 // The response of path, fresh if Home Assistant answers in time, else the copy on the phone. Without
 // a copy it waits for the answer (and throws when offline).
 export async function cached(path, { wait = FRESH_MS } = {}) {
@@ -260,7 +265,7 @@ export async function cached(path, { wait = FRESH_MS } = {}) {
     return copy;
   }
   const copy = get('get:' + path, undefined);
-  const fresh = api(path).then((v) => {
+  const fresh = (undoWaits(path) ? undoSent(path) : Promise.resolve()).then(() => api(path)).then((v) => {
     reachable();
     const before = JSON.stringify(copy);
     put('get:' + path, v);
