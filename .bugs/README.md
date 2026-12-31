@@ -140,6 +140,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-183](BUG-183-recipe-kcal-per-portion-one-lower-than-editor.md) | Ernährungstagebuch | A recipe's kcal per portion can be 1 kcal lower than the recipe editor showed |
 | [BUG-184](BUG-184-ingredient-details-touch-their-frame.md) | Essensplaner | In the recipe editor, „Sorte, Zubereitung, Kategorie“ sticks to the edge of its frame |
 | [BUG-185](BUG-185-shopping-choice-of-old-recipe-after-swap.md) | Essensplaner | „Was brauchst du?“ opened while „Anderes Rezept“ runs keeps the old recipe's ingredients |
+| [BUG-186](BUG-186-freezer-marks-of-old-recipe-after-swap.md) | Essensplaner | „Speichern“ tapped while „Anderes Rezept“ is still on its way can store the old recipe's freezer marks |
 
 ## Not a bug?
 
