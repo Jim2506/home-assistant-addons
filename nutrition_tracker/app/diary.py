@@ -11,7 +11,6 @@ from app.catalog import get_product
 from app.db import run
 from app.models import EntryIn
 from app.nutrition import BASIS_KEYS
-from app.planner import planner_recipe
 from app.profiles import profile_of, slot_at
 from app.recipes import get_recipe
 
@@ -51,8 +50,12 @@ def insert_entry(c, eid, v, updated):
         eid, *(v[k] for k in ENTRY_COLUMNS), updated)
 
 
+class PlannerNeeded(Exception):
+    """The Essensplaner's recipe is needed after all; it is never asked while the write lock is held (BUG-147)."""
+
+
 def needs_planner(b: EntryIn, old):
-    """Whether entry_values() will ask the Essensplaner for the recipe: a recipe of it entered anew."""
+    """Whether entry_values() needs the recipe from the Essensplaner: a recipe of it entered anew."""
     return b.planner_recipe_id is not None and not (old and old["basis"] and old["planner_recipe_id"] == b.planner_recipe_id
                                                     and old["product_id"] is None and old["recipe_id"] is None)
 
@@ -60,8 +63,8 @@ def needs_planner(b: EntryIn, old):
 def entry_values(b: EntryIn, me, old, planner=None):
     """Column values of an entry. A product's values are copied when it is first entered; later changes
     of the amount scale this copy, so editing the product doesn't rewrite the diary. planner: the Essensplaner's
-    recipe, fetched before the transaction (review BE-3), or its 404 when there is a fallback; asked for here only
-    if it wasn't."""
+    recipe, fetched before the transaction (review BE-3), or its 404 when there is a fallback; PlannerNeeded if it
+    is needed and wasn't fetched."""
     slot = b.slot or slot_at(b.time, profile_of(me["id"]))
     source = (b.product_id, b.recipe_id, b.planner_recipe_id)
     if sum(x is not None for x in source) > 1:
@@ -86,7 +89,9 @@ def entry_values(b: EntryIn, me, old, planner=None):
             if isinstance(planner, HTTPException):  # the Essensplaner's refusal, asked before the transaction
                 raise planner
             if b.planner_recipe_id is not None:
-                r = planner or planner_recipe(b.planner_recipe_id)
+                if planner is None:
+                    raise PlannerNeeded
+                r = planner
                 basis, name, brand, image = r["basis"], r["name"], None, r["image"]
             elif b.recipe_id is not None:
                 r = get_recipe(b.recipe_id, me)
@@ -117,6 +122,12 @@ def entry_values(b: EntryIn, me, old, planner=None):
                 **products.values_of(basis, grams))
 
 
+def refuse_outdated(b: EntryIn, old):
+    if old and b.base is not None and b.base != old["updated"]:
+        raise HTTPException(409, "Der Eintrag wurde inzwischen auf einem anderen Gerät "
+                                 + ("gelöscht." if old["deleted"] else "geändert."))
+
+
 def save_entry(c, me, eid, b: EntryIn, planner=None):
     """Creates or changes an entry; the id is made by the app. Sending the same entry again changes nothing.
     A deleted entry comes back (undo), unless the change was made from an older state (base): then it
@@ -125,12 +136,14 @@ def save_entry(c, me, eid, b: EntryIn, planner=None):
     if run(c, "SELECT 1 FROM entries WHERE id=? AND person_id<>?", eid, me["id"]):
         raise HTTPException(409, "Diese Eintrags-ID ist schon vergeben.")
     old = own_entry(c, me, eid)
-    v = entry_values(b, me, old, planner)
+    try:
+        v = entry_values(b, me, old, planner)
+    except PlannerNeeded:
+        refuse_outdated(b, old)  # another item by now, so not the same entry sent again: no need to ask
+        raise
     if old and not old["deleted"] and all(v[k] == old[k] for k in ENTRY_COLUMNS):
         return entry_out(old)  # sent again (the answer got lost): nothing to do
-    if old and b.base is not None and b.base != old["updated"]:
-        raise HTTPException(409, "Der Eintrag wurde inzwischen auf einem anderen Gerät "
-                                 + ("gelöscht." if old["deleted"] else "geändert."))
+    refuse_outdated(b, old)
     now = stamp()
     try:
         run(c, f"INSERT INTO entries(id,{','.join(ENTRY_COLUMNS)},deleted,updated) VALUES(?,{','.join('?' * len(ENTRY_COLUMNS))},0,?) "

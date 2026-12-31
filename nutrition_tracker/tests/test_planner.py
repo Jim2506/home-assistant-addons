@@ -1,6 +1,7 @@
 """With the Essensplaner (decision 0042): its recipes, "Gegessen?", its products moved here, and the
 check that only it may call api/link/... The Essensplaner is faked (FakePlanner)."""
 import base64
+import threading
 import uuid
 from datetime import date
 
@@ -8,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import catalog, db, link, main, state
+from app.routes import diary as diary_routes
 from conftest import ANNA, BEN
 
 TODAY = date.today().isoformat()
@@ -133,9 +135,11 @@ def test_an_essensplaner_recipe_is_entered_by_portions(client, planner):
     assert client.get(f"/api/diary?day={TODAY}").json()["totals"]["kcal"] == 650
 
 
-def test_the_essensplaner_is_asked_without_holding_the_write_lock(client, planner, monkeypatch):
-    """Review 2026-12-22 BE-3: while the Essensplaner answers (it may ask the tracker back), others can write."""
+@pytest.fixture
+def asked_without_lock(planner, monkeypatch):
+    """Every call to the Essensplaner fails the test if the request holds the write lock meanwhile."""
     asked = planner.call
+
     def slow(method, path, request=None, **kw):
         assert db._open.get() is None  # no transaction of this request is open
         with db.connect() as other:  # another writer gets the lock at once
@@ -143,9 +147,62 @@ def test_the_essensplaner_is_asked_without_holding_the_write_lock(client, planne
             other.execute("UPDATE products SET name=name")
         return asked(method, path, request, **kw)
     monkeypatch.setattr(planner, "call", slow)
+    return planner
+
+
+def test_the_essensplaner_is_asked_without_holding_the_write_lock(client, asked_without_lock):
+    """Review 2026-12-22 BE-3: while the Essensplaner answers (it may ask the tracker back), others can write."""
     e = client.put(f"/api/entries/{new_id()}", json={"day": TODAY, "time": "19:00", "planner_recipe_id": 7, "amount": 1,
                                                     "unit": "portion", "portion": "Portion"}).json()
     assert e["name"] == "Lasagne" and e["kcal"] == 650
+
+
+@pytest.fixture
+def lasagne_turned_into_oats(client, make_product, asked_without_lock, monkeypatch):
+    """An entry of the Essensplaner's Lasagne that another device turns into a product after the next change of it
+    has read it (so no call seemed needed): → (its url, the body of that change, its state before)."""
+    url, oats = f"/api/entries/{new_id()}", make_product()
+    body = {"day": TODAY, "time": "19:00", "planner_recipe_id": 7, "amount": 1, "unit": "portion", "portion": "Portion"}
+    before = client.put(url, json=body).json()
+    asked_without_lock.calls.clear()
+    real = diary_routes.own_entry
+
+    def read_then_change(*a):
+        monkeypatch.setattr(diary_routes, "own_entry", real)
+        found = real(*a)
+        other = threading.Thread(target=client.put, args=(url,), kwargs={"json": {
+            "day": TODAY, "time": "19:00", "product_id": oats["id"], "amount": 50}})
+        other.start()
+        other.join(10)
+        return found
+    monkeypatch.setattr(diary_routes, "own_entry", read_then_change)
+    return url, {**body, "amount": 2}, before
+
+
+def test_an_entry_changed_meanwhile_asks_the_essensplaner_without_the_write_lock(client, asked_without_lock, lasagne_turned_into_oats):
+    """BUG-147: the recipe turned out to be needed only inside the transaction, and was asked for right there."""
+    url, body, _ = lasagne_turned_into_oats
+    r = client.put(url, json=body)
+    assert r.status_code == 200, r.text
+    assert (r.json()["name"], r.json()["kcal"], r.json()["product_id"]) == ("Lasagne", 1300, None)
+    assert asked_without_lock.calls == [("GET", "/api/link/recipes/7")]  # once
+
+
+def test_an_entry_changed_meanwhile_is_refused_without_asking_the_essensplaner(client, asked_without_lock, lasagne_turned_into_oats):
+    """BUG-147: made from an older state, it is refused anyway (decision 0045)."""
+    url, body, before = lasagne_turned_into_oats
+    r = client.put(url, json={**body, "base": before["updated"]})
+    assert (r.status_code, r.json()["detail"]) == (409, "Der Eintrag wurde inzwischen auf einem anderen Gerät geändert.")
+    assert asked_without_lock.calls == []
+    assert client.get(f"/api/diary?day={TODAY}").json()["entries"][0]["name"] == "Haferflocken"
+
+
+def test_an_entry_changed_meanwhile_whose_recipe_is_gone_takes_the_phones_values(client, asked_without_lock, lasagne_turned_into_oats):
+    """BUG-147: the late answer counts like the early one: 404 with the phone's values saves them (BUG-043)."""
+    url, body, before = lasagne_turned_into_oats
+    asked_without_lock.recipes.clear()
+    e = client.put(url, json={**body, "fallback": {"name": "Lasagne", "brand": None, "basis": before["basis"]}}).json()
+    assert (e["name"], e["kcal"], e["planner_recipe_id"], e["product_id"]) == ("Lasagne", 1300, None, None)
 
 
 @pytest.mark.parametrize("unit, portion", [("g", None), ("ml", None), ("piece", None)])
