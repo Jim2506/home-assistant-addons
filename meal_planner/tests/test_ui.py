@@ -3976,6 +3976,65 @@ def test_a_toast_stays_when_its_question_is_replaced(open_page):
     expect(pg.locator("#ask")).to_be_visible()  # the tap on the toast answered nothing
 
 
+def test_the_cursor_stays_in_a_sheet_that_is_drawn_again(open_page):
+    """BUG-124: a field that gets the focus back keeps its cursor or selection. If the new content has another text in it,
+    the cursor stays behind the text it was behind, else before the text it was before; at the end it stays at the end."""
+    pg = open_page()
+    got = pg.evaluate("""async () => {
+        const { openDialog } = await import('./js/ui.js');
+        const field = () => document.querySelector('#text');
+        const redraw = (before, start, end, after = before, kind = 'textarea') => {
+            const sheet = (text) => openDialog(`<h3>Rezept</h3>${kind === 'textarea' ? `<textarea id="text" rows="2">${text}</textarea>`
+                : `<input id="text" type="${kind}" value="${text}">`}`);
+            sheet('');
+            sheet(before);
+            field().focus();
+            if (start != null) field().setSelectionRange(start, end);
+            sheet(after);
+            return document.activeElement === field() && [field().selectionStart, field().selectionEnd];
+        };
+        const lines = 'Zeile\\n'.repeat(30);
+        redraw(lines, 0, 0);
+        field().scrollTop = 200;
+        openDialog(`<h3>Rezept</h3><textarea id="text" rows="2">${lines}</textarea>`);
+        return {
+            scrolled: field().scrollTop,
+            middle: redraw('Zwiebeln braten', 3, 3),
+            selection: redraw('Zwiebeln braten', 3, 8),
+            input: redraw('Chili', 2, 4, 'Chili', 'text'),
+            withoutCursor: redraw('4', null, null, '4', 'number'),
+            shorter: redraw('Kochen. Dann essen', 18, 18, 'Kochen.'),
+            longerAfter: redraw('Kochen', 3, 3, 'Kochen. Essen.'),
+            longerBefore: redraw('Kochen', 3, 3, 'Schneiden. Kochen'),
+            empty: redraw('Kochen', 4, 6, ''),
+        };
+    }""")
+    assert got == {"scrolled": 200, "middle": [3, 3], "selection": [3, 8], "input": [2, 4], "withoutCursor": [None, None],
+                   "shorter": [7, 7], "longerAfter": [3, 3], "longerBefore": [14, 14], "empty": [0, 0]}
+
+
+def test_typing_goes_on_while_the_ingredients_are_tidied(open_page, client, claude_key):
+    """BUG-124: the answer of „Aufräumen“ draws the recipe editor again; what is typed on in „Zubereitung“ landed at its start."""
+    seed_recipe(client, "Pesto", ingredients=[{"name": "Knoblauchzehen", "amount": 2, "unit": "Stk.", "category": "Sonstiges"}])
+    pg = open_page()
+    held = hold(pg, "**/api/recipes/tidy")
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    pg.click("dialog >> text=Aufräumen")
+    request = arrived(pg, held)
+    pg.locator("#ez").focus()
+    pg.keyboard.press("Control+End")
+    pg.keyboard.type(" Dann")
+    request.fulfill(json={"ingredients": [{"name": "Knoblauch", "amount": 2, "unit": "Zehe", "category": "Sonstiges", "note": "", "prep": ""}],
+                          "changed": 1})
+    expect(pg.locator("#eth")).to_contain_text("1 Zutat geändert")
+    expect(pg.locator("#ez")).to_be_focused()
+    pg.keyboard.type(" servieren.")
+    text = pg.locator("#ez").input_value()
+    assert text.startswith("Kochen") and text.endswith(" servieren.")
+
+
 def test_the_keyboard_goes_on_in_the_next_sheet(open_page, client):
     """BUG-124: ⋮ → „Reste einplanen“ starts on the new sheet's heading; „Weiter“ keeps the focus in the cooking mode."""
     rid = client.post("/api/recipes", json={"title": "Chili", "servings": 2, "ingredients": ings(("Tomaten", 400, "g", "Obst & Gemüse")),

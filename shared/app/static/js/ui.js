@@ -84,7 +84,7 @@ function nameAfterHeading(d, id) {
 
 // The focus went with the old content (BUG-124). The same sheet drawn again (its title says so) gives it back to the
 // control that had it (e.g. "Weiter", a field being typed in); another sheet starts as a newly opened one. Without
-// scrolling: the sheet stays where it was, so a button tapped again is still under the finger.
+// scrolling: the sheet stays where it was, so a button tapped again is still under the finger. A field keeps its cursor.
 const titleOf = (d) => d.querySelector('h1, h2, h3')?.textContent;
 const controlName = (el) => el.id || (el.dataset.act && `${el.dataset.act} ${el.getAttribute('aria-label') || el.textContent.trim()}`);
 function refocus(d, heading, before) {
@@ -94,8 +94,19 @@ function refocus(d, heading, before) {
   if (heading) heading.tabIndex = -1;
   for (const el of [same, d.querySelector('[autofocus]'), heading, d.querySelector('button')]) {
     el?.focus?.({ preventScroll: true });
-    if (el && document.activeElement === el) return;
+    if (el && document.activeElement === el) return el === same ? putCursor(el, before.cursor) : undefined;
   }
+}
+// Where the person was in a text field; other controls have no selection (null). If its text changed with the redraw: behind
+// what was in front of it, or else before what came after it (so the end stays the end).
+const cursorOf = ({ value, selectionStart: start, selectionEnd: end, scrollTop }) => (start == null ? null : { value, start, end, scrollTop });
+function putCursor(el, cursor) {
+  if (!cursor || el.selectionStart == null) return;
+  const { value, start, end, scrollTop } = cursor;
+  const moved = el.value.startsWith(value.slice(0, start)) ? 0 : el.value.length - value.length;
+  const at = (n) => Math.max(0, Math.min(n + moved, el.value.length));
+  el.setSelectionRange(at(start), at(end));
+  el.scrollTop = scrollTop;
 }
 
 // cls: a class for the dialog, e.g. 'cooking' for the full-screen cooking mode.
@@ -105,7 +116,8 @@ export function openDialog(markup, { cls = '' } = {}) {
   d.className = cls;
   const keepToast = toastShows();
   const redrawn = d.open;
-  const before = { title: titleOf(d), control: d.contains(document.activeElement) && controlName(document.activeElement) };
+  const focused = document.activeElement;
+  const before = { title: titleOf(d), control: d.contains(focused) && controlName(focused), cursor: cursorOf(focused) };
   d.innerHTML = String(markup);
   const heading = nameAfterHeading(d, 'dlg-title');
   if (!redrawn) d.showModal();

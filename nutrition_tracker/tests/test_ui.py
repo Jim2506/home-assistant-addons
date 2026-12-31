@@ -3650,6 +3650,42 @@ def test_the_focus_stays_in_a_sheet_that_is_replaced(page):
                    "disabled": "dlg-title", "noHeading": "ok", "question": True}
 
 
+def test_the_cursor_stays_in_a_sheet_that_is_drawn_again(page):
+    """BUG-124: a field that gets the focus back keeps its cursor or selection. If the new content has another text in it,
+    the cursor stays behind the text it was behind, else before the text it was before; at the end it stays at the end."""
+    got = page.evaluate("""async () => {
+        const { openDialog } = await import('./js/ui.js');
+        const field = () => document.querySelector('#text');
+        const redraw = (before, start, end, after = before, kind = 'textarea') => {
+            const sheet = (text) => openDialog(`<h3>Rezept</h3>${kind === 'textarea' ? `<textarea id="text" rows="2">${text}</textarea>`
+                : `<input id="text" type="${kind}" value="${text}">`}`);
+            sheet('');
+            sheet(before);
+            field().focus();
+            if (start != null) field().setSelectionRange(start, end);
+            sheet(after);
+            return document.activeElement === field() && [field().selectionStart, field().selectionEnd];
+        };
+        const lines = 'Zeile\\n'.repeat(30);
+        redraw(lines, 0, 0);
+        field().scrollTop = 200;
+        openDialog(`<h3>Rezept</h3><textarea id="text" rows="2">${lines}</textarea>`);
+        return {
+            scrolled: field().scrollTop,
+            middle: redraw('Zwiebeln braten', 3, 3),
+            selection: redraw('Zwiebeln braten', 3, 8),
+            input: redraw('Chili', 2, 4, 'Chili', 'text'),
+            withoutCursor: redraw('4', null, null, '4', 'number'),
+            shorter: redraw('Kochen. Dann essen', 18, 18, 'Kochen.'),
+            longerAfter: redraw('Kochen', 3, 3, 'Kochen. Essen.'),
+            longerBefore: redraw('Kochen', 3, 3, 'Schneiden. Kochen'),
+            empty: redraw('Kochen', 4, 6, ''),
+        };
+    }""")
+    assert got == {"scrolled": 200, "middle": [3, 3], "selection": [3, 8], "input": [2, 4], "withoutCursor": [None, None],
+                   "shorter": [7, 7], "longerAfter": [3, 3], "longerBefore": [14, 14], "empty": [0, 0]}
+
+
 @pytest.mark.parametrize("size", [(390, 820), (1280, 720), (390, 400), (320, 640)])
 def test_the_focused_field_is_never_behind_the_button_bar(page, local, size):
     """BUG-166: Tab through the product form, down and up again: what has the focus is in view, above the bar."""
