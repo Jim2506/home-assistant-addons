@@ -154,6 +154,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-205](BUG-205-bericht-locked-by-period-not-on-phone.md) | Ernährungstagebuch | Offline, choosing a period that isn't on the phone locks the whole Bericht |
 | [BUG-206](BUG-206-parked-barcode-discarded-in-other-tab-still-entered.md) | Ernährungstagebuch | A barcode discarded in another tab is still entered when its product is found |
 | [BUG-207](BUG-207-diary-kcal-without-thousands-separator.md) | Ernährungstagebuch | The Tagebuch shows 1000 kcal and more without the thousands separator |
+| [BUG-209](BUG-209-import-toast-view-inside-suggestions-does-nothing.md) | Essensplaner | „Ansehen“ in the import message can do nothing while „Was kochen wir?“ is open |
 
 ## Not a bug?
 
