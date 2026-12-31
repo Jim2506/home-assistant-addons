@@ -124,6 +124,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-163](BUG-163-form-shows-one-kcal-less-than-entry.md) | Ernährungstagebuch | The amount form can show 1 kcal less than the entry it saves |
 | [BUG-164](BUG-164-import-picture-replaces-own-photo.md) | Essensplaner | An import's picture replaces an own photo saved while it was loading |
 | [BUG-166](BUG-166-focused-field-hidden-behind-sticky-bar.md) | both (shared) | In a sheet with a sticky button bar, the focused field can lie hidden behind the bar |
+| [BUG-168](BUG-168-undo-of-removal-drops-waiting-mark.md) | Essensplaner | After „Rückgängig“, a removed item that was still waiting for its category is never sorted in |
 
 ## Not a bug?
 
