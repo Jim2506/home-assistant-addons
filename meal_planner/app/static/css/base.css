@@ -278,6 +278,12 @@ dialog p { margin: 8px 0; }
   position: sticky; bottom: calc(-1 * var(--pad-end)); z-index: 1; margin: 20px calc(-1 * var(--pad)) calc(-1 * var(--pad-end));
   padding: 12px var(--pad) var(--pad-end); background: var(--card-background-color); border-top: 1px solid var(--divider-color);
 }
+/* What gets the focus is scrolled to above the bar, whose height ui.js measures (BUG-166). Not a scroll-padding of the
+   dialog: that would also scroll the sheet for a button in the bar */
+dialog :not(textarea, .actions.sticky, .actions.sticky *) { scroll-margin-bottom: calc(var(--bar-h, 0px) + 8px); }
+/* In a textarea the browser scrolls to the cursor, not to the field, so its margin doesn't count: the padding, only while
+   one has the focus */
+dialog:has(textarea:focus) { scroll-padding-bottom: calc(var(--bar-h, 0px) + 8px); }
 /* The error line of the sheet, above the buttons: at the end of a long sheet nobody sees it (BUG-126). Empty it leaves
    the row, so there is no gap, but it stays there for screen readers (no display: none), which announce the text set later */
 .actions.sticky > .err { flex: 0 0 100%; margin: 0; overflow-wrap: anywhere; }
@@ -342,7 +348,8 @@ dialog label.btn.shot.done { border-color: var(--success-color, var(--primary-co
 .icon-btn .spinner.small { width: 24px; height: 24px; }
 .chip .spinner.small { width: 18px; height: 18px; }
 .notice .spinner.small { color: var(--primary-color); }
-[aria-busy="true"] > .i { display: none; }
+/* A row keeps the icon in front, so its text stays where it is (BUG-142); the spinner is at its end */
+[aria-busy="true"]:not(.row) > .i, .row[aria-busy="true"] > .i:not(:first-child) { display: none; }
 button[aria-busy="true"]:disabled { opacity: 1; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; }

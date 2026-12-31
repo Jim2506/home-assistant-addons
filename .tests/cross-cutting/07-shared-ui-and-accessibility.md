@@ -112,12 +112,13 @@
 2. Tap „Rückgängig“ within 5 s; repeat and wait > 5 s.
 3. Trigger two toasts in a row.
 4. Open a sheet and trigger a toast from within it.
+5. Delete something, open any sheet within the 5 s and tap „Rückgängig“; again, but close the sheet first.
 **Expected:**
 - Snackbar above the navigation with the message and „Rückgängig“; tapping restores the item and hides the toast.
 - Default display 5 s (errors 8 s); a new toast replaces the old.
-- With a sheet open the toast shows above it and is clickable.
+- With a sheet open the toast shows above it, over the sheet's buttons without covering them, and is clickable; it moves into a sheet or question that opens and back to the page when that closes, for the rest of its time.
 - Screen readers announce it (`role="status"`, `aria-live="polite"`).
-**Automated:** `meal_planner/tests/test_ui.py::test_remove_planned_meal_and_undo`, `nutrition_tracker/tests/test_ui.py::test_quick_entry_edit_and_delete_with_undo`
+**Automated:** `meal_planner/tests/test_ui.py::test_remove_planned_meal_and_undo`, `nutrition_tracker/tests/test_ui.py::test_quick_entry_edit_and_delete_with_undo`, `nutrition_tracker/tests/test_ui.py::test_a_deletion_can_be_undone_with_a_sheet_open`, `meal_planner/tests/test_ui.py::test_a_toast_moves_into_a_sheet_and_back`, `nutrition_tracker/tests/test_ui.py::test_a_toast_moves_into_a_sheet_and_back`
 
 ### X-UI-010 — Loading, error and retry states
 **Priority:** P2   **Type:** UX
@@ -162,10 +163,12 @@
 **Steps:**
 1. Open several sheets (recipe editor, product form, backup dialog „Sichern und wiederherstellen“).
 2. Close with Escape.
+3. Open another sheet from within a sheet (Essensplaner: ⋮ of a meal → „Reste einplanen“) with the keyboard.
 **Expected:**
 - The reader announces the dialog by its heading (`aria-labelledby` → first heading); focus starts on the heading, or on an `[autofocus]` field where present.
 - Escape closes the sheet and removes its history entry.
-**Automated:** `meal_planner/tests/test_ui.py::test_a_dialog_is_named_after_its_heading_and_starts_there`
+- 3: the focus is on the new sheet's heading.
+**Automated:** `meal_planner/tests/test_ui.py::test_a_dialog_is_named_after_its_heading_and_starts_there`, `meal_planner/tests/test_ui.py::test_the_keyboard_goes_on_in_the_next_sheet`, `nutrition_tracker/tests/test_ui.py::test_the_focus_stays_in_a_sheet_that_is_replaced`
 
 ### X-UI-014 — Icon-only buttons have labels
 **Priority:** P2   **Type:** UX
@@ -213,9 +216,11 @@
 **Preconditions:** Slow network throttling.
 **Steps:**
 1. Double-tap buttons that create something (plan a recipe, copy a slot, favourite heart, „Gegessen?“).
+2. Without throttling: double-tap „Anderes Rezept“ in the ⋮ of a planned meal, and the chip „Auf der Liste“.
 **Expected:**
 - The button is disabled while its request runs; only one item is created; after a failure the button is usable again and unchanged.
-**Automated:** `nutrition_tracker/tests/test_ui.py::test_failed_requests_leave_the_heart_and_buttons_as_they_were`
+- 2: a double tap counts as one tap, although the button was drawn again in between: one swap; the recipe is off the list with „Rückgängig“, „Was brauchst du?“ doesn't open.
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_failed_requests_leave_the_heart_and_buttons_as_they_were`, `nutrition_tracker/tests/test_ui.py::test_js_only_the_second_tap_of_a_double_tap_is_ignored`, `meal_planner/tests/test_ui.py::test_a_double_tap_with_a_quick_answer_swaps_once`, `meal_planner/tests/test_ui.py::test_a_double_tap_with_a_quick_answer_takes_the_recipe_off_the_list`
 
 ### X-UI-019 — German everywhere, including validation errors
 **Priority:** P1   **Type:** UX

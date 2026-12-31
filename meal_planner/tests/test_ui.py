@@ -11,6 +11,7 @@ import socket
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from datetime import date, timedelta
 
 import pytest
@@ -1723,6 +1724,23 @@ def test_a_double_tap_on_remove_keeps_the_undo_of_a_cook_day(open_page, client):
     assert [e["id"] for e in client.get(f"/api/plan?start={days[0]}&days=7").json() if e["leftover_of"]] == [left]
 
 
+def test_a_failed_removal_can_be_tried_again_at_once(open_page, client):
+    """BUG-141: the error lies above the sheet's buttons, not over them for 8 s."""
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, "Chili")})
+    pg = open_page()
+    pg.set_viewport_size({"width": 320, "height": 640})  # the three buttons take three rows
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    pg.route("**/api/plan/*", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    remove = pg.locator("#dlg .actions button", has_text="Entfernen")
+    remove.click()
+    expect(pg.locator("#toast")).to_have_text("Kaputt")
+    pg.unroute("**/api/plan/*")
+    remove.click(timeout=4000)
+    expect(pg.locator("#toast")).to_contain_text("„Chili“ entfernt")
+    expect(pg.locator(".card.meal")).to_have_count(0)
+
+
 def test_move_a_meal_and_take_over_last_week(open_page, client):
     rid = seed_recipe(client, "Linsensuppe")
     monday = date.today() - timedelta(days=date.today().weekday())
@@ -2280,6 +2298,7 @@ def test_fill_the_week_and_swap_a_day(open_page, client):
     pasta.locator("[data-act='mealMenu']").click()
     pg.click("dialog >> text=Anderes Rezept")
     expect(pg.locator("dialog h3")).to_have_text("Penne all'arrabbiata" if first.startswith("Spaghetti") else "Spaghetti Carbonara")
+    pg.wait_for_timeout(450)  # sooner it would be the second tap of a double tap (BUG-139)
     pg.click("dialog >> text=Anderes Rezept")  # both pasta dishes offered; curry and ratatouille are in the week
     expect(pg.locator("#toast")).to_contain_text("Kein weiterer Vorschlag für diese Woche.")
     pg.click("dialog >> text=Abbrechen")
@@ -2569,6 +2588,68 @@ def test_another_recipe_keeps_what_was_changed_in_the_sheet(open_page, client, w
     [entry] = [e for e in client.get(f"/api/plan?start={monday.isoformat()}&days=40").json() if e["id"] == pid]
     assert (entry["day"], entry["meal"], entry["servings"]) == (day.isoformat(), "Mittag", 5)
     assert SWAPPED.fullmatch(entry["title"])
+
+
+def double_tap(pg, button):
+    """Two real clicks on the same place 150 ms apart by the page's clock, which stands still meanwhile, so it doesn't
+    matter how long the answer and the redraw take: the second one hits the redrawn button."""
+    pg.clock.install()
+    pg.clock.pause_at(pg.evaluate("Date.now()") + 1000)
+    box = button.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    pg.evaluate("([x, y]) => { window.tapped = document.elementFromPoint(x, y).closest('button'); }", [x, y])
+    pg.mouse.click(x, y)
+    pg.wait_for_function("() => !window.tapped.isConnected", polling=20)
+    pg.clock.run_for(150)
+    pg.mouse.click(x, y)
+    pg.clock.resume()
+
+
+def test_a_double_tap_with_a_quick_answer_swaps_once(open_page, client):
+    """BUG-139: the second tap hits the button of the redrawn sheet; it counts with the first. A later tap swaps again."""
+    seed_recipe(client, "Ratatouille", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse")))
+    seed_recipe(client, "Hähnchencurry", ingredients=ings(("Hähnchenbrust", 400, "g", "Fleisch & Fisch")))
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, "Chili")})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    swaps = []
+    pg.on("request", lambda r: swaps.append(r.url) if r.url.endswith("/swap") else None)
+    swap = pg.locator("#dlg button", has_text="Anderes Rezept")
+    double_tap(pg, swap)
+    pg.wait_for_timeout(600)
+    assert len(swaps) == 1
+    first = pg.locator("#dlg h3").inner_text()
+    assert first in ("Ratatouille", "Hähnchencurry")
+    swap.click()
+    expect(pg.locator("#dlg h3")).to_have_text("Ratatouille" if first == "Hähnchencurry" else "Hähnchencurry")
+
+
+def test_a_double_tap_with_a_quick_answer_takes_the_recipe_off_the_list(open_page, client):
+    """BUG-139: the second tap on „Auf der Liste“ doesn't open „Was brauchst du?“ over „Rückgängig“; the chip of another
+    meal works at once."""
+    ids = [client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, title)}).json()["id"]
+           for title in ("Chili", "Suppe")]
+    for pid in ids:
+        client.post("/api/shopping/recipes", json={"plan_id": pid})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    on_list = pg.locator(".card.meal .cart.on")
+    expect(on_list).to_have_count(2)
+    double_tap(pg, on_list.first)
+    pg.wait_for_timeout(600)
+    expect(pg.locator("#dlg")).to_be_hidden()
+    expect(on_list).to_have_count(1)
+    pg.click("#toast >> text=Rückgängig")
+    expect(on_list).to_have_count(2)
+    pg.evaluate("""async () => {
+        const chips = () => document.querySelectorAll('.card.meal .cart');
+        const first = chips()[0];
+        first.click();
+        while (first.isConnected) await new Promise((r) => setTimeout(r, 5));
+        chips()[1].click();
+    }""")
+    expect(on_list).to_have_count(0)
 
 
 def test_a_double_tap_on_cook_more_adds_the_portions_once(open_page, client):
@@ -4153,6 +4234,408 @@ def test_a_dialog_is_named_after_its_heading_and_starts_there(open_page):
     expect(heading).to_be_focused()
 
 
+def test_a_toast_moves_into_a_sheet_and_back(open_page):
+    """BUG-100: whatever opens or closes, a toast sits where it can be tapped: in the topmost sheet or question, on the
+    page when all are closed. Its time runs on."""
+    pg = open_page()
+    pg.evaluate("""async () => {
+        window.ui = await import('./js/ui.js');
+        window.undone = 0;
+        window.show = (ms) => window.ui.toast('Gelöscht', { action: 'Rückgängig', run: () => { window.undone++; }, ms });
+    }""")
+    toast = pg.locator("#toast")
+
+    def usable_in(host):
+        expect(pg.locator(f"{host} > #toast")).to_be_visible(timeout=2000)
+        toast.get_by_role("button", name="Rückgängig").click(trial=True, timeout=2000)  # nothing covers it, it isn't inert
+    pg.evaluate("window.show(60000)")
+    usable_in("body")
+    pg.evaluate("window.ui.openDialog('<h3>Blatt</h3>')")
+    usable_in("#dlg")
+    expect(pg.locator("#dlg h3")).to_be_focused()  # as without a toast
+    pg.evaluate("void window.ui.ask('Sicher?')")
+    usable_in("#ask")
+    pg.locator("#ask").get_by_role("button", name="Abbrechen").click()
+    usable_in("#dlg")
+    pg.keyboard.press("Escape")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    usable_in("body")
+    pg.evaluate("void window.ui.ask('Sicher?')")
+    usable_in("#ask")
+    toast.get_by_role("button", name="Rückgängig").click()
+    expect(toast).to_be_hidden()
+    assert pg.evaluate("window.undone") == 1
+    pg.keyboard.press("Escape")
+    expect(pg.locator("#ask")).to_be_hidden()
+    expect(toast).to_be_hidden()  # one that has gone doesn't come back
+
+    pg.evaluate("window.show(1500); window.ui.openDialog('<h3>Blatt</h3>'); window.ui.closeDialog();")
+    usable_in("body")
+    expect(toast).to_be_hidden(timeout=3000)
+
+
+@pytest.mark.parametrize("width", [390, 320])
+def test_a_toast_leaves_the_buttons_of_a_sheet_free(open_page, width):
+    """BUG-141: it sits above the button bar whatever its height, and moves up when an error line or a wrapped button
+    makes the bar higher; without a bar in the way it stays in its usual place."""
+    pg = open_page()
+    pg.set_viewport_size({"width": width, "height": 640})
+    boxes = """() => new Promise((r) => requestAnimationFrame(() => setTimeout(() => {
+        const box = (el) => { const b = el.getBoundingClientRect(); return [b.top, b.bottom]; };
+        const bar = [...document.querySelectorAll('dialog[open] .actions')].pop() || document.querySelector('nav');
+        r([box(document.querySelector('#toast')), box(bar)]);
+    })))"""
+    show = """async ([buttons, sticky, lines]) => {
+        const { openDialog, toast } = await import('./js/ui.js');
+        openDialog(`<h3>Blatt</h3>${'<p>Text</p>'.repeat(lines)}<div class="actions ${sticky ? 'sticky' : ''}"><p class="err"></p>${
+            buttons.map((b) => `<button class="btn">${b}</button>`).join('')}</div>`);
+        toast('Das hat nicht geklappt, bitte noch einmal versuchen.', { ms: 60000 });
+    }"""
+    three = ["Entfernen", "Abbrechen", "Speichern und weiter"]
+    for buttons, sticky, lines in [(three[:1], True, 40), (three[:2], True, 40), (three, True, 40), (three, True, 1), (three, False, 1)]:
+        pg.evaluate(show, [buttons, sticky, lines])
+        toast, bar = pg.evaluate(boxes)
+        assert 0 < bar[0] - toast[1] <= 13, (buttons, sticky, lines, toast, bar)
+        pg.evaluate("document.querySelector('#dlg .err').textContent = 'Bitte einen Namen angeben. '.repeat(4)")
+        toast, higher = pg.evaluate(boxes)
+        assert higher[1] - higher[0] > bar[1] - bar[0] + 20
+        assert 0 < higher[0] - toast[1] <= 13, (buttons, sticky, lines, toast, higher)
+    pg.evaluate(show, [three, False, 40])  # the buttons are at the end of the sheet, out of view
+    toast, bar = pg.evaluate(boxes)
+    assert 640 - 64 - 13 < toast[1] < 640 - 64
+    pg.evaluate("document.querySelector('#dlg').scrollTop = 1e6")
+    toast, bar = pg.evaluate(boxes)
+    assert 0 < bar[0] - toast[1] <= 13
+    pg.evaluate("import('./js/ui.js').then((ui) => ui.closeDialog())")
+    expect(pg.locator("body > #toast")).to_be_visible()
+    toast, nav = pg.evaluate(boxes)
+    assert 0 < nav[0] - toast[1] <= 13  # on the page above the navigation, as before
+
+
+def test_a_toast_stays_when_its_question_is_replaced(open_page):
+    """BUG-101: a second ask() keeps the toast that shows in the first one, with its button."""
+    pg = open_page()
+    pg.evaluate("""async () => {
+        const { ask, toast } = await import('./js/ui.js');
+        ask('Eins?');
+        toast('Das Add-on wurde aktualisiert.', { action: 'Neu laden', run: () => { window.reloaded = true; }, ms: 60000 });
+        ask('Zwei?');
+    }""")
+    toast = pg.locator("#toast")
+    expect(pg.locator("#ask-text")).to_have_text("Zwei?")
+    expect(toast).to_be_visible(timeout=2000)
+    toast.get_by_role("button", name="Neu laden").click()
+    expect(toast).to_be_hidden()
+    assert pg.evaluate("window.reloaded") is True
+    expect(pg.locator("#ask")).to_be_visible()  # the tap on the toast answered nothing
+
+
+def test_the_cursor_stays_in_a_sheet_that_is_drawn_again(open_page):
+    """BUG-124: a field that gets the focus back keeps its cursor or selection. If the new content has another text in it,
+    the cursor stays behind the text it was behind, else before the text it was before; at the end it stays at the end."""
+    pg = open_page()
+    got = pg.evaluate("""async () => {
+        const { openDialog } = await import('./js/ui.js');
+        const field = () => document.querySelector('#text');
+        const redraw = (before, start, end, after = before, kind = 'textarea') => {
+            const sheet = (text) => openDialog(`<h3>Rezept</h3>${kind === 'textarea' ? `<textarea id="text" rows="2">${text}</textarea>`
+                : `<input id="text" type="${kind}" value="${text}">`}`);
+            sheet('');
+            sheet(before);
+            field().focus();
+            if (start != null) field().setSelectionRange(start, end);
+            sheet(after);
+            return document.activeElement === field() && [field().selectionStart, field().selectionEnd];
+        };
+        const lines = 'Zeile\\n'.repeat(30);
+        redraw(lines, 0, 0);
+        field().scrollTop = 200;
+        openDialog(`<h3>Rezept</h3><textarea id="text" rows="2">${lines}</textarea>`);
+        return {
+            scrolled: field().scrollTop,
+            middle: redraw('Zwiebeln braten', 3, 3),
+            selection: redraw('Zwiebeln braten', 3, 8),
+            input: redraw('Chili', 2, 4, 'Chili', 'text'),
+            withoutCursor: redraw('4', null, null, '4', 'number'),
+            shorter: redraw('Kochen. Dann essen', 18, 18, 'Kochen.'),
+            longerAfter: redraw('Kochen', 3, 3, 'Kochen. Essen.'),
+            longerBefore: redraw('Kochen', 3, 3, 'Schneiden. Kochen'),
+            empty: redraw('Kochen', 4, 6, ''),
+        };
+    }""")
+    assert got == {"scrolled": 200, "middle": [3, 3], "selection": [3, 8], "input": [2, 4], "withoutCursor": [None, None],
+                   "shorter": [7, 7], "longerAfter": [3, 3], "longerBefore": [14, 14], "empty": [0, 0]}
+
+
+def test_typing_goes_on_while_the_ingredients_are_tidied(open_page, client, claude_key):
+    """BUG-124: the answer of „Aufräumen“ draws the recipe editor again; what is typed on in „Zubereitung“ landed at its start."""
+    seed_recipe(client, "Pesto", ingredients=[{"name": "Knoblauchzehen", "amount": 2, "unit": "Stk.", "category": "Sonstiges"}])
+    pg = open_page()
+    held = hold(pg, "**/api/recipes/tidy")
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    pg.click("dialog >> text=Aufräumen")
+    request = arrived(pg, held)
+    pg.locator("#ez").focus()
+    pg.keyboard.press("Control+End")
+    pg.keyboard.type(" Dann")
+    request.fulfill(json={"ingredients": [{"name": "Knoblauch", "amount": 2, "unit": "Zehe", "category": "Sonstiges", "note": "", "prep": ""}],
+                          "changed": 1})
+    expect(pg.locator("#eth")).to_contain_text("1 Zutat geändert")
+    expect(pg.locator("#ez")).to_be_focused()
+    pg.keyboard.type(" servieren.")
+    text = pg.locator("#ez").input_value()
+    assert text.startswith("Kochen") and text.endswith(" servieren.")
+
+
+def test_the_focus_never_goes_to_another_control_of_the_same_name(open_page):
+    """BUG-124: only the control that surely is the one before gets the focus back. Rows are drawn with their index, so after
+    a removal another row's button can look the same: then the sheet's heading has it, and a second Enter does nothing."""
+    pg = open_page()
+    got = pg.evaluate("""async () => {
+        const { openDialog } = await import('./js/ui.js');
+        const d = document.querySelector('#dlg');
+        const row = (label, args) => `<button data-act="remove" ${args} aria-label="${label} entfernen">x</button>`;
+        const byIndex = (names) => names.map((name, i) => row(name, `data-i="${i}"`)).join('');
+        const byId = (ids) => ids.map((id) => row('Eintrag', `data-id="${id}"`)).join('');
+        const fields = (n) => [...Array(n).keys()].map((i) => `<input id="pon-${i}">`).join('');
+        const redraw = (before, n, after) => {
+            openDialog(`<h3>Rezept</h3>${before}`);
+            d.querySelectorAll('button, input')[n].focus();
+            openDialog(`<h3>Rezept</h3>${after}`);
+            const at = document.activeElement;
+            return at.localName === 'h3' ? 'heading' : [...d.querySelectorAll('button, input')].indexOf(at);
+        };
+        return {
+            removedLast: redraw(byIndex(['Salz', 'Mehl', 'Salz']), 2, byIndex(['Salz', 'Mehl'])),
+            removedFirst: redraw(byIndex(['Salz', 'Mehl', 'Salz']), 0, byIndex(['Mehl', 'Salz'])),
+            removedBetween: redraw(byIndex(['Salz', 'Salz', 'Salz']), 1, byIndex(['Salz', 'Salz'])),
+            otherRowGone: redraw(byIndex(['Mehl', 'Salz']), 1, byIndex(['Salz'])),
+            gone: redraw(byId([1, 2, 3]), 2, byId([1, 2])),
+            goneNextOne: redraw(byId([1, 2, 3]), 0, byId([2, 3, 4])),
+            twins: redraw(row('Salz', '') + row('Salz', ''), 1, row('Salz', '') + row('Salz', '')),
+            fieldOfARow: redraw(fields(3), 1, fields(2)),
+            unchanged: redraw(byIndex(['Salz', 'Mehl', 'Salz']), 2, byIndex(['Salz', 'Mehl', 'Salz'])),
+            unchangedById: redraw(byId([1, 2, 3]), 1, byId([1, 2, 3])),
+            unchangedField: redraw(fields(3), 1, fields(3)),
+        };
+    }""")
+    assert got == {"removedLast": "heading", "removedFirst": "heading", "removedBetween": "heading", "otherRowGone": "heading",
+                   "gone": "heading", "goneNextOne": "heading", "twins": "heading", "fieldOfARow": "heading",
+                   "unchanged": 2, "unchangedById": 1, "unchangedField": 1}
+
+
+def test_a_second_enter_removes_no_other_row(open_page, client):
+    """BUG-124: Enter on „Kein Duplikat“ of the last pair or on „Salz entfernen“ of the fourth row: the focus went to the first
+    one of that name, and a second Enter took that away too."""
+    for title in ("Linsensuppe", "Pfannkuchen", "Gulasch"):
+        seed_recipe(client, title)
+        seed_recipe(client, title + "!", ingredients=[{"name": f"{title}-Mix", "amount": 200, "unit": "g"}])
+    pg = open_page()
+    pg.click("[aria-label=Mehr]")
+    pg.click("#dlg .hint >> text=Ansehen")
+    pairs = pg.locator("dialog .dupe-pair")
+    expect(pairs).to_have_count(3)
+    kept = [pairs.nth(n).inner_text() for n in range(2)]
+    pairs.nth(2).locator("button", has_text="Kein Duplikat").focus()
+    pg.keyboard.press("Enter")
+    expect(pairs).to_have_count(2)
+    expect(pg.locator("#dlg h3")).to_be_focused()
+    pg.keyboard.press("Enter")
+    pg.wait_for_timeout(300)
+    assert [pairs.nth(n).inner_text() for n in range(pairs.count())] == kept
+    pg.keyboard.press("Escape")
+
+    seed_recipe(client, "Brot", ingredients=[{"name": n, "amount": a, "unit": "g"} for n, a in (("Salz", 1), ("Mehl", 2), ("Hefe", 3), ("Salz", 4))])
+    pg.reload()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card", has_text="Brot").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    pg.locator("dialog [aria-label='Salz entfernen']").nth(1).focus()
+    pg.keyboard.press("Enter")
+    expect(pg.locator("dialog .row.ingredient")).to_have_count(3)
+    expect(pg.locator("#dlg h3")).to_be_focused()
+    pg.keyboard.press("Enter")
+    pg.wait_for_timeout(100)
+    assert pg.eval_on_selector_all("dialog .ingredient .in", "els => els.map((el) => el.value)") == ["Salz", "Mehl", "Hefe"]
+
+
+def test_the_keyboard_goes_on_in_the_next_sheet(open_page, client):
+    """BUG-124: ⋮ → „Reste einplanen“ starts on the new sheet's heading; „Weiter“ keeps the focus in the cooking mode."""
+    rid = client.post("/api/recipes", json={"title": "Chili", "servings": 2, "ingredients": ings(("Tomaten", 400, "g", "Obst & Gemüse")),
+                                            "steps": ["Schneiden", "Kochen", "Essen"]}).json()["id"]
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.locator("[aria-label='Chili ändern oder entfernen']").focus()
+    pg.keyboard.press("Enter")
+    expect(pg.locator("#dlg h3")).to_be_focused()
+    pg.locator("#dlg button", has_text="Reste einplanen").focus()
+    pg.keyboard.press("Enter")
+    expect(pg.locator("#dlg h3")).to_have_text("Reste einplanen")
+    expect(pg.locator("#dlg h3")).to_be_focused()
+    pg.keyboard.press("Escape")
+    pg.click("nav >> text=Sammlungen")
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.locator("#dlg .cook-btn").focus()
+    pg.keyboard.press("Enter")
+    expect(pg.locator(".cook-step")).to_have_text("Schneiden")
+    pg.locator("#dlg button", has_text="Weiter").focus()
+    pg.keyboard.press("Enter")
+    expect(pg.locator(".cook-step")).to_have_text("Kochen")
+    expect(pg.locator("#dlg button", has_text="Weiter")).to_be_focused()
+    pg.keyboard.press("Enter")
+    expect(pg.locator(".cook-step")).to_have_text("Essen")
+    expect(pg.locator("#dlg h3")).to_be_focused()  # there is no „Weiter“ any more
+
+
+def test_the_focus_stays_in_a_sheet_that_is_replaced(open_page):
+    """BUG-124: another sheet starts on its heading, its [autofocus] field or (without both) its first button, also when a
+    disabled button lost the focus before; the same sheet drawn again gives it back to the control that had it. A
+    question on top keeps it, and nothing scrolls."""
+    pg = open_page()
+    got = pg.evaluate("""async () => {
+        const { ask, openDialog } = await import('./js/ui.js');
+        const d = document.querySelector('#dlg');
+        const at = () => { const a = document.activeElement; return a.dataset.act || a.id || a.localName; };
+        const sheet = (title, more = '') => openDialog(`<h3>${title}</h3><button data-act="less">Weniger</button><input id="field">
+            <button data-act="more">Mehr</button>${more}${'<p>Text</p>'.repeat(60)}`);
+        const got = {};
+        sheet('Eins');
+        got.opened = at();
+        d.querySelector('[data-act=more]').focus();
+        sheet('Zwei');
+        got.other = at();
+        d.querySelector('[data-act=more]').focus();
+        d.scrollTop = 200;
+        sheet('Zwei');
+        got.sameButton = [at(), d.scrollTop];
+        d.querySelector('#field').focus();
+        sheet('Zwei');
+        got.sameField = at();
+        sheet('Drei', '<input id="first" autofocus>');
+        got.autofocus = at();
+        d.querySelector('[data-act=more]').focus();
+        d.querySelector('[data-act=more]').disabled = true; // once()
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+        sheet('Vier');
+        got.disabled = at();
+        openDialog('<p>Eingeplant.</p><button data-act="ok">OK</button>');
+        got.noHeading = at();
+        ask('Sicher?');
+        const asked = document.activeElement;
+        sheet('Fünf');
+        got.question = document.activeElement === asked;
+        return got;
+    }""")
+    assert got == {"opened": "dlg-title", "other": "dlg-title", "sameButton": ["more", 200], "sameField": "field", "autofocus": "first",
+                   "disabled": "dlg-title", "noHeading": "ok", "question": True}
+
+
+@pytest.mark.parametrize("size", [(390, 820), (1280, 720), (390, 400), (320, 640)])
+def test_the_focused_field_is_never_behind_the_button_bar(open_page, client, size):
+    """BUG-166: Tab through the product form, down and up again: what has the focus is in view, above the bar."""
+    client.post("/api/products", json={"name": "Skyr"})
+    pg = open_page()
+    pg.set_viewport_size({"width": size[0], "height": size[1]})
+    more(pg, "Produkte")
+    pg.click(".row.product >> text=Skyr")
+    expect(pg.locator("#pn")).to_be_visible()
+    pg.evaluate("document.querySelector('#pm').textContent = 'Bitte einen Namen angeben.'")  # a higher bar
+    pg.wait_for_function("""() => { // measured with the next frame
+        const sheet = document.querySelector('#dlg');
+        return parseFloat(sheet.style.getPropertyValue('--bar-h')) === sheet.querySelector('.actions.sticky').offsetHeight;
+    }""")
+    look = """() => {
+        const el = document.activeElement, b = el.getBoundingClientRect(), sheet = document.querySelector('#dlg');
+        const bar = sheet.querySelector('.actions.sticky');
+        return { id: el.id || el.textContent.trim(), none: [document.body, sheet].includes(el), inBar: bar.contains(el), top: b.top, bottom: b.bottom,
+            sheet: sheet.getBoundingClientRect().top, bar: bar.getBoundingClientRect().top };
+    }"""
+    seen, hidden = [], []
+    for key in ["Tab"] * 24 + ["Shift+Tab"] * 24:
+        pg.keyboard.press(key)
+        at = pg.evaluate(look)
+        seen.append(at["id"])
+        if not at["inBar"] and not at["none"] and (at["bottom"] > at["bar"] or at["top"] < at["sheet"] - 1):
+            hidden.append((key, at["id"], at["top"], at["bottom"], at["sheet"], at["bar"]))
+    assert {"pn", "pb", "pq2", "ppg", "pps", "pe", "pv-kcal", "pv-salt", "Speichern"} <= set(seen)
+    assert hidden == []
+
+
+@pytest.mark.parametrize("size", [(390, 820), (320, 640), (1280, 720), (390, 400)])
+def test_no_field_of_the_recipe_editor_is_behind_the_button_bar(open_page, client, size):
+    """BUG-166: Tab through every field of the recipe editor, down and up again; „Zubereitung“, a textarea, stayed behind the
+    bar. Also while typing in it, and the bar's own buttons don't scroll the sheet."""
+    seed_recipe(client, "Chili")
+    pg = open_page()
+    pg.set_viewport_size({"width": size[0], "height": size[1]})
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    expect(pg.locator("#ez")).to_be_visible()
+    fields = pg.evaluate("""() => {
+        const d = document.querySelector('#dlg');
+        d.querySelectorAll('details').forEach((el) => { el.open = true; });
+        d.scrollTop = 0;
+        return [...d.querySelectorAll('input, select, textarea, summary, button')]
+            .filter((el) => !el.closest('.actions.sticky') && el.checkVisibility() && !el.disabled && el.type !== 'file')
+            .map((el, n) => { el.dataset.nr = n; return el.id || el.className || el.localName; });
+    }""")
+    look = """() => {
+        const el = document.activeElement, b = el.getBoundingClientRect(), sheet = document.querySelector('#dlg');
+        return { nr: el.dataset.nr, name: el.id || el.className || el.localName, top: b.top, bottom: b.bottom, scroll: sheet.scrollTop,
+            sheet: sheet.getBoundingClientRect().top, bar: sheet.querySelector('.actions.sticky').getBoundingClientRect().top };
+    }"""
+    # The browser centers the cursor's line of the textarea: 400 px are too low for the whole field, but its first lines show.
+    cut = 60 if size[1] == 400 else None
+
+    def free(at, first=None):
+        return (at["top"] + first if first else at["bottom"]) <= at["bar"] and at["top"] >= at["sheet"] - 1
+
+    for key in ("Tab", "Shift+Tab"):
+        seen, hidden = set(), []
+        for _ in range(len(fields) + 8):
+            pg.keyboard.press(key)
+            at = pg.evaluate(look)
+            if at["nr"] is None:
+                continue  # in the bar, or on the way round
+            seen.add(int(at["nr"]))
+            if not free(at, first=cut if at["name"] == "ez" else None):
+                hidden.append((key, at))
+        assert [name for n, name in enumerate(fields) if n not in seen] == []
+        assert hidden == []
+    pg.locator("#ez").focus()
+    pg.keyboard.press("Control+End")
+    pg.keyboard.type("\n".join(["", *"abcdefgh"]))
+    at = pg.evaluate(look)
+    assert at["name"] == "ez" and free(at), at
+    pg.locator("dialog .actions.sticky button", has_text="Speichern").focus()
+    assert pg.evaluate(look)["scroll"] == at["scroll"]
+
+
+@pytest.mark.parametrize("size", [(390, 820), (390, 400)])
+def test_the_buttons_of_a_bar_take_the_focus_without_scrolling(open_page, size):
+    """BUG-166: the room kept for the bar doesn't scroll the sheet when a button in the bar gets the focus."""
+    pg = open_page()
+    pg.set_viewport_size({"width": size[0], "height": size[1]})
+    got = pg.evaluate("""async () => {
+        const { openDialog } = await import('./js/ui.js');
+        const buttons = '<button class="btn">Eins</button><button class="btn">Zwei</button>';
+        openDialog(`<h3>Blatt</h3>${'<p>Text</p>'.repeat(60)}<div class="actions sticky">${buttons}</div>`);
+        const d = document.querySelector('#dlg');
+        const got = [];
+        for (const top of [0, 300]) {
+            d.scrollTop = top;
+            for (const b of d.querySelectorAll('button')) { b.focus(); got.push(d.scrollTop - top); }
+        }
+        return got;
+    }""")
+    assert got == [0, 0, 0, 0]
+
+
 def test_an_update_offers_a_reload(open_page, monkeypatch):
     pg = open_page()
     expect(pg.locator(".tile", has_text="Alle Rezepte")).to_be_visible()
@@ -4208,6 +4691,51 @@ def test_js_amounts_and_formatting(js):
     check_table(js, "format.js", "minutes", [(75, "1 Std. 15 Min."), (60, "1 Std."), (45, "45 Min."), (0, "0 Min.")])
     check_table(js, "format.js", "int", [  # BUG-103: a little below 0 is 0, without a sign
         (-0.3, "0"), (-0.5, "0"), (0, "0"), (-0.7, "-1"), (1850.4, "1.850"), (None, "–")])
+
+
+@contextmanager
+def cut_answers(path, stall=False):
+    """The add-on's answers to path end in the middle of the body: the connection closes, or nothing more comes."""
+    app = main.app.middleware_stack
+
+    async def cut(scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith(path):
+            return await app(scope, receive, send)
+        await receive()
+        await send({"type": "http.response.start", "status": 200, "headers": [
+            (b"content-type", b"application/json"), (b"content-length", b"1000")]})
+        await send({"type": "http.response.body", "body": b'{"a": ', "more_body": True})
+        if stall:
+            await receive()  # until the browser gives up
+    main.app.middleware_stack = cut
+    try:
+        yield
+    finally:
+        main.app.middleware_stack = app
+
+
+def test_js_an_answer_that_breaks_off_is_no_connection(js, base_url):
+    """BUG-099: a connection lost, or a timeout, after the headers is „offline“ like one before them; a body that isn't
+    JSON isn't, but its message is German too."""
+    call = """(timeout) => import('./js/api.js').then(({ api }) => api('cut', 'GET', undefined, { timeout }))
+        .then(() => 'no error', (e) => [e.message, e.offline ?? false])"""
+    js.page.evaluate("document.body.innerHTML = '<div id=toast popover=manual></div>'")
+    assert js.page.request.get(base_url + "api/health").ok  # the app's middlewares are built
+    with cut_answers("/api/cut"):
+        assert js.page.evaluate(call, 8000) == ["Keine Verbindung zu Home Assistant", True]
+    with cut_answers("/api/cut", stall=True):
+        assert js.page.evaluate(call, 500) == ["Keine Verbindung zu Home Assistant", True]
+    js.page.route("**/api/cut", lambda route: route.fulfill(content_type="text/html", body="<html>Anmelden</html>"))
+    assert js.page.evaluate(call, 8000) == ["Keine brauchbare Antwort von Home Assistant.", False]
+
+
+def test_js_the_status_line_counts_the_waiting_changes(js):
+    """BUG-131: one change „wartet“, several „warten“."""
+    def line(waiting, online=False):
+        return {"online": online, "waiting": waiting, "offlineText": "Gespeichert."}
+    texts = {n: re.sub("<[^>]+>", "", js("ui.js", "statusLine", line(n))) for n in (0, 1, 2)}
+    assert texts == {0: "Offline. Gespeichert.", 1: "Offline. Gespeichert. (1 Änderung wartet)", 2: "Offline. Gespeichert. (2 Änderungen warten)"}
+    assert "1 Änderung wird übertragen …" in js("ui.js", "statusLine", line(1, online=True))
 
 
 def test_js_planned_kcal_of_a_day_and_the_product_in_the_shared_list(js):
@@ -4992,6 +5520,27 @@ def test_saving_a_recipe_shows_that_it_works(open_page):
     expect_busy(save)
     request.fallback()
     expect(pg.locator("dialog h3")).to_have_text("Testsuppe")
+
+
+def test_the_text_of_a_menu_row_stays_in_place_while_it_is_busy(open_page, client):
+    """BUG-142: the icon in front stays, the spinner comes at the end of the row."""
+    client.put("/api/household", json={"persons": 4})
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, "Chili"), "servings": 2})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click(".chip.warn")
+    held = hold(pg, "**/api/plan/*/more")
+    cook = pg.locator("#dlg button", has_text="2 mehr kochen")
+    text = cook.locator("span").first
+    before = text.bounding_box()
+    cook.click()
+    request = arrived(pg, held)
+    expect_busy(cook)
+    assert text.bounding_box()["x"] == before["x"]
+    expect(cook.locator("> .i").first).to_be_visible()
+    assert cook.locator(".spinner").bounding_box()["x"] > text.bounding_box()["x"] + text.bounding_box()["width"]
+    request.fallback()
+    expect(pg.locator("#dlg")).to_be_hidden()
 
 
 def test_saving_a_product_shows_that_it_works(open_page, client):
