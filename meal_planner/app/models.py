@@ -317,6 +317,7 @@ class BarcodePhotoIn(BaseModel):
 class ProductLinkIn(BaseModel):
     name: IngredientName
     product_id: int | None = None  # None removes the link
+    store: str | None = None  # where the product is from (tracker_bridge.check_store)
 
 
 class LooseIn(BaseModel):
@@ -450,7 +451,8 @@ FIELD_LABELS = {
     "format": "Format", "ean": "EAN", "brand": "Marke", "quantity": "Füllmenge", "package_grams": "Packungsgewicht",
     "piece_grams": "Gewicht pro Stück", "saturated_fat": "Gesättigte Fettsäuren", "sugar": "Zucker",
     "fiber": "Ballaststoffe", "salt": "Salz", "portions": "Portionen", "grams": "Gramm", "image_url": "Bild",
-    "photo": "Foto", "product_id": "Produkt", "thaw": "Im Tiefkühler", "image": "Foto", "products": "Produkte", "links": "Zutaten",
+    "photo": "Foto", "product_id": "Produkt", "store": "Herkunft",
+    "thaw": "Im Tiefkühler", "image": "Foto", "products": "Produkte", "links": "Zutaten",
     "eid": "Eintrag", "items": "Artikel", "to_taste": "Nach Belieben", "manual": "Von Hand", "cleared": "Entfernt",
     "if_gone": "Nur wenn nicht auf der Liste",
     "id": "Nummer", "version": "Version", "plan": "Plan", "shopping": "Einkaufsliste", "estimates": "Nährwert-Schätzungen",

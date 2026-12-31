@@ -19,14 +19,19 @@ The move was remembered for good. Someone who used the own products after uninst
 - **Without it installed the own products are the ones in use**: changing them and restoring a file with products work as before the move.
 - One function answers where products are changed, backed up and restored: `tracker_bridge.products_in_tracker()` (Ernährungstagebuch, own, or 424).
 - **What only carries links along is never refused**: renaming, merging and tidying ingredients take the links along in both tables. „Kein Produkt nötig“ is kept in the Essensplaner and works as well.
-- **Uninstalled, then installed again: the own products move once more.** When the Supervisor clearly says "not installed" (at the start of the Essensplaner, on the products page, or on a change), `products_moved` is replaced by `tracker_gone`, the day it was noticed. Stopped, or no clear answer, never does that. Nothing else changes until the next move.
-- **That move tells valid links from stale ones by the products' `created` day**: a link in `tracker_products` stays only if its product there is older than `tracker_gone`, i.e. the Ernährungstagebuch came back with its old data (a backup of Home Assistant). In an empty new one every product is newer. A valid link wins over the own one of the same ingredient; linking an ingredient while it wasn't installed removes the old one, so the newer choice counts.
+- **A product id counts only in the add-on it came from.** Own products and the Ernährungstagebuch's have the same small ids (there the general foods), so a page opened while it was stopped would change another product once it runs. Every product has a `store` (`own`, or `tracker` with the number of moves, so a newly installed Ernährungstagebuch is another one). The app sends it with the id when it opens, changes, deletes or links a product; if the products come from elsewhere by then, the server answers 409 and changes nothing. The form stays open with what was typed, and the list behind it is loaded again. Without `store` (an older app still kept on a phone) nothing is checked, as before.
+- **Uninstalled, then installed again: the own products move once more.** When the Supervisor clearly says "not installed" (at the start of the Essensplaner, on the products page, or on a change), `products_moved` is replaced by `tracker_gone`: the day, and the own products, links and „Kein Produkt nötig“ marks as they are then. Stopped, or no clear answer, never does that. Nothing else changes until the next move.
+- **What moves then depends on whether the Ernährungstagebuch has its old data**, i.e. any product `created` before that day:
+  - A new, empty one gets all own products and links, as the first time. The links to the old one's ids go.
+  - One restored from a backup of Home Assistant gets only what differs from `tracker_gone`: added products, links chosen or removed (also by „Kein Produkt nötig“), and of a changed product the changed values (its other values there stay). With nothing changed, nothing moves: what was deleted, renamed or unlinked there stays so. A changed product that was deleted there is added again.
 
 ## Consequences
 
 - No product change is lost silently. Changing products needs the Ernährungstagebuch running, as saving and restoring a backup do.
 - Reading paths and the products page ask the Supervisor no more often than before; they use the kept answer. Only a refused or own-table change asks it again.
-- Products added while the Ernährungstagebuch was stopped before this change stay in the own tables; they come back only if it is uninstalled.
+- Products added while the Ernährungstagebuch was stopped before this change stay in the own tables; they are in use again only once it is uninstalled.
 - If the Ernährungstagebuch is uninstalled and installed again without the Essensplaner noticing in between (no restart, no look at the products), the products don't move again.
-- After a second move, own products deleted in the Ernährungstagebuch after the first one are there again: they were in use again meanwhile.
-- A product of the old data created on the very day it was uninstalled counts as new: its link goes.
+- After a move into a new, empty Ernährungstagebuch, own products deleted in the old one are there again: they were in use again meanwhile.
+- With its old data back, a changed product is found there by its EAN, or by name and brand as they were before the change. One without EAN that was also renamed there is added beside it. An added product with an EAN known there uses the one there, as in the first move.
+- An own product deleted while the Ernährungstagebuch wasn't installed stays in its old data (it belongs to everyone there); its ingredients are unlinked.
+- If all products of the old data were created on the day it was found uninstalled, it counts as new and empty.

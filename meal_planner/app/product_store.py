@@ -12,9 +12,9 @@ def product_out(p):
 
 
 def local_products():
-    """The own products by name, each with the ingredient names it is linked to."""
+    """The own products by name, each with the ingredient names it is linked to; store: see tracker_bridge."""
     links = {}
     for row in q("SELECT name, product_id FROM ingredient_products ORDER BY name"):
         links.setdefault(row["product_id"], []).append(row["name"])
-    return [{**product_out(p), "ingredients": links.get(p["id"], [])}
+    return [{**product_out(p), "ingredients": links.get(p["id"], []), "store": "own"}
             for p in q("SELECT * FROM products ORDER BY name COLLATE NOCASE, brand COLLATE NOCASE")]

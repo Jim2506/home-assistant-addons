@@ -9,6 +9,7 @@ import { sheetWatch } from '../sheet.js';
 import { MODEL_MS, scanDialog } from '../product-form.js';
 import { ingredientActions, ingredientRow, photoField, rowField } from '../recipe-form.js';
 import { currentCollection, recipeCollections } from './collections.js';
+import { linkRequest } from './products.js';
 import { SEASONS, showRecipe } from './recipe.js';
 
 // --- Editor -------------------------------------------------------------------------------
@@ -200,7 +201,7 @@ on('scanIngredient', () => {
   return scanDialog({
     title: 'Zutat scannen', onCancel: showEditor,
     onProduct: async (product) => {
-      await api('ingredients/product', 'PUT', { name: product.name, product_id: product.id });
+      await linkRequest(product.name, product);
       draft.ingredients = draft.ingredients.filter((i) => i.name || i.amount);
       draft.ingredients.push({ name: product.name, amount: '', unit: 'g', product });
       showEditor();

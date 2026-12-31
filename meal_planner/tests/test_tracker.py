@@ -1,6 +1,7 @@
 """With the Ernährungstagebuch (decision 0042): products moved there and used from there, its link
 calls for recipes, and "Gegessen?". The Ernährungstagebuch is faked (FakeTracker)."""
 import base64
+import json
 import re
 import threading
 import time
@@ -63,8 +64,9 @@ class FakeTracker:
             self.imported += json["products"]
             ids = {}
             for p in json["products"]:
-                same = [x for x in self.products.values() if p.get("ean") and x.get("ean") == p["ean"]]
-                if same:  # as the real one: the product with this EAN is used
+                same = [x for x in self.products.values() if (x.get("ean") == p["ean"] if p.get("ean") else
+                        not x.get("ean") and (x["name"], x.get("brand") or None) == (p["name"], p.get("brand") or None))]
+                if same:  # as the real one: the product with this EAN, or without one this name and brand, is used
                     ids[str(p["ref"])] = same[0]["id"]
                     continue
                 new = 100 + len(self.products)
@@ -87,7 +89,10 @@ class FakeTracker:
             if pid not in self.products:
                 return Reply(404, {"detail": "Produkt nicht gefunden"})
             if method == "PUT":
-                self.products[pid] = {**json, "id": pid, "image": self.products[pid]["image"]}
+                if any(json.get("ean") and x.get("ean") == json["ean"] for i, x in self.products.items() if i != pid):
+                    return Reply(409, {"detail": "Dieses Produkt ist schon gespeichert."})
+                self.products[pid] = {**json, "id": pid, "image": self.products[pid].get("image"),
+                                      "created": self.products[pid].get("created")}
             if method == "DELETE":
                 del self.products[pid]
                 return Reply(200, {"ok": True})
@@ -423,9 +428,63 @@ def test_product_changes_while_the_tracker_is_stopped_are_refused(client, tracke
     assert [(p["name"], p["ingredients"]) for p in client.get("/api/products").json()] == [("Quark", ["Quark"])]
     assert client.get("/api/products/1").json()["name"] == "Quark"
     assert tracker_bridge.setting("products_moved")
-    tracker.up = True
-    assert client.request(method, path.replace("/1", "/100"), json={**body, "product_id": body["product_id"] and 100}
-                          if body and "product_id" in body else body).status_code == 200
+
+
+@pytest.mark.parametrize("method, path, body", [
+    ("GET", "/api/products/1", None),
+    ("PUT", "/api/products/1", {"name": "Quark mager", "kcal": 67}),
+    ("DELETE", "/api/products/1", None),
+    ("PUT", "/api/ingredients/product", {"name": "Sahne", "product_id": 1}),
+    ("PUT", "/api/ingredients/product", {"name": "Quark", "product_id": None}),
+])
+def test_an_id_counts_only_where_it_came_from(client, monkeypatch, method, path, body):
+    """The own products and the Ernährungstagebuch's have the same small ids (its general foods). The page was opened
+    with the one and is used with the other: 409 and nothing changed, in both directions, also with a new, empty
+    Ernährungstagebuch. An app still cached on a phone sends no store: as before."""
+    def send(store):
+        if body and "product_id" in body:
+            return client.request(method, path, json={**body, "store": store} if store else body)
+        return client.request(method, path + (f"?store={store}" if store else ""), json=body)
+
+    def refused(store, source):
+        before = own_rows(), {i: dict(p) for i, p in state.tracker.products.items()}
+        r = send(store)
+        assert r.status_code == 409 and source in r.json()["detail"] and "noch einmal" in r.json()["detail"], r.text
+        assert (own_rows(), state.tracker.products) == before
+
+    db.q("INSERT INTO products(id,name,kcal) VALUES(1,'Quark',60)")
+    db.q("INSERT INTO ingredient_products(key,name,product_id) VALUES('quark','Quark',1)")
+    [own] = client.get("/api/products").json()
+    assert client.get("/api/products/1").json()["store"] == own["store"]
+    apple = {"id": 1, "name": "Apfel", "kcal": 58, "source": "generic", "image": None, "created": date.today().isoformat()}
+    fake = reinstalled(monkeypatch, [dict(apple)])
+    listed = client.get("/api/products").json()  # the move
+    [there] = {p["store"] for p in listed}
+    refused(own["store"], "aus dem Ernährungstagebuch")
+    fake.up = False
+    assert send(own["store"]).status_code == (200 if method == "GET" else 424)
+    fake.gone = True
+    refused(there, "aus dem Essensplaner")
+    fake = reinstalled(monkeypatch, [dict(apple)])
+    [new] = {p["store"] for p in client.get("/api/products").json()}
+    refused(there, "aus dem Ernährungstagebuch")
+    assert send(None).status_code == 200  # an older app
+    fake.products[1] = dict(apple)
+    assert send(new).status_code == 200
+
+
+def test_every_answer_says_where_its_product_is_from(client, monkeypatch):
+    def stores():
+        made = client.post("/api/products", json={"name": "Skyr", "ean": EAN}).json()
+        answers = [made, client.get(f"/api/products/{made['id']}").json(), client.get(f"/api/products/lookup?ean={EAN}").json()["product"],
+                   client.put(f"/api/products/{made['id']}?store={made['store']}", json={"name": "Skyr", "ean": EAN}).json(),
+                   *client.get("/api/products").json()]
+        assert client.delete(f"/api/products/{made['id']}?store={made['store']}").status_code == 200
+        return {a["store"] for a in answers}
+    [own] = stores()
+    reinstalled(monkeypatch)
+    [there] = stores()
+    assert own != there
 
 
 def test_no_model_or_open_food_facts_for_a_product_that_could_not_be_saved(client, tracker, monkeypatch):
@@ -501,20 +560,134 @@ def test_own_products_move_again_after_the_tracker_was_uninstalled(client, track
     assert [p["name"] for p in db.q("SELECT name FROM products")] == ["Skyr"]  # they stay here too, as the first time
 
 
-def test_a_tracker_restored_from_a_backup_keeps_its_links(client, tracker, monkeypatch):
-    """Uninstalled, then back with its old data (HA's backup): its products are older than the day it was gone, so the
-    links to them still hold, except where another product was chosen meanwhile."""
-    products = [{"id": n, "name": name, "image": None, "created": "2026-01-02"} for n, name in ((100, "Quark"), (101, "Feta"))]
-    tracker.products = {p["id"]: p for p in products}
-    client.get("/api/products")  # the (empty) move
-    for name, pid in (("Quark", 100), ("Schafskäse", 101)):
-        client.put("/api/ingredients/product", json={"name": name, "product_id": pid})
-    tracker.up, tracker.gone = False, True
+# It came back with its old data (a backup of Home Assistant): its products are older than the day it was gone.
+
+QUARK, BUTTER, FETA, SAHNE = ({"id": n, "name": name, "ean": ean, "brand": None, "kcal": kcal, "source": "manual", "portions": [],
+                               "image": None, "created": "2026-01-02"}
+                              for n, name, ean, kcal in ((1, "Quark", EAN, 67), (2, "Butter", None, 740), (3, "Feta", None, 260),
+                                                         (4, "Sahne", None, 300)))
+
+
+@pytest.fixture
+def was_gone(client, monkeypatch):
+    """Own products Quark, Butter, Feta and Sahne (ids 11 to 14, each linked to its name) moved to an Ernährungstagebuch
+    that got them as 1 to 4. There, Feta was then deleted, Butter renamed, and Sahne unlinked and marked as needing
+    none. Then it was uninstalled. Returns back(): it is there again, with that data → the products."""
+    for p in (QUARK, BUTTER, FETA, SAHNE):
+        db.q("INSERT INTO products(id,name,ean,kcal,source,created) VALUES(?,?,?,?,'manual','2026-01-01')",
+             p["id"] + 10, p["name"], p["ean"], p["kcal"])
+        db.q("INSERT INTO ingredient_products(key,name,product_id) VALUES(?,?,?)", p["name"].lower(), p["name"], p["id"] + 10)
+    fake = reinstalled(monkeypatch, [dict(p) for p in (QUARK, BUTTER, FETA, SAHNE)])
+    client.get("/api/products")  # the move
+    client.delete("/api/products/3")
+    client.put("/api/products/2", json={"name": "Butter mild", "kcal": 740})
+    client.put("/api/ingredients/product", json={"name": "Sahne", "product_id": None})
+    client.put("/api/ingredients/loose", json={"name": "Sahne", "loose": True})
+    fake.up, fake.gone = False, True
+    tracker_bridge.move_at_startup(delay=0)  # noticed
+
+    def back():
+        fake.up, fake.gone, fake.imported, fake.calls = True, False, [], []
+        listed = client.get("/api/products").json()
+        assert tracker_bridge.setting("products_moved") and tracker_bridge.setting("tracker_gone") is None
+        return {p["name"]: p["ingredients"] for p in listed}
+    back.fake = fake
+    return back
+
+
+OLD_DATA = {"Quark": ["Quark"], "Butter mild": ["Butter"], "Sahne": []}
+
+
+def test_a_tracker_back_with_its_old_data_stays_as_it_was(client, was_gone):
+    """Nothing was changed meanwhile: nothing moves, and what was deleted, renamed or unlinked there stays so."""
+    before = {i: dict(p) for i, p in was_gone.fake.products.items()}
+    links = db.q("SELECT * FROM tracker_products ORDER BY key")
+    assert was_gone() == OLD_DATA
+    assert was_gone.fake.products == before and was_gone.fake.imported == []
+    assert db.q("SELECT * FROM tracker_products ORDER BY key") == links
+
+
+def test_what_was_changed_meanwhile_goes_to_a_tracker_with_its_old_data(client, was_gone):
+    """Only that: new products and links, changed values (its own newer ones stay), and removed links."""
+    was_gone.fake.products[1]["protein"] = 13  # added there after the first move
+    skyr = own_product(client, "Skyr")["id"]
+    assert client.put("/api/products/11", json={"name": "Quark", "ean": EAN, "kcal": 70}).status_code == 200
+    for name, pid in (("Joghurt", skyr), ("Butter", None), ("Hirtenkäse", 13)):
+        assert client.put("/api/ingredients/product", json={"name": name, "product_id": pid}).status_code == 200
+    assert was_gone() == {**OLD_DATA, "Butter mild": [], "Skyr": ["Joghurt"], "Feta": ["Hirtenkäse"]}  # Feta: chosen again
+    quark = was_gone.fake.products[1]
+    assert (quark["kcal"], quark["protein"], quark["name"]) == (70, 13, "Quark")
+    assert sorted(p["name"] for p in was_gone.fake.imported) == ["Feta", "Skyr"]
+
+
+def test_no_product_needed_said_meanwhile_counts_there_too(client, was_gone):
+    """Milch was linked only there: here it had no product, and was marked as needing none."""
+    db.q("INSERT INTO tracker_products(key,name,product_id) VALUES('milch','Milch',1)")
+    client.put("/api/ingredients/loose", json={"name": "Milch", "loose": True})
+    assert was_gone() == OLD_DATA
+
+
+def test_a_product_column_added_by_an_update_meanwhile_is_no_change(client, was_gone):
+    gone = json.loads(tracker_bridge.setting("tracker_gone"))
+    for p in gone["products"].values():
+        del p["salt"]
+    db.q("UPDATE settings SET value=? WHERE key='tracker_gone'", json.dumps(gone))
+    client.put("/api/products/11", json={"name": "Quark", "ean": EAN, "kcal": 70, "salt": 1})
+    assert was_gone() == OLD_DATA
+    assert was_gone.fake.products[1]["kcal"] == 70 and [m for m, _ in was_gone.fake.calls if m != "GET"] == ["PUT"]
+
+
+def test_a_changed_product_gone_there_is_added(client, was_gone):
+    """Changed here, but deleted there, or its new EAN belongs to another product there: nothing is overwritten."""
+    client.put("/api/products/13", json={"name": "Feta", "kcal": 200})
+    was_gone.fake.products[9] = {**QUARK, "id": 9, "name": "Schmand", "ean": "4006040000006"}
+    client.put("/api/products/14", json={"name": "Sahne", "kcal": 300, "ean": "4006040000006"})
+    assert was_gone() == {**OLD_DATA, "Feta": ["Feta"], "Schmand": []}  # Sahne: needs no product
+    assert next(p for p in was_gone.fake.products.values() if p["name"] == "Feta")["kcal"] == 200
+    assert was_gone.fake.products[9]["kcal"] == 67 and was_gone.fake.products[4]["ean"] is None
+
+
+def test_a_new_own_photo_goes_to_a_tracker_with_its_old_data(client, was_gone):
+    client.put("/api/products/11", json={"name": "Quark", "ean": EAN, "kcal": 67, "photo": base64.b64encode(JPEG).decode()})
+    was_gone()
+    assert base64.b64decode(was_gone.fake.products[1]["photo"]) == JPEG
+
+
+def test_a_restore_meanwhile_goes_to_a_tracker_with_its_old_data(client, was_gone):
+    backup = {"format": "essensplaner", "recipes": [], "products": [{"name": "Quark", "ean": EAN, "kcal": 1, "links": ["Quark", "Topfen"]},
+                                                                    {"name": "Skyr", "links": ["Skyr"]}]}
+    assert client.post("/api/backup", json=backup).status_code == 200
+    assert was_gone() == {**OLD_DATA, "Quark": ["Quark", "Topfen"], "Skyr": ["Skyr"]}
+    assert was_gone.fake.products[1]["kcal"] == 67
+
+
+def test_a_deleted_own_id_given_again_is_a_new_product(client, was_gone):
+    """The own ids are given again (BUG-221): the new product must not be taken for a change of the old one."""
+    assert client.delete("/api/products/14").status_code == 200
     skyr = own_product(client, "Skyr")
-    client.put("/api/ingredients/product", json={"name": "Quark", "product_id": skyr["id"]})
-    reinstalled(monkeypatch, products)
-    listed = client.get("/api/products").json()
-    assert {p["name"]: p["ingredients"] for p in listed} == {"Feta": ["Schafskäse"], "Quark": [], "Skyr": ["Quark"]}
+    assert skyr["id"] == 14
+    client.put("/api/ingredients/product", json={"name": "Sahne", "product_id": 14})
+    assert was_gone() == {**OLD_DATA, "Skyr": ["Sahne"]}
+    assert was_gone.fake.products[4]["name"] == "Sahne"
+
+
+@pytest.mark.parametrize("rename", ["merge", "edit"])
+def test_a_link_that_followed_a_renamed_ingredient_is_no_new_choice(client, was_gone, make_recipe, rename):
+    """Renaming takes the links along in both tables: the one there counts, unless it was chosen meanwhile."""
+    names = ("Butter", "Quark", "Sahne")
+    rid = make_recipe("Kuchen", ings=[(n, 100, "g", "Kühlregal") for n in names])
+    skyr = own_product(client, "Skyr")["id"]
+    client.put("/api/ingredients/product", json={"name": "Quark", "product_id": skyr})
+    if rename == "merge":
+        for n in names:
+            assert client.post("/api/ingredients/merge", json={"names": [n], "target": f"Bio {n}"}).status_code == 200
+    else:
+        r = client.get(f"/api/recipes/{rid}").json()
+        body = {k: r[k] for k in ("title", "servings", "steps")}
+        body["tidied"] = True
+        body["ingredients"] = [{"name": f"Bio {i['name']}", "old_name": i["name"], "amount": 100, "unit": "g"} for i in r["ingredients"]]
+        assert client.put(f"/api/recipes/{rid}", json=body).status_code == 200
+    assert was_gone() == {"Quark": [], "Butter mild": ["Bio Butter", "Butter"], "Sahne": [], "Skyr": ["Bio Quark", "Quark"]}
 
 
 def test_only_a_clear_not_installed_lets_the_products_move_again(client, tracker):
@@ -531,7 +704,7 @@ def test_only_a_clear_not_installed_lets_the_products_move_again(client, tracker
     assert tracker_bridge.setting("products_moved") and tracker_bridge.setting("tracker_gone") is None
     tracker.gone = True
     tracker_bridge.move_at_startup(delay=0)
-    assert tracker_bridge.setting("products_moved") is None and tracker_bridge.setting("tracker_gone") == date.today().isoformat()
+    assert tracker_bridge.setting("products_moved") is None and tracker_bridge.setting("tracker_gone")
     assert db.q("SELECT * FROM tracker_products") == links  # nothing deleted yet
 
 

@@ -169,13 +169,15 @@
 2. Without reloading tap „Gegessen?“.
 3. Reload the planner after ≥ 60 s.
 4. Open Produkte und Nährwerte; add a product by hand, scan an unknown one, tick an ingredient for a product, delete one.
-5. Start the tracker, wait ≥ 30 s and save the form of step 4 again.
+5. Open an own product and change its name; also keep a form „Von Hand“ filled in on a second device. Start the tracker, wait ≥ 30 s and tap „Speichern“ in both, then „Löschen“ in the first.
+6. Close the first form and open the same product again from the list; change it.
 **Expected:**
 - 2: error toast „Das Ernährungstagebuch ist gerade nicht erreichbar.“ (HTTP 424); button usable again.
 - 3: no „Gegessen?“ chips (the found address is trusted up to 60 s, a missing one 30 s).
 - 4: the page shows the Essensplaner's own products as they were before the move (they stay after moving) with their old links; a notice on top says that the tracker isn't running and has to be started to add or change products. Each change is refused with „Das Ernährungstagebuch läuft nicht oder ist nicht erreichbar. Die Produkte liegen dort: starte es und versuche es dann noch einmal.“ (424): in the form or scanner, the rest as a toast; what was typed stays, the tick goes back. Package photos are refused before Claude reads them (BUG-220, decision 0105).
-- 5: saved in the tracker.
-**Automated:** `meal_planner/tests/test_tracker.py::test_ernaehrungstagebuch_down_shows_no_marks`, `meal_planner/tests/test_tracker.py::test_product_changes_while_the_tracker_is_stopped_are_refused`, `meal_planner/tests/test_tracker.py::test_no_model_or_open_food_facts_for_a_product_that_could_not_be_saved`, `meal_planner/tests/test_ui.py::test_products_wait_while_the_ernaehrungstagebuch_is_stopped`, `meal_planner/tests/test_link.py::test_not_installed_or_stopped_means_not_available`
+- 5: the new product is saved in the tracker. The opened one is refused (409) with „Die Produkte kommen jetzt aus dem Ernährungstagebuch. Es wurde nichts geändert: öffne das Produkt bitte noch einmal.“, also by „Löschen“ and by the ticks in „Für welche Zutaten?“; what was typed stays. The tracker's product with the same number (a general food such as Apfel) is unchanged.
+- 6: the list is the tracker's again; the change is saved to the right product.
+**Automated:** `meal_planner/tests/test_tracker.py::test_ernaehrungstagebuch_down_shows_no_marks`, `meal_planner/tests/test_tracker.py::test_product_changes_while_the_tracker_is_stopped_are_refused`, `meal_planner/tests/test_tracker.py::test_no_model_or_open_food_facts_for_a_product_that_could_not_be_saved`, `meal_planner/tests/test_tracker.py::test_an_id_counts_only_where_it_came_from`, `meal_planner/tests/test_ui.py::test_products_wait_while_the_ernaehrungstagebuch_is_stopped`, `meal_planner/tests/test_ui.py::test_a_product_opened_while_the_ernaehrungstagebuch_was_stopped_is_not_saved_over_another`, `meal_planner/tests/test_link.py::test_not_installed_or_stopped_means_not_available`
 
 ### X-LINK-014 — Essensplaner stopped while the tracker is open
 **Priority:** P1   **Type:** Negative
@@ -261,10 +263,12 @@
 1. Uninstall the tracker; wait ≥ 60 s and open Produkte und Nährwerte in the Essensplaner.
 2. Add a product and link it to an ingredient; restore an Essensplaner file with products.
 3. Install and start the tracker again (empty); wait ≥ 30 s and open Produkte und Nährwerte.
-4. Repeat 1 and 2, but bring the tracker back from a backup of Home Assistant.
+4. In the tracker delete, rename and (in the Essensplaner) unlink a product. Make a backup of Home Assistant, a day later repeat 1 and restore the tracker from it.
+5. As 4, with step 2 and a changed kcal value of an own product before restoring.
 **Expected:**
 - 1 and 2: no notice; everything works with the Essensplaner's own products.
 - 3: the own products moved again with their links; no ingredient is linked to an unrelated product of the new tracker; `products_moved` is set again.
-- 4: links to the tracker's old products still hold; ingredients linked in step 2 keep the newer choice.
+- 4: the tracker's products and all links are as before; nothing deleted, renamed or unlinked comes back.
+- 5: only the additions, the links of step 2 and the changed value are added.
 - Merely stopping the tracker never moves anything again.
-**Automated:** partial: `meal_planner/tests/test_tracker.py::test_own_products_move_again_after_the_tracker_was_uninstalled`, `meal_planner/tests/test_tracker.py::test_a_tracker_restored_from_a_backup_keeps_its_links`, `meal_planner/tests/test_tracker.py::test_only_a_clear_not_installed_lets_the_products_move_again` (the real uninstall: manual)
+**Automated:** partial: `meal_planner/tests/test_tracker.py::test_own_products_move_again_after_the_tracker_was_uninstalled`, `meal_planner/tests/test_tracker.py::test_a_tracker_back_with_its_old_data_stays_as_it_was`, `meal_planner/tests/test_tracker.py::test_what_was_changed_meanwhile_goes_to_a_tracker_with_its_old_data`, `meal_planner/tests/test_tracker.py::test_only_a_clear_not_installed_lets_the_products_move_again` (the real uninstall: manual)

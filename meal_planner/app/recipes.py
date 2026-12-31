@@ -9,6 +9,7 @@ from app.db import q, run, tx
 from app.models import RecipeIn
 from app.nutrition import with_nutrition
 from app.names import name_key
+from app.tracker_bridge import own_link_carried
 
 
 def parse_recipe(r):
@@ -122,10 +123,12 @@ def merge_ingredients(c, names, target):
     # for the links to the Ernährungstagebuch's products (decision 0042).
     for table in ("ingredient_products", "tracker_products"):
         if not run(c, f"SELECT 1 FROM {table} WHERE key=?", target_key):
-            linked = run(c, f"SELECT product_id FROM {table} WHERE key IN ({','.join('?' * len(keys))}) "
+            linked = run(c, f"SELECT key, product_id FROM {table} WHERE key IN ({','.join('?' * len(keys))}) "
                             "ORDER BY rowid LIMIT 1", *keys)
             if linked:
                 run(c, f"INSERT INTO {table}(key,name,product_id) VALUES(?,?,?)", target_key, target, linked[0]["product_id"])
+                if table == "ingredient_products":
+                    own_link_carried(c, linked[0]["key"], target_key)
     merge_left_off(c, keys - {target_key}, target_key, target)
     rebuild_list(c)
     return changed
