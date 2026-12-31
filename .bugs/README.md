@@ -143,6 +143,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-186](BUG-186-freezer-marks-of-old-recipe-after-swap.md) | Essensplaner | „Speichern“ tapped while „Anderes Rezept“ is still on its way can store the old recipe's freezer marks |
 | [BUG-187](BUG-187-undo-loses-tick-of-umlaut-in-other-case.md) | Essensplaner | An undo doesn't bring back the tick of an item whose umlaut is spelled in another case |
 | [BUG-188](BUG-188-dialog-opens-after-recipe-was-closed.md) | Essensplaner | „Einkaufsliste“, an ingredient or the pencil opens its dialog although the recipe was closed meanwhile |
+| [BUG-189](BUG-189-imported-recipe-missing-while-searching.md) | Essensplaner | A recipe imported while someone types in the search doesn't appear until the page is drawn again |
 
 ## Not a bug?
 
