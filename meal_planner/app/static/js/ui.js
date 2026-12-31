@@ -92,6 +92,7 @@ export function openDialog(markup, { cls = '' } = {}) {
   d.innerHTML = String(markup);
   const heading = nameAfterHeading(d, 'dlg-title');
   if (!redrawn) d.showModal();
+  watchSizes();
   if (keepToast) placeToast();
   if (redrawn) return;
   if (heading && !d.querySelector('[autofocus]')) {
@@ -147,6 +148,7 @@ export function ask(message, { ok = 'OK', danger = false } = {}) {
         d.close('');
       });
     }
+    watchSizes();
     if (keepToast) placeToast();
     d.querySelector('[value=ok]').focus();
   });
@@ -163,11 +165,35 @@ const toastShows = () => !!toastEl?.matches(':popover-open');
 // after it, so the toast stays for its time (BUG-079, BUG-101).
 function placeToast() {
   const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body; // #ask is after #dlg
-  if (toastShows() && toastEl.parentNode === host) return;
-  host.append(toastEl); // closes the popover if it was open
-  toastEl.showPopover();
+  if (!toastShows() || toastEl.parentNode !== host) {
+    host.append(toastEl); // closes the popover if it was open
+    toastEl.showPopover();
+  }
+  keepClear();
 }
 document.addEventListener('close', () => { if (toastShows()) placeToast(); }, true); // of a dialog; it doesn't bubble
+
+// The buttons of a sheet stay free: a toast that would lie over a row of them sits above it (BUG-141). Their height
+// varies (they wrap, and a sticky bar can hold an error line), so it is measured, again whenever something moves.
+const GAP = 12; // px, as between the toast and the navigation (#toast in base.css)
+function keepClear() {
+  if (!toastShows()) return;
+  toastEl.style.bottom = '';
+  const bars = toastEl.closest('dialog')?.querySelectorAll('.actions') || [];
+  for (const bar of [...bars].reverse()) { // from the bottom up: a sheet may have two rows
+    const [place, row] = [toastEl.getBoundingClientRect(), bar.getBoundingClientRect()];
+    const lift = Math.min(place.bottom - row.top + GAP, place.top - GAP); // never off the top of the screen
+    if (lift > 0 && place.top < row.bottom) toastEl.style.bottom = `${parseFloat(getComputedStyle(toastEl).bottom) + lift}px`;
+  }
+}
+const sizes = new ResizeObserver(keepClear);
+function watchSizes() {
+  sizes.disconnect(); // what a dialog had before
+  document.querySelectorAll('dialog[open], dialog[open] > *').forEach((el) => sizes.observe(el));
+}
+window.addEventListener('resize', keepClear);
+document.addEventListener('scroll', keepClear, { capture: true, passive: true }); // of a sheet; it doesn't bubble
+
 export function toast(message, { action, run, ms = 5000 } = {}) {
   const t = (toastEl ||= $('#toast'));
   clearTimeout(toastTimer);

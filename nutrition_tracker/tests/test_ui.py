@@ -3554,6 +3554,43 @@ def test_a_toast_moves_into_a_sheet_and_back(page):
     expect(toast).to_be_hidden(timeout=3000)
 
 
+@pytest.mark.parametrize("width", [390, 320])
+def test_a_toast_leaves_the_buttons_of_a_sheet_free(page, width):
+    """BUG-141: it sits above the button bar whatever its height, and moves up when an error line or a wrapped button
+    makes the bar higher; without a bar in the way it stays in its usual place."""
+    page.set_viewport_size({"width": width, "height": 640})
+    boxes = """() => new Promise((r) => requestAnimationFrame(() => setTimeout(() => {
+        const box = (el) => { const b = el.getBoundingClientRect(); return [b.top, b.bottom]; };
+        const bar = [...document.querySelectorAll('dialog[open] .actions')].pop() || document.querySelector('nav');
+        r([box(document.querySelector('#toast')), box(bar)]);
+    })))"""
+    show = """async ([buttons, sticky, lines]) => {
+        const { openDialog, toast } = await import('./js/ui.js');
+        openDialog(`<h3>Blatt</h3>${'<p>Text</p>'.repeat(lines)}<div class="actions ${sticky ? 'sticky' : ''}"><p class="err"></p>${
+            buttons.map((b) => `<button class="btn">${b}</button>`).join('')}</div>`);
+        toast('Das hat nicht geklappt, bitte noch einmal versuchen.', { ms: 60000 });
+    }"""
+    three = ["Entfernen", "Abbrechen", "Speichern und weiter"]
+    for buttons, sticky, lines in [(three[:1], True, 40), (three[:2], True, 40), (three, True, 40), (three, True, 1), (three, False, 1)]:
+        page.evaluate(show, [buttons, sticky, lines])
+        toast, bar = page.evaluate(boxes)
+        assert 0 < bar[0] - toast[1] <= 13, (buttons, sticky, lines, toast, bar)
+        page.evaluate("document.querySelector('#dlg .err').textContent = 'Bitte einen Namen angeben. '.repeat(4)")
+        toast, higher = page.evaluate(boxes)
+        assert higher[1] - higher[0] > bar[1] - bar[0] + 20
+        assert 0 < higher[0] - toast[1] <= 13, (buttons, sticky, lines, toast, higher)
+    page.evaluate(show, [three, False, 40])  # the buttons are at the end of the sheet, out of view
+    toast, bar = page.evaluate(boxes)
+    assert 640 - 64 - 13 < toast[1] < 640 - 64
+    page.evaluate("document.querySelector('#dlg').scrollTop = 1e6")
+    toast, bar = page.evaluate(boxes)
+    assert 0 < bar[0] - toast[1] <= 13
+    page.evaluate("import('./js/ui.js').then((ui) => ui.closeDialog())")
+    expect(page.locator("body > #toast")).to_be_visible()
+    toast, nav = page.evaluate(boxes)
+    assert 0 < nav[0] - toast[1] <= 13  # on the page above the navigation, as before
+
+
 def test_a_toast_stays_when_its_question_is_replaced(page):
     """BUG-101: a second ask() keeps the toast that shows in the first one, with its button."""
     page.evaluate("""async () => {
