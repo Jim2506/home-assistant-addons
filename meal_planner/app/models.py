@@ -259,11 +259,19 @@ class RestoreIn(BaseModel):
     items: list[RestoreItemIn] = Field([], max_length=2000)
 
 
-class CheckByKeyIn(BaseModel):
-    """Check-off addressed by (name, unit): item ids change on every rebuild_list()."""
+class ItemKeyIn(BaseModel):
+    """An item of the list addressed by (name, unit): item ids change on every rebuild_list()."""
     name: RequiredText
     unit: Text | None = None
+
+
+class CheckByKeyIn(ItemKeyIn):
     checked: bool
+
+
+class ClearIn(BaseModel):
+    """"Erledigte entfernen": the items the app showed as checked (BUG-167)."""
+    items: list[ItemKeyIn] = Field(max_length=2000)
 
 
 # --- Products (decision 0034) ------------------------------------------------------

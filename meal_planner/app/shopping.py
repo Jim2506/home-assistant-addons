@@ -293,10 +293,16 @@ def edit_item(c, name, category=None, quantity=None):
             lead["name"], *quantity, category or lead["category"], notes, int(all(r["checked"] for r in rows)), pending)
 
 
-def clear_checked(c):
-    """Manual checked items are deleted; derived ones are hidden (see rebuild_list)."""
-    run(c, "DELETE FROM shopping WHERE checked=1 AND manual=1")
-    run(c, "UPDATE shopping SET cleared=1 WHERE checked=1 AND manual=0")
+def clear_checked(c, keys=None):
+    """Manual checked items are deleted; derived ones are hidden (see rebuild_list). keys: only these, as
+    (name, unit); name compared by name_key, exact unit."""
+    checked = run(c, "SELECT id,name,unit FROM shopping WHERE checked=1")
+    if keys is not None:
+        wanted = {(name_key(name), unit or None) for name, unit in keys}
+        checked = [r for r in checked if (name_key(r["name"]), r["unit"]) in wanted]
+    ids = [(r["id"],) for r in checked]
+    c.executemany("DELETE FROM shopping WHERE id=? AND manual=1", ids)
+    c.executemany("UPDATE shopping SET cleared=1 WHERE id=? AND manual=0", ids)
 
 
 def clear_all(c):
