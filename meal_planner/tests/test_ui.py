@@ -3454,6 +3454,59 @@ def test_a_recipe_opens_from_the_duplicates_while_a_pair_goes(open_page, client)
     expect(pg.locator("#dlg h3")).to_have_text("Rezept hinzufügen")
 
 
+def test_the_hints_are_counted_again_while_someone_types(open_page, client):
+    """BUG-174: only the cards were loaded again, so the dot on ⋮ and its hints stayed as they were."""
+    seed_recipe(client, "Suppe")
+    seed_recipe(client, "Salat")
+    pg = open_page()
+    counted = {"missing": 0, "running": False, "done": 0, "failed": 0, "total": 0, "batch": None, "batch_result": None}
+    pairs = []
+    pg.route("**/api/facts", lambda route: route.fulfill(json=counted))
+    pg.route("**/api/recipes/duplicates", lambda route: route.fulfill(json=pairs))
+    pg.reload()
+    pg.wait_for_load_state("networkidle")
+    request = wait_for_the_recipe(pg, "star, still saving")
+    close_sheet(pg, "Escape")
+    pg.click("#app [aria-label=Zurück]")
+    expect(pg.locator("#more-dot")).to_be_hidden()
+    mark(pg, "#q")
+    type_in(pg, "#q")
+    counted["missing"] = 2
+    pairs.append({"a": {"id": 1, "title": "Suppe", "thumbnail": None}, "b": {"id": 2, "title": "Salat", "thumbnail": None}, "reason": "title"})
+    answered(pg, request)
+    expect(pg.locator("#more-dot")).to_be_visible()
+    expect(pg.locator("#q[data-mark]")).to_be_focused()
+    expect_still_typing(pg, "#q")
+    pg.click("[aria-label=Mehr]")
+    expect(pg.locator("#dlg .hint")).to_have_count(2)
+
+
+@pytest.mark.parametrize("page, field, rows", [("Zutaten und Vorrat", "#iq", "#il"), ("Produkte und Nährwerte", "#pq", "#ul")])
+def test_the_pages_with_a_filter_show_a_saved_recipe_while_someone_types(open_page, client, page, field, rows):
+    """BUG-174: a recipe saved meanwhile left its old ingredient name there until the page was opened again."""
+    seed_recipe(client, "Suppe", ingredients=[{"name": "Suppxgrün", "amount": 1, "unit": "Bund"}])
+    for n in range(7):  # with fewer there is no filter
+        client.post("/api/products", json={"name": f"Produkt {n}", "kcal": 100})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    open_editor(pg, "Suppe")
+    pg.fill("#ei .in", "Suppxgemüse")
+    held = hold(pg, "**/api/recipes/1", method="PUT")
+    pg.click(SAVE)
+    request = arrived(pg, held)
+    close_sheet(pg, "Escape")
+    pg.click("#app [aria-label=Zurück]")
+    more(pg, page)
+    expect(pg.locator(rows)).to_contain_text("Suppxgrün")
+    mark(pg, field)
+    type_in(pg, field)
+    request.continue_()
+    expect(pg.locator(rows)).to_contain_text("Suppxgemüse")
+    expect(pg.locator(rows)).not_to_contain_text("Suppxgrün")
+    expect(pg.locator(f"{field}[data-mark]")).to_be_focused()
+    expect_still_typing(pg, field)
+
+
 # --- Products (decision 0034) -----------------------------------------------------------
 
 EAN = "4006040000006"

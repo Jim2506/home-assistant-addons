@@ -289,6 +289,7 @@
 **Preconditions:** Phone (on-screen keyboard); older recipes to tidy; API key set.
 **Steps:**
 1. „Aufräumen“ → „Jetzt“, then type in „Zutaten filtern …“ until the toast shows.
+2. On a slow connection rename an ingredient in a recipe's editor, „Speichern“, close it at once, open „Zutaten und Vorrat“ (then „Produkte und Nährwerte“) and type in the filter until it is saved.
 **Expected:**
-- The keyboard stays open, the text and the cursor stay where they are; the list and the suggestions show the new names at once.
-**Automated:** `meal_planner/tests/test_ui.py::test_the_ingredient_filter_keeps_the_focus_when_the_tidying_ends`
+- The keyboard stays open, the text and the cursor stay where they are; the list and the suggestions (step 2: „Zutaten ohne Produkt“ too) show the new names at once.
+**Automated:** `meal_planner/tests/test_ui.py::test_the_ingredient_filter_keeps_the_focus_when_the_tidying_ends`; `meal_planner/tests/test_ui.py::test_the_pages_with_a_filter_show_a_saved_recipe_while_someone_types`

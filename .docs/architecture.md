@@ -171,7 +171,8 @@ css/base.css               shared with the tracker: theme variables with light/d
 css/app.css                the Essensplaner's own rules on top of base.css
 media/awake.mp4            muted one-pixel loop that keeps the screen on in cooking mode without the Wake Lock API (0076)
 js/app.js                  entry: follows the HA theme, imports the views, installs actions, starts shopping sync, renders
-js/core.js                 the app's state; passes what differs to ui.js's createRenderer() (render()/registerView()) and re-exports ui.js (0083)
+js/core.js                 the app's state; passes what differs to ui.js's createRenderer() (render()/registerView()) and re-exports ui.js (0083);
+                           refreshPage() draws the page again after something in the background, around a field someone types in
 js/ui.js                   shared: openDialog()/closeDialog(), ask(), toast(), on() + action dispatcher, the page renderer, and the page parts both apps
                            use: periodNav, segmented, menuRow, sheetHeader, statusLine, offlineNotice, fab (0076, 0083, 0092)
 js/api.js                  fetch wrapper: relative URLs, 8 s timeout, e.offline for connection problems; an expired session (401) offers "Neu laden" (0086);

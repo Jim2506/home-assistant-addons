@@ -1,7 +1,7 @@
 // Recipe sheet: detail view, rating, times and nutrition, notes, the list and planning buttons.
 // The plan form is js/plan-form.js, the editor views/recipe-editor.js (decision 0009), the import views/import.js.
 import { api } from '../api.js';
-import { $, closeDialog, on, openDialog, render, spinner, state, toast } from '../core.js';
+import { $, closeDialog, on, openDialog, refreshPage, render, spinner, state, toast } from '../core.js';
 import { fmt, html, minutes, placeholder, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { defaultServings, household, portions } from '../household.js';
@@ -9,7 +9,7 @@ import { planForm } from '../plan-form.js';
 import { sheetWatch } from '../sheet.js';
 import { ingredientProductDialog } from './products.js';
 import { checkDialog } from './check.js';
-import { recipeCollections, refreshCards } from './collections.js';
+import { recipeCollections } from './collections.js';
 
 // --- Detail -------------------------------------------------------------------------------
 // Opened from the planner (data-servings set), amounts are scaled to the planned servings and
@@ -35,7 +35,7 @@ on('ingredientProduct', (el) => {
   const i = r.ingredients[+el.dataset.index];
   return ingredientProductDialog(i.name, i.product, async (still) => {
     await showRecipe(r.id, planned, servings, still);
-    return refreshCards();
+    return refreshPage();
   });
 });
 
@@ -122,7 +122,7 @@ on('rateRecipe', async (el) => {
   const rating = +el.dataset.rating === +el.dataset.current ? null : +el.dataset.rating;
   await api(`recipes/${el.dataset.id}/rating`, 'PUT', { rating });
   await showRecipe(+el.dataset.id, +el.dataset.servings || null, shown?.servings, still);
-  return refreshCards(); // they show the rating
+  return refreshPage(); // the cards show the rating
 });
 
 // Working/cooking time and nutrition per serving (decision 0033): from the source or estimated by
@@ -173,7 +173,7 @@ on('fillFacts', async (el) => {
   }
   // Closed meanwhile, or something else open: the sheet stays as the person left it (BUG-095).
   if (still()) await showRecipe(shown.r.id, shown.planned, shown.servings);
-  return refreshCards(); // they show the time
+  return refreshPage(); // the cards show the time
 });
 
 // The household's own notes, e.g. "nächstes Mal weniger Salz" (decision 0030).

@@ -1,6 +1,6 @@
 // The recipe editor (decision 0009): new recipes and changes, photo, scanning, tidying, deleting.
 import { api } from '../api.js';
-import { $, ask, closeDialog, on, once, openDialog, render, spinner, toast } from '../core.js';
+import { $, ask, closeDialog, on, once, openDialog, refreshPage, render, spinner, toast } from '../core.js';
 import { decimal, html, nameKey, num, parseAmount, totalMinutes } from '../format.js';
 import { icon } from '../icons.js';
 import { householdNow } from '../household.js';
@@ -8,7 +8,7 @@ import { shrinkPhoto } from '../photos.js';
 import { sheetWatch } from '../sheet.js';
 import { MODEL_MS, scanDialog } from '../product-form.js';
 import { ingredientActions, ingredientRow, photoField, rowField } from '../recipe-form.js';
-import { currentCollection, recipeCollections, refreshCards } from './collections.js';
+import { currentCollection, recipeCollections } from './collections.js';
 import { SEASONS, showRecipe } from './recipe.js';
 
 // --- Editor -------------------------------------------------------------------------------
@@ -361,7 +361,7 @@ on('saveRecipe', (el) => once(el, async () => {
       if (!e.offline) e.message = 'Rezept gespeichert, das Foto aber nicht: ' + e.message;
       throw e;
     }
-    await refreshCards();
+    await refreshPage();
     await showRecipe(saved.id, undefined, undefined, still);
   } catch (e) {
     if (e.offline || !still()) throw e;
