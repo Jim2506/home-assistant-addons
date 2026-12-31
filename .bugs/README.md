@@ -45,6 +45,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-132](BUG-132-change-before-person-known-goes-to-last-person.md) | Ernährungstagebuch | On a shared phone, a change made before the person is known can land in another person's diary |
 | [BUG-136](BUG-136-double-tap-cook-more-adds-twice.md) | Essensplaner | A double tap on „N mehr kochen“ adds the missing portions twice |
 | [BUG-152](BUG-152-backup-with-tracker-stopped-has-old-products.md) | Essensplaner | An Essensplaner backup made while the Ernährungstagebuch is stopped holds old products and doesn't say so |
+| [BUG-165](BUG-165-shopping-item-amount-field-too-narrow.md) | Essensplaner | The „Menge“ field in a shopping item's sheet is 26 px wide and shows nothing |
 
 ### Low
 
