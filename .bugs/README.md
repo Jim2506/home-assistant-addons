@@ -133,6 +133,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-176](BUG-176-item-added-before-closing-sent-twice-full-storage.md) | Essensplaner | With the phone's storage full, an item added right before the app is closed can be added twice |
 | [BUG-177](BUG-177-refusal-covered-by-removal-toast.md) | Essensplaner | A refused change is covered by the toast of „Liste leeren“ or „Von der Liste nehmen“ |
 | [BUG-178](BUG-178-status-line-sending-while-barcode-waits-for-person.md) | Ernährungstagebuch | „1 Änderung wird übertragen …“ stays as long as a barcode waits for a tap |
+| [BUG-179](BUG-179-sheet-from-scrolled-sheet-starts-scrolled.md) | both (shared) | A sheet opened from a scrolled sheet starts scrolled, with its title out of view |
 
 ## Not a bug?
 
