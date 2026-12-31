@@ -3257,6 +3257,7 @@ def test_the_clearing_keeps_its_undo_with_a_full_storage(open_page, client, room
     expect(pg.locator("#toast")).to_contain_text("2 Artikel entfernt")
     pg.locator("#toast").get_by_role("button", name="Rückgängig").click()
     wait_for_server(pg, client, [("Kaffee", 1), ("Sahne", 1)])
+    wait_for_waiting(pg, [])  # else the page sends it again when it is closed, into the next test
 
 
 def test_an_item_ticked_and_sent_before_the_list_is_fetched_again_is_cleared_with_undo(open_page, client):
@@ -3298,6 +3299,10 @@ def test_a_removal_says_that_a_tick_made_meanwhile_is_only_in_the_page(open_page
         f"Einkaufsliste geleert. {STORAGE_FULL}: Eine Änderung bleibt nur erhalten, bis die App geschlossen wird.")
     pg.locator("#toast").get_by_role("button", name="Rückgängig").click()
     wait_for_server(pg, client, [("Kaffee", 0), ("Sahne", 0)])
+    pg.unroute("**/api/shopping/check")
+    pg.evaluate("window.dispatchEvent(new Event('online'))")
+    wait_for_server(pg, client, [("Kaffee", 0), ("Sahne", 1)])  # the tick still arrives
+    wait_for_waiting(pg, [])
 
 
 # --- A change that was sent, before the list is fetched again (BUG-160) ------------------------------
@@ -3418,6 +3423,7 @@ def test_the_other_tab_shows_a_sent_change_before_it_fetches_the_list(open_page,
     expect(two.locator("#toast")).to_contain_text("„Eier“ abgehakt")
     expect(row(two, "Milch")).to_have_class(re.compile(r"\bdone\b"))
     assert shown_names(two) == ["Brot", "Eier", "Milch"]
+    wait_for_waiting(two, [])  # else the page sends it again when it is closed, into the next test
 
 
 # --- "Erledigte entfernen" removes what this phone showed as ticked (BUG-167) -------------------------
