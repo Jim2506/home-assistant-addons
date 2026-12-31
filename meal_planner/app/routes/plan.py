@@ -146,7 +146,9 @@ def cook_more(pid: int, b: PlanMoreIn):
 
 @router.delete("/api/plan/{pid}")
 def del_plan(pid: int):
-    """Delete an entry; leftover entries of a deleted cook day become ordinary meals."""
+    """Delete an entry; leftover entries of a deleted cook day become ordinary meals. Answers what the undo needs:
+    leftovers, the ids that became ordinary meals; recipes and items for restore: the entry's list recipe and the
+    ticked or hidden items it takes with it (BUG-171)."""
     with tx(immediate=True) as c:
-        leftovers = plan.delete_entry(c, pid)
-    return {"ok": True, "leftovers": leftovers}  # leftovers: the ids that became ordinary meals (for undo)
+        leftovers, recipes, items = plan.delete_entry(c, pid)
+    return {"ok": True, "leftovers": leftovers, "recipes": recipes, "items": items}

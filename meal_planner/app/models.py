@@ -234,20 +234,23 @@ class RestoreRecipeIn(BaseModel):
     plan_id: int | None = None
     recipe_id: int
     servings: int = Field(ge=1, le=1000)
-    excluded: list[IngredientName] = Field([], max_length=200)
+    excluded: list[RequiredText] = Field([], max_length=200)  # keys: ß is ss there, so longer than the name (BUG-194)
 
 
 class RestoreItemIn(BaseModel):
-    """An item that was on the list. manual=False: derived from a recipe, only its state is restored."""
+    """An item that was on the list. manual=False: derived from a recipe, only its state is restored. if_gone: that
+    state is for an item not on the list now; one that is keeps the state it has, though the restored recipes need
+    more of it (the undo of removing a planned meal, BUG-171)."""
     name: RequiredText
     amount: float | None = Field(None, ge=0, le=1_000_000)
     unit: Text | None = None
     category: Text | None = None
-    note: Text | None = None
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500_000)] | None = None  # all recipes' notes joined (BUG-194)
     to_taste: bool = False
     checked: bool = False
     manual: bool = False
     cleared: bool = False
+    if_gone: bool = False
 
 
 class RestoreIn(BaseModel):
@@ -367,7 +370,7 @@ class BackupList(BaseModel):
 
 class BackupEstimate(BaseModel):
     """Estimated nutrition per 100 g of an ingredient without product, and grams per unit (decision 0034)."""
-    name: IngredientName
+    name: RequiredText  # as long as an ingredient's (BUG-194)
     kcal: float | None = Field(None, ge=0, le=10000)
     protein: float | None = Field(None, ge=0, le=1000)
     carbs: float | None = Field(None, ge=0, le=1000)
@@ -419,6 +422,7 @@ FIELD_LABELS = {
     "fiber": "Ballaststoffe", "salt": "Salz", "portions": "Portionen", "grams": "Gramm", "image_url": "Bild",
     "photo": "Foto", "product_id": "Produkt", "thaw": "Im Tiefkühler", "image": "Foto", "products": "Produkte", "links": "Zutaten",
     "eid": "Eintrag", "items": "Artikel", "to_taste": "Nach Belieben", "manual": "Von Hand", "cleared": "Entfernt",
+    "if_gone": "Nur wenn nicht auf der Liste",
     "id": "Nummer", "version": "Version", "plan": "Plan", "shopping": "Einkaufsliste", "estimates": "Nährwert-Schätzungen",
     "unit_grams": "Gramm pro Einheit", "manual_history": "Häufig von Hand", "count": "Anzahl",
     "servings_guessed": "Portionen geschätzt", "collections": "Sammlungen", "persons": "Personen", "seasons": "Saison",
