@@ -4878,17 +4878,19 @@ BUSY_LOOK = """async () => {
 
 def test_js_only_the_second_tap_of_a_double_tap_is_ignored(js):
     """BUG-139: the action redraws its button at once. A second click within 400 ms counts only if it is another action,
-    has other arguments at another place, or doesn't run through once()."""
+    has other arguments at another place, doesn't run through once(), or comes after another action or a failure."""
     got = js.page.evaluate("""async () => {
         const { installActions, on, once } = await import('./js/ui.js');
         let log = [];
         const button = (act, n, left) => `<button data-act="${act}" data-n="${n}" style="position:fixed;top:0;left:${left}px">x</button>`;
         const draw = () => { document.body.innerHTML = button('slow', 1, 0) + button('slow', 2, 100) + button('other', 1, 200)
-            + button('fast', 1, 300) + button('turned', log.length, 400) + button('kept', 1, 500); };
+            + button('fast', 1, 300) + button('turned', log.length, 400) + button('kept', 1, 500)
+            + button('failed', 1, 600) + '<div id="toast" popover="manual"></div>'; };
         const run = (name) => (el) => once(el, async () => { log.push(name + el.dataset.n); draw(); });
         ['slow', 'other', 'turned'].forEach((name) => on(name, run(name)));
         on('fast', (el) => { log.push('fast' + el.dataset.n); draw(); });
         on('kept', (el) => once(el, async () => { log.push('kept' + el.dataset.n); }));
+        on('failed', (el) => once(el, async () => { log.push('failed' + el.dataset.n); draw(); throw new Error('Kaputt'); }));
         installActions();
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         const click = (sel, detail, x) => document.querySelector(sel)
@@ -4911,12 +4913,16 @@ def test_js_only_the_second_tap_of_a_double_tap_is_ignored(js):
             later: await taps([[slow(1), 1, 5], [slow(1), 1, 5]], 450),
             withoutOnce: await taps([[act('fast'), 1, 305], [act('fast'), 2, 305], [act('fast'), 3, 305]]),
             notRedrawn: await taps([[act('kept'), 1, 505], [act('kept'), 2, 505]], 20),
+            otherBetween: await taps([[slow(1), 1, 5], [act('other'), 1, 205], [slow(1), 1, 5], [slow(1), 2, 5]]),
+            fastBetween: await taps([[slow(1), 1, 5], [act('fast'), 1, 305], [slow(1), 1, 5], [slow(1), 2, 5]]),
+            afterAFailure: await taps([[act('failed'), 1, 605], [act('failed'), 1, 605]], 20),
         };
     }""")
     assert got == {
         "double": ["slow1"], "keyboard": ["slow1"], "changedArguments": ["turned0"], "twoButtons": ["slow1", "slow2"],
         "twoByKeyboard": ["slow1", "slow2"], "twoActions": ["slow1", "other1"], "later": ["slow1", "slow1"],
-        "withoutOnce": ["fast1", "fast1", "fast1"], "notRedrawn": ["kept1", "kept1"]}
+        "withoutOnce": ["fast1", "fast1", "fast1"], "notRedrawn": ["kept1", "kept1"],
+        "otherBetween": ["slow1", "other1", "slow1"], "fastBetween": ["slow1", "fast1", "slow1"], "afterAFailure": ["failed1", "failed1"]}
 
 
 def test_js_a_busy_element_is_shown_at_full_opacity_with_a_visible_spinner(js):

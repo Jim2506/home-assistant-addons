@@ -293,6 +293,9 @@ export async function once(el, fn, { busy = el } = {}) {
   const timer = setTimeout(() => showBusy(busy), LOADING_MS);
   try {
     return await fn();
+  } catch (e) {
+    if (ran?.el === el) ran = null; // it can be tried again at once
+    throw e;
   } finally {
     clearTimeout(timer);
     el.disabled = false;
@@ -303,7 +306,7 @@ export async function once(el, fn, { busy = el } = {}) {
 // With a quick answer the page or sheet is drawn again before the second tap of a double tap, which then hits the new
 // button (BUG-139). It is ignored if the action is the same and the arguments or the place on the screen too (a chip
 // may have other arguments after its action). Only for actions that run through once(), so plus, minus and ticks
-// can be tapped as fast as one likes.
+// can be tapped as fast as one likes. Another action in between, or an error, and the same one runs again at once.
 const DOUBLE_TAP_MS = 400;
 const SAME_PLACE = 24; // px
 const taps = new WeakMap(); // element -> its last tap
@@ -312,8 +315,10 @@ function secondTap(el, event) {
   const tap = { el, args: JSON.stringify(el.dataset), x: event.clientX, y: event.clientY, pointer: event.detail > 0, at: event.timeStamp };
   const again = ran && !ran.el.isConnected && tap.at - ran.at < DOUBLE_TAP_MS && el.dataset.act === ran.el.dataset.act
     && (tap.args === ran.args || (tap.pointer && ran.pointer && Math.hypot(tap.x - ran.x, tap.y - ran.y) < SAME_PLACE));
-  if (!again) taps.set(el, tap);
-  return again;
+  if (again) return true;
+  taps.set(el, tap);
+  if (el !== ran?.el) ran = null; // until this one runs through once()
+  return false;
 }
 
 const busySpinners = new Map(); // element -> its spinner, while busy
