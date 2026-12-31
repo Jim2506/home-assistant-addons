@@ -128,6 +128,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-171](BUG-171-undoing-meal-removal-loses-list-ticks.md) | Essensplaner | Undoing the removal of a planned meal loses the ticks on the shopping list |
 | [BUG-172](BUG-172-cooking-mode-opens-after-recipe-was-closed.md) | Essensplaner | The Kochmodus opens by itself after the recipe was closed while it was loading |
 | [BUG-173](BUG-173-cooking-mode-cannot-be-left-without-connection.md) | Essensplaner | ✕ can't leave the Kochmodus without a connection or when the recipe was deleted |
+| [BUG-174](BUG-174-search-loses-focus-when-facts-arrive.md) | Essensplaner | The keyboard closes while typing when „Zeiten und Nährwerte ermitteln“ or a bulk run ends |
 
 ## Not a bug?
 
