@@ -589,7 +589,8 @@ export function undoWhenSent(id, fromValue = null) {
 // it, and so does that edit's own undo (BUG-074); its days are still marked pending.
 // Between first and before may be days the report doesn't name: with first, before or latest deleted or moved, a figure
 // that would rest on one of them is left out until the change is sent (latestUnknown: there are values; BUG-162).
-// A copy an older version stored has no before: there the first row's change says what the value before it was.
+// A copy an older version stored has no before: there the first row's change says what the value before it was, but not
+// its day, so all that rests on days before the period is left out while a change of such a day waits (BUG-122).
 const r2 = (v) => Math.round(v * 100) / 100;
 const bmiOf = (w, heightCm) => (w && heightCm ? Math.round((w / (heightCm / 100) ** 2) * 10) / 10 : null);
 export function withWaiting(r, ops, startWeight = null) {
@@ -610,10 +611,13 @@ export function withWaiting(r, ops, startWeight = null) {
   const days = [...values.keys()].sort();
   const lastBefore = days.filter((d) => d < r.since).at(-1);
   const gap = r.before && r.before.day !== r.first.day;
-  const lastUnknown = gap && !(lastBefore >= r.before.day);
-  const firstUnknown = gap && !(days[0] <= r.first.day);
-  const row = r.before === undefined && !waiting.has(lastBefore) && r.values[0];
-  let prev = row ? (row.change == null ? null : row.value - row.change) : lastBefore && !lastUnknown ? values.get(lastBefore) : null;
+  const older = r.before === undefined;
+  const olderUnknown = older && [...waiting].some((d) => d < r.since);
+  const lastUnknown = olderUnknown || (gap && !(lastBefore >= r.before.day));
+  const firstUnknown = olderUnknown || (gap && !(days[0] <= r.first.day));
+  const row = older && r.values[0];
+  const rowBefore = row && row.change != null ? row.value - row.change : null;
+  let prev = lastUnknown ? null : row ? rowBefore : lastBefore ? values.get(lastBefore) : null;
   const inPeriod = days.filter((d) => d >= r.since).map((day) => {
     const value = values.get(day);
     const v = { day, value, change: prev == null ? null : r2(value - prev), bmi: r.kind === 'weight' ? bmiOf(value, r.height_cm) : null,
@@ -622,7 +626,7 @@ export function withWaiting(r, ops, startWeight = null) {
     return v;
   });
   const point = (day) => (day ? { day, value: values.get(day), ...(pending.has(day) ? { pending: true } : {}) } : null);
-  const latestUnknown = !inPeriod.length && lastUnknown;
+  const latestUnknown = !inPeriod.length && (lastUnknown || rowBefore != null);
   const out = { ...r, values: inPeriod, latest: latestUnknown ? null : point(days.at(-1)), first: firstUnknown ? null : point(days[0]),
     ...(latestUnknown && { latestUnknown }) };
   if (r.kind !== 'weight') return out;

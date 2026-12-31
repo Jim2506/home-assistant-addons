@@ -4143,6 +4143,35 @@ def test_a_bericht_copy_from_an_older_version_keeps_the_change_in_the_period(pag
     expect(page.locator(".row.measure").last).to_contain_text("−2,0 kg")
 
 
+@pytest.mark.parametrize("day, value", [(90, 96), (60, None), (90, None)], ids=["first edited", "last deleted", "first deleted"])
+def test_a_bericht_copy_from_an_older_version_leaves_out_what_an_older_change_makes_unknown(page, local, day, value):
+    """BUG-122: without the last value before the period in the copy, no wrong change and no wrong „seit Start“ show
+    while a change of a day before the period waits."""
+    ago = lambda n: (date.today() - timedelta(days=n)).isoformat()  # noqa: E731
+    for n, v in ((90, 95), (60, 88), (5, 86)):
+        local.put(f"/api/measurements/weight/{ago(n)}", json={"value": v})
+
+    def older(route):
+        report = local.get("/api/" + route.request.url.split("/api/")[1]).json()
+        route.fulfill(json={k: v for k, v in report.items() if k != "before"})
+    page.route("**/api/report?*", older)
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure .q")).to_have_text("86,0 kg−2,0 kg")
+    page.get_by_role("button", name="6 Monate").click()
+    expect(page.locator(".row.measure")).to_have_count(3)
+    go_offline(page)
+    page.locator(f'.row.measure[data-day="{ago(day)}"]').click()
+    if value:
+        page.locator("#mx").fill(str(value))
+    page.locator("#dlg").get_by_role("button", name="Speichern" if value else "Löschen").click()
+    expect(page.locator("#dlg")).not_to_be_visible()
+    page.get_by_role("button", name="1 Monat").click()
+    expect(page.locator(".row.measure")).to_have_count(1)
+    expect(page.locator(".row.measure .q")).to_have_text("86,0 kg")
+    expect(page.locator(".big-value")).to_contain_text("86,0 kg")
+    expect(page.locator("#app .panel").first).not_to_contain_text("seit Start")
+
+
 def test_a_shared_phone_sends_no_change_as_another_person(browser, base_url, local):
     """SEC-4: Anna's change queued offline isn't sent with Ben's session, even when his profile is slow, and
     Ben doesn't see Anna's copy; it goes out when Anna opens the app again."""
@@ -4340,8 +4369,17 @@ def test_js_measurements_waiting_to_be_sent(js):
     assert [v["change"] for v in got["values"]] == [-3, -2]
     older = {k: v for k, v in server.items() if k != "before"}  # a copy or an answer from before 0.19
     for ops, changes in [([put("2026-12-20", 85)], [-2, -2, -1]), ([put("2026-12-01", 87)], [-3, -1]), ([delete("2026-12-15")], [-2]),
-                         ([put("2026-11-05", 91)], [-3, -2])]:
-        assert [v["change"] for v in js("store.js", "withWaiting", older, ops, 90)["values"]] == changes, ops
+                         ([put("2026-12-01", 87), delete("2026-12-15")], [-3])]:
+        got = js("store.js", "withWaiting", older, ops, None)
+        assert [v["change"] for v in got["values"]] == changes and got["first"]["value"] == got["start"] == 92, ops
+    # A change of a day before the period: which one the last value there was from isn't known, so what rests on them is left out.
+    for op in (put("2026-10-01", 95), put("2026-11-05", 91), delete("2026-11-10"), delete("2026-10-01")):
+        got = js("store.js", "withWaiting", older, [op], None)
+        assert [v["change"] for v in got["values"]] == [None, -2] and got["latest"]["value"] == 86, op
+        assert (got["first"], got["start"], got["since_start"], got["progress"]) == (None, None, None, None), op
+        assert js("store.js", "withWaiting", older, [op], 90)["since_start"] == -4, op  # the profile's start weight
+    got = js("store.js", "withWaiting", older, [delete("2026-12-01"), delete("2026-12-15")], 90)
+    assert got["latest"] is None and got["latestUnknown"] and got["values"] == []  # not the first: there is a later one
     got = js("store.js", "withWaiting", {**older, "values": [], "latest": {"day": "2026-11-10", "value": 90}}, [put("2026-12-20", 85)], 90)
     assert [v["change"] for v in got["values"]] == [-5]
     got = js("store.js", "withWaiting", {**older, "first": server["latest"], "values": [{**server["values"][1], "change": None}]},
