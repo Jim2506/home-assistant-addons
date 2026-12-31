@@ -47,6 +47,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-160](BUG-160-sent-change-shown-undone-until-list-fetched.md) | Essensplaner | A shopping list change just sent is shown as undone until the list is fetched again |
 | [BUG-167](BUG-167-clear-checked-removes-others-ticks-without-undo.md) | Essensplaner | „Erledigte entfernen“ also removes what another phone has just ticked, without undo |
 | [BUG-193](BUG-193-list-does-not-follow-while-field-has-focus.md) | Essensplaner | After an item was added, the Einkaufsliste no longer follows the other phones |
+| [BUG-194](BUG-194-long-joined-notes-make-restore-fail.md) | Essensplaner | A backup can't be restored and „Liste leeren“ can't be undone when an item's joined notes are longer than 200 characters |
 
 ### Low
 
