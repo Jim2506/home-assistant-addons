@@ -80,6 +80,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-214](BUG-214-editor-message-gone-after-redraw.md) | Essensplaner | The message in the recipe editor disappears when the editor is drawn again |
 | [BUG-217](BUG-217-more-tracker-ui-tests-with-timing-gaps.md) | Ernährungstagebuch (tests) | Four more UI tests can fail because of their timing |
 | [BUG-218](BUG-218-undo-of-filled-week-that-fails-halfway-not-redrawn.md) | Essensplaner | When „Rückgängig“ of „Woche füllen“ fails halfway, the Planer still shows meals that are gone |
+| [BUG-221](BUG-221-product-ids-reused-after-delete.md) | Essensplaner | Saving a product that was deleted elsewhere can overwrite a different product |
 
 ## Not a bug?
 
