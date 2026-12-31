@@ -14,6 +14,7 @@ import socket
 import threading
 import time
 import typing
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -2128,6 +2129,31 @@ def test_an_answer_that_cannot_be_read_does_not_end_offline(page, local):
     expect(page.locator("#app")).not_to_contain_text("Dieser Tag konnte nicht geladen werden")
 
 
+def test_a_connection_lost_while_an_answer_is_read_is_offline(page, local):
+    """BUG-099: the day speaks of the phone, the status line of „Offline“, and a waiting change isn't given up after
+    5 tries that all lost the connection in the answer."""
+    seed_product(local)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    with cut_answers("/api/"):
+        pick_day(page, (date.today() - timedelta(days=40)).isoformat())
+        expect(page.locator(".status")).to_contain_text("Offline")
+        expect(page.locator("#app p.off")).to_contain_text("Dieser Tag ist nicht auf dem Handy gespeichert")
+        pick_day(page, TODAY)
+        page.get_by_role("button", name="Frühstück eintragen").click()
+        page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+        page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+        with page.expect_response(lambda r: r.request.method == "PUT"):
+            page.get_by_role("button", name="Eintragen", exact=True).click()
+        for _ in range(6):
+            page.evaluate("import('./js/store.js').then((store) => store.flush())")
+        expect(page.locator(".row.entry .pending")).to_have_count(1)
+        assert [op.get("tries") for op in page.evaluate("import('./js/store.js').then((store) => store.queue())")] == [None]
+    page.evaluate("import('./js/store.js').then((store) => store.sync())")
+    expect(page.locator(".status")).to_have_count(0)
+    assert [e["name"] for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == ["Haferflocken"]
+
+
 def test_a_failed_load_at_start_still_sends_the_waiting_changes(page, local):
     """BUG-056: a server error in the start's loading doesn't skip the sync that sends waiting changes."""
     seed_product(local)
@@ -3468,6 +3494,42 @@ def test_a_toast_stays_when_its_sheet_is_drawn_again(page):
     page.evaluate("import('./js/ui.js').then((ui) => ui.openDialog('<h3>Drei</h3>'))")
     expect(page.locator("#dlg h3")).to_have_text("Drei")
     expect(toast).to_be_hidden()
+
+
+@contextmanager
+def cut_answers(path, stall=False):
+    """The add-on's answers to path end in the middle of the body: the connection closes, or nothing more comes."""
+    app = main.app.middleware_stack
+
+    async def cut(scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith(path):
+            return await app(scope, receive, send)
+        await receive()
+        await send({"type": "http.response.start", "status": 200, "headers": [
+            (b"content-type", b"application/json"), (b"content-length", b"1000")]})
+        await send({"type": "http.response.body", "body": b'{"a": ', "more_body": True})
+        if stall:
+            await receive()  # until the browser gives up
+    main.app.middleware_stack = cut
+    try:
+        yield
+    finally:
+        main.app.middleware_stack = app
+
+
+def test_js_an_answer_that_breaks_off_is_no_connection(js, base_url):
+    """BUG-099: a connection lost, or a timeout, after the headers is „offline“ like one before them; a body that isn't
+    JSON isn't, but its message is German too."""
+    call = """(timeout) => import('./js/api.js').then(({ api }) => api('cut', 'GET', undefined, { timeout }))
+        .then(() => 'no error', (e) => [e.message, e.offline ?? false])"""
+    js.page.evaluate("document.body.innerHTML = '<div id=toast popover=manual></div>'")
+    assert js.page.request.get(base_url + "api/health").ok  # the app's middlewares are built
+    with cut_answers("/api/cut"):
+        assert js.page.evaluate(call, 8000) == ["Keine Verbindung zu Home Assistant", True]
+    with cut_answers("/api/cut", stall=True):
+        assert js.page.evaluate(call, 500) == ["Keine Verbindung zu Home Assistant", True]
+    js.page.route("**/api/cut", lambda route: route.fulfill(content_type="text/html", body="<html>Anmelden</html>"))
+    assert js.page.evaluate(call, 8000) == ["Keine brauchbare Antwort von Home Assistant.", False]
 
 
 def test_js_the_status_line_counts_the_waiting_changes(js):

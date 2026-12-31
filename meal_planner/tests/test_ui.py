@@ -11,6 +11,7 @@ import socket
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from datetime import date, timedelta
 
 import pytest
@@ -3522,6 +3523,42 @@ def test_js_amounts_and_formatting(js):
     check_table(js, "format.js", "minutes", [(75, "1 Std. 15 Min."), (60, "1 Std."), (45, "45 Min."), (0, "0 Min.")])
     check_table(js, "format.js", "int", [  # BUG-103: a little below 0 is 0, without a sign
         (-0.3, "0"), (-0.5, "0"), (0, "0"), (-0.7, "-1"), (1850.4, "1.850"), (None, "–")])
+
+
+@contextmanager
+def cut_answers(path, stall=False):
+    """The add-on's answers to path end in the middle of the body: the connection closes, or nothing more comes."""
+    app = main.app.middleware_stack
+
+    async def cut(scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith(path):
+            return await app(scope, receive, send)
+        await receive()
+        await send({"type": "http.response.start", "status": 200, "headers": [
+            (b"content-type", b"application/json"), (b"content-length", b"1000")]})
+        await send({"type": "http.response.body", "body": b'{"a": ', "more_body": True})
+        if stall:
+            await receive()  # until the browser gives up
+    main.app.middleware_stack = cut
+    try:
+        yield
+    finally:
+        main.app.middleware_stack = app
+
+
+def test_js_an_answer_that_breaks_off_is_no_connection(js, base_url):
+    """BUG-099: a connection lost, or a timeout, after the headers is „offline“ like one before them; a body that isn't
+    JSON isn't, but its message is German too."""
+    call = """(timeout) => import('./js/api.js').then(({ api }) => api('cut', 'GET', undefined, { timeout }))
+        .then(() => 'no error', (e) => [e.message, e.offline ?? false])"""
+    js.page.evaluate("document.body.innerHTML = '<div id=toast popover=manual></div>'")
+    assert js.page.request.get(base_url + "api/health").ok  # the app's middlewares are built
+    with cut_answers("/api/cut"):
+        assert js.page.evaluate(call, 8000) == ["Keine Verbindung zu Home Assistant", True]
+    with cut_answers("/api/cut", stall=True):
+        assert js.page.evaluate(call, 500) == ["Keine Verbindung zu Home Assistant", True]
+    js.page.route("**/api/cut", lambda route: route.fulfill(content_type="text/html", body="<html>Anmelden</html>"))
+    assert js.page.evaluate(call, 8000) == ["Keine brauchbare Antwort von Home Assistant.", False]
 
 
 def test_js_the_status_line_counts_the_waiting_changes(js):
