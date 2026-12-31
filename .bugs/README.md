@@ -113,6 +113,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-154](BUG-154-own-recipe-without-weight-says-essensplaner.md) | Ernährungstagebuch | Changing an entry of an own recipe without weight says „Aus dem Essensplaner“ |
 | [BUG-155](BUG-155-flaky-test-change-only-one-tab-has.md) | Ernährungstagebuch (tests) | The UI test of a change only one tab has sometimes fails |
 | [BUG-156](BUG-156-weight-progress-rounded-differently-on-server.md) | Ernährungstagebuch | The weight progress can change by 1 % once a value is sent |
+| [BUG-157](BUG-157-flaky-test-background-import-job.md) | Essensplaner (tests) | The test of a background import sometimes finds it already finished |
 
 ## Not a bug?
 
