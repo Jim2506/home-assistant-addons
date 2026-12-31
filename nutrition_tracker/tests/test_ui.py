@@ -2182,7 +2182,9 @@ def test_a_waiting_change_answered_with_a_server_error_ends_offline(page, local)
     page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
     page.get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator(".status")).to_contain_text("Offline")
-    page.unroute("**/api/**")
+    page.wait_for_timeout(300)  # the redraw for „Offline“ has asked for the day too
+    # Only the entry is answered: a redraw's answer for the day would end „Offline“ as well, without the fix.
+    page.route("**/api/**", lambda route: None)
     page.route("**/api/entries/*", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
     with page.expect_response("**/api/entries/*"):
         page.evaluate("window.dispatchEvent(new Event('online'))")  # the next sync
