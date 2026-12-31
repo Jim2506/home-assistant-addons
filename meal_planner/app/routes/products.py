@@ -8,7 +8,7 @@ from app import claude, config, importer, products, state
 from app.db import q, run, tx
 from app.models import BarcodePhotoIn, LooseIn, ProductLinkIn, ProductPhotosIn
 from app.off import OFF_DEADLINE_S
-from app.product_data import ProductIn, jpeg_of, write_product
+from app.product_data import ProductIn, jpeg_of, save_new_product, write_product
 from app.product_store import local_products, product_out
 from app.routes.imports import claude_action
 from app.tracker_bridge import (check_store, in_tracker, own_product_deleted, product_store, products_in_tracker, tracker_json,
@@ -112,10 +112,7 @@ def create_product(b: ProductIn, request: Request):
         made = tracker_json("POST", "/api/link/products", request, json=b.model_dump(), timeout=TRACKER_OFF_S)
         state.tracker_products.changed()
         return with_links(tracker_product(made), True)
-    data = jpeg_of(b)
-    with tx(immediate=True) as c:  # the EAN is checked, then written: someone else may save it right now (BUG-092)
-        pid = write_product(c, b, data)
-    return own_product(pid)
+    return own_product(save_new_product(b))
 
 
 @router.get("/api/products/{pid}")

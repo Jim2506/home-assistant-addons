@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from app import products
 from app.db import q, run, tx
 from app.nutrition import BASIS_KEYS
-from app.product_data import ProductIn, jpeg_of, same_product, write_product
+from app.product_data import ProductIn, jpeg_of, same_product, save_new_product, write_product
 
 # General foods without a barcode (decision 0079): values per 100 g from the Bundeslebensmittelschlüssel 4.0 (Max
 # Rubner-Institut, CC BY 4.0; bls_code per food), names with their other names after "/", the weight of a piece
@@ -132,7 +132,12 @@ def sync_foods(c):
     return added, updated
 
 
-def insert_product(b: ProductIn):
-    data = jpeg_of(b)
-    with tx(immediate=True) as c:  # the EAN is checked, then written: someone else may save it right now (BUG-092)
-        return write_product(c, b, data)
+def insert_product(b: ProductIn, until=None, or_same=False):
+    return save_new_product(b, until, stored=copies_get_picture, or_same=or_same)
+
+
+def copies_get_picture(c, pid):
+    """A product's picture came after it was entered (decision 0106): the entries and recipe items saved meanwhile get
+    it too. entries.updated stays, or a change waiting on a phone would be refused."""
+    for table in ("entries", "recipe_items"):
+        run(c, f"UPDATE {table} SET image=(SELECT image FROM products WHERE id=?) WHERE product_id=? AND image IS NULL", pid, pid)

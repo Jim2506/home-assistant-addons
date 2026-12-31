@@ -86,11 +86,26 @@ def cached(kind, key, ask, limit=None):
         sent.append(now)
     answer = ask()
     with _lock:
-        _cache[(kind, key)] = (time.monotonic(), answer)
-        _cache.move_to_end((kind, key))
-        while len(_cache) > CACHE_SIZE:
-            _cache.popitem(last=False)
+        keep(kind, key, answer)
     return copy.deepcopy(answer)
+
+
+def keep(kind, key, answer):
+    """Puts an answer into the cache; the caller holds _lock."""
+    _cache[(kind, key)] = (time.monotonic(), answer)
+    _cache.move_to_end((kind, key))
+    while len(_cache) > CACHE_SIZE:
+        _cache.popitem(last=False)
+
+
+def keep_found(drafts):
+    """A search's drafts are the answers to looking their products up, too: picking one doesn't ask again (decision
+    0106). Not over a product read lately, only over an unknown one."""
+    with _lock:
+        for draft in drafts:
+            hit = _cache.get(("lookup", draft["ean"]))
+            if not (hit and hit[1] and time.monotonic() - hit[0] < CACHE_S):
+                keep("lookup", draft["ean"], draft)
 
 
 def forget():
@@ -201,9 +216,12 @@ def ask_lookup(ean, get):
 def search_off(text, get=None, auto=False):
     """Product drafts from Open Food Facts whose name matches text, German products first (cached, limited:
     see cached; auto: a search the app started by itself, within AUTO_SEARCHES). Only products with a valid
-    EAN, a name and kcal: the others can't be entered sensibly."""
-    return cached("search", " ".join(text.casefold().split()), lambda: ask_search(text, get or requests.get),
-                  AUTO_SEARCHES if auto else None)
+    EAN, a name and kcal: the others can't be entered sensibly. lookup_off knows them for a while then."""
+    def ask():
+        drafts = ask_search(text, get or requests.get)
+        keep_found(drafts)
+        return drafts
+    return cached("search", " ".join(text.casefold().split()), ask, AUTO_SEARCHES if auto else None)
 
 
 def ask_search(text, get):
