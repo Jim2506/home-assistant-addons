@@ -380,9 +380,21 @@ function readEditor() {
   return { body };
 }
 
+// What is typed while the recipe is being saved isn't part of it (BUG-208). Compared as it would be sent, so an
+// empty row, a space or "1.50" for "1,5" is no change; with a tag typed but not added yet.
+const formOf = ({ seasons, tidied, ...body }) => JSON.stringify([{ ...body, tags: [...body.tags].sort() }, draft.seasons || [],
+  draft.newTag.trim()]);
+function changedSince(sent) {
+  const { body, error } = readEditor();
+  return !!error || formOf(body) !== sent || !!draft.photoChange;
+}
+const UNSAVED = 'Gespeichert, aber deine Änderungen seitdem noch nicht. Bitte noch einmal auf „Speichern“ tippen.';
+
 on('saveRecipe', (el) => once(el, async () => {
   const { body, error } = readEditor();
   if (error) return ($('#em').textContent = error);
+  $('#em').textContent = '';
+  const sent = formOf(body);
   // Sorting in new ingredients takes a while: the editor may be closed or show another recipe by then (BUG-170).
   const [saving, still] = [draft, sheetWatch()];
   saving.saving = true; // drawn again meanwhile, „Speichern“ stays locked: a new recipe was saved twice (BUG-200)
@@ -390,7 +402,9 @@ on('saveRecipe', (el) => once(el, async () => {
     // Saving asks Claude for the categories of new ingredient names (0076): the model's timeout, not the
     // short one, or a second tap after "Keine Verbindung" saves the recipe twice (review FE-2).
     const saved = await api(saving.id ? 'recipes/' + saving.id : 'recipes', saving.id ? 'PUT' : 'POST', body, { timeout: MODEL_MS });
-    saving.id = saved.id; // saving again (photo upload failed) must not create a second recipe
+    saving.id = saved.id; // saving again (photo upload failed, changed meanwhile) must not create a second recipe
+    saving.mainBefore = body.collection;
+    if (body.seasons) saving.seasonsBefore = JSON.stringify(body.seasons);
     try {
       await savePhoto(saving);
     } catch (e) {
@@ -398,7 +412,8 @@ on('saveRecipe', (el) => once(el, async () => {
       throw e;
     }
     await refreshPage();
-    await showRecipe(saved.id, undefined, undefined, still);
+    const shown = await showRecipe(saved.id, undefined, undefined, () => still() && !changedSince(sent));
+    if (!shown && still()) $('#em').textContent = UNSAVED;
   } catch (e) {
     if (e.offline || !still()) throw e;
     $('#em').textContent = e.message;

@@ -3605,6 +3605,131 @@ def test_a_new_recipe_is_saved_once_when_the_editor_is_redrawn(open_page, client
     assert [r["title"] for r in client.get("/api/recipes").json()] == ["Testsuppe"]
 
 
+def hold_first(page, pattern, method):
+    """Holds only the first request to pattern with this method."""
+    held = []
+    page.route(pattern, lambda route: route.fallback() if held or route.request.method != method else held.append(route))
+    return held
+
+
+def saving_editor(open_page, client, new=False):
+    """An editor whose save is held: (page, the held requests). new: of a new recipe."""
+    pg = open_page()
+    if new:
+        pg.click("[aria-label='Rezept hinzufügen']")
+        pg.click("#dlg >> text=Manuell eingeben")
+        pg.fill("#et", "Suppe")
+        pg.locator("#ei .in").fill("Lauch")
+    else:
+        seed_recipe(client, "Suppe", ingredients=[{"name": "Lauch", "amount": 1.5, "unit": "Stk."}])
+        pg.locator(".tile", has_text="Alle Rezepte").click()
+        open_editor(pg, "Suppe")
+    held = hold_first(pg, "**/api/recipes" if new else "**/api/recipes/1", method="POST" if new else "PUT")
+    pg.click(SAVE)
+    for _ in range(100):  # route handlers run while Playwright waits
+        if held:
+            return pg, held[0]
+        pg.wait_for_timeout(50)
+    raise AssertionError("the request never arrived")
+
+
+def change_title(pg):
+    pg.fill("#et", "Suppx")
+    pg.keyboard.press("ArrowLeft")
+
+
+def change_amount(pg):
+    pg.locator("#ei .ia").fill("2")
+
+
+def add_row(pg):
+    pg.click("[data-act=addIngredient]")
+    pg.locator("#ei .in").nth(1).fill("Sahne")
+
+
+UNSAVED = re.compile("^Gespeichert, aber deine Änderungen seitdem noch nicht")
+
+
+@pytest.mark.parametrize("new", [False, True], ids=["existing", "new"])
+@pytest.mark.parametrize("change", [change_title, change_amount, add_row])
+def test_what_is_typed_while_a_recipe_is_saved_stays(open_page, client, new, change):
+    """BUG-208: the recipe replaced the editor and what was typed since „Speichern“. Saved again, it is one recipe."""
+    pg, request = saving_editor(open_page, client, new)
+    change(pg)
+    focused = pg.evaluate_handle("document.activeElement")
+    request.continue_()
+    expect(pg.locator("#em")).to_have_text(UNSAVED)
+    save = pg.locator("#dlg [data-act=saveRecipe]")
+    expect_idle(save)
+    assert focused.evaluate("el => el === document.activeElement") is True
+    if change is change_title:
+        pg.keyboard.press("Delete")
+        pg.keyboard.type("engrün")  # the caret stayed where it was
+        expect(pg.locator("#et")).to_have_value("Suppengrün")
+    assert [r["title"] for r in client.get("/api/recipes").json()] == ["Suppe"]  # as sent
+    save.click()
+    expect(pg.locator("#dlg .hero")).to_be_visible()
+    recipes = client.get("/api/recipes").json()
+    assert [r["title"] for r in recipes] == ["Suppengrün" if change is change_title else "Suppe"]
+    assert [(i["name"], i["amount"]) for i in recipes[0]["ingredients"]] == [
+        ("Lauch", 2 if change is change_amount else None if new else 1.5), *([("Sahne", None)] if change is add_row else [])]
+
+
+@pytest.mark.parametrize("new", [False, True], ids=["existing", "new"])
+def test_nothing_changed_while_a_recipe_is_saved_opens_it(open_page, client, new):
+    """BUG-208: only what differs counts: not a redraw, an empty row, a number written another way or a space."""
+    pg, request = saving_editor(open_page, client, new)
+    if not new:
+        expect(pg.locator("#ei .ia")).to_have_value("1,5")
+        pg.locator("#ei .ia").fill("1.50")
+    pg.fill("#et", "Suppe ")
+    pg.click("[data-act=addIngredient]")
+    season = pg.locator("#esea label", has_text="Sommer")
+    season.click()
+    pg.click("[data-act=addIngredient]")
+    season.click()
+    request.continue_()
+    expect(pg.locator("#dlg .hero")).to_be_visible()
+    assert len(client.get("/api/recipes").json()) == 1
+
+
+def test_a_season_taken_back_after_the_save_is_saved_too(open_page, client):
+    """BUG-208: the second save compares with what the first one stored, not with what the editor opened with."""
+    seed_recipe(client, "Suppe")
+    db.q("UPDATE recipes SET seasons=?", '["Winter"]')
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    open_editor(pg, "Suppe")
+    summer = pg.locator("#esea label", has_text="Sommer")
+    summer.click()
+    held = hold(pg, "**/api/recipes/1", method="PUT")
+    pg.click(SAVE)
+    request = arrived(pg, held)
+    summer.click()
+    request.continue_()
+    expect(pg.locator("#em")).to_have_text(UNSAVED)
+    assert client.get("/api/recipes/1").json()["seasons"] == ["Sommer", "Winter"]
+    pg.click("#dlg [data-act=saveRecipe]")  # the message says „Speichern“ too
+    arrived(pg, held).continue_()
+    expect(pg.locator("#dlg .hero")).to_be_visible()
+    assert client.get("/api/recipes/1").json()["seasons"] == ["Winter"]
+
+
+def test_what_is_typed_while_the_saved_recipe_loads_stays(open_page, client):
+    """BUG-208: also between the save and the recipe's sheet."""
+    seed_recipe(client, "Suppe")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    open_editor(pg, "Suppe")
+    held = hold(pg, "**/api/recipes/1", method="GET")
+    pg.click(SAVE)
+    request = arrived(pg, held)
+    pg.fill("#et", "Salat")
+    request.continue_()
+    expect(pg.locator("#em")).to_have_text(UNSAVED)
+    expect(pg.locator("#et")).to_have_value("Salat")
+
+
 # --- Products (decision 0034) -----------------------------------------------------------
 
 EAN = "4006040000006"

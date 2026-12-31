@@ -368,3 +368,17 @@
 - Steps 1 and 2: the sheet stays closed; the rating, the note and the changes are saved.
 - Step 3: R3 stays open. Step 4: R3 opens.
 **Automated:** `meal_planner/tests/test_ui.py::test_a_recipe_closed_while_it_loads_stays_closed`; `meal_planner/tests/test_ui.py::test_another_recipe_opened_while_one_loads_stays_open`; `meal_planner/tests/test_ui.py::test_of_two_cards_tapped_quickly_the_second_opens`
+
+### MP-REC-030 — Go on typing while a recipe is saved
+**Priority:** P2   **Type:** Regression
+**Preconditions:** Slow connection, or an ingredient name that is new (Claude sorts it in).
+**Steps:**
+1. Stift → change the title → „Speichern“; before the recipe opens, change an amount or the title again.
+2. Tap „Speichern“ again.
+3. Repeat both with a new recipe („Rezept hinzufügen“ → „Manuell eingeben“).
+4. „Speichern“ and touch nothing.
+**Expected:**
+- Step 1: the editor stays open with everything typed, the keyboard and the cursor stay, and above the buttons it says „Gespeichert, aber deine Änderungen seitdem noch nicht. Bitte noch einmal auf „Speichern“ tippen.“
+- Step 2: the recipe opens with the last changes. Step 3: only one recipe is created.
+- Step 4: the recipe opens as usual.
+**Automated:** `meal_planner/tests/test_ui.py::test_what_is_typed_while_a_recipe_is_saved_stays`; `meal_planner/tests/test_ui.py::test_nothing_changed_while_a_recipe_is_saved_opens_it`; `meal_planner/tests/test_ui.py::test_what_is_typed_while_the_saved_recipe_loads_stays`
