@@ -3032,6 +3032,7 @@ def test_a_change_made_before_the_person_is_known_goes_to_that_person_with_a_ful
     page.goto(base_url)
     page.evaluate("""async (day) => {
       (await import('./js/store.js')).change({ path: 'measurements/weight/' + day, method: 'PUT', body: { value: 61.5 } });
+      (await import('./js/core.js')).render(); // as the app's own actions do
     }""", TODAY)
     expect(page.locator(".status")).to_contain_text("1 Änderung warten")
     connection_back(page)
