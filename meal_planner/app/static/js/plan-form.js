@@ -181,7 +181,7 @@ export function leftoverForm(p) {
   const [next, today, last] = [iso(addDays(start, 1)), iso(new Date()), iso(addDays(start, PLAN_DAYS - 1))];
   openDialog(html`
     <h3>Reste einplanen</h3>
-    <p class="mut">${p.title}, Kochtag ${dayShort(p.leftover_day ?? p.day)}<br>Reste kommen nicht auf die Einkaufsliste.</p>
+    <p class="mut"><span id="pdish">${p.title}</span>, Kochtag ${dayShort(p.leftover_day ?? p.day)}<br>Reste kommen nicht auf die Einkaufsliste.</p>
     <div class="two">
       <label>Portionen<input id="ps" inputmode="numeric" value="${householdNow() || Math.max(1, p.eats ?? p.servings)}" data-input="planHint"></label>
       <label>Mahlzeit${mealSelect('pml', p.meal || '')}</label>
@@ -194,6 +194,14 @@ export function leftoverForm(p) {
       <button class="btn" data-act="saveLeftovers" data-id="${p.recipe_id}" data-of="${p.leftover_of ?? p.id}" data-title="${p.title}">${icon('plan')}Einplanen</button>
     </div>`);
   planHint();
+}
+// "Anderes Rezept" gave the cook day another recipe while this sheet is open: its leftovers are that dish now. What was
+// chosen stays (BUG-140).
+export function leftoversFollowSwap(cookId, recipe) {
+  const save = $(`#dlg[open] [data-act=saveLeftovers][data-of="${cookId}"]`);
+  if (!save) return;
+  Object.assign(save.dataset, { id: recipe.id, title: recipe.title });
+  $('#pdish').textContent = recipe.title;
 }
 on('saveLeftovers', async (el) => {
   const day = $('#pd input:checked').value;

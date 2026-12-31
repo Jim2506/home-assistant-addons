@@ -7,7 +7,7 @@ import { defaultServings, household, householdNow, portions } from '../household
 import { icon } from '../icons.js';
 import { checkDialog, fold } from './check.js';
 import { cookedText, ratingStars } from './collections.js';
-import { MEALS, dayTiles, leftoverForm, mealSelect, planForm, typedPortions } from '../plan-form.js';
+import { MEALS, dayTiles, leftoverForm, leftoversFollowSwap, mealSelect, planForm, typedPortions } from '../plan-form.js';
 
 const dayName = (d) => d.toLocaleDateString('de-DE', { weekday: 'long' });
 const dayDate = (d) => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
@@ -272,6 +272,7 @@ on('swapMeal', (el) => once(el, async () => {
     offered.set(p.id, [...skip, recipe.id]);
     // What is opened or saved before the week has loaded again is the new recipe's.
     for (const e of entries) if (e.id === p.id || e.leftover_of === p.id) Object.assign(e, { recipe_id: recipe.id, title: recipe.title, thaw: [] });
+    leftoversFollowSwap(p.id, recipe);
   } catch (e) {
     if (e.status === 404) return toast('Kein weiterer Vorschlag für diese Woche.');
     throw e;

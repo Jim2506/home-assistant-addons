@@ -2265,17 +2265,21 @@ def test_a_double_tap_on_another_recipe_swaps_once(open_page, client):
     expect(pg.locator("dialog h3")).to_have_text("Ratatouille" if first == "Hähnchencurry" else "Hähnchencurry")
 
 
-def swap_next_week(open_page, client):
-    """The ⋮ sheet of „Chili“, planned with 2 portions for next Monday, with other recipes to swap to; → (page, Monday, plan id)."""
+def swap_next_week(open_page, client, leftovers=False):
+    """The ⋮ sheet of „Chili“, planned with 2 portions for next Monday (leftovers: 1 more on Wednesday), with other
+    recipes to swap to; → (page, Monday, plan id)."""
     seed_recipe(client, "Ratatouille", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse")))
     seed_recipe(client, "Hähnchencurry", ingredients=ings(("Hähnchenbrust", 400, "g", "Fleisch & Fisch")))
     monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
-    pid = client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": seed_recipe(client, "Chili"), "servings": 2}).json()["id"]
+    rid = seed_recipe(client, "Chili")
+    pid = client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": rid, "servings": 2}).json()["id"]
     client.post("/api/plan", json={"day": (monday + timedelta(days=1)).isoformat(), "title": "Pizza"})
+    if leftovers:
+        plan_meal(client, rid, monday + timedelta(days=2), servings=1, leftover_of=pid)
     pg = open_page()
     pg.click("nav >> text=Planer")
     pg.click("[aria-label='Nächste Woche']")
-    pg.click("[aria-label='Chili ändern oder entfernen']")
+    pg.locator("[aria-label='Chili ändern oder entfernen']").first.click()
     expect(pg.locator("#dlg h3")).to_have_text("Chili")
     return pg, monday, pid
 
@@ -2284,19 +2288,16 @@ SWAPPED = re.compile("Ratatouille|Hähnchencurry")
 
 
 @pytest.mark.parametrize("waiting", ["swap", "recipe"])
-@pytest.mark.parametrize("then", ["closed", "another meal", "leftovers"])
+@pytest.mark.parametrize("then", ["closed", "another meal"])
 def test_a_meal_sheet_left_during_a_swap_does_not_come_back(open_page, client, waiting, then):
-    """BUG-140: closed (or left for another sheet) while the swap or the new recipe is on its way: the week shows
+    """BUG-140: closed (or left for another meal's sheet) while the swap or the new recipe is on its way: the week shows
     the new recipe, and nothing opens by itself."""
     pg, _, _ = swap_next_week(open_page, client)
     held = hold(pg, "**/api/plan/*/swap") if waiting == "swap" else hold(pg, "**/api/recipes/*", "GET")
     pg.click("#dlg >> text=Anderes Rezept")
     request = arrived(pg, held)
-    if then == "leftovers":
-        pg.click(LEFTOVERS_BUTTON)
-    else:
-        pg.click("#dlg .actions >> text=Abbrechen")
-        expect(pg.locator("#dlg")).to_be_hidden()
+    pg.click("#dlg .actions >> text=Abbrechen")
+    expect(pg.locator("#dlg")).to_be_hidden()
     if then == "another meal":
         pg.click("[aria-label='Pizza ändern oder entfernen']")
         expect(pg.locator("#dlg h3")).to_have_text("Pizza")
@@ -2306,7 +2307,45 @@ def test_a_meal_sheet_left_during_a_swap_does_not_come_back(open_page, client, w
     if then == "closed":
         assert not pg.locator("#dlg").is_visible()
     else:
-        assert pg.locator("#dlg h3").inner_text() == {"another meal": "Pizza", "leftovers": "Reste einplanen"}[then]
+        assert pg.locator("#dlg h3").inner_text() == "Pizza"
+
+
+@pytest.mark.parametrize("opened_from", ["cook day", "leftover day"])
+@pytest.mark.parametrize("save", ["before the week", "after the week"])
+def test_the_leftovers_sheet_follows_a_swap(open_page, client, opened_from, save):
+    """BUG-140: „Reste einplanen“ opened while the swap runs, from the meal itself or a day that eats its leftovers:
+    it plans the new recipe's leftovers with the portions, slot and day chosen, instead of being refused."""
+    pg, monday, pid = swap_next_week(open_page, client, leftovers=True)
+    held = hold(pg, "**/api/plan/*/swap")
+    week, week_open = gate(pg, r"/api/plan\?")
+    pg.click("#dlg >> text=Anderes Rezept")
+    answer = arrived(pg, held)
+    if opened_from == "leftover day":
+        pg.click("#dlg .actions >> text=Abbrechen")
+        day_section(pg, monday + timedelta(days=2)).locator("[data-act=mealMenu]").click()
+    pg.click(LEFTOVERS_BUTTON)
+    expect(pg.locator("#dlg")).to_contain_text("Chili, Kochtag Mo.")
+    friday = (monday + timedelta(days=4)).isoformat()
+    pg.fill("#ps", "3")
+    pg.select_option("#pml", "Mittag")
+    pg.check(f"#pd input[value='{friday}']")
+    answer.continue_()
+    week_request = arrived(pg, week)
+    week_open.append(True)
+    if save == "after the week":
+        week_request.continue_()
+        expect(pg.locator(".card.meal .title").first).to_have_text(SWAPPED)
+    expect(pg.locator("#dlg")).to_contain_text(re.compile(f"({SWAPPED.pattern}), Kochtag Mo\\."))
+    pg.click("#dlg .actions >> text=Einplanen")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    if save == "before the week":
+        week_request.continue_()
+    expect(pg.locator("#toast")).to_contain_text(re.compile(f"Reste von „({SWAPPED.pattern})“ eingeplant für Freitag"))
+    entries = client.get(f"/api/plan?start={monday.isoformat()}&days=7").json()
+    [cook] = [e for e in entries if e["id"] == pid]
+    [new] = [e for e in entries if e["day"] == friday]
+    assert SWAPPED.fullmatch(new["title"])
+    assert (new["recipe_id"], new["leftover_of"], new["servings"], new["meal"]) == (cook["recipe_id"], pid, 3, "Mittag")
 
 
 def test_a_meal_sheet_opened_again_during_a_swap_shows_the_new_recipe(open_page, client):

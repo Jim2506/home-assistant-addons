@@ -207,13 +207,15 @@
 1. Look at the cards.
 2. Tap „2 Portionen fehlen“ on tomorrow → **2 mehr kochen**.
 3. Recreate the shortage, tap the chip → **Etwas dazu einplanen**, pick another recipe, save.
+4. Meal prep on Sunday and Monday (both ahead) with 5 servings, Sunday on the shopping list: open Monday's week and tap its chip.
 **Expected:**
 - Chip „2 Portionen fehlen“ on tomorrow's entry only; none on yesterday (past days ignored) and none on the slot that has an entry without recipe; with 3 short of 4 the text is „1 Portion fehlt“.
 - Dialog title „2 Portionen fehlen“, text „<Wochentag, Tag. Monat>, Abend: 4 essen mit, „<Titel>“ reicht für 2.“; the first row says „Mehr Portionen an diesem Tag; die Einkaufsliste geht mit“.
 - **2 mehr kochen**: entry becomes 4 servings, the list recipe's servings also +2 (list quantities grow), chip disappears.
 - **Etwas dazu einplanen**: plan form with the same day and slot preselected and Portionen fixed at 2 (changing the recipe does not reset it).
 - On a leftover day the action reads „2 mehr kochen am <Kochtag>“ and adds the servings to both cook day and leftover day. Servings are capped at 100.
-**Automated:** `meal_planner/tests/test_household.py::test_missing_portions_are_cooked_on_the_cook_day`, `meal_planner/tests/test_ui.py::test_missing_portions_in_the_plan_form_and_the_planner`
+- 4: The first row ends with „; die Einkaufsliste geht mit“ although Sunday isn't in the week shown; without Sunday on the list it doesn't.
+**Automated:** `meal_planner/tests/test_household.py::test_missing_portions_are_cooked_on_the_cook_day`, `meal_planner/tests/test_ui.py::test_missing_portions_in_the_plan_form_and_the_planner`, `meal_planner/tests/test_ui.py::test_missing_portions_say_the_list_follows_a_cook_day_in_the_week_before`
 
 ### MP-PLAN-015 — Freezer ingredients („Liegt im Tiefkühler“)
 **Priority:** P2   **Type:** Functional
@@ -322,15 +324,15 @@
 **Steps:**
 1. ⋮ → **Anderes Rezept**. Repeat 3 times.
 2. Keep tapping until no suggestion is left.
-3. On a slow network: ⋮ → **Anderes Rezept**, then **Abbrechen** at once.
+3. On a slow network: ⋮ → **Anderes Rezept**, then **Abbrechen** at once. Again, but tap ⋮ of the same card right after **Abbrechen**; again, but tap **Reste einplanen** instead of **Abbrechen**, then **Einplanen**.
 **Expected:**
 - The menu stays open and shows the new recipe title; the leftover day shows the new recipe too; servings and day unchanged, also those (and the slot) chosen in the dialog but not saved yet; the freezer mark is cleared.
 - The shopping list now contains the new recipe's ingredients (pantry staples left off) instead of the old ones.
 - Each tap offers a recipe not offered before for this entry, not planned in that week, in season, with a main ingredient not yet in the week, from „Abends“.
 - When none is left: toast „Kein weiterer Vorschlag für diese Woche.“
-- 3: The dialog stays closed; the card shows the new recipe.
+- 3: The dialog stays closed; the card shows the new recipe. Opened again, it ends on the new recipe with its freezer chips. **Reste einplanen** changes to the new recipe and plans its leftovers.
 - API: swapping a leftover entry or an entry without recipe → 400 „Nur ein geplantes Rezept lässt sich tauschen, keine Reste und keine eigenen Einträge.“
-**Automated:** `meal_planner/tests/test_ideas.py::test_swapping_an_entry_takes_the_next_suggestion`, `meal_planner/tests/test_ideas.py::test_a_swap_keeps_the_variety_of_the_week`, `meal_planner/tests/test_ideas.py::test_swapping_keeps_to_the_collections_of_the_last_fill`, `meal_planner/tests/test_ui.py::test_a_meal_sheet_left_during_a_swap_does_not_come_back`, `meal_planner/tests/test_ui.py::test_another_recipe_keeps_what_was_changed_in_the_sheet`
+**Automated:** `meal_planner/tests/test_ideas.py::test_swapping_an_entry_takes_the_next_suggestion`, `meal_planner/tests/test_ideas.py::test_a_swap_keeps_the_variety_of_the_week`, `meal_planner/tests/test_ideas.py::test_swapping_keeps_to_the_collections_of_the_last_fill`, `meal_planner/tests/test_ui.py::test_a_meal_sheet_left_during_a_swap_does_not_come_back`, `meal_planner/tests/test_ui.py::test_a_meal_sheet_still_loading_at_a_swap_shows_the_new_recipe`, `meal_planner/tests/test_ui.py::test_the_leftovers_sheet_follows_a_swap`, `meal_planner/tests/test_ui.py::test_another_recipe_keeps_what_was_changed_in_the_sheet`
 
 ### MP-PLAN-023 — „Vorwoche übernehmen“
 **Priority:** P2   **Type:** Functional
