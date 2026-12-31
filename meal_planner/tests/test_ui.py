@@ -2928,6 +2928,35 @@ def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch
     expect(dot).to_be_hidden()  # seen: comes back only when more recipes are missing
 
 
+@pytest.mark.parametrize("late", ["facts", "recipes/duplicates"])
+def test_a_hint_seen_before_brings_no_dot_after_an_early_menu(open_page, client, late):
+    """BUG-116: ⋮ opened before the hints had loaded stored 0 as seen, so the dot came back with them."""
+    seed_recipe(client, "Linsensuppe")
+    seed_recipe(client, "Linsensuppe!")
+    pg = open_page()
+    pg.wait_for_load_state("networkidle")  # both hints have arrived
+    dot = pg.locator("#more-dot")
+    expect(dot).to_be_visible()
+    pg.click("[aria-label=Mehr]")
+    expect(pg.locator("#dlg .hint")).to_have_count(2)
+    pg.click("#dlg >> text=Schließen")
+    expect(dot).to_be_hidden()
+    layers_open(pg, 0)  # the dialog's history entry goes first: it would abort the reload
+    held = hold(pg, f"**/api/{late}", method="GET")
+    pg.reload()
+    request = arrived(pg, held)
+    pg.click("[aria-label=Mehr]")
+    expect(pg.locator("#dlg h3")).to_have_text("Mehr")
+    pg.click("#dlg >> text=Schließen")
+    with pg.expect_response(f"**/api/{late}") as answer:
+        request.continue_()
+    answer.value.finished()
+    pg.wait_for_timeout(500)  # the answer changes nothing on the page: time for the dot to come back
+    expect(dot).to_be_hidden()
+    pg.click("[aria-label=Mehr]")
+    expect(pg.locator("#dlg .hint")).to_have_count(2)  # it had arrived
+
+
 def test_a_fill_run_that_ends_before_its_start_is_answered_still_shows_the_result(open_page, client, monkeypatch, claude_key):
     # BUG-069: a quick run (here: forced) is over when POST api/facts answers; the result toast still shows
     from app import importer, jobs

@@ -78,11 +78,13 @@ const DUPES_SEEN = 'duplicatesSeen'; // number of pairs when the menu was last o
 const seen = (key) => +(localStorage.getItem(key) || 0);
 const remember = (key, n) => { try { localStorage.setItem(key, String(n)); } catch { /* private mode: the dot comes back */ } };
 const factsHint = () => facts.missing && !facts.running && !facts.batch;
+// Counted, and no run changing it: until the first answer it is the empty start value.
+const factsCounted = () => facts.known && !facts.running && !facts.batch;
 const newHints = () => (factsHint() && facts.missing > seen(FACTS_HIDDEN)) || dupes.length > seen(DUPES_SEEN);
 function showDot() {
   // Fewer than seen (filled, deleted, kept): count from there, so the next new one shows the dot again.
-  // Only once each is known: until then it is the empty start value.
-  if (facts.known && !facts.running && !facts.batch && facts.missing < seen(FACTS_HIDDEN)) remember(FACTS_HIDDEN, facts.missing);
+  // Only once each is known.
+  if (factsCounted() && facts.missing < seen(FACTS_HIDDEN)) remember(FACTS_HIDDEN, facts.missing);
   if (dupesKnown && dupes.length < seen(DUPES_SEEN)) remember(DUPES_SEEN, dupes.length);
   const d = $('#more-dot');
   if (d) d.hidden = !newHints();
@@ -101,8 +103,8 @@ function moreMenu() {
       ${menuRow({ attrs: html`data-act="householdDialog"`, ic: 'people', label: 'Haushalt', note: householdText() })}</div>
     ${hints.length ? html`<h4>Hinweise</h4><div class="list">${hints}</div>` : ''}
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Schließen</button></div>`);
-  remember(FACTS_HIDDEN, facts.missing);
-  remember(DUPES_SEEN, dupes.length);
+  if (factsCounted()) remember(FACTS_HIDDEN, facts.missing); // not before it is known (BUG-116)
+  if (dupesKnown) remember(DUPES_SEEN, dupes.length);
   showDot();
 }
 on('moreMenu', moreMenu);
