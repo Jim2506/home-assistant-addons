@@ -28,7 +28,7 @@ const key = (k) => `${ROOT}${person}.${k}`;
 // It may be full (BUG-105): the browser gives about 5 MB per address, shared with Home Assistant's own pages and the
 // Essensplaner. What doesn't fit is kept in this page, so the app works on until it is closed.
 const memory = new Map(); // storage key -> JSON of a copy (cached reads, days) that is missing or older in the storage
-const unsaved = new Map(); // storage key -> { items, seen }: the end of a list (queue, parked) as only this page has it
+const unsaved = new Map(); // storage key -> { items, seen }: the items of a list (queue, parked) as only this page has them
 const get = (k, fallback) => {
   try {
     return JSON.parse(memory.get(key(k)) ?? localStorage.getItem(key(k))) ?? fallback;
@@ -69,31 +69,47 @@ const writeFirst = (full, text) => write(full, text) || COPIES.some((which) => {
   return write(full, text);
 });
 
-// The lists of what isn't sent yet, as this page sees them: what was stored when it last wrote (seen: the ids), its own
-// items, then what another tab stored since, which is later. An item that was stored and that this page only changed
-// (a counted try, a waiting undo) counts as changed here, and is gone once another tab sent it.
+// The lists of what isn't sent yet, as this page sees them: the stored items and those only this page has, in the order
+// of their time (at), which is the same in every tab whoever stored what. An item both have carries what either knows
+// (a counted try, a waiting undo). One that was stored when this page last wrote (seen: the ids) and isn't any more was
+// sent by another tab.
 const hasItem = (items, x) => items.some((y) => sameOp(x, y));
+const inBoth = (stored, own) => {
+  const tries = Math.max(stored.tries || 0, own.tries || 0);
+  return { ...stored, ...own, ...(tries && { tries }) }; // only a waiting change has an undo, and it is never taken back
+};
 function kept(k) {
   const stored = get(k, []);
-  const { items, seen } = unsaved.get(key(k)) || { items: [], seen: [] };
-  const wasStored = (x) => seen.includes(x.id);
-  const rest = stored.filter((x) => !hasItem(items, x));
-  return [...rest.filter(wasStored), ...items.filter((x) => !wasStored(x) || hasItem(stored, x)), ...rest.filter((x) => !wasStored(x))];
+  const { items, seen } = unsaved.get(key(k)) || {};
+  if (!items) return stored;
+  const all = stored.map((x) => {
+    const own = items.find((y) => sameOp(x, y));
+    return own ? inBoth(x, own) : x;
+  });
+  all.push(...items.filter((x) => !hasItem(stored, x) && !seen.includes(x.id)));
+  return all.sort((a, b) => (a.at || 0) - (b.at || 0));
 }
+// The time of a new item: later than all this page knows, also when the clock was set back.
+const nextTime = (items) => Math.max(Date.now(), ...items.map((x) => (x.at || 0) + 1));
 // Always counts for this page, so a sent change never comes back. Without room the stored items stay as they are,
-// except those not in the list any more.
-function keep(k, items) {
+// except those not in the list any more. Items of an app version without times get one here, before all new ones.
+function keep(k, list) {
   const full = key(k);
   unsaved.delete(full);
+  let last = 0;
+  const items = list.map((x) => {
+    const item = x.at || !x.id ? x : { ...x, at: last + 1 }; // one without an id is only known by its content
+    last = item.at || last;
+    return item;
+  });
   if (writeFirst(full, JSON.stringify(items))) return;
   let stored = get(k, []).filter((x) => hasItem(items, x));
   if (!write(full, JSON.stringify(stored))) {
     localStorage.removeItem(full);
     stored = [];
   }
-  let same = 0;
-  while (same < stored.length && JSON.stringify(items[same]) === JSON.stringify(stored[same])) same++;
-  unsaved.set(full, { items: items.slice(same), seen: stored.map((x) => x.id) });
+  const asStored = new Set(stored.map((x) => JSON.stringify(x)));
+  unsaved.set(full, { items: items.filter((x) => !asStored.has(JSON.stringify(x))), seen: stored.map((x) => x.id).filter(Boolean) });
 }
 // Whether the change or parked barcode with this id is lost when the app is closed; anyOnlyHere: whether the storage
 // lacks anything of the lists, also an undo that waits with a stored change.
@@ -394,7 +410,7 @@ export function change(req, effects = []) {
   const who = confirmed ? { owner: person } : { page: PAGE };
   const id = newId();
   const answer = Object.assign(new Promise((resolve) => answers.set(id, resolve)), { id });
-  keep('queue', [...queue(), { id, req, effects, ...who }]);
+  keep('queue', [...queue(), { id, req, effects, ...who, at: nextTime(queue()) }]);
   // A flush that is ending may be past the queue already (a change made when an answer came): send after it.
   answer.tried = flushing ? flushing.then(flush, flush) : flush();
   return answer;
@@ -440,9 +456,10 @@ export function flush() {
         reachable();
         settle(op, answer);
         answered(op, answer);
-        const undo = queue().find((o) => sameOp(o, op))?.undo; // marked while it was being sent, too
+        const { undo, at } = queue().find((o) => sameOp(o, op)) || {}; // marked while it was being sent, too
         if (undo) { // right after its change, so before later ones: an edit made since then wins (BUG-074)
-          const back = measureUndo(op.req, answer.was, undo.from_value).map((req) => ({ id: newId(), req, effects: [], owner: person }));
+          const back = measureUndo(op.req, answer.was, undo.from_value)
+            .map((req, i) => ({ id: newId(), req, effects: [], owner: person, ...(at && { at: at + (i + 1) / 10 }) }));
           keep('queue', queue().flatMap((o) => (sameOp(o, op) ? [o, ...back] : [o])));
         }
       } catch (e) {
@@ -584,7 +601,7 @@ export const parked = () => {
   const paths = new Set(queue().map((op) => op.req.path));
   return kept('parked').filter((x) => !paths.has('entries/' + x.id));
 };
-export const park = (item) => { keep('parked', [...kept('parked'), { ...item, ...(confirmed ? { owner: person } : { page: PAGE }) }]); updated(); };
+export const park = (item) => { keep('parked', [...kept('parked'), { ...item, ...(confirmed ? { owner: person } : { page: PAGE }), at: nextTime(kept('parked')) }]); updated(); };
 function dropParked(id) {
   const items = kept('parked');
   if (items.some((x) => x.id === id)) keep('parked', items.filter((x) => x.id !== id));

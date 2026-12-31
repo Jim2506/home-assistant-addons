@@ -2893,6 +2893,74 @@ def test_the_full_storage_is_not_named_when_nothing_is_only_in_the_page(two_tabs
     expect(one.locator(".status")).to_have_text("Offline. Einträge werden auf dem Handy gespeichert.")
 
 
+def bericht_with_a_value_before_the_period(tabs, local):
+    """The day and its value on the server; the undo of a new value there has to wait for the answer (BUG-059)."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    local.put(f"/api/measurements/weight/{day}", json={"value": 71})
+    for pg in tabs:
+        pg.get_by_role("button", name="Bericht").click()
+        pg.wait_for_load_state("networkidle")
+    return day
+
+
+@pytest.mark.parametrize("only_here", ["a counted try", "the later edit"])
+def test_an_undo_another_tab_queues_stays_before_a_later_edit(two_tabs, local, only_here):
+    """BUG-105, BUG-074: the other tab sends the change and stores its undo, but can't send that any more. This tab, which
+    has a counted try or the later edit of the same day only in the page, sends the undo first: the last value counts."""
+    one, two = two_tabs
+    day = bericht_with_a_value_before_the_period(two_tabs, local)
+    no_connection(two)
+    if only_here == "a counted try":
+        changes_fail(one, lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    else:
+        no_connection(one)
+    fill_storage(one)
+    save_weight(two, day, 86)
+    undo_that_waits(two)
+    if only_here == "a counted try":
+        save_weight(two, day, 88)
+        back_online(one)
+        wait_for_queue(one, lambda tries: len(tries) == 2 and tries[0] > 0)
+    else:
+        save_weight(one, day, 88)
+        expect(one.locator("#toast")).to_contain_text(STORAGE_FULL)
+    values = []
+
+    def only_the_first(route):
+        values.append(route.request.post_data_json["value"])
+        route.continue_() if len(values) == 1 else route.abort()
+    two.route("**/api/measurements/**", only_the_first)  # before the route that aborts all
+    back_online(two)
+    wait_for_queue(two, lambda tries: values == [86, 71])
+    assert [op["req"]["body"]["value"] for op in stored(two, "queue")] == ([71, 88] if only_here == "a counted try" else [71])
+    sent = sent_changes(one)
+    one.unroute("**/api/**")
+    changes_pass(one)
+    wait_for_queue(one, lambda tries: not tries)
+    assert [body["value"] for _, body in sent] == [71, 88]
+    assert weights(local) == [(day, 88)]
+
+
+def test_an_undo_another_tab_stored_goes_with_the_change_this_tab_sends(two_tabs, local):
+    """BUG-105: this tab has its own copy of the change, with a try it couldn't store; the undo the other tab marks
+    meanwhile still takes place when this tab sends the change."""
+    one, two = two_tabs
+    day = bericht_with_a_value_before_the_period(two_tabs, local)
+    no_connection(two)
+    changes_fail(one, lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    fill_storage(one)
+    save_weight(two, day, 86)
+    back_online(one)
+    wait_for_queue(one, lambda tries: len(tries) == 1 and tries[0] > 0)
+    undo_that_waits(two)
+    assert [op.get("undo") for op in stored(two, "queue")] == [{"from_value": None}]
+    sent = sent_changes(one)
+    changes_pass(one)
+    wait_for_queue(one, lambda tries: not tries)
+    assert [body["value"] for _, body in sent] == [86, 71]
+    assert weights(local) == [(day, 71)]
+
+
 def test_a_change_made_before_the_person_is_known_goes_to_that_person_with_a_full_storage(browser, base_url):
     """BUG-105, SEC-4: the page can't store whose phone it is; the change made meanwhile still goes out, as the person
     Home Assistant names."""
