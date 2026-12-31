@@ -1118,6 +1118,34 @@ def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
     expect(page.locator("#app")).to_contain_text("Verbunden mit dem Essensplaner")
 
 
+def test_the_entry_form_says_where_a_recipe_without_weight_is_from(page, local, monkeypatch):
+    """BUG-154: an own recipe without weight has a portion basis like the Essensplaner's, and its entry said „Aus dem
+    Essensplaner“. Once the recipe is deleted, the entry no longer knows whose it was: only the kcal are said."""
+    from test_planner import FakePlanner
+    monkeypatch.setattr(state, "planner", FakePlanner())
+    planner_recipe = local.get("/api/planner/recipes").json()[0]
+    made = [local.post("/api/recipes", json={"name": name, "servings": 1, "items": [
+        {"quick": {"name": "Kakao fertig", "kcal": 300}, "amount": 1}]}).json()["id"] for name in ("Kakao", "Kaba")]
+
+    def enter(**source):
+        return seed_entry(local, None, amount=1, unit="portion", portion="Portion", **source)
+    enter(recipe_id=made[0])
+    enter(recipe_id=made[1])
+    enter(planner_recipe_id=planner_recipe["id"])
+    recorded = enter(planner_recipe_id=planner_recipe["id"])
+    with db.tx() as c:  # „Gegessen?“ for a planned meal without a recipe
+        db.run(c, "UPDATE entries SET name='Resteessen', planner_recipe_id=NULL, plan_id=7 WHERE id=?", recorded)
+    local.delete(f"/api/recipes/{made[1]}")
+    page.reload()
+    for name, about in (("Kakao", "Eigenes Rezept"), ("Kaba", "300 kcal pro Portion"),
+                        (planner_recipe["name"], "Aus dem Essensplaner"), ("Resteessen", "Aus dem Essensplaner")):
+        page.locator(".row.entry", has_text=name).click()
+        expect(page.locator("#dlg .dlg-hd")).to_contain_text(name)
+        expect(page.locator("#dlg .dlg-hd + small")).to_have_text(about)
+        page.locator("#dlg").get_by_role("button", name="Abbrechen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+
+
 # --- Recently entered at the other meals (feature 0004) ---------------------------------------------
 
 def recent_section(page, heading):

@@ -175,9 +175,11 @@ export function amountForm({ product = null, recipe = null, entry = null, keep =
   // Without kcal the server refuses the entry (BUG-020): said here, and nothing is sent.
   form.refused = basis.kcal == null ? `Für „${p.name}“ sind keine kcal bekannt. Bitte im Produkt ergänzen.` : null;
   const fixProduct = form.refused && isNew && product?.id != null;
+  // An entry keeps no more of a deleted own recipe than its values: without weight (per_portion) those of a portion (BUG-154).
   const about = recipe?.planner ? `${int(recipe.per_portion.kcal)} kcal pro Portion · aus dem Essensplaner${recipe.estimated ? ' (geschätzt)' : ''}`
     : recipe ? html`${int(recipe.per_portion.kcal)} kcal pro Portion${recipe.portion_grams ? ` (${num(recipe.portion_grams)} g)` : ''}${recipe.mine ? '' : ` · von ${recipe.owner.name}`}`
-    : form.plannerId != null || basis.per_portion ? 'Aus dem Essensplaner' : isRecipe ? 'Eigenes Rezept' : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
+    : isRecipe ? 'Eigenes Rezept' : form.plannerId != null || entry?.plan_id != null ? 'Aus dem Essensplaner'
+    : basis.per_portion ? `${int(basis.kcal)} kcal pro Portion` : html`${kcalText(basis)}${basis.source ? ` · ${SOURCE_NOTE[basis.source] || ''}` : ''}`;
   openDialog(html`
     ${sheetHeader({ title: productLabel(p), lead: productThumb(p), close: false, actions: favId != null && !entry ? favoriteButton('toggleFavorite', form.favorite) : '' })}
     <small class="mut">${about}</small>
