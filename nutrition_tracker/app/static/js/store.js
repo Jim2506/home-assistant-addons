@@ -251,16 +251,21 @@ function forgetOthers() {
 const ownedHere = (op) => !op.owner || op.owner === person;
 
 // --- Cached reads -------------------------------------------------------------------------------
+// A measurement whose undo waits may be on the server already (its answer was lost): the queue goes out before a
+// fresh Bericht of its kind is loaded, else that shows the undone value (BUG-125). While it can't be sent, none is loaded.
+const undoWaits = (path) => queue().some((op) => op.undo && ownedHere(op) && path.startsWith(`report?kind=${op.req.path.split('/')[1]}&`));
+const undoSent = (path) => flush(false).then((failed) => { if (undoWaits(path)) throw failed || offlineError(); });
+
 // The response of path, fresh if Home Assistant answers in time, else the copy on the phone. Without
 // a copy it waits for the answer (and throws when offline).
 export async function cached(path, { wait = FRESH_MS } = {}) {
   if (!(await personKnown())) { // Home Assistant can't say whose phone it is: the copy, as last time
     const copy = get('get:' + path, undefined);
-    if (copy === undefined) throw offlineError();
+    if (copy === undefined) throw (online && personError) || offlineError(); // its error answer isn't being offline (BUG-090)
     return copy;
   }
   const copy = get('get:' + path, undefined);
-  const fresh = api(path).then((v) => {
+  const fresh = (undoWaits(path) ? undoSent(path) : Promise.resolve()).then(() => api(path)).then((v) => {
     reachable();
     const before = JSON.stringify(copy);
     put('get:' + path, v);
@@ -472,10 +477,15 @@ function bodyOf(op) {
 const sameOp = (a, b) => (a.id || b.id ? a.id === b.id : JSON.stringify(a) === JSON.stringify(b));
 const exclusive = (fn) => (navigator.locks ? navigator.locks.request(ROOT + 'flush', fn) : fn());
 
-export function flush() {
+// Returns the last error, if any. A server error uses up one of the change's tries, but not when only a page
+// being drawn asked for it (counts false): the person can open pages faster than the server recovers (BUG-125).
+let counting = false; // whether any caller of the running flush counts
+export function flush(counts = true) {
+  counting ||= counts;
   flushing ||= exclusive(async () => {
     if (!(await personKnown())) return; // nothing goes out before Home Assistant named the person (SEC-4)
     let did = false;
+    let failed;
     for (let op; (op = queue().find(ownedHere));) {
       try {
         const answer = await api(op.req.path, op.req.method, bodyOf(op));
@@ -489,17 +499,16 @@ export function flush() {
           keep('queue', queue().flatMap((o) => (sameOp(o, op) ? [o, ...back] : [o])));
         }
       } catch (e) {
+        failed = e;
         if (e.offline) {
           offline(e);
           break;
         }
-        if (e.unavailable) { // the add-on answered, a service behind it didn't: keep the change, no try used up
-          reachable();
-          break;
-        }
-        const tries = (op.tries || 0) + 1;
+        answeredWithError(e); // BUG-091
+        if (e.unavailable) break; // the add-on answered, a service behind it didn't: keep the change, no try used up
+        const tries = (op.tries || 0) + (counting ? 1 : 0);
         if (!refused(e) && tries < RETRIES) { // a server error: keep the change, try again later (FE-1)
-          keep('queue', queue().map((o) => (sameOp(o, op) ? { ...o, tries } : o)));
+          if (counting) keep('queue', queue().map((o) => (sameOp(o, op) ? { ...o, tries } : o)));
           break;
         }
         rejectedFn(op, e);
@@ -513,7 +522,8 @@ export function flush() {
       did = true;
     }
     if (did) updated();
-  }).finally(() => { flushing = null; });
+    return failed;
+  }).finally(() => { flushing = null; counting = false; });
   return flushing;
 }
 
@@ -573,17 +583,21 @@ export function undoWhenSent(id, fromValue = null) {
 
 // The Bericht of one kind (GET api/report) with the measurements still waiting in ops, so the card, the
 // chart and the list show a value entered offline at once (review FE-7). The server's report has only the
-// period's values, the first and the latest: a change before the period counts as the last value before
-// it. startWeight: the profile's, else the first weight is the start (as on the server). Waiting values
-// are marked pending. A change whose undo waits too (undoWhenSent) doesn't count, so a later edit starts from
-// the value before it, and so does that edit's own undo (BUG-074); its days are still marked pending.
+// period's values, the last one before it (before, BUG-122), the first and the latest. startWeight: the
+// profile's, else the first weight is the start (as on the server). Waiting values are marked pending. A
+// change whose undo waits too (undoWhenSent) doesn't count, so a later edit starts from the value before
+// it, and so does that edit's own undo (BUG-074); its days are still marked pending.
+// Between first and before may be days the report doesn't name: with first, before or latest deleted or moved, a figure
+// that would rest on one of them is left out until the change is sent (latestUnknown: there are values; BUG-162).
+// A copy an older version stored has no before: there the first row's change says what the value before it was, but not
+// its day, so all that rests on days before the period is left out while a change of such a day waits (BUG-122).
 const r2 = (v) => Math.round(v * 100) / 100;
 const bmiOf = (w, heightCm) => (w && heightCm ? Math.round((w / (heightCm / 100) ** 2) * 10) / 10 : null);
 export function withWaiting(r, ops, startWeight = null) {
   const prefix = `measurements/${r.kind}/`;
   const mine = ops.filter((op) => op.req.path.startsWith(prefix));
   if (!mine.length) return r;
-  const values = new Map([r.first, ...r.values, r.latest].filter(Boolean).map((v) => [v.day, v.value]));
+  const values = new Map([r.first, r.before, ...r.values, r.latest].filter(Boolean).map((v) => [v.day, v.value]));
   const waiting = new Set();
   const pending = new Set();
   for (const op of mine) {
@@ -596,10 +610,14 @@ export function withWaiting(r, ops, startWeight = null) {
   }
   const days = [...values.keys()].sort();
   const lastBefore = days.filter((d) => d < r.since).at(-1);
-  const first = r.values[0];
-  let prev = lastBefore && waiting.has(lastBefore) ? values.get(lastBefore)
-    : first ? (first.change == null ? null : first.value - first.change)
-      : lastBefore ? values.get(lastBefore) : null;
+  const gap = r.before && r.before.day !== r.first.day;
+  const older = r.before === undefined;
+  const olderUnknown = older && [...waiting].some((d) => d < r.since);
+  const lastUnknown = olderUnknown || (gap && !(lastBefore >= r.before.day));
+  const firstUnknown = olderUnknown || (gap && !(days[0] <= r.first.day));
+  const row = older && r.values[0];
+  const rowBefore = row && row.change != null ? row.value - row.change : null;
+  let prev = lastUnknown ? null : row ? rowBefore : lastBefore ? values.get(lastBefore) : null;
   const inPeriod = days.filter((d) => d >= r.since).map((day) => {
     const value = values.get(day);
     const v = { day, value, change: prev == null ? null : r2(value - prev), bmi: r.kind === 'weight' ? bmiOf(value, r.height_cm) : null,
@@ -608,7 +626,9 @@ export function withWaiting(r, ops, startWeight = null) {
     return v;
   });
   const point = (day) => (day ? { day, value: values.get(day), ...(pending.has(day) ? { pending: true } : {}) } : null);
-  const out = { ...r, values: inPeriod, latest: point(days.at(-1)), first: point(days[0]) };
+  const latestUnknown = !inPeriod.length && (lastUnknown || rowBefore != null);
+  const out = { ...r, values: inPeriod, latest: latestUnknown ? null : point(days.at(-1)), first: firstUnknown ? null : point(days[0]),
+    ...(latestUnknown && { latestUnknown }) };
   if (r.kind !== 'weight') return out;
   const start = startWeight || (out.first ? out.first.value : null);
   const current = out.latest?.value ?? null;
@@ -621,7 +641,7 @@ export function withWaiting(r, ops, startWeight = null) {
 
 // --- Barcodes scanned offline ---------------------------------------------------------------------
 // { id (the entry id to use), ean, day, time, slot, amount, unknown (Open Food Facts doesn't know it),
-//   tries (failed lookups so far) }
+//   tries (failed lookups so far), product ({ id, name } of its product without kcal, enterParked) }
 // One whose entry is only in this page (storage full) stays stored until that is sent, but isn't listed.
 export const parked = () => {
   const paths = new Set(queue().map((op) => op.req.path));
@@ -671,9 +691,10 @@ async function lookUpParked() {
       // the next sync (BUG-018).
       if (e.unavailable || e.status === 429) return;
       // Only a refusal (404: Open Food Facts doesn't know it) marks it unknown; another error (a server
-      // error) keeps it for the next sync, up to RETRIES tries as in the queue.
+      // error) keeps it for the next sync, up to RETRIES tries as in the queue. One whose product is known (it waits
+      // for the kcal) has no such limit (BUG-153).
       const tries = (x.tries || 0) + 1;
-      const unknown = refused(e) || tries >= RETRIES;
+      const unknown = x.product ? [404, 422].includes(e.status) : refused(e) || tries >= RETRIES;
       keep('parked', kept('parked').map((p) => (p.id === x.id ? { ...p, ...(unknown ? { unknown: true } : { tries }) } : p)));
       updated();
       if (unknown) continue;
@@ -683,9 +704,19 @@ async function lookUpParked() {
     else updated();
   }
 }
-// Returns change()'s promise. The barcode is taken off the list as soon as its entry is stored, as another tab could look
-// it up again; one whose entry is only in this page stays until that is sent (flush).
+// Returns change()'s promise; null for a product without kcal, whose entry the server would refuse: the barcode stays,
+// with the product to complete, and each sync looks whether it has them now (BUG-153). The barcode is taken off the
+// list as soon as its entry is stored, as another tab could look it up again; one whose entry is only in this page stays
+// until that is sent (flush).
 export function enterParked(x, product) {
+  if (product.kcal == null) {
+    if (x.unknown || x.product?.id !== product.id || x.product.name !== product.name) {
+      const { id, name } = product;
+      keep('parked', kept('parked').map((p) => (p.id === x.id ? { ...p, unknown: false, tries: 0, product: { id, name } } : p)));
+      updated();
+    }
+    return null;
+  }
   const body = { day: x.day, time: x.time, slot: x.slot, product_id: product.id, amount: x.amount, unit: 'g', portion: null };
   const saved = change({ path: 'entries/' + x.id, method: 'PUT', body }, [{ set: entryOf(x.id, body, { ...product, basis: basisOf(product) }) }]);
   if (!onlyHere(saved.id)) dropParked(x.id);
