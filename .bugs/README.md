@@ -104,6 +104,8 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-145](BUG-145-recipe-saved-with-deleted-product.md) | Ernährungstagebuch | A recipe saved while one of its products is deleted keeps pointing to the deleted product |
 | [BUG-146](BUG-146-copy-of-recipe-deleted-meanwhile-is-empty.md) | Ernährungstagebuch | Copying a shared recipe while its owner deletes it makes an empty copy |
 | [BUG-147](BUG-147-entry-save-asks-essensplaner-under-lock.md) | Ernährungstagebuch | Saving an entry can ask the Essensplaner while it holds the write lock |
+| [BUG-148](BUG-148-photo-for-deleted-recipe-left-behind.md) | Essensplaner | Saving a photo for a recipe that is deleted meanwhile answers "saved" and leaves the picture behind |
+| [BUG-149](BUG-149-mark-or-share-deleted-item-leaves-row.md) | Ernährungstagebuch | Marking or sharing something that is deleted at the same moment leaves a row pointing nowhere |
 
 ## Not a bug?
 
