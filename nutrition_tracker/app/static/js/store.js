@@ -256,7 +256,7 @@ const ownedHere = (op) => !op.owner || op.owner === person;
 export async function cached(path, { wait = FRESH_MS } = {}) {
   if (!(await personKnown())) { // Home Assistant can't say whose phone it is: the copy, as last time
     const copy = get('get:' + path, undefined);
-    if (copy === undefined) throw offlineError();
+    if (copy === undefined) throw (online && personError) || offlineError(); // its error answer isn't being offline (BUG-090)
     return copy;
   }
   const copy = get('get:' + path, undefined);

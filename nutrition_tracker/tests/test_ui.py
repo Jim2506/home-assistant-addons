@@ -2092,6 +2092,17 @@ def test_a_profile_that_fails_with_a_server_error_isnt_called_offline(page, loca
     expect(page.locator('.wday[aria-label$="nicht auf dem Handy gespeichert"]')).to_have_count(0)
 
 
+def test_a_page_without_a_copy_shows_the_profiles_server_error(page):
+    """BUG-090: a page the phone has no copy of shows the add-on's message when the profile answers with a server
+    error before the person is confirmed, not the offline notice."""
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/profile", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    page.reload()
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".error-state")).to_contain_text("Kaputt")
+    expect(page.locator("#app")).not_to_contain_text("nicht erreichbar")
+
+
 def test_a_server_error_after_an_offline_spell_ends_offline(page, local):
     """BUG-067: a server error proves Home Assistant is reachable again: the status line and the week texts
     leave the offline wording at once, not only after a request that succeeds."""
