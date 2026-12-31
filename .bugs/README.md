@@ -163,6 +163,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-214](BUG-214-editor-message-gone-after-redraw.md) | Essensplaner | The message in the recipe editor disappears when the editor is drawn again |
 | [BUG-215](BUG-215-sensor-change-lost-at-end-of-check.md) | both (shared) | A change can be missing from the HA sensors for up to 10 minutes |
 | [BUG-217](BUG-217-more-tracker-ui-tests-with-timing-gaps.md) | Ernährungstagebuch (tests) | Four more UI tests can fail because of their timing |
+| [BUG-218](BUG-218-undo-of-filled-week-that-fails-halfway-not-redrawn.md) | Essensplaner | When „Rückgängig“ of „Woche füllen“ fails halfway, the Planer still shows meals that are gone |
 
 ## Not a bug?
 
