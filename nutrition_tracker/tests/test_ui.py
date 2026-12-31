@@ -3044,6 +3044,152 @@ def test_a_change_made_before_the_person_is_known_goes_to_that_person_with_a_ful
     assert errors == []
 
 
+# --- A first start without a connection: the phone doesn't know any person yet (BUG-132) ---------------
+
+ANNA = {"X-Remote-User-Id": "u-anna", "X-Remote-User-Name": "anna", "X-Remote-User-Display-Name": "Anna"}
+
+
+@pytest.fixture
+def new_phone(browser):
+    """Opens a browser context without anything stored, as the person of the headers."""
+    contexts, errors = [], []
+
+    def open_phone(headers):
+        context = browser.new_context(viewport=PHONE, locale="de-DE", extra_http_headers=headers)
+        context.on("page", lambda pg: pg.on("pageerror", lambda e: errors.append(str(e))))
+        contexts.append(context)
+        return context
+    yield open_phone
+    for context in contexts:
+        context.close()
+    assert errors == [], f"JavaScript errors: {errors}"
+
+
+def start(context, base_url, connected=True):
+    """Opens the app in a new page."""
+    page = context.new_page()
+    if not connected:
+        page.route("**/api/**", lambda route: route.abort())
+    page.goto(base_url)
+    return page
+
+
+def change_weight(page, value):
+    page.evaluate("""async ([day, value]) => {
+      (await import('./js/store.js')).change({ path: 'measurements/weight/' + day, method: 'PUT', body: { value } });
+    }""", [TODAY, value])
+
+
+def lists_on_the_phone(page):
+    """What waits on the phone, for every person: {"<person>.<queue or parked>": number}, without the empty lists."""
+    return page.evaluate("""() => Object.fromEntries(Object.keys(localStorage).filter((k) => /\\.(queue|parked)$/.test(k))
+      .map((k) => [k.replace('nutrition_tracker.', ''), JSON.parse(localStorage[k]).length]).filter(([, n]) => n))""")
+
+
+def wait_until_all_sent(page):
+    deadline = time.monotonic() + 10
+    while waiting := lists_on_the_phone(page):
+        assert time.monotonic() < deadline, f"never sent: {waiting}"
+        page.wait_for_timeout(50)
+
+
+@pytest.mark.parametrize("headers", [ANNA, {}], ids=["anna", "without ingress headers"])
+def test_changes_of_first_starts_without_a_connection_are_sent_later(new_phone, base_url, headers):
+    """BUG-132: nobody was known on this phone yet and the app was closed before Home Assistant could be reached. The
+    changes go to the first person it names, in their order, before that page's own ones."""
+    context = new_phone(headers)
+    for value in (86, 87):
+        page = start(context, base_url, connected=False)
+        change_weight(page, value)
+        page.close()
+    page = start(context, base_url, connected=False)
+    change_weight(page, 88)
+    assert lists_on_the_phone(page) == {"local.queue": 3}
+    sent = sent_changes(page)
+    connection_back(page)
+    wait_until_all_sent(page)
+    assert [body["value"] for _, body in sent] == [86, 87, 88]
+    assert weights(TestClient(main.app, headers=headers)) == [(TODAY, 88)]
+
+
+def test_a_barcode_parked_at_a_first_start_without_a_connection_is_entered_later(new_phone, base_url, monkeypatch):
+    """BUG-132: as the changes."""
+    stub_milk(monkeypatch)
+    context = new_phone(ANNA)
+    page = start(context, base_url, connected=False)
+    page.get_by_role("button", name="Tagebuch").click()
+    scan_unknown(page)
+    expect(page.locator("#toast")).to_contain_text("Gemerkt, wird mit Verbindung eingetragen")
+    assert lists_on_the_phone(page) == {"local.parked": 1}
+    page.close()
+    page = start(context, base_url)
+    wait_until_all_sent(page)
+    expect(page.locator(".row.parked")).to_have_count(0)
+    assert entries(TestClient(main.app, headers=ANNA)) == [("Vollmilch", 250)]
+
+
+def test_two_tabs_starting_at_once_send_the_change_of_a_first_start_once(new_phone, base_url):
+    """BUG-132: both get to know the person at the same time."""
+    context = new_phone(ANNA)
+    page = start(context, base_url, connected=False)
+    change_weight(page, 86)
+    page.close()
+    tabs = [start(context, base_url, connected=False) for _ in range(2)]
+    sent = [sent_changes(pg) for pg in tabs]
+    for pg in tabs:
+        pg.unroute("**/api/**")
+    back_online(*tabs)
+    for pg in tabs:
+        wait_until_all_sent(pg)
+        pg.wait_for_load_state("networkidle")
+    assert [body["value"] for _, body in sent[0] + sent[1]] == [86]
+    assert weights(TestClient(main.app, headers=ANNA)) == [(TODAY, 86)]
+
+
+def test_a_change_left_from_a_first_start_goes_to_the_person_known_since(new_phone, base_url):
+    """BUG-132: the tab didn't know the person yet when another one did. What a person "local" (without ingress headers)
+    owns stays theirs."""
+    context = new_phone(ANNA)
+    one = start(context, base_url, connected=False)
+    two = start(context, base_url)
+    two.wait_for_load_state("networkidle")
+    change_weight(one, 86)
+    one.evaluate("""(day) => {
+      const key = 'nutrition_tracker.local.queue';
+      const req = { path: 'measurements/weight/' + day, method: 'PUT', body: { value: 99 } };
+      localStorage[key] = JSON.stringify([...JSON.parse(localStorage[key]), { id: 'x', req, effects: [], owner: 'local' }]);
+    }""", TODAY)
+    one.close()
+    two.close()
+    page = start(context, base_url)
+    page.wait_for_load_state("networkidle")
+    deadline = time.monotonic() + 10
+    while lists_on_the_phone(page) != {"local.queue": 1}:
+        assert time.monotonic() < deadline, f"waiting: {lists_on_the_phone(page)}"
+        page.wait_for_timeout(50)
+    assert weights(TestClient(main.app, headers=ANNA)) == [(TODAY, 86)]
+
+
+@pytest.mark.parametrize("spare, where", [(0, "u-anna.queue"), (None, "local.queue")], ids=["full", "takes nothing"])
+def test_with_a_full_storage_the_change_of_a_first_start_stays_stored_until_it_is_sent(new_phone, base_url, spare, where):
+    """BUG-132, BUG-105: the person is known now, but the change can't be sent and the app is closed again."""
+    context = new_phone(ANNA)
+    page = start(context, base_url, connected=False)
+    change_weight(page, 86)
+    page.close()
+    page = context.new_page()
+    page.add_init_script(f"({FILL_STORAGE})({json.dumps(spare)})")
+    page.route("**/api/measurements/**", lambda route: route.abort())
+    page.goto(base_url)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(300)
+    assert lists_on_the_phone(page) == {where: 1}
+    page.close()
+    page = start(context, base_url)
+    wait_until_all_sent(page)
+    assert weights(TestClient(main.app, headers=ANNA)) == [(TODAY, 86)]
+
+
 # --- Phase 6: sensors in Home Assistant (decision 0043) ---------------------------------------------
 
 def test_sensors_switched_on_and_off_in_the_profile(browser, base_url, monkeypatch):
