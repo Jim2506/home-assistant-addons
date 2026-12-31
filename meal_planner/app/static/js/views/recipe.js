@@ -148,7 +148,6 @@ function factsBlock(r) {
 }
 const FACTS_TIMEOUT_MS = 90000; // one model request
 on('fillFacts', async (el) => {
-  const { servings, planned } = shown;
   const was = el.innerHTML;
   el.disabled = true;
   el.innerHTML = String(html`${spinner()}${el.classList.contains('chip') ? 'Wird ermittelt …' : ''}`);
@@ -162,7 +161,8 @@ on('fillFacts', async (el) => {
     }
     toast(e.message);
   }
-  await showRecipe(+el.dataset.id, planned, servings);
+  // Closed meanwhile, or something else open: the sheet stays as the person left it (BUG-095).
+  if ($('#dlg[open] [data-act=fillFacts]')?.dataset.id === el.dataset.id) await showRecipe(shown.r.id, shown.planned, shown.servings);
   return render(); // cards show the time
 });
 
