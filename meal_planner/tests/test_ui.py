@@ -2883,6 +2883,68 @@ def test_failed_times_and_nutrition_say_why(open_page, client, claude_key):
     expect(pg.locator("#toast")).to_be_hidden(timeout=8000)  # and goes after its usual time
 
 
+def determine_times(page, title):
+    """Opens a recipe from the list and taps „Zeiten und Nährwerte ermitteln“: the held request."""
+    held = hold(page, "**/api/recipes/*/facts")
+    page.locator(".card", has_text=title).click()
+    page.click("dialog >> text=Zeiten und Nährwerte ermitteln")
+    return arrived(page, held)
+
+
+TEN_MINUTES = '{"prep_minutes": 10, "cook_minutes": 0}'
+
+
+@pytest.mark.parametrize("status", [200, 500])
+def test_a_recipe_closed_while_its_times_are_determined_stays_closed(open_page, client, status):
+    """BUG-095: the sheet opened again by itself when the answer came; now only the page is drawn again, and an
+    error is readable on it."""
+    rid = seed_recipe(client, "Linsensuppe")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    request = determine_times(pg, "Linsensuppe")
+    pg.click("dialog [aria-label=Schließen]")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    db.q("UPDATE recipes SET facts=? WHERE id=?", TEN_MINUTES, rid)
+    request.fulfill(status=status, json={"detail": "Kaputt"} if status == 500 else {})
+    expect(pg.locator(".card")).to_contain_text("10 Min.")  # drawn again: the last thing the action does
+    expect(pg.locator("#dlg")).to_be_hidden()
+    if status == 500:
+        expect(pg.locator("#toast")).to_have_text("Kaputt")
+        expect(pg.locator("#toast")).to_be_visible()
+
+
+def test_another_recipe_opened_while_times_are_determined_stays_open(open_page, client):
+    """BUG-095: the first recipe replaced it when the answer came."""
+    rid = seed_recipe(client, "Linsensuppe")
+    seed_recipe(client, "Salat")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    request = determine_times(pg, "Linsensuppe")
+    pg.click("dialog [aria-label=Schließen]")
+    pg.locator(".card", has_text="Salat").click()
+    expect(pg.locator("#dlg h3")).to_have_text("Salat")
+    db.q("UPDATE recipes SET facts=? WHERE id=?", TEN_MINUTES, rid)
+    request.fulfill(json={})
+    expect(pg.locator(".card", has_text="Linsensuppe")).to_contain_text("10 Min.")
+    expect(pg.locator("#dlg h3")).to_have_text("Salat")
+
+
+def test_a_recipe_opened_again_while_its_times_are_determined_shows_them(open_page, client):
+    """BUG-095: closed and opened again meanwhile, it is drawn with the new times and keeps the portions shown."""
+    rid = seed_recipe(client, "Linsensuppe")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    request = determine_times(pg, "Linsensuppe")
+    pg.click("dialog [aria-label=Schließen]")
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label='Mehr Portionen']")
+    expect(pg.locator("#rs")).to_have_text("3 Portionen")
+    db.q("UPDATE recipes SET facts=? WHERE id=?", TEN_MINUTES, rid)
+    request.fulfill(json={})
+    expect(pg.locator("#dlg .facts")).to_contain_text("10 Min. gesamt")
+    expect(pg.locator("#rs")).to_have_text("3 Portionen")
+
+
 def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch, claude_key):
     from app import importer
     for title in ("Suppe", "Salat"):
@@ -2915,6 +2977,35 @@ def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch
         pg.reload()
     assert answer.value.json()["missing"] == 1  # the hint is known again
     expect(dot).to_be_hidden()  # seen: comes back only when more recipes are missing
+
+
+@pytest.mark.parametrize("late", ["facts", "recipes/duplicates"])
+def test_a_hint_seen_before_brings_no_dot_after_an_early_menu(open_page, client, late):
+    """BUG-116: ⋮ opened before the hints had loaded stored 0 as seen, so the dot came back with them."""
+    seed_recipe(client, "Linsensuppe")
+    seed_recipe(client, "Linsensuppe!")
+    pg = open_page()
+    pg.wait_for_load_state("networkidle")  # both hints have arrived
+    dot = pg.locator("#more-dot")
+    expect(dot).to_be_visible()
+    pg.click("[aria-label=Mehr]")
+    expect(pg.locator("#dlg .hint")).to_have_count(2)
+    pg.click("#dlg >> text=Schließen")
+    expect(dot).to_be_hidden()
+    layers_open(pg, 0)  # the dialog's history entry goes first: it would abort the reload
+    held = hold(pg, f"**/api/{late}", method="GET")
+    pg.reload()
+    request = arrived(pg, held)
+    pg.click("[aria-label=Mehr]")
+    expect(pg.locator("#dlg h3")).to_have_text("Mehr")
+    pg.click("#dlg >> text=Schließen")
+    with pg.expect_response(f"**/api/{late}") as answer:
+        request.continue_()
+    answer.value.finished()
+    pg.wait_for_timeout(500)  # the answer changes nothing on the page: time for the dot to come back
+    expect(dot).to_be_hidden()
+    pg.click("[aria-label=Mehr]")
+    expect(pg.locator("#dlg .hint")).to_have_count(2)  # it had arrived
 
 
 def test_a_fill_run_that_ends_before_its_start_is_answered_still_shows_the_result(open_page, client, monkeypatch, claude_key):
@@ -3163,6 +3254,25 @@ def test_without_the_ernaehrungstagebuch_there_is_no_gegessen(open_page, client)
 
 
 # --- UX quick wins (decision 0048) -------------------------------------------------------------------
+
+def test_gegessen_shows_once_the_ernaehrungstagebuch_is_back(open_page, client, monkeypatch):
+    """BUG-118: „not there“ (stopped, updating) was kept until the page was loaded again."""
+    from test_tracker import FakeTracker
+    fake = FakeTracker()
+    fake.up = False
+    monkeypatch.setattr(state, "tracker", fake)
+    client.post("/api/recipes", json={"title": "Pfannkuchen", "servings": 2, "steps": ["Backen"], "ingredients": []})
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    expect(pg.locator("#dlg")).to_have_class("cooking")
+    expect(pg.locator("#dlg [data-act=cookEaten]")).to_have_count(0)
+    fake.up = True
+    pg.click("dialog >> text=Fertig")
+    pg.click("#dlg [data-act=cook]")
+    expect(pg.locator("#dlg [data-act=cookEaten]")).to_have_count(1)
+
 
 def test_the_keyboard_stays_open_for_the_next_item(open_page):
     pg = open_page()
@@ -3649,6 +3759,60 @@ def test_times_and_nutrition_through_the_batch_api(open_page, client, monkeypatc
     expect(pg.locator("#toast")).not_to_contain_text("ermittelt")
 
 
+def batch_fails_at_once(monkeypatch, runs):
+    """Sending a batch fails, and (forced) before the start of the run is answered."""
+    from app import claude
+
+    def fail(requests):
+        raise RuntimeError("Kaputt")
+    monkeypatch.setattr(claude, "submit_batch", fail)
+    start = runs.start
+
+    def start_and_finish(self, batch=False):
+        start(self, batch)
+        state.batches.join()
+    monkeypatch.setattr(runs, "start", start_and_finish)
+
+
+def open_after_the_announcement(open_page):
+    """The page, once it has asked for batch results by itself (1.5 s after loading): from then on only the
+    start's answer can announce one."""
+    pg = open_page()
+    with pg.expect_response("**/api/batches"):
+        pg.reload()
+    return pg
+
+
+def test_a_times_batch_that_fails_at_once_says_so(open_page, client, monkeypatch, claude_key):
+    """BUG-119: the dialog closed and nothing else happened until the app was loaded again."""
+    from app import jobs
+    batch_fails_at_once(monkeypatch, jobs.FactsFiller)
+    seed_recipe(client, "Suppe")
+    pg = open_after_the_announcement(open_page)
+    pg.click("[aria-label=Mehr]")
+    pg.click("#dlg .hint >> text=Ermitteln")
+    pg.click("#dlg .actions >> text=Im Batch")
+    expect(pg.locator("#toast")).to_contain_text("1 nicht möglich: Kaputt")
+    with pg.expect_response("**/api/batches"):
+        pg.reload()
+    pg.wait_for_timeout(500)
+    expect(pg.locator("#toast")).not_to_contain_text("Kaputt")  # said once
+
+
+def test_a_tidy_batch_that_fails_at_once_says_so(open_page, client, monkeypatch, claude_key):
+    """BUG-119: the same on the page of the ingredients."""
+    from app import tidy
+    batch_fails_at_once(monkeypatch, tidy.Tidier)
+    seed_recipe(client, "Pesto")
+    db.q("UPDATE recipes SET tidied=0")
+    pg = open_after_the_announcement(open_page)
+    more(pg, "Zutaten und Vorrat")
+    pg.click("#tidy button")
+    pg.click("#dlg .actions >> text=Im Batch")
+    expect(pg.locator("#toast")).to_contain_text("1 nicht möglich: Kaputt")
+    expect(pg.locator("#tidy")).to_contain_text("1 Rezept stammt von früher.")  # can be tried again
+
+
 def test_a_recipe_in_several_collections(open_page, client):
     seed_recipe(client, "Salat", collection="Schnell")
     rid = seed_recipe(client, "Linsensuppe", collection="Abends")
@@ -4001,6 +4165,43 @@ def test_cooking_mode_closed_while_the_screen_lock_is_asked_for_lets_it_go(brows
     pg.wait_for_function("() => window.lockReleased === true")
     context.close()
     assert errors == []
+
+
+def test_the_cooking_mode_goes_on_after_a_failed_fertig(open_page, client):
+    """BUG-115: offline, „Fertig“ left the cooking mode open without its state: „Zurück“ did nothing but show an
+    English error, and the screen could go dark. Closed while the recipe loads, the lock is still given back."""
+    client.post("/api/recipes", json={"title": "Pfannkuchen", "servings": 2, "steps": ["Teig rühren", "Backen"], "ingredients": []})
+    context = open_page.new_context()
+    context.add_init_script("""Object.defineProperty(Navigator.prototype, 'wakeLock', { get: () => ({
+      request: async () => { window.awake = true;
+        return { release: async () => { window.awake = false; }, addEventListener() {} }; } }) })""")
+    pg = open_page(context)
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    pg.click("dialog >> text=Weiter")
+    pg.wait_for_function("() => window.awake === true")
+    held = hold(pg, "**/api/recipes/1", method="GET")
+    done = pg.locator("#dlg button", has_text="Fertig")
+    done.click()
+    arrived(pg, held).abort()
+    expect(pg.locator("#toast")).to_contain_text("Keine Verbindung zu Home Assistant")
+    expect_idle(done)
+    assert pg.evaluate("window.awake") is True
+    pg.evaluate("document.querySelector('#toast').hidePopover()")  # it covers the buttons
+    pg.click("dialog >> text=Zurück")
+    expect(pg.locator(".cook-step")).to_have_text("Teig rühren")
+    expect(pg.locator("#toast")).to_be_hidden()
+
+    pg.click("dialog >> text=Weiter")
+    done.click()
+    request = arrived(pg, held)
+    pg.click("dialog >> text=Zurück")  # a step while the recipe loads
+    expect(pg.locator(".cook-step")).to_have_text("Teig rühren")
+    pg.keyboard.press("Escape")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    pg.wait_for_function("() => window.awake === false")
+    request.abort()
 
 
 def test_a_tick_waiting_for_its_moment_survives_another_tick_being_sent(open_page, client):
