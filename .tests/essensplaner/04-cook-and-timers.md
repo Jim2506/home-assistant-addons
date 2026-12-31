@@ -270,3 +270,16 @@
 **Expected:**
 - Step 1: the cooking mode doesn't open, the screen may sleep. Step 2: the other recipe stays open.
 **Automated:** `meal_planner/tests/test_ui.py::test_the_cooking_mode_stays_away_when_the_recipe_was_closed`
+
+### MP-COOK-023 — Leave the cooking mode without a connection
+**Priority:** P2   **Type:** Negative
+**Preconditions:** Phone in the cooking mode of C, a timer running.
+**Steps:**
+1. Switch to airplane mode; tap „Fertig“ on the last step.
+2. Tap ✕.
+3. Online again: open the cooking mode, delete the recipe on another device, tap ✕.
+**Expected:**
+- Step 1: toast „Keine Verbindung zu Home Assistant …“; the cooking mode stays open and works on.
+- Step 2: the same toast, and the cooking mode closes; the timer goes on in the strip at the top, the screen may sleep again, and one back gesture leaves the collection.
+- Step 3: toast „Rezept nicht gefunden“; the cooking mode closes.
+**Automated:** `meal_planner/tests/test_ui.py::test_the_cooking_mode_can_always_be_left`; `meal_planner/tests/test_ui.py::test_the_cooking_mode_goes_on_after_a_failed_fertig`

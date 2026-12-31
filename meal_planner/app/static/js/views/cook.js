@@ -4,7 +4,7 @@
 // kept on the device and survive a reload (decision 0032). The server learns of each timer too and fires an
 // HA event when it ends, for a notification while the page is closed (decision 0062).
 import { api } from '../api.js';
-import { $, on, once, openDialog, toast } from '../core.js';
+import { $, closeDialog, on, once, openDialog, toast } from '../core.js';
 import { fmt, html } from '../format.js';
 import { portions } from '../household.js';
 import { recordEaten, trackerLinked } from '../eaten.js';
@@ -278,7 +278,7 @@ function show() {
   const last = step === r.steps.length - 1;
   openDialog(html`
     <div class="cook-hd" data-sheet="cook-${cook.n}">
-      <button class="icon-btn" data-act="stopCooking" data-id="${r.id}" title="Kochmodus beenden" aria-label="Kochmodus beenden">${icon('close')}</button>
+      <button class="icon-btn" data-act="leaveCooking" data-id="${r.id}" title="Kochmodus beenden" aria-label="Kochmodus beenden">${icon('close')}</button>
       <span>Schritt ${step + 1} von ${r.steps.length}</span>
     </div>
     <h3>${r.title}</h3>
@@ -345,4 +345,16 @@ on('cookEaten', (el) => once(el, () => recordEaten({ recipe_id: +el.dataset.id }
 // then, and when it can't be loaded, the cooking mode goes on (BUG-115).
 on('stopCooking', (el) => once(el, async () => {
   if (await showRecipe(+el.dataset.id, null, cook?.servings)) letSleep();
+}));
+// ✕ leads there too, but it always leaves: without an answer (offline, the recipe was deleted) the dialog closes,
+// which releases the lock, and the message shows on the page (BUG-173).
+on('leaveCooking', (el) => once(el, async () => {
+  const still = sheetWatch();
+  let back = false;
+  try {
+    back = await showRecipe(+el.dataset.id, null, cook?.servings, still);
+  } finally {
+    if (back) letSleep();
+    else if (still()) closeDialog();
+  }
 }));

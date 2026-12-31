@@ -4356,6 +4356,67 @@ def test_the_cooking_mode_stays_away_when_the_recipe_was_closed(open_page, clien
     assert pg.evaluate("window.awake") is None  # never asked for
 
 
+def cook_with_a_timer(open_page, client):
+    """A page in the cooking mode of „Reis“ (recipe 1), opened from „Alle Rezepte“, with a timer running."""
+    client.post("/api/recipes", json={"title": "Reis", "servings": 2, "steps": ["Reis 20 Min. ziehen lassen"], "ingredients": []})
+    seed_recipe(client, "Salat")
+    context = open_page.new_context()
+    context.add_init_script(SCREEN_LOCK)
+    pg = open_page(context)
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card", has_text="Reis").click()
+    pg.click("#dlg >> text=Kochmodus")
+    pg.click("#dlg >> text=Timer 20 Min.")
+    expect(pg.locator("#timerctl .timer-row")).to_have_count(1)
+    pg.wait_for_function("() => window.awake === true")
+    return pg
+
+
+@pytest.mark.parametrize("why, message", [("offline", "Keine Verbindung zu Home Assistant"), ("deleted", "Rezept nicht gefunden")])
+def test_the_cooking_mode_can_always_be_left(open_page, client, why, message):
+    """BUG-173: ✕ only showed the message when the recipe couldn't be loaded."""
+    pg = cook_with_a_timer(open_page, client)
+    if why == "deleted":
+        client.delete("/api/recipes/1")
+    else:
+        pg.route("**/api/recipes/1", lambda route: route.abort())
+    pg.click("[aria-label='Kochmodus beenden']")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    expect(pg.locator("#toast")).to_contain_text(message)  # why the recipe isn't shown
+    expect(pg.locator("#toast")).to_be_visible()
+    pg.wait_for_function("() => window.awake === false")
+    expect(pg.locator("#timerbar .timer")).to_have_count(1)
+    layers_open(pg, 1)  # the collection's: one back leaves it
+    pg.go_back()
+    expect(pg.locator(".tile", has_text="Alle Rezepte")).to_be_visible()
+
+
+def test_leaving_the_cooking_mode_closes_no_other_sheet(open_page, client):
+    """BUG-173: closed and another recipe opened while ✕ still waits: that one stays. With an answer ✕ leads
+    back to the recipe."""
+    pg = cook_with_a_timer(open_page, client)
+    held = hold(pg, "**/api/recipes/1", method="GET")
+    pg.click("[aria-label='Kochmodus beenden']")
+    request = arrived(pg, held)
+    close_sheet(pg, "Escape")
+    pg.locator(".card", has_text="Salat").click()
+    expect(pg.locator("#dlg h3")).to_have_text("Salat")
+    request.abort()
+    expect(pg.locator("#toast")).to_contain_text("Keine Verbindung zu Home Assistant")
+    expect(pg.locator("#dlg h3")).to_have_text("Salat")
+    close_sheet(pg, "Escape")
+
+    pg.locator(".card", has_text="Reis").click()
+    arrived(pg, held).continue_()
+    pg.click("#dlg >> text=Kochmodus")
+    arrived(pg, held).continue_()
+    pg.click("[aria-label='Kochmodus beenden']")
+    request = arrived(pg, held)
+    answered(pg, request)
+    expect(pg.locator("#dlg:not(.cooking) h3")).to_have_text("Reis")
+    pg.wait_for_function("() => window.awake === false")
+
+
 def test_a_tick_waiting_for_its_moment_survives_another_tick_being_sent(open_page, client):
     """FE-14: drawing the list again (the first tick goes out) keeps the second row ticked, without flicker."""
     client.post("/api/shopping", json={"name": "Brot"})
