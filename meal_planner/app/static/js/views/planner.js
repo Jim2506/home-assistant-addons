@@ -284,7 +284,7 @@ on('fillWeek', async () => {
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="runFillWeek">Füllen</button></div>`);
 });
-on('runFillWeek', async () => {
+on('runFillWeek', (el) => once(el, async () => {
   const servings = $('#fwp').value.trim();
   if (servings && !(+servings >= 1 && +servings <= 100 && Number.isInteger(+servings))) return ($('#fwe').textContent = 'Portionen: eine Zahl von 1 bis 100.');
   const meal = $('#fwm').value || null;
@@ -302,7 +302,7 @@ on('runFillWeek', async () => {
       return render();
     },
   });
-});
+}));
 
 on('saveMeal', async (el) => {
   const p = byId(el.dataset.id);
@@ -346,11 +346,13 @@ on('deletePlan', (el) => once(el, async () => {
 on('toggleCart', async (el) => {
   const listId = el.dataset.list;
   if (listId) {
-    const removed = await api('shopping/recipes/' + listId, 'DELETE');
-    toast('Von der Einkaufsliste genommen', {
-      action: 'Rückgängig', run: async () => { await api('shopping/restore', 'POST', removed); return render(); },
+    return once(el, async () => {
+      const removed = await api('shopping/recipes/' + listId, 'DELETE');
+      toast('Von der Einkaufsliste genommen', {
+        action: 'Rückgängig', run: async () => { await api('shopping/restore', 'POST', removed); return render(); },
+      });
+      return render();
     });
-    return render();
   }
   const p = byId(el.dataset.plan);
   return checkDialog({
@@ -367,7 +369,7 @@ on('toggleCart', async (el) => {
 
 // Put the displayed week on the list; in the current week only from today on.
 // Pantry staples stay off, leftover days are skipped (their cook day buys for them).
-on('weekToList', async () => {
+on('weekToList', (el) => once(el, async () => {
   const start = iso(state.week);
   const end = iso(addDays(state.week, 7));
   const today = iso(new Date());
@@ -382,7 +384,7 @@ on('weekToList', async () => {
       return render();
     },
   });
-});
+}));
 
 on('copyWeek', async (el) => {
   const copied = await once(el, () => api('plan/copy', 'POST', { source: iso(addDays(state.week, -7)), target: iso(state.week) }));

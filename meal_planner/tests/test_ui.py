@@ -1732,6 +1732,86 @@ def test_a_double_tap_on_cook_more_adds_the_portions_once(open_page, client):
     assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == [4]
 
 
+def test_a_double_tap_on_fill_the_week_keeps_the_undo(open_page, client):
+    """BUG-137: a second tap on „Füllen“ sends nothing, so its toast doesn't replace "Rückgängig"; after a refused
+    number the button works again."""
+    seed_recipe(client, "Chili")
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("text=Woche füllen")
+    fill = pg.locator("#dlg .actions button", has_text="Füllen")
+    pg.fill("#fwp", "0")
+    fill.click()
+    expect(pg.locator("#fwe")).to_have_text("Portionen: eine Zahl von 1 bis 100.")
+    expect_idle(fill)
+    pg.fill("#fwp", "3")
+    held = hold(pg, "**/api/plan/fill")
+    fill.evaluate("b => { b.click(); b.click(); }")
+    request = arrived(pg, held)
+    pg.wait_for_timeout(400)  # past the 300 ms after which the button shows that it works
+    assert held == []  # the second tap sent nothing
+    expect_busy(fill)
+    request.continue_()
+    expect(pg.locator("#toast")).to_contain_text("1 Gericht eingeplant")
+    expect(pg.locator(".card.meal")).to_contain_text("3 Portionen")
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.meal")).to_have_count(0)
+
+
+def test_a_double_tap_on_the_week_to_the_list_keeps_the_undo(open_page, client):
+    """BUG-137: a second tap on „Woche auf die Einkaufsliste“ sends nothing, so "Rückgängig" stays."""
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": seed_recipe(client, "Chili")})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    held = hold(pg, "**/api/shopping/recipes/range")
+    to_list = pg.locator("button", has_text="Woche auf die Einkaufsliste")
+    to_list.evaluate("b => { b.click(); b.click(); }")
+    request = arrived(pg, held)
+    pg.wait_for_timeout(400)  # past the 300 ms after which the button shows that it works
+    assert held == []  # the second tap sent nothing
+    expect_busy(to_list)
+    request.continue_()
+    expect(pg.locator("#toast")).to_contain_text("1 Rezept auf die Liste")
+    with pg.expect_response(lambda r: r.request.method == "DELETE"):
+        pg.click("#toast >> text=Rückgängig")
+    assert client.get("/api/shopping").json()["recipes"] == []
+
+
+def test_a_double_tap_on_the_cart_chip_keeps_the_undo(open_page, client):
+    """BUG-137: a second tap on „Auf der Liste“ sends nothing, so "Rückgängig" puts the recipe back; a chip that
+    opens the check sheet isn't locked while the sheet is open."""
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": seed_recipe(client, "Chili")})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    cart = pg.locator(".card.meal .cart")
+    cart.click()
+    expect(pg.locator("#cl")).to_be_visible()
+    expect_idle(cart)
+    pg.click("dialog >> text=Abbrechen")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    cart.click()
+    pg.click("dialog button >> text=Auf die Liste")
+    on_list = pg.locator(".card.meal .cart.on")
+    expect(on_list).to_have_count(1)
+
+    held = hold(pg, "**/api/shopping/recipes/*", "DELETE")
+    on_list.evaluate("b => { b.click(); b.click(); }")
+    request = arrived(pg, held)
+    pg.wait_for_timeout(400)  # past the 300 ms after which the chip shows that it works
+    assert held == []  # the second tap sent nothing
+    expect_busy(on_list)
+    request.continue_()
+    expect(on_list).to_have_count(0)
+    pg.click("#toast >> text=Rückgängig")
+    expect(on_list).to_have_count(1)
+    assert [r["title"] for r in client.get("/api/shopping").json()["recipes"]] == ["Chili"]
+
+
 FILL_MAINS = (("Hähnchenbrust", "Fleisch & Fisch"), ("Rinderhack", "Fleisch & Fisch"), ("Lachsfilet", "Fleisch & Fisch"),
               ("Spaghetti", "Nudeln, Reis & Getreide"), ("Reis", "Nudeln, Reis & Getreide"), ("Kartoffeln", "Obst & Gemüse"),
               ("Zucchini", "Obst & Gemüse"))
