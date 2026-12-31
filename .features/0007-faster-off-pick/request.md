@@ -5,7 +5,7 @@
 - **Requested:** 2026-12-28
 - **Branch:** feature/0007-faster-off-pick
 - **Worktree:** ../home-assistant-addon-meal-0007
-- **Base commit:** 4616df0
+- **Base commit:** 646dc21 (main merged on 2026-12-31; the analysis was made at 4616df0)
 - **QA commit:** (not yet)
 - **Decision record:** (not yet)
 
