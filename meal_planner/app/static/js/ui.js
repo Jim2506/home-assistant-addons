@@ -186,10 +186,17 @@ function keepClear() {
     if (lift > 0 && place.top < row.bottom) toastEl.style.bottom = `${parseFloat(getComputedStyle(toastEl).bottom) + lift}px`;
   }
 }
-const sizes = new ResizeObserver(keepClear);
+// A sticky bar covers the lower end of its sheet: base.css keeps a focused field above it with its height (BUG-166).
+function measureBar() {
+  document.querySelectorAll('dialog[open]').forEach((d) => {
+    d.style.setProperty('--bar-h', `${d.querySelector('.actions.sticky')?.offsetHeight ?? 0}px`);
+  });
+}
+const sizes = new ResizeObserver(() => { measureBar(); keepClear(); });
 function watchSizes() {
   sizes.disconnect(); // what a dialog had before
   document.querySelectorAll('dialog[open], dialog[open] > *').forEach((el) => sizes.observe(el));
+  measureBar();
 }
 window.addEventListener('resize', keepClear);
 document.addEventListener('scroll', keepClear, { capture: true, passive: true }); // of a sheet; it doesn't bubble

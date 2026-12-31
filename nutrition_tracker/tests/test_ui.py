@@ -3608,6 +3608,51 @@ def test_a_toast_stays_when_its_question_is_replaced(page):
     expect(page.locator("#ask")).to_be_visible()  # the tap on the toast answered nothing
 
 
+@pytest.mark.parametrize("size", [(390, 820), (1280, 720), (390, 400), (320, 640)])
+def test_the_focused_field_is_never_behind_the_button_bar(page, local, size):
+    """BUG-166: Tab through the product form, down and up again: what has the focus is in view, above the bar."""
+    local.post("/api/products", json={"name": "Skyr"})
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    open_products(page)
+    page.locator(".row.product", has_text="Skyr").click()
+    expect(page.locator("#pn")).to_be_visible()
+    page.evaluate("document.querySelector('#pm').textContent = 'Bitte einen Namen angeben.'")  # a higher bar
+    look = """() => {
+        const el = document.activeElement, b = el.getBoundingClientRect(), sheet = document.querySelector('#dlg');
+        const bar = sheet.querySelector('.actions.sticky');
+        return { id: el.id || el.textContent.trim(), none: [document.body, sheet].includes(el), inBar: bar.contains(el), top: b.top, bottom: b.bottom,
+            sheet: sheet.getBoundingClientRect().top, bar: bar.getBoundingClientRect().top };
+    }"""
+    seen, hidden = [], []
+    for key in ["Tab"] * 24 + ["Shift+Tab"] * 24:
+        page.keyboard.press(key)
+        at = page.evaluate(look)
+        seen.append(at["id"])
+        if not at["inBar"] and not at["none"] and (at["bottom"] > at["bar"] or at["top"] < at["sheet"] - 1):
+            hidden.append((key, at["id"], at["top"], at["bottom"], at["sheet"], at["bar"]))
+    assert {"pn", "pb", "pq2", "ppg", "pps", "pe", "pv-kcal", "pv-salt", "Speichern"} <= set(seen)
+    assert hidden == []
+
+
+@pytest.mark.parametrize("size", [(390, 820), (390, 400)])
+def test_the_buttons_of_a_bar_take_the_focus_without_scrolling(page, size):
+    """BUG-166: the room kept for the bar doesn't scroll the sheet when a button in the bar gets the focus."""
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    got = page.evaluate("""async () => {
+        const { openDialog } = await import('./js/ui.js');
+        const buttons = '<button class="btn">Eins</button><button class="btn">Zwei</button>';
+        openDialog(`<h3>Blatt</h3>${'<p>Text</p>'.repeat(60)}<div class="actions sticky">${buttons}</div>`);
+        const d = document.querySelector('#dlg');
+        const got = [];
+        for (const top of [0, 300]) {
+            d.scrollTop = top;
+            for (const b of d.querySelectorAll('button')) { b.focus(); got.push(d.scrollTop - top); }
+        }
+        return got;
+    }""")
+    assert got == [0, 0, 0, 0]
+
+
 @contextmanager
 def cut_answers(path, stall=False):
     """The add-on's answers to path end in the middle of the body: the connection closes, or nothing more comes."""
