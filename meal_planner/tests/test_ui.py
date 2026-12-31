@@ -4323,6 +4323,39 @@ def test_the_cooking_mode_goes_on_after_a_failed_fertig(open_page, client):
     request.abort()
 
 
+# The screen lock as a flag: window.awake while the page holds it.
+SCREEN_LOCK = """Object.defineProperty(Navigator.prototype, 'wakeLock', { get: () => ({
+  request: async () => { window.awake = true;
+    return { release: async () => { window.awake = false; }, addEventListener() {} }; } }) })"""
+
+
+@pytest.mark.parametrize("then", ["closed", "another recipe"])
+@pytest.mark.parametrize("path", ["recipes/1", "tracker"])
+def test_the_cooking_mode_stays_away_when_the_recipe_was_closed(open_page, client, path, then):
+    """BUG-172: it opened full screen when the answer came, and kept the screen on."""
+    seed_recipe(client, "Suppe")
+    seed_recipe(client, "Salat")
+    context = open_page.new_context()
+    context.add_init_script(SCREEN_LOCK)
+    pg = open_page(context)
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card", has_text="Suppe").click()
+    held = hold(pg, f"**/api/{path}", method="GET")
+    pg.click("#dlg >> text=Kochmodus")
+    request = arrived(pg, held)
+    close_sheet(pg, "Escape")
+    if then == "another recipe":
+        pg.locator(".card", has_text="Salat").click()
+        expect(pg.locator("#dlg h3")).to_have_text("Salat")
+    answered(pg, request)
+    expect(pg.locator("#dlg.cooking")).to_have_count(0)
+    if then == "closed":
+        expect(pg.locator("#dlg")).to_be_hidden()
+    else:
+        expect(pg.locator("#dlg h3")).to_have_text("Salat")
+    assert pg.evaluate("window.awake") is None  # never asked for
+
+
 def test_a_tick_waiting_for_its_moment_survives_another_tick_being_sent(open_page, client):
     """FE-14: drawing the list again (the first tick goes out) keeps the second row ticked, without flicker."""
     client.post("/api/shopping", json={"name": "Brot"})

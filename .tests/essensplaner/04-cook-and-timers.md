@@ -260,3 +260,13 @@
 - Back closes only the cooking mode; the timer continues in the top strip.
 - iOS plays the sound (the audio was unlocked by the tap that started the timer); a timer restored after a reload may be silent on iOS until the next tap — the toast still shows.
 **Automated:** partial: `meal_planner/tests/test_ui.py::test_the_back_gesture_closes_sheets_and_subpages`
+
+### MP-COOK-022 — Close the recipe while the cooking mode loads
+**Priority:** P3   **Type:** Regression
+**Preconditions:** Slow connection (dev tools: throttling); C open in the recipe sheet.
+**Steps:**
+1. Tap „Kochmodus“ and close the recipe at once (Escape or the back gesture).
+2. Repeat and open another recipe at once.
+**Expected:**
+- Step 1: the cooking mode doesn't open, the screen may sleep. Step 2: the other recipe stays open.
+**Automated:** `meal_planner/tests/test_ui.py::test_the_cooking_mode_stays_away_when_the_recipe_was_closed`

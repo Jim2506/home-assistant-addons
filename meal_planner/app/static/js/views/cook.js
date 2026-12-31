@@ -9,6 +9,7 @@ import { fmt, html } from '../format.js';
 import { portions } from '../household.js';
 import { recordEaten, trackerLinked } from '../eaten.js';
 import { icon } from '../icons.js';
+import { sheetWatch } from '../sheet.js';
 import { showRecipe } from './recipe.js';
 
 let cook = null; // { n, r, servings, step }
@@ -302,9 +303,12 @@ function show() {
 }
 
 on('cook', async (el) => {
+  const still = sheetWatch();
   const r = await api('recipes/' + el.dataset.id);
+  const linked = await trackerLinked();
+  if (!still()) return; // the recipe was closed meanwhile (BUG-172)
   if (!r.steps.length) return toast('Dieses Rezept hat keine Schritte.');
-  cook = { n: ++cooks, r, servings: +el.dataset.servings || r.servings, step: 0, linked: await trackerLinked() };
+  cook = { n: ++cooks, r, servings: +el.dataset.servings || r.servings, step: 0, linked };
   show();
   // Before the await: closed while the lock is asked for, the screen may still sleep (review FE-13).
   $('#dlg').addEventListener('close', letSleep, { once: true });
