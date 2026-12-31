@@ -100,7 +100,7 @@ Das Ernährungstagebuch merkt sich auf dem Handy deine letzten zwei Wochen, die 
 - **Gewicht und Maße** lassen sich offline eintragen, ändern und löschen; der Bericht zeigt sie gleich, mit einer kleinen Uhr und „Noch nicht übertragen“, bis sie übertragen sind.
 - **Nur mit Verbindung:** Suche im Bundeslebensmittelschlüssel und bei Open Food Facts, Schätzen, Fotos auslesen, Produkte und Rezepte anlegen oder ändern, Teilen, Favoriten und das Profil.
 
-Die App selbst lässt sich nur mit Verbindung zu Home Assistant öffnen; offline weiter geht es, solange sie offen ist. Was noch nicht übertragen ist, bleibt auch nach dem Schließen auf dem Handy und wird beim nächsten Öffnen gesendet.
+Die App selbst lässt sich nur mit Verbindung zu Home Assistant öffnen; offline weiter geht es, solange sie offen ist. Was noch nicht übertragen ist, bleibt auch nach dem Schließen auf dem Handy und wird beim nächsten Öffnen gesendet. Nur wenn der Speicher auf dem Handy voll ist (der Browser gibt Home Assistant und seinen Add-ons zusammen etwa 5 MB), bleiben neue Änderungen ohne Verbindung bloß, bis du die App schließt; die App sagt es dann dazu. Mit Verbindung wird alles wie sonst übertragen.
 
 ## Mit dem Essensplaner
 
