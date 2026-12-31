@@ -144,6 +144,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-187](BUG-187-undo-loses-tick-of-umlaut-in-other-case.md) | Essensplaner | An undo doesn't bring back the tick of an item whose umlaut is spelled in another case |
 | [BUG-188](BUG-188-dialog-opens-after-recipe-was-closed.md) | Essensplaner | „Einkaufsliste“, an ingredient or the pencil opens its dialog although the recipe was closed meanwhile |
 | [BUG-189](BUG-189-imported-recipe-missing-while-searching.md) | Essensplaner | A recipe imported while someone types in the search doesn't appear until the page is drawn again |
+| [BUG-190](BUG-190-scanned-product-linked-after-closing.md) | both (shared) | A scanned product is used although the scan sheet was closed during the lookup |
 
 ## Not a bug?
 
