@@ -134,5 +134,5 @@ def sync_foods(c):
 
 def insert_product(b: ProductIn):
     data = jpeg_of(b)
-    with tx() as c:
+    with tx(immediate=True) as c:  # the EAN is checked, then written: someone else may save it right now (BUG-092)
         return write_product(c, b, data)

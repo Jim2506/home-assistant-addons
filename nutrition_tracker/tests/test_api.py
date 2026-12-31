@@ -131,6 +131,31 @@ def test_duplicate_ean_is_refused(client, make_product):
     assert r.status_code == 409 and "schon gespeichert" in r.json()["detail"]
 
 
+@pytest.mark.parametrize("change", [False, True], ids=["new", "changed"])
+def test_two_manual_saves_of_one_ean_at_once_refuse_the_later_one(client, ben, make_product, monkeypatch, change):
+    """BUG-092: both requests check the EAN before either saves it; the later one is refused in German, not an error."""
+    ids = [make_product(name)["id"] for name in ("Hafermilch", "Vollmilch")] if change else [None, None]
+    free, checked = product_data.duplicate_ean, threading.Barrier(2, timeout=1)
+
+    def check(*a):
+        free(*a)
+        try:
+            checked.wait()  # both have checked, or the other one waits for this save
+        except threading.BrokenBarrierError:
+            pass
+    monkeypatch.setattr(product_data, "duplicate_ean", check)
+
+    def save(c, pid):
+        body = {"name": "Milch", "kcal": 64, "ean": "40084060"}
+        return c.put(f"/api/products/{pid}", json=body) if change else c.post("/api/products", json=body)
+    with ThreadPoolExecutor(2) as pool:
+        saves = [pool.submit(save, c, pid) for c, pid in zip((client, ben), ids, strict=True)]
+        answers = sorted((s.result() for s in saves), key=lambda r: r.status_code)
+    assert [r.status_code for r in answers] == [200, 409], [r.text for r in answers]
+    assert answers[1].json()["detail"] == "Dieses Produkt ist schon gespeichert: „Milch“."
+    assert len(db.q("SELECT id FROM products WHERE ean='40084060'")) == 1
+
+
 def test_invalid_ean_is_refused_in_german(client):
     r = client.post("/api/products", json={"name": "X", "ean": "4006040000005"})
     assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: EAN"

@@ -194,7 +194,7 @@ def update_product(pid: int, b: ProductIn, me: Person):
     """Changes the product; diary entries keep the values they were entered with."""
     old = get_product(pid)
     data = jpeg_of(b)
-    with tx() as c:
+    with tx(immediate=True) as c:  # EAN and recipes are checked, then written: someone else may save right now (BUG-092)
         if b.kcal is None and old["kcal"] is not None:  # removing them; one without kcal from before may change
             refuse_kcal_gone(c, pid, me)
         write_product(c, b, data, pid)
