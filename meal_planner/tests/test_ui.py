@@ -3997,6 +3997,43 @@ def test_cooking_mode_closed_while_the_screen_lock_is_asked_for_lets_it_go(brows
     assert errors == []
 
 
+def test_the_cooking_mode_goes_on_after_a_failed_fertig(open_page, client):
+    """BUG-115: offline, „Fertig“ left the cooking mode open without its state: „Zurück“ did nothing but show an
+    English error, and the screen could go dark. Closed while the recipe loads, the lock is still given back."""
+    client.post("/api/recipes", json={"title": "Pfannkuchen", "servings": 2, "steps": ["Teig rühren", "Backen"], "ingredients": []})
+    context = open_page.new_context()
+    context.add_init_script("""Object.defineProperty(Navigator.prototype, 'wakeLock', { get: () => ({
+      request: async () => { window.awake = true;
+        return { release: async () => { window.awake = false; }, addEventListener() {} }; } }) })""")
+    pg = open_page(context)
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog >> text=Kochmodus")
+    pg.click("dialog >> text=Weiter")
+    pg.wait_for_function("() => window.awake === true")
+    held = hold(pg, "**/api/recipes/1", method="GET")
+    done = pg.locator("#dlg button", has_text="Fertig")
+    done.click()
+    arrived(pg, held).abort()
+    expect(pg.locator("#toast")).to_contain_text("Keine Verbindung zu Home Assistant")
+    expect_idle(done)
+    assert pg.evaluate("window.awake") is True
+    pg.evaluate("document.querySelector('#toast').hidePopover()")  # it covers the buttons
+    pg.click("dialog >> text=Zurück")
+    expect(pg.locator(".cook-step")).to_have_text("Teig rühren")
+    expect(pg.locator("#toast")).to_be_hidden()
+
+    pg.click("dialog >> text=Weiter")
+    done.click()
+    request = arrived(pg, held)
+    pg.click("dialog >> text=Zurück")  # a step while the recipe loads
+    expect(pg.locator(".cook-step")).to_have_text("Teig rühren")
+    pg.keyboard.press("Escape")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    pg.wait_for_function("() => window.awake === false")
+    request.abort()
+
+
 def test_a_tick_waiting_for_its_moment_survives_another_tick_being_sent(open_page, client):
     """FE-14: drawing the list again (the first tick goes out) keeps the second row ticked, without flicker."""
     client.post("/api/shopping", json={"name": "Brot"})
