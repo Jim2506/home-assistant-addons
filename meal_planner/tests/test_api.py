@@ -5,11 +5,12 @@ import os
 import sqlite3
 import threading
 from pathlib import Path
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from app import claude, config, db, importer, jobs, nutrition, schema, share, state
+from app import categories, claude, config, db, importer, jobs, nutrition, schema, share, state
+from app.names import name_key
 from app.plan import plan_of_day
 from app.routes import recipes as recipe_routes
 
@@ -406,6 +407,70 @@ def test_restore_skips_what_is_gone(client, make_recipe):
     assert shopping_state(client) == ([], [])
     r = client.post("/api/shopping/restore", json={"items": [{"name": ""}]})
     assert r.status_code == 422 and r.json()["detail"] == "Ungültige Eingabe: Artikel 1. Name"
+
+
+def waiting(client):
+    """{name: (category, since when it waits for one)} of the list."""
+    return {i["name"]: (i["category"], i["category_pending"]) for i in client.get("/api/shopping").json()["items"]}
+
+
+def sort_in(monkeypatch, category="Konserven & Vorräte"):
+    """Three minutes later the model gives every waiting item this category."""
+    monkeypatch.setattr(categories, "guess", lambda names, person: {name_key(n): category for n in names})
+    return categories.sort_in_list(datetime.now(UTC) + timedelta(minutes=3))
+
+
+def remove(client, how):
+    """Removes everything ("Liste leeren") or what is ticked ("Erledigte entfernen") → what the undo sends."""
+    if how == "clear all":
+        return client.delete("/api/shopping").json()
+    ticked = [i for i in client.get("/api/shopping").json()["items"] if i["checked"]]
+    client.post("/api/shopping/clear", json={"items": [{"name": i["name"], "unit": i["unit"]} for i in ticked]})
+    return {"items": ticked}
+
+
+@pytest.mark.parametrize("how", ["clear all", "clear checked"])
+def test_a_waiting_item_still_waits_after_the_undo(client, monkeypatch, claude_key, how):
+    """BUG-168: it came back without its mark and stayed in "Sonstiges"."""
+    client.post("/api/shopping", json={"name": "Grillanzünder"})
+    db.q("UPDATE shopping SET category_pending=?", (datetime.now(UTC) - timedelta(minutes=1)).isoformat(timespec="seconds"))
+    check(client, "Grillanzünder")
+    before = waiting(client)
+    removed = remove(client, how)
+    assert waiting(client) == {}
+    assert client.post("/api/shopping/restore", json=removed).status_code == 200
+    assert waiting(client) == before and before["Grillanzünder"][1]  # since the same moment
+    assert sort_in(monkeypatch) == 1
+    assert waiting(client) == {"Grillanzünder": ("Konserven & Vorräte", None)}
+
+
+@pytest.mark.parametrize("how", ["clear all", "clear checked"])
+def test_an_item_sorted_in_before_the_undo_keeps_its_category(client, monkeypatch, claude_key, how):
+    """BUG-168: another phone removed it and undoes that with the list from before."""
+    client.post("/api/shopping", json={"name": "Grillanzünder"})
+    check(client, "Grillanzünder")
+    old = {"items": client.get("/api/shopping").json()["items"]}
+    assert sort_in(monkeypatch) == 1
+    client.post("/api/shopping/restore", json=old)  # still on the list
+    assert waiting(client) == {"Grillanzünder": ("Konserven & Vorräte", None)}
+    remove(client, how)
+    client.post("/api/shopping/restore", json=old)
+    assert waiting(client) == {"Grillanzünder": ("Konserven & Vorräte", None)}
+
+
+def test_the_undo_of_an_item_the_app_has_only_added_itself(client, monkeypatch, claude_key):
+    """BUG-168: the app marks it with 1 until it has fetched the list; without a key nothing waits."""
+    item = {"name": "Grillanzünder", "category": "Sonstiges", "category_pending": 1, "checked": 1, "manual": 1}
+    assert client.post("/api/shopping/restore", json={"items": [item]}).status_code == 200
+    since = datetime.fromisoformat(waiting(client)["Grillanzünder"][1])
+    assert abs(datetime.now(UTC) - since) < timedelta(minutes=1)
+    client.delete("/api/shopping")
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    client.post("/api/shopping/restore", json={"items": [item]})
+    assert waiting(client) == {"Grillanzünder": ("Sonstiges", None)}
+    for odd in ("bald", "2026-12-31T10:00:00"):  # sorting in could not compare it
+        r = client.post("/api/shopping/restore", json={"items": [{**item, "category_pending": odd}]})
+        assert (r.status_code, r.json()["detail"]) == (422, "Ungültige Eingabe: Artikel 1. Wartet auf Kategorie")
 
 
 # --- Schema migration --------------------------------------------------------------
@@ -1461,6 +1526,20 @@ def test_restoring_a_plan_next_to_another_one(client, make_recipe):
     week = client.get(f"/api/plan?start={TODAY.isoformat()}&days=3").json()
     assert sorted(e["title"] for e in week) == ["Curry", "Curry", "Essen bei Oma", "Salat", "Suppe"]
     assert {"Zwiebel", "Reis", "Kaffee"} <= set(items(client))
+
+
+def test_an_item_waiting_for_its_category_still_waits_after_restoring_a_backup(client, monkeypatch, claude_key):
+    """BUG-168: the backup file goes the same way as the undo."""
+    client.post("/api/shopping", json={"name": "Grillanzünder"})
+    before = waiting(client)
+    backup = client.get("/api/backup").json()
+    db.q("DELETE FROM shopping")
+    assert client.post("/api/backup", json=backup).status_code == 200
+    assert waiting(client) == before and before["Grillanzünder"][1]
+    db.q("DELETE FROM shopping")
+    backup["shopping"]["items"][0].pop("category_pending")  # a file from before
+    assert client.post("/api/backup", json=backup).status_code == 200
+    assert waiting(client) == {"Grillanzünder": ("Sonstiges", None)}
 
 
 def test_a_version_1_backup_still_restores(client):

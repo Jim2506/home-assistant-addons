@@ -1,10 +1,10 @@
 """Request bodies of the API (Pydantic) and the German labels of their fields."""
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, field_validator
 
 from app import importer
 from app.names import name_key
@@ -245,12 +245,19 @@ class RestoreItemIn(BaseModel):
     amount: float | None = Field(None, ge=0, le=1_000_000)
     unit: Text | None = None
     category: Text | None = None
+    category_pending: AwareDatetime | None = None  # waiting for its category since then (decision 0077)
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500_000)] | None = None  # all recipes' notes joined (BUG-194)
     to_taste: bool = False
     checked: bool = False
     manual: bool = False
     cleared: bool = False
     if_gone: bool = False
+
+    @field_validator("category_pending", mode="before")
+    @classmethod
+    def _only_in_the_app(cls, v):
+        """The app marks an item it has added with 1 until it has fetched the list."""
+        return datetime.now(UTC) if v == 1 else v
 
 
 class RestoreIn(BaseModel):
@@ -426,4 +433,5 @@ FIELD_LABELS = {
     "id": "Nummer", "version": "Version", "plan": "Plan", "shopping": "Einkaufsliste", "estimates": "Nährwert-Schätzungen",
     "unit_grams": "Gramm pro Einheit", "manual_history": "Häufig von Hand", "count": "Anzahl",
     "servings_guessed": "Portionen geschätzt", "collections": "Sammlungen", "persons": "Personen", "seasons": "Saison",
+    "category_pending": "Wartet auf Kategorie",
 }

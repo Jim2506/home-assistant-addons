@@ -112,9 +112,9 @@
 3. Repeat 1, let the toast expire; then add a recipe that needs more of a cleared item.
 **Expected:**
 - Toast „3 Artikel entfernt“ (1: „1 Artikel entfernt“) with **Rückgängig**; the **Erledigt** section disappears.
-- Undo brings all three back as ticked items.
+- Undo brings all three back as ticked items. A hand-added one that was still under **Noch nicht einsortiert** is sorted in later as if it had never been removed (BUG-168).
 - Hand-added cleared items are deleted; recipe items are hidden and reappear only if a recipe later needs more.
-**Automated:** `meal_planner/tests/test_api.py::test_clear_checked_hides_derived_and_deletes_manual`, `meal_planner/tests/test_api.py::test_clearing_checked_items_can_be_undone`, `meal_planner/tests/test_ui.py::test_removals_from_the_list_can_be_undone`
+**Automated:** `meal_planner/tests/test_api.py::test_clear_checked_hides_derived_and_deletes_manual`, `meal_planner/tests/test_api.py::test_clearing_checked_items_can_be_undone`, `meal_planner/tests/test_api.py::test_a_waiting_item_still_waits_after_the_undo`, `meal_planner/tests/test_ui.py::test_removals_from_the_list_can_be_undone`
 
 ### MP-SHOP-009 — „Liste leeren“ and undo
 **Priority:** P1   **Type:** Functional
@@ -125,9 +125,9 @@
 3. Repeat 1; meanwhile on another phone delete one of the plan entries; then undo.
 **Expected:**
 - No confirmation; everything gone, empty text „Die Liste ist leer. Rezepte kommen im Planer über den Einkaufswagen dazu.“; toast „Einkaufsliste geleert“.
-- Undo restores recipes (with servings and left-off ingredients), hand items and checked states; planner chips show „Auf der Liste“ again.
+- Undo restores recipes (with servings and left-off ingredients), hand items (those under **Noch nicht einsortiert** are still sorted in, BUG-168) and checked states; planner chips show „Auf der Liste“ again.
 - A recipe whose plan entry or recipe is gone meanwhile is skipped silently; the rest comes back.
-**Automated:** `meal_planner/tests/test_api.py::test_clear_all`, `meal_planner/tests/test_api.py::test_emptying_the_list_can_be_undone`, `meal_planner/tests/test_api.py::test_restore_skips_what_is_gone`
+**Automated:** `meal_planner/tests/test_api.py::test_clear_all`, `meal_planner/tests/test_api.py::test_emptying_the_list_can_be_undone`, `meal_planner/tests/test_api.py::test_restore_skips_what_is_gone`, `meal_planner/tests/test_api.py::test_a_waiting_item_still_waits_after_the_undo`
 
 ### MP-SHOP-010 — Recipes on the list: servings stepper, remove, undo
 **Priority:** P1   **Type:** Functional
