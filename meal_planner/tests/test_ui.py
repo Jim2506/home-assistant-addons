@@ -1677,6 +1677,25 @@ def test_undoing_a_removal_brings_back_the_ticks(open_page, client):
     assert undo_after(lambda: client.post("/api/shopping/check", json=untick)) == {"Bohnen": (1, 1), "Linsen": (300, 0), "Mais": (1, 0)}
 
 
+def test_a_meal_planned_again_shows_although_the_list_refused_it(open_page, client):
+    """BUG-171: „Rückgängig“ planned the meal again, then the shopping list's part fails: the message shows, and so does
+    the meal."""
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    pid = client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": seed_recipe(client, "Chili")}).json()["id"]
+    client.post("/api/shopping/recipes", json={"plan_id": pid})
+    pg = open_page()
+    pg.route("**/api/shopping/restore", lambda route: route.fulfill(status=422, json={"detail": "Geht gerade nicht"}))
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    pg.click("dialog >> text=Entfernen")
+    expect(pg.locator(".card.meal")).to_have_count(0)
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator("#toast")).to_contain_text("Geht gerade nicht")
+    expect(pg.locator(".card.meal .title")).to_have_text("Chili")
+    expect(pg.locator(".cart.on")).to_have_count(0)
+
+
 def test_a_double_tap_on_remove_keeps_the_undo_of_a_cook_day(open_page, client):
     """BUG-097: a second tap on „Entfernen“ sends nothing, so "Rückgängig" still links the leftover day again."""
     rid = seed_recipe(client, "Chili", servings=4)

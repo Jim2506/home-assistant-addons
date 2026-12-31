@@ -1117,6 +1117,25 @@ def test_undoing_the_removal_of_a_meal_keeps_bought_items_hidden(client, make_re
     assert ticked(client)["Zwiebel"] == (2, 1, 1)
 
 
+def long_notes(client):
+    """Two recipes whose „Tomaten“ have different notes of 125 characters each; → their ids."""
+    return [client.post("/api/recipes", json={"title": title, "servings": 2, "ingredients": [
+        {"name": "Tomaten", "amount": 200, "unit": "g", "note": title * 25}]}).json()["id"] for title in ("Chili", "Suppe")]
+
+
+def test_undoing_the_removal_of_a_meal_with_long_notes(client):
+    """BUG-171: the list joins the notes of both recipes (over 200 characters); the undo needs only the item's state."""
+    chili, soup = long_notes(client)
+    pid = plan(client, chili)
+    for p in (pid, plan(client, soup)):
+        client.post("/api/shopping/recipes", json={"plan_id": p})
+    check(client, "Tomaten")
+    removed = client.delete(f"/api/plan/{pid}").json()
+    assert removed["items"] == [{"name": "Tomaten", "unit": "g", "checked": 1, "cleared": 0, "if_gone": True}]
+    undo_removal(client, chili, removed)
+    assert ticked(client) == {"Tomaten": (400, 1, 0)}
+
+
 def test_a_meal_becomes_the_leftovers_of_a_cook_day_again(client, make_recipe):
     """BUG-004: the undo of removing a cook day links its former leftover days again, keeping their ids."""
     rid = make_recipe()

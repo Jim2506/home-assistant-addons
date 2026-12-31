@@ -357,10 +357,13 @@ on('deletePlan', (el) => once(el, async () => {
       }
       const again = await api('plan', 'POST', { day: p.day, recipe_id: p.recipe_id, servings: p.servings, meal: p.meal, leftover_of: p.leftover_of })
         .catch(() => api('plan', 'POST', { day: p.day, recipe_id: p.recipe_id, servings: p.servings, meal: p.meal })); // cook day gone meanwhile
-      if (p.thaw.length) await api('plan/' + again.id, 'PUT', { thaw: p.thaw });
-      for (const id of leftovers) await api('plan/' + id, 'PUT', { leftover_of: again.id }).catch(() => {}); // moved or gone meanwhile
-      if (recipes.length) await api('shopping/restore', 'POST', { recipes: recipes.map((r) => ({ ...r, plan_id: again.id, recipe_id: p.recipe_id })), items });
-      return render();
+      try {
+        if (p.thaw.length) await api('plan/' + again.id, 'PUT', { thaw: p.thaw });
+        for (const id of leftovers) await api('plan/' + id, 'PUT', { leftover_of: again.id }).catch(() => {}); // moved or gone meanwhile
+        if (recipes.length) await api('shopping/restore', 'POST', { recipes: recipes.map((r) => ({ ...r, plan_id: again.id, recipe_id: p.recipe_id })), items });
+      } finally {
+        await render(); // planned again, whatever failed after it
+      }
     },
   });
 }));

@@ -11,8 +11,7 @@ from app.models import MEALS, unique_names
 from app.names import name_key
 from app.nutrition import known_values, with_nutrition
 from app.recipes import parse_recipe
-from app.shopping import (ITEM_COLUMNS, LIST_RECIPE_COLUMNS, excluded_json, needs_more, pantry_names, rebuild_list,
-                          removed_recipes)
+from app.shopping import LIST_RECIPE_COLUMNS, excluded_json, needs_more, pantry_names, rebuild_list, removed_recipes
 
 # Within a day: Frühstück, Mittag, Abend, then entries without a slot.
 MEAL_ORDER = "CASE p.meal " + " ".join(f"WHEN '{m}' THEN {n}" for n, m in enumerate(MEALS)) + f" ELSE {len(MEALS)} END"
@@ -167,13 +166,13 @@ def delete_entry(c, pid):
     alone would untick them)."""
     leftovers = [r["id"] for r in run(c, "SELECT id FROM plan WHERE leftover_of=? ORDER BY id", pid)]
     listed = run(c, f"SELECT {LIST_RECIPE_COLUMNS} FROM shopping_recipes WHERE plan_id=?", pid)
-    items = run(c, f"SELECT {ITEM_COLUMNS} FROM shopping WHERE manual=0 AND (checked=1 OR cleared=1)")
+    items = run(c, "SELECT name,unit,amount,checked,cleared FROM shopping WHERE manual=0 AND (checked=1 OR cleared=1)")
     run(c, "DELETE FROM shopping_recipes WHERE plan_id=?", pid)
     run(c, "DELETE FROM plan WHERE id=?", pid)
     run(c, "UPDATE plan SET leftover_of=NULL WHERE leftover_of=?", pid)
     rebuild_list(c)
     left = {(name_key(r["name"]), r["unit"]): r["amount"] for r in run(c, "SELECT name,unit,amount FROM shopping WHERE manual=0")}
-    lost = [{**i, "if_gone": True} for i in items
+    lost = [{**{k: i[k] for k in ("name", "unit", "checked", "cleared")}, "if_gone": True} for i in items
             if (key := (name_key(i["name"]), i["unit"])) not in left or needs_more(left[key], i["amount"])]
     return leftovers, removed_recipes(listed), lost
 
