@@ -2639,8 +2639,8 @@ def park_barcode(page, ean="40084060"):
 
 def sync_parked(page):
     """Goes online, waits for the lookup of the parked barcode and returns whether the phone marked it unknown."""
-    page.context.set_offline(False)
     with page.expect_response("**/api/products/off"):
+        page.context.set_offline(False)  # the browser's own event may start the lookup already
         page.evaluate("window.dispatchEvent(new Event('online'))")
     page.wait_for_load_state("networkidle")
     return [x.get("unknown", False) for x in page.evaluate("JSON.parse(localStorage['nutrition_tracker.local.parked'])")]
@@ -2766,10 +2766,21 @@ def test_an_unknown_barcode_created_without_kcal_stays_parked(page, local, monke
 
 
 def five_server_errors(page):
-    """Five lookups of the parked barcode in a row that end with a server error."""
-    page.route("**/api/products/off", lambda route: route.fulfill(status=500, json={"detail": "Datenbank gesperrt"}))
-    for _ in range(5):
-        sync_parked(page)
+    """Five lookups of the parked barcode in a row that end with a server error. Counted, as one sync can look it up
+    twice (the browser's own event and this one) and an unknown barcode isn't looked up any more."""
+    failed = []
+
+    def fail(route):
+        failed.append(route)
+        route.fulfill(status=500, json={"detail": "Datenbank gesperrt"})
+    page.route("**/api/products/off", fail)
+    page.context.set_offline(False)
+    deadline = time.monotonic() + 20
+    while len(failed) < 5:
+        assert time.monotonic() < deadline, f"{len(failed)} of 5 lookups"
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+        page.wait_for_timeout(50)
+    page.wait_for_load_state("networkidle")
     page.unroute("**/api/products/off")
 
 
