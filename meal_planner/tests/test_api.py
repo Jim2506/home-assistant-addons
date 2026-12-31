@@ -1090,6 +1090,20 @@ def test_leftovers_planned_afterwards_link_to_the_cook_day_and_buy_nothing(clien
     assert client.get("/api/shopping").json() == shopping
 
 
+def test_a_leftover_day_knows_whether_its_cook_day_is_on_the_list(client, make_recipe):
+    """BUG-087: also when the cook day is before the range asked for; leftover_list_id is its shopping_recipes id."""
+    rid, tomorrow = make_recipe(ings=[ONION]), TODAY + timedelta(days=1)
+    cook = plan(client, rid, servings=4)
+    left = client.post("/api/plan", json={"day": tomorrow.isoformat(), "recipe_id": rid, "servings": 1, "leftover_of": cook}).json()["id"]
+
+    def week():
+        return [(e["id"], e["list_id"], e["leftover_list_id"]) for e in plan_entries(client, tomorrow, 7)]
+    assert week() == [(left, None, None)]
+    lid = client.post("/api/shopping/recipes", json={"plan_id": cook}).json()["id"]
+    assert week() == [(left, None, lid)]
+    assert [(e["id"], e["list_id"], e["leftover_list_id"]) for e in plan_entries(client)] == [(cook, lid, None), (left, None, lid)]
+
+
 def test_copy_week_keeps_meal_prep(client, make_recipe):
     a, b = make_recipe("A"), make_recipe("B")
     monday = TODAY - timedelta(days=TODAY.weekday())

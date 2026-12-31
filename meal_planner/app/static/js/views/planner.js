@@ -182,7 +182,7 @@ on('missingMenu', (el) => {
   const p = byId(el.dataset.id);
   const n = missing[p.id];
   const cookDay = p.leftover_of ? `am ${dayShort(p.leftover_day)}` : '';
-  const listed = p.leftover_of ? entries.find((e) => e.id === p.leftover_of)?.list_id : p.list_id;
+  const listed = p.leftover_of ? p.leftover_list_id : p.list_id;
   openDialog(html`
     <h3>${portions(n)} ${n === 1 ? 'fehlt' : 'fehlen'}</h3>
     <p class="mut">${long(fromIso(p.day))}${p.meal ? `, ${p.meal}` : ''}: ${householdNow()} essen mit, „${p.title}“ reicht für ${householdNow() - n}.</p>

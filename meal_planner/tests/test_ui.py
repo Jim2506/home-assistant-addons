@@ -4560,6 +4560,24 @@ def test_a_cook_day_says_meal_prep_when_its_leftovers_are_in_the_next_week(open_
     expect(day_section(pg, sunday + timedelta(days=1)).locator(portions)).to_have_text("Abend · 2 Portionen")
 
 
+@pytest.mark.parametrize("listed", [True, False], ids=["cook day on the list", "cook day not on the list"])
+def test_missing_portions_say_the_list_follows_a_cook_day_in_the_week_before(open_page, client, listed):
+    """BUG-087: cooked on Sunday, leftovers on Monday, whose week is shown: „2 mehr kochen“ raises the list too."""
+    rid, sunday = seed_recipe(client, "Chili"), date(2027, 1, 3)
+    cook = plan_meal(client, rid, sunday, servings=4)
+    plan_meal(client, rid, sunday + timedelta(days=1), servings=1, leftover_of=cook)
+    if listed:
+        client.post("/api/shopping/recipes", json={"plan_id": cook})
+    client.put("/api/household", json={"persons": 3})
+    pg = planner_on(open_page, weeks=1)
+    pg.locator(".chip.warn", has_text="2 Portionen fehlen").click()
+    expect(pg.locator("[data-act=cookMore] small")).to_have_text(
+        "Der Kochtag kocht mehr, dieser Tag bekommt es" + ("; die Einkaufsliste geht mit" if listed else ""))
+    pg.click("[data-act=cookMore]")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == ([6] if listed else [])
+
+
 def shows_above_the_buttons(page, line, text):
     """The message is in view without scrolling, over the full width of the bar and above its buttons, and
     the empty line leaves no gap there (BUG-126)."""
