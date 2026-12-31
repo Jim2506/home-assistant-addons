@@ -261,7 +261,7 @@ dialog p { margin: 8px 0; }
 :is(dialog, .form-page) label .hint { display: block; margin-top: -2px; color: var(--warning-text-color); font-size: 12px; }
 /* The top of a sheet (ui.js sheetHeader): picture or back, title, buttons, ✕ */
 .dlg-hd { display: flex; align-items: center; gap: 12px; }
-.dlg-hd h3 { flex: 1; min-width: 0; margin: 0; }
+.dlg-hd h3 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .dlg-hd > img, .dlg-hd > .ph { width: 48px; height: 48px; border-radius: 8px; object-fit: contain; flex: none; font-size: 20px; }
 .dlg-hd > img { background: var(--secondary-background-color); }
 /* Actions that stay visible at the bottom of a long dialog */

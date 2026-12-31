@@ -120,6 +120,24 @@ def test_portions_in_the_amount_form(page, local):
 
 
 
+@pytest.mark.parametrize("font", [None, 'Verdana, "DejaVu Sans"'], ids=["app-font", "wide-font"])
+def test_a_long_word_in_a_sheets_title_stays_beside_the_button(page, local, font):
+    """BUG-158: „Sonnenblumenkernen“ ran under the heart of the amount form."""
+    seed_product(local, "Vollkornbrot mit Sonnenblumenkernen vom Bäcker")
+    page.set_viewport_size({"width": 320, "height": 820})
+    page.reload()
+    if font:
+        page.add_style_tag(content=f":root {{ --font: {font} !important; }}")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("vollkorn")
+    page.locator("#ar").get_by_role("button", name="Vollkornbrot").first.click()
+    expect(page.locator("#dlg .dlg-hd").get_by_role("button", name="Favorit")).to_be_visible()
+    text, heart = page.evaluate("""() => { const range = document.createRange();
+        range.selectNodeContents(document.querySelector('#dlg .dlg-hd h3'));
+        return [range.getBoundingClientRect().right, document.querySelector('#dlg .dlg-hd .fav').getBoundingClientRect().left]; }""")
+    assert text <= heart
+
+
 def test_a_product_without_kcal_is_not_entered_until_completed(page, local):
     """BUG-020: the amount form says the kcal are missing and sends nothing; „Produkt bearbeiten“ completes it."""
     seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None)
