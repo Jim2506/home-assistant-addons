@@ -215,7 +215,7 @@ function freezerPicker(p, recipe) {
   return html`
     <h4>Liegt im Tiefkühler</h4>
     <p class="mut small-print">Nur diesmal: wird nicht eingekauft, und die Auftau-Erinnerung nennt es am Vorabend.</p>
-    <div class="chips" id="mz">${names.map((i) => html`
+    <div class="chips" id="mz" data-recipe="${p.recipe_id}">${names.map((i) => html`
       <label class="chip toggle"><input type="checkbox" value="${i.name}" ${marked.has(fold(i.name)) ? html`checked` : ''}>${i.name}</label>`)}</div>`;
 }
 
@@ -223,12 +223,19 @@ function freezerPicker(p, recipe) {
 on('mealMenu', (el) => mealMenu(el.dataset.id));
 const menuOpenFor = (id) => !!$(`#dlg[open] [data-act=swapMeal][data-id="${id}"]`);
 // swapped: drawn again after "Anderes Rezept", only while it is still open for this meal (BUG-140), with the
-// portions, the slot and the day as they stand in it (BUG-109).
+// portions, the slot and the day as they stand in it (BUG-109). A sheet still loading then isn't open yet: it asks
+// again for the recipe the entry has by now.
 async function mealMenu(id, { swapped = false } = {}) {
   if (swapped && !menuOpenFor(id)) return;
-  const p = byId(id);
-  const recipe = p.recipe_id != null && !p.leftover_of ? await api('recipes/' + p.recipe_id) : null;
+  let recipeId, recipe;
+  do {
+    const entry = byId(id);
+    if (!entry) return; // gone meanwhile
+    recipeId = entry.recipe_id;
+    recipe = recipeId != null && !entry.leftover_of ? await api('recipes/' + recipeId) : null;
+  } while (byId(id)?.recipe_id !== recipeId);
   if (swapped && !menuOpenFor(id)) return; // left while the recipe was on its way
+  const p = byId(id);
   const now = swapped
     ? { servings: $('#mp').value, meal: $('#mm').value, day: $('#md input:checked').value, start: fromIso($('#md input[type=radio]').value) }
     : { servings: p.servings, meal: p.meal || '', day: p.day, start: state.week };
@@ -263,6 +270,8 @@ on('swapMeal', (el) => once(el, async () => {
   try {
     const recipe = await api(`plan/${p.id}/swap`, 'POST', { skip });
     offered.set(p.id, [...skip, recipe.id]);
+    // What is opened or saved before the week has loaded again is the new recipe's.
+    for (const e of entries) if (e.id === p.id || e.leftover_of === p.id) Object.assign(e, { recipe_id: recipe.id, title: recipe.title, thaw: [] });
   } catch (e) {
     if (e.status === 404) return toast('Kein weiterer Vorschlag für diese Woche.');
     throw e;
@@ -320,7 +329,8 @@ on('saveMeal', async (el) => {
   if (free && !$('#mt').value.trim()) return ($('#mme').textContent = 'Bitte eintragen, was es gibt.');
   const servings = free ? null : typedPortions('#mp', '#mme'); // left empty: the number stays as it is
   if (servings === undefined) return;
-  const thaw = $('#mz') ? [...document.querySelectorAll('#mz input:checked')].map((b) => b.value) : undefined;
+  // The chips of the recipe before a swap aren't this one's (the sheet is drawn again once the week has loaded).
+  const thaw = $('#mz') && +$('#mz').dataset.recipe === p.recipe_id ? [...document.querySelectorAll('#mz input:checked')].map((b) => b.value) : undefined;
   const saved = await once(el, () => api('plan/' + p.id, 'PUT', free ? { day, title: $('#mt').value.trim(), meal: $('#mm').value }
     : { day, servings, meal: $('#mm').value, thaw }));
   if (!saved) return; // a second tap while the first was sent

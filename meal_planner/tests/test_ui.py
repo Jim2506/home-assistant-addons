@@ -2322,6 +2322,76 @@ def test_a_meal_sheet_opened_again_during_a_swap_shows_the_new_recipe(open_page,
     expect(pg.locator("#dlg h3")).to_have_text(SWAPPED)
 
 
+def gate(page, pattern):
+    """Holds every GET to pattern (a regex) until open.append(…); → (held routes, open)."""
+    held, opened = [], []
+    page.route(re.compile(pattern), lambda route: held.append(route) if route.request.method == "GET" and not opened else route.fallback())
+    return held, opened
+
+
+@pytest.mark.parametrize(("tapped", "last"), [("before the answer", "recipe"), ("after the answer", "recipe"), ("after the answer", "week")])
+def test_a_meal_sheet_still_loading_at_a_swap_shows_the_new_recipe(open_page, client, tapped, last):
+    """BUG-140: closed, and ⋮ tapped again before the swap answered or while the week still loads: whatever arrives
+    last, the sheet is the new recipe's, and „Speichern“ stores its freezer marks."""
+    pg, _, pid = swap_next_week(open_page, client)
+    swap = hold(pg, "**/api/plan/*/swap")
+    week, week_open = gate(pg, r"/api/plan\?")
+    recipe, recipe_open = gate(pg, r"/api/recipes/\d+$")
+    pg.click("#dlg >> text=Anderes Rezept")
+    answer = arrived(pg, swap)
+    pg.click("#dlg .actions >> text=Abbrechen")
+    more_button = pg.locator(".card.meal [data-act=mealMenu]").first
+    if tapped == "before the answer":
+        more_button.click()
+        recipe_request = arrived(pg, recipe)
+        answer.continue_()
+        week_request = arrived(pg, week)
+    else:
+        answer.continue_()
+        week_request = arrived(pg, week)
+        more_button.click()
+        recipe_request = arrived(pg, recipe)
+    week_open.append(True)
+    recipe_open.append(True)
+    title = pg.locator(".card.meal .title").first
+    if last == "recipe":
+        week_request.continue_()
+        expect(title).to_have_text(SWAPPED)
+        recipe_request.continue_()
+    else:
+        recipe_request.continue_()
+        expect(pg.locator("#dlg")).to_be_visible()
+        week_request.continue_()
+        expect(title).to_have_text(SWAPPED)
+    expect(pg.locator("#dlg h3")).to_have_text(title.inner_text())
+    chips = pg.locator("#mz .chip")
+    expect(chips).to_have_text(["Zucchini" if title.inner_text() == "Ratatouille" else "Hähnchenbrust"])
+    chips.first.click()
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    [entry] = [e for e in client.get(f"/api/plan?start={date.today().isoformat()}&days=20").json() if e["id"] == pid]
+    assert entry["thaw"] == chips.all_inner_texts()
+
+
+def test_saving_the_old_sheet_after_a_swap_stores_no_freezer_marks(open_page, client):
+    """BUG-140: the swap has answered, the week still loads, so the sheet shows the old recipe: its freezer marks
+    are not the new recipe's. The portions are saved."""
+    pg, _, pid = swap_next_week(open_page, client)
+    week, week_open = gate(pg, r"/api/plan\?")
+    pg.click("#dlg >> text=Anderes Rezept")
+    week_request = arrived(pg, week)
+    week_open.append(True)
+    expect(pg.locator("#dlg h3")).to_have_text("Chili")
+    pg.click("#mz >> text=Kartoffeln")
+    pg.fill("#mp", "3")
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    week_request.continue_()
+    expect(pg.locator(".card.meal .title").first).to_have_text(SWAPPED)
+    [entry] = [e for e in client.get(f"/api/plan?start={date.today().isoformat()}&days=20").json() if e["id"] == pid]
+    assert (entry["thaw"], entry["servings"]) == ([], 3)
+
+
 @pytest.mark.parametrize("weeks", [0, 3], ids=["tile", "calendar"])
 def test_another_recipe_keeps_what_was_changed_in_the_sheet(open_page, client, weeks):
     """BUG-109: portions, slot and day chosen but not saved yet, also what is typed while the swap runs; „Speichern“
