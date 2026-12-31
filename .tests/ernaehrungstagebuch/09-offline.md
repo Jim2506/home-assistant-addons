@@ -113,9 +113,11 @@
 **Preconditions:** Go offline.
 **Steps:**
 1. **Profil** → change a goal → **Speichern**.
-2. Toggle a favourite heart; create a product **Von Hand**; edit or share a recipe; switch the sensors.
+2. Tap the favourite heart of a product; create a product **Von Hand**; edit a recipe → **Speichern**; tap **Teilen** in a recipe; switch the sensors (inside Home Assistant).
 **Expected:**
-- Each shows the error toast "Keine Verbindung zu Home Assistant"; nothing is queued; the heart and toggles return to their previous state.
+- Step 1: "Ohne Verbindung lässt sich das Profil nicht speichern. Die Eingaben bleiben stehen: bitte später noch einmal „Speichern“." under the form, no toast (NT-GOAL-015).
+- Step 2: each shows the toast "Keine Verbindung zu Home Assistant"; the heart and the sensor switch return to their previous state, open forms keep what was typed.
+- Nothing is queued: the count in the status line doesn't change.
 **Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_saving_the_profile_offline_says_it_needs_a_connection`, `nutrition_tracker/tests/test_ui.py::test_failed_requests_leave_the_heart_and_buttons_as_they_were`
 
 ### NT-OFF-010 — Unknown barcode offline is parked and entered later
@@ -156,14 +158,15 @@
 
 ### NT-OFF-013 — Parked barcode while Open Food Facts is rate-limited or down
 **Priority:** P2   **Type:** Negative
-**Preconditions:** A parked EAN that Open Food Facts knows. Make the add-on's `POST api/products/off` answer 429 (rate limit, e.g. many searches just before) or 502 (Open Food Facts unreachable: block its host on the HA host, or DevTools request blocking with a 502 override).
+**Preconditions:** A parked EAN that Open Food Facts knows. Make the add-on's `POST api/products/off` answer 429 (rate limit, e.g. many lookups just before), 502 (Open Food Facts unreachable: block its host on the HA host) or 500 (DevTools override).
 **Steps:**
-1. Go online and let the sync run.
+1. Go online and let the sync run, once per status.
+2. Let Open Food Facts answer again and wait for the next sync (at most 15 s).
 **Expected:**
-- 502: the barcode stays "Wird ergänzt, sobald Home Assistant erreichbar ist" and is tried again with the next sync; the app does not show "Offline" (fixed in 0.15.4).
-- 429 (desired): the same.
-**Note:** Likely bug, still open: on 429 `store.js` `resolveParked` marks the barcode "Nicht gefunden: antippen zum Anlegen". Record actual behaviour.
-**Automated:** none (manual only)
+- 429, 502 and 500: the row stays "Wird ergänzt, sobald Home Assistant erreichbar ist"; the app does not show "Offline".
+- Step 2: the barcode is looked up again and entered.
+- Only an answer that Open Food Facts doesn't know the EAN (404), unusable data, or the 5th server error in a row changes the row to "Nicht gefunden: antippen zum Anlegen".
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_a_parked_barcode_waits_while_open_food_facts_is_busy_or_failing` (429 and 500), `nutrition_tracker/tests/test_ui.py::test_a_parked_barcode_open_food_facts_does_not_know_is_marked_not_found`, `nutrition_tracker/tests/test_ui.py::test_a_parked_barcode_with_unusable_data_is_marked_not_found_and_the_next_is_entered`
 
 ### NT-OFF-014 — Weight entered offline shows at once
 **Priority:** P2   **Type:** Functional
@@ -175,7 +178,6 @@
 - At once: card "85,0 kg", "noch 5,0 kg bis zum Ziel", "BMI 26,2"; chart 2 points; first row "−1,0 kg" with the clock; notice "Noch nicht übertragen: <date> 85,0 kg".
 - A deleted value offline shows "<date> gelöscht" in the notice.
 - After 2: clocks and notice gone; `GET api/report?kind=weight` latest = 85.
-**Note:** DOCS.md says "der Bericht zeigt sie, sobald sie übertragen sind"; the code shows them immediately, marked as waiting.
 **Automated:** `nutrition_tracker/tests/test_ui.py::test_a_weight_entered_offline_shows_in_the_card_chart_and_list`, `nutrition_tracker/tests/test_ui.py::test_js_measurements_waiting_to_be_sent`
 
 ### NT-OFF-015 — Bericht never opened online
@@ -232,18 +234,20 @@
 - Step 2: after the 5th failed try the change is dropped with "Nicht gespeichert: Fehler im Add-on (500)" (or the server's German detail) and the entry disappears.
 **Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_an_entry_answered_with_a_server_error_is_kept_and_sent_again`
 
-### NT-OFF-020 — A change the server refuses
+### NT-OFF-020 — Product deleted meanwhile, and a change the server refuses
 **Priority:** P2   **Type:** Negative
 **Preconditions:** Phone offline. Product "Test-Müsli" on the phone's copy.
 **Steps:**
-1. Phone: enter 50 g Test-Müsli, then a quick entry "Apfel" 50 kcal.
+1. Phone: enter 50 g Test-Müsli, then a quick entry "Kuchen" with 25000 kcal, then a quick entry "Apfel" with 50 kcal.
 2. Device B (online): **Profil** → **Produkte und Nährwerte** → delete Test-Müsli.
 3. Phone online.
+4. Repeat with an Essensplaner recipe that is deleted in the Essensplaner before the phone is back online.
 **Expected:**
-- The Test-Müsli entry is refused (404): it disappears from the diary and the toast "Nicht gespeichert: Produkt nicht gefunden" shows for 8 s.
-- The next change in the queue ("Apfel") is still sent and stored.
-- Record as a data-loss risk: food eaten offline is lost although the phone held the product's values (DOCS promises deleted products stay in existing entries, but this entry did not exist on the server yet).
-**Automated:** none (manual only)
+- The Test-Müsli entry is kept with the name, amount and values the phone had, like an older entry of a deleted product; no "Nicht gespeichert" for it.
+- "Kuchen" is refused: it disappears from the diary and the toast "Nicht gespeichert: Ungültige Eingabe: kcal" shows for 8 s.
+- "Apfel" is still sent and stored: a refused change doesn't hold up the ones behind it.
+- Step 4: the recipe's entry is kept the same way.
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_an_offline_entry_of_a_product_deleted_meanwhile_is_kept`, `nutrition_tracker/tests/test_ui.py::test_an_offline_entry_of_an_essensplaner_recipe_deleted_meanwhile_is_kept`, `nutrition_tracker/tests/test_api.py::test_an_entry_of_a_product_deleted_meanwhile_is_saved_with_the_phones_values` (the refused change: manual)
 
 ### NT-OFF-021 — Reload or close with unsent changes
 **Priority:** P1   **Type:** Edge case
@@ -332,10 +336,16 @@
 
 ### NT-OFF-029 — Phone storage full
 **Priority:** P3   **Type:** Edge case
-**Preconditions:** Fill `localStorage` of the origin close to its limit via DevTools console.
+**Preconditions:** App open. To fill the storage, run in the DevTools console: `for (let n = 1e6; n >= 1; n = Math.floor(n / 2)) try { for (;;) localStorage.setItem('fill' + Math.random(), 'x'.repeat(n)); } catch {}`
 **Steps:**
-1. Use the app online; then offline.
+1. Online: fill the storage; enter food.
+2. Go offline. Fill the storage again and enter "Haferflocken"; do both once more.
+3. Go online.
+4. Repeat step 2, but close the app before going online; open it again online.
+5. Clean up: remove the `fill…` keys.
 **Expected:**
-- Online it keeps working (console warning "Speicher auf dem Handy voll"); the copy is just not updated.
-- Offline changes may not be kept: document what happens (risk of loss when the queue can't be written).
-**Automated:** none (manual only)
+- Step 1: the entry is sent and the app works as usual (console warning "Speicher auf dem Handy voll").
+- Step 2: the first entry may still show the usual toast (the app makes room for it by dropping its copies and stores it). The second says "Haferflocken eingetragen. Der Speicher auf dem Handy ist voll: Die Änderung bleibt nur erhalten, bis die App geschlossen wird." with **Rückgängig**; status line "Offline. Der Speicher auf dem Handy ist voll: Neue Änderungen bleiben nur, bis die App geschlossen wird."; both show with the clock.
+- Step 3: both entries are sent, each once; the status line disappears.
+- Step 4: an entry whose toast said so is lost; one with the usual toast is sent.
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_with_a_full_storage_a_change_is_sent`, `nutrition_tracker/tests/test_ui.py::test_a_full_storage_makes_room_for_a_change`, `nutrition_tracker/tests/test_ui.py::test_a_change_only_the_page_has_says_so_and_is_sent_later`

@@ -163,7 +163,7 @@
 2. In „Ältere Rezepte aufräumen“ dialog tap „Jetzt“.
 3. Leave the page and come back while it runs; wait for the end.
 **Expected:**
-- Step 1: „5 Rezepte stammen von früher. …“; dialog text „Die Zutaten von 5 Rezepte aufräumen? Das sind 5 Anfragen an Claude … Vorher wird eine Kopie der Datenbank angelegt.“ with „Abbrechen“, „Jetzt“, „Im Batch“.
+- Step 1: „5 Rezepte stammen von früher. …“; dialog text „Die Zutaten von 5 Rezepten aufräumen? Das sind 5 Anfragen an Claude … Vorher wird eine Kopie der Datenbank angelegt.“ with „Abbrechen“, „Jetzt“, „Im Batch“.
 - `meal_planner.db.before-tidy.bak` exists in `/data` before changes.
 - Progress „Zutaten werden aufgeräumt … N von 5“; at the end the toast „5 Rezepte aufgeräumt, M Zutaten geändert.“ and the list shows the new names; the section disappears.
 - The whole run counts as one Claude action.
@@ -265,15 +265,14 @@
 
 ### MP-ING-022 — Tidy and facts runs need the daily limit
 **Priority:** P3   **Type:** Negative
-**Preconditions:** `claude_daily_limit` used up for this user.
+**Preconditions:** `claude_daily_limit` used up for this user; older recipes to tidy and recipes without times or nutrition.
 **Steps:**
-1. Start „Aufräumen“ → „Jetzt“; start „Ermitteln“ → „Jetzt“.
+1. Start „Aufräumen“ → „Jetzt“.
+2. Start „Ermitteln“ → „Jetzt“.
 **Expected:**
-- The API refuses both with 429 „Für heute sind die N Anfragen an Claude aufgebraucht (Grenze in der Add-on-Konfiguration). Morgen geht es weiter.“; no run starts. A run already going can be polled/started again without counting.
-- Facts: the message shows as a toast.
-- Tidy (per current code): the dialog closes and nothing is shown, because `refreshTidy()` swallows every error (`views/ingredients.js:79`). Expected behaviour is the same toast as for facts — log a defect if nothing appears.
-**Automated:** none (manual only)
-**Note:** DOCS.md (`claude_daily_limit`) lists imports, facts and package/barcode reading as counted actions; the code also counts tidying (editor and bulk) and the categories asked when saving the editor.
+- Both: the dialog closes and a toast says „Für heute sind die N Anfragen an Claude aufgebraucht (Grenze in der Add-on-Konfiguration). Morgen geht es weiter.“ (API: 429); no run starts, and the section or hint with the button stays.
+- A run already going can be polled/started again without counting.
+**Automated:** partial: `meal_planner/tests/test_ui.py::test_a_refused_tidy_start_shows_the_reason` (step 1)
 
 ### MP-ING-023 — Merging on two phones at once
 **Priority:** P3   **Type:** Edge case

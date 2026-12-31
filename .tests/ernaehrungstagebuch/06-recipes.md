@@ -62,10 +62,9 @@
 1. New recipe „Kaffee mit Zucker“, Portionen 1, only **Ohne Produkt** items („Zucker“ 2 × 20 kcal); save.
 2. Open it, **Eintragen**.
 **Expected:**
-- Saved, 40 kcal per portion; it can only be entered in portions (single unit „Portion“).
-- The recipe view shows the weight line without a usable gram value.
-**Automated:** none (manual only)
-**Note:** Likely cosmetic bug: `views/recipes.js:76` renders „pro Portion (${num(r.portion_grams)} g)“; with no weight `portion_grams` is null, so it reads „pro Portion ( g)“, and the summary line says „zusammen 0 g“.
+- Step 1: saved; the recipe view shows „40 kcal“, „pro Portion · Fett …“ and „1 Portion, zusammen 40 kcal.“, without any weight (no „( g)“, no „0 g“).
+- Step 2: the form says „40 kcal pro Portion“; it can only be entered in portions (single unit „Portion“).
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_a_recipe_of_only_items_without_product_shows_no_grams`
 
 ### NT-REC-006 — Editor validation
 **Priority:** P2   **Type:** Negative

@@ -43,16 +43,17 @@
 - Essen bei Oma: `frozen`, `meat_fish`, `thaw` empty.
 **Automated:** `meal_planner/tests/test_api.py::test_plan_entry_without_recipe_in_the_sensors`, `meal_planner/tests/test_ha_sensors.py::test_what_to_thaw_for_a_day`
 
-### MP-HA-004 — Sensors update after planner changes
+### MP-HA-004 — Sensors update after changes
 **Priority:** P1   **Type:** Integration
 **Preconditions:** Sensors present.
 **Steps:**
 1. In the planner add a recipe for tomorrow; move today's Linsensuppe to tomorrow; remove an entry; swap one („Anderes Rezept“); edit a recipe title in its editor.
-2. Watch the states after each step.
+2. Merge two ingredient names used in tomorrow's recipe; change the category of one of its ingredients on the shopping list; restore a backup.
+3. Watch the states after each step.
 **Expected:**
-- Each change appears within a few seconds (every non-GET call to `api/plan…` or `api/recipes…` wakes the publisher).
-- Changes from elsewhere that touch the sensors (e.g. merging ingredient names, changing an item's category on the shopping list, restoring a backup) appear at the latest after 10 minutes.
-**Automated:** `meal_planner/tests/test_ha_sensors.py::test_publishes_again_after_a_change`, `meal_planner/tests/test_ha_sensors.py::test_plan_changes_wake_the_sensors`
+- Each change appears within a few seconds, wherever it was made: every successful change through the API wakes the publisher. Several changes in quick succession are published together.
+- Recipes tidied in the background (bulk run, batch) update the sensors too.
+**Automated:** `meal_planner/tests/test_ha_sensors.py::test_publishes_again_after_a_change`, `meal_planner/tests/test_ha_sensors.py::test_changes_wake_the_sensors`, `meal_planner/tests/test_api.py::test_every_change_wakes_the_plan_sensors`, `meal_planner/tests/test_cleanup.py::test_a_tidied_recipe_saved_in_the_background_wakes_the_plan_sensors`
 
 ### MP-HA-005 — Day change at midnight
 **Priority:** P1   **Type:** Edge case
@@ -103,13 +104,15 @@
 **Priority:** P2   **Type:** Functional
 **Preconditions:** Sensors exist (once in MQTT mode, once in REST mode).
 **Steps:**
-1. Set „Plan als Sensoren“ off; restart the add-on; change the plan.
-2. In REST mode restart HA Core.
+1. Set „Plan als Sensoren“ off; restart the add-on; look at the states and the log; change the plan.
+2. Restart the add-on again.
+3. Set the option on; restart the add-on.
 **Expected:**
-- No further updates; no log lines about plan sensors.
-- REST mode: the states disappear after HA's restart.
-- MQTT mode (per code): nothing removes the retained discovery config, so the entities stay with their last, now stale state until removed by hand (MQTT device page → delete). Confirm with product owner whether switching off should remove them.
-**Automated:** none (manual only)
+- Step 1: both sensors are gone from HA shortly after the start, in either mode (in MQTT mode also from the device „Essensplaner“); the log says „plan sensors removed (option plan_sensors off)“. Changing the plan doesn't bring them back.
+- Step 2: nothing is removed again, no log line about it.
+- Step 3: both sensors are back with the current plan.
+- If HA or the Supervisor doesn't answer in step 1, the log says „removing the plan sensors failed“ and the next start tries again.
+**Automated:** partial: `meal_planner/tests/test_ha_sensors.py::test_switched_off_the_sensors_are_removed_once`, `meal_planner/tests/test_ha_sensors.py::test_without_mosquitto_the_plain_states_are_deleted_and_a_failure_is_tried_again`, `meal_planner/tests/test_ha_sensors.py::test_a_supervisor_error_at_removal_is_tried_again_and_reaches_the_mqtt_entities` (faked HA)
 
 ### MP-HA-010 — Sensors and the add-on's time zone
 **Priority:** P2   **Type:** Edge case
@@ -169,7 +172,7 @@
 
 ### MP-HA-015 — Blueprints without sensors
 **Priority:** P3   **Type:** Negative
-**Preconditions:** `plan_sensors` off (REST mode, HA restarted so the states are gone).
+**Preconditions:** `plan_sensors` off and the add-on restarted, so the sensors are gone (MP-HA-009).
 **Steps:**
 1. Trigger „Was gibt es heute?“ and „Ans Auftauen erinnern“ via **Run actions** / at their time.
 **Expected:**
