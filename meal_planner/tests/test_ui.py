@@ -2832,6 +2832,68 @@ def test_failed_times_and_nutrition_say_why(open_page, client, claude_key):
     expect(pg.locator("#toast")).to_be_hidden(timeout=8000)  # and goes after its usual time
 
 
+def determine_times(page, title):
+    """Opens a recipe from the list and taps „Zeiten und Nährwerte ermitteln“: the held request."""
+    held = hold(page, "**/api/recipes/*/facts")
+    page.locator(".card", has_text=title).click()
+    page.click("dialog >> text=Zeiten und Nährwerte ermitteln")
+    return arrived(page, held)
+
+
+TEN_MINUTES = '{"prep_minutes": 10, "cook_minutes": 0}'
+
+
+@pytest.mark.parametrize("status", [200, 500])
+def test_a_recipe_closed_while_its_times_are_determined_stays_closed(open_page, client, status):
+    """BUG-095: the sheet opened again by itself when the answer came; now only the page is drawn again, and an
+    error is readable on it."""
+    rid = seed_recipe(client, "Linsensuppe")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    request = determine_times(pg, "Linsensuppe")
+    pg.click("dialog [aria-label=Schließen]")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    db.q("UPDATE recipes SET facts=? WHERE id=?", TEN_MINUTES, rid)
+    request.fulfill(status=status, json={"detail": "Kaputt"} if status == 500 else {})
+    expect(pg.locator(".card")).to_contain_text("10 Min.")  # drawn again: the last thing the action does
+    expect(pg.locator("#dlg")).to_be_hidden()
+    if status == 500:
+        expect(pg.locator("#toast")).to_have_text("Kaputt")
+        expect(pg.locator("#toast")).to_be_visible()
+
+
+def test_another_recipe_opened_while_times_are_determined_stays_open(open_page, client):
+    """BUG-095: the first recipe replaced it when the answer came."""
+    rid = seed_recipe(client, "Linsensuppe")
+    seed_recipe(client, "Salat")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    request = determine_times(pg, "Linsensuppe")
+    pg.click("dialog [aria-label=Schließen]")
+    pg.locator(".card", has_text="Salat").click()
+    expect(pg.locator("#dlg h3")).to_have_text("Salat")
+    db.q("UPDATE recipes SET facts=? WHERE id=?", TEN_MINUTES, rid)
+    request.fulfill(json={})
+    expect(pg.locator(".card", has_text="Linsensuppe")).to_contain_text("10 Min.")
+    expect(pg.locator("#dlg h3")).to_have_text("Salat")
+
+
+def test_a_recipe_opened_again_while_its_times_are_determined_shows_them(open_page, client):
+    """BUG-095: closed and opened again meanwhile, it is drawn with the new times and keeps the portions shown."""
+    rid = seed_recipe(client, "Linsensuppe")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    request = determine_times(pg, "Linsensuppe")
+    pg.click("dialog [aria-label=Schließen]")
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label='Mehr Portionen']")
+    expect(pg.locator("#rs")).to_have_text("3 Portionen")
+    db.q("UPDATE recipes SET facts=? WHERE id=?", TEN_MINUTES, rid)
+    request.fulfill(json={})
+    expect(pg.locator("#dlg .facts")).to_contain_text("10 Min. gesamt")
+    expect(pg.locator("#rs")).to_have_text("3 Portionen")
+
+
 def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch, claude_key):
     from app import importer
     for title in ("Suppe", "Salat"):
