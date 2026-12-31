@@ -1436,9 +1436,9 @@ def test_undo_of_a_move_puts_the_value_back(page, local):
     page.locator("#mx").fill("85")
     page.locator("#dlg").get_by_role("button", name="Speichern").click()
     expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
-    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
-    expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
-    page.wait_for_load_state("networkidle")
+    with page.expect_response(lambda r: r.request.method == "PUT" and r.request.post_data_json["value"] == 86):  # shown before (BUG-114)
+        page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+        expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
     assert [(v["day"], v["value"]) for v in local.get("/api/report?kind=weight").json()["values"]] == [(day_a, 86)]
 
 
