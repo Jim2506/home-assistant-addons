@@ -146,7 +146,8 @@ All under the ingress root; JSON in/out; error `detail` strings are German (show
 | POST | `api/shopping` | `{name}`: manual item; the category known for the name (recipes, `manual_history`), else "Sonstiges" with `category_pending` set: `categories.sort_in_list` (every 30 s from `main.py`) asks the model for all waiting names in one call once none came for 2 min, or one waited 10 (person "list"; 0077) |
 | PUT | `api/shopping/item` | `{name, category?, amount?, unit?}`: the row of that name (all units). `category`: for the name on the list, in `manual_history` and in every recipe's ingredients. `amount`/`unit` (when sent, null allowed): the derived rows become `cleared`, one manual row with that quantity replaces them (0077) |
 | POST | `api/shopping/check` | `{name, unit, checked}`: check by key, survives rebuilds; used by the frontend → `{updated}` |
-| DELETE | `api/shopping/checked` | Delete checked manual items, hide checked derived items (the app keeps them for undo, offline too) |
+| POST | `api/shopping/clear` | `{items: [{name, unit}]}`: of these, delete the checked manual items and hide the checked derived ones; what another phone has just checked stays (the app keeps what it removed for undo, offline too) |
+| DELETE | `api/shopping/checked` | The same for every checked item: sent only by an app of the version before, or a clearing it queued offline |
 | DELETE | `api/shopping` | Empty the whole list → `{ok, recipes, items}`: everything removed, for undo |
 | POST | `api/shopping/restore` | `{recipes?, items?}` as the deletes answer them: undo ([0048](decisions/0048-ux-quick-wins.md)). Recipes whose plan entry or recipe is gone, or that are on the list again, are skipped; manual items come back if not on the list; derived items get their checked/cleared state back |
 | GET | `api/pantry` | Pantry staples (names) |
@@ -180,7 +181,7 @@ js/icons.js                Material Design Icons used by both apps: icon(name) �
 js/product-form.js         scanning, the unknown-product flow, the product form with portions and the products page (productListPage); app hooks via setProductHooks (shared, 0076, 0083)
 js/recipe-form.js          parts of the recipe editors: photo field, ingredient row, buttons under the rows (shared, 0076)
 js/theme.js                copies HA's theme variables from the parent page, sets data-theme dark/light
-js/shopping-store.js       offline cache + queue for the shopping list (no DOM); with the storage full the queue comes before the cached list, and what
+js/shopping-store.js       offline cache + queue for the shopping list (no DOM); a sent change goes into the cached list until the next fetch; with the storage full the queue comes before the cached list, and what
                            still doesn't fit stays in the page; open tabs tell each other of it (BroadcastChannel) and send in the order made;
                            when the page is left, what only it has goes out at once with keepalive
 js/imports.js              background imports: announces this device's jobs (ids in localStorage, also after the app was closed), counts all running ones, polls, emits done/failed/changed (0026, 0090)

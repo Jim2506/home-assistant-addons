@@ -15,6 +15,8 @@ A change whose answer is still on its way is sent again when the page is closed.
 
 The double sending was seen with an undo in the tests; for an added item it is read in the code.
 
+It also happens without a full storage: the server saves the added item, the connection breaks off during the answer, and the next sync sends it again (reproduced in a browser).
+
 ## Expected
 „Brot“ is on the server once.
 
