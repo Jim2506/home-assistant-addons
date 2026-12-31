@@ -13,7 +13,7 @@ These cases tell the tester to expect or record behaviour that Essensplaner 0.42
 - NT-BODY-012, note: a refused move loses the original (BUG-015). The fixer also reports that the form now checks the value itself, so the expected toast is outdated.
 - NT-OFF-013, note: a barcode is marked not found on 429, "still open" (BUG-018).
 - NT-OFF-020: an offline entry of a deleted product is refused and lost (BUG-017).
-- NT-OVW-025, note: the Übersicht shows 0 kcal without a notice (BUG-019).
+- NT-OVW-025, note: the Übersicht shows 0 kcal without a notice (BUG-019). Filed on its own as [BUG-094](BUG-094-stale-overview-offline-scenario.md).
 - X-INST-008: attempts without an API key count towards the daily limit (BUG-001).
 - NT-OFF-009: saving the profile offline shows a toast; per NT-GOAL-015 the form shows its own text.
 - X-BAK-012, expected 3 and note: a restore with the Ernährungstagebuch stopped puts the products into the Essensplaner's own table. Once the products have moved it is refused with 424 (BUG-030, decision 0091; found by the verifier of BUG-076).

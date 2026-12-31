@@ -1020,6 +1020,28 @@ def test_leftovers_stay_on_or_after_their_cook_day(client, make_recipe):
     assert (r.status_code, r.json()["detail"]) == (409, "Reste können nicht vor ihrem Kochtag liegen.")
 
 
+def test_leftovers_planned_afterwards_link_to_the_cook_day_and_buy_nothing(client, make_recipe):
+    """Feature 0009, AC-4, AC-6, AC-7: the request of "Reste einplanen": more than the cook day has left over is fine,
+    its servings and the list stay, and removing the entry (undo) restores everything."""
+    rid = make_recipe("Chili", servings=3, ings=[ONION])
+    cook = plan(client, rid, servings=3)
+    client.post("/api/shopping/recipes", json={"plan_id": cook})
+    shopping, before = client.get("/api/shopping").json(), plan_entries(client)
+    day = (TODAY + timedelta(days=1)).isoformat()
+    new = client.post("/api/plan", json={"days": [day], "recipe_id": rid, "servings": 3, "meal": "Mittag", "leftover_of": cook}).json()["id"]
+    first, left = plan_entries(client)
+    assert (first["id"], first["servings"], first["eats"]) == (cook, 3, 0)
+    assert (left["id"], left["day"], left["servings"], left["meal"], left["leftover_of"], left["leftover_day"], left["list_id"]) == (
+        new, day, 3, "Mittag", cook, TODAY.isoformat(), None)
+    assert client.get("/api/shopping").json() == shopping
+    week = {"start": TODAY.isoformat(), "end": (TODAY + timedelta(days=7)).isoformat()}
+    assert client.post("/api/shopping/recipes/range", json=week).json()["added"] == 0
+    assert client.get("/api/shopping").json() == shopping
+    assert client.delete(f"/api/plan/{new}").json()["leftovers"] == []
+    assert plan_entries(client) == before
+    assert client.get("/api/shopping").json() == shopping
+
+
 def test_copy_week_keeps_meal_prep(client, make_recipe):
     a, b = make_recipe("A"), make_recipe("B")
     monday = TODAY - timedelta(days=TODAY.weekday())

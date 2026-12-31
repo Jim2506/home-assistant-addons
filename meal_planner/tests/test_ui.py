@@ -1098,7 +1098,7 @@ def test_move_a_meal_and_take_over_last_week(open_page, client):
     pg = open_page()
     pg.click("nav >> text=Planer")
     pg.click("[aria-label='Linsensuppe ändern oder entfernen']")
-    pg.select_option("#md", (monday + timedelta(days=2)).isoformat())
+    pg.click(f"#md input[value='{(monday + timedelta(days=2)).isoformat()}']")
     pg.fill("#mp", "5")
     pg.click("#dlg .actions >> text=Speichern")
     expect(pg.locator("#toast")).to_contain_text("verschoben auf Mittwoch")
@@ -1111,6 +1111,439 @@ def test_move_a_meal_and_take_over_last_week(open_page, client):
     expect(pg.locator(".day").nth(2).locator(".card.meal")).to_contain_text("Linsensuppe")
     pg.click("#toast >> text=Rückgängig")
     expect(pg.locator(".card.meal")).to_have_count(0)
+
+
+# Moving a meal: the day as tiles, other days through the calendar (feature 0008). The browser's date is fixed, so
+# week, month and year boundaries are the same on any day the tests run.
+
+MOVE_TODAY = date(2026, 12, 30)  # a Wednesday; its week: Mon 28.12. to Sun 3.1.
+MOVE_MONDAY = date(2026, 12, 28)
+MOVE_TILES = "#dlg #md input:not([type=date])"
+MOVE_CALENDAR = "#dlg input[type=date]"
+MOVE_SAVE = "#dlg .actions >> text=Speichern"
+
+
+def move_plan(client, day, **entry):
+    r = client.post("/api/plan", json={"day": day.isoformat(), **entry})
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+def move_entries(client):
+    """Every entry around the turn of the year by id."""
+    return {e["id"]: e for e in client.get("/api/plan?start=2026-12-07&days=62").json()}
+
+
+def move_planner(open_page, viewport=None):
+    """The planner on Wednesday, 30.12.2026."""
+    context = open_page.new_context()
+    context.clock.set_fixed_time(f"{MOVE_TODAY.isoformat()}T12:00:00")
+    pg = open_page(context)
+    if viewport:
+        pg.set_viewport_size(viewport)
+    pg.click("nav >> text=Planer")
+    expect(pg.locator(".day.today")).to_have_count(1)
+    return pg
+
+
+def move_menu(pg, title, nth=0):
+    pg.locator(f"[aria-label='{title} ändern oder entfernen']").nth(nth).click()
+    expect(pg.locator("#dlg[open] h3")).to_have_text(title)
+
+
+def expect_move_tiles(pg, monday, chosen):
+    """14 tiles from monday on with exactly one chosen, and the chosen day beside the question."""
+    tiles = pg.locator(MOVE_TILES)
+    expect(tiles).to_have_count(14)
+    expect(tiles.first).to_have_value(monday.isoformat())
+    assert tiles.evaluate_all("els => els.map((el) => el.value)") == [
+        (monday + timedelta(days=n)).isoformat() for n in range(14)]
+    expect_move_day(pg, chosen)
+
+
+def expect_move_day(pg, chosen):
+    expect(pg.locator(f"{MOVE_TILES}:checked")).to_have_count(1)
+    expect(pg.locator(f"{MOVE_TILES}:checked")).to_have_value(chosen.isoformat())
+    expect(move_day_text(pg, chosen)).to_be_visible()
+
+
+def move_day_text(pg, day):
+    """„Mi., 30.12.“ as a text of its own in the dialog."""
+    weekday = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")[day.weekday()]
+    return pg.locator("#dlg").get_by_text(f"{weekday}., {day.day}.{day.month}.", exact=True).first
+
+
+def tap_move_tile(pg, day):
+    tile = pg.locator(f"{MOVE_TILES}[value='{day.isoformat()}']")
+    expect(tile).to_have_count(1)
+    tile.click()
+
+
+def pick_move_date(pg, value):
+    """What the native date picker does: sets the date (or clears it) and reports the change."""
+    calendar = pg.locator(MOVE_CALENDAR)
+    expect(calendar).to_have_count(1)
+    calendar.fill(value)
+
+
+@pytest.mark.parametrize("kind", ["recipe", "leftover", "free"])
+def test_the_meal_menu_shows_the_days_as_tiles(open_page, client, kind):
+    """Feature 0008, AC-1: no dropdown but two weeks from the shown Monday, for every kind of entry."""
+    friday = MOVE_TODAY + timedelta(days=2)
+    if kind == "free":
+        title = "Pizza bestellen"
+        move_plan(client, friday, title=title)
+    else:
+        title, rid = "Chili", seed_recipe(client, "Chili")
+        # The leftover's cook day lies in the week before, so only one card is shown.
+        cook = move_plan(client, MOVE_MONDAY - timedelta(days=1) if kind == "leftover" else friday, recipe_id=rid)
+        if kind == "leftover":
+            move_plan(client, friday, recipe_id=rid, leftover_of=cook)
+    pg = move_planner(open_page)
+    move_menu(pg, title)
+    expect(pg.locator("#dlg")).to_contain_text("An welchem Tag?")
+    expect(pg.locator("#dlg select")).to_have_count(1)  # only „Mahlzeit“ is a dropdown
+    expect(pg.locator("#dlg select")).to_have_attribute("id", "mm")
+    expect_move_tiles(pg, MOVE_MONDAY, friday)
+    labels = pg.locator("#dlg #md label").filter(has=pg.locator("input:not([type=date])"))
+    names = ["Mo", "Di", "Heute", "Do", "Fr", "Sa", "So", "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+    numbers = [28, 29, 30, 31, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    expect(labels).to_have_text([re.compile(rf"^\s*{w}\s*{n}\.\s*$") for w, n in zip(names, numbers, strict=True)])
+    tops = labels.evaluate_all("els => els.map((el) => Math.round(el.getBoundingClientRect().top))")
+    assert len(set(tops[:7])) == len(set(tops[7:])) == 1 and tops[0] < tops[7], tops  # two rows of seven
+
+
+@pytest.mark.parametrize(("button", "monday", "today_at"), [
+    ("Nächste Woche", date(2027, 1, 4), None),
+    ("Vorige Woche", date(2026, 12, 21), 9),  # today is the Wednesday of the second row
+], ids=["next week", "week before"])
+def test_the_move_tiles_start_with_the_shown_week(open_page, client, button, monday, today_at):
+    """Feature 0008, AC-1: the shown week and the next, also when it isn't the current one."""
+    sunday = monday + timedelta(days=6)
+    move_plan(client, sunday, recipe_id=seed_recipe(client, "Chili"))
+    pg = move_planner(open_page)
+    pg.click(f"[aria-label='{button}']")
+    move_menu(pg, "Chili")
+    expect_move_tiles(pg, monday, sunday)
+    labels = pg.locator("#dlg #md label").filter(has=pg.locator("input:not([type=date])"))
+    assert [n for n, text in enumerate(labels.all_text_contents()) if "Heute" in text] == ([] if today_at is None else [today_at])
+
+
+def test_one_move_tile_is_chosen_at_a_time(open_page, client):
+    """Feature 0008, AC-2, AC-4: another tile moves the choice, the chosen one keeps it, the arrow keys move it; the
+    day beside the question and the calendar follow."""
+    move_plan(client, MOVE_TODAY, recipe_id=seed_recipe(client, "Chili"))
+    pg = move_planner(open_page)
+    move_menu(pg, "Chili")
+    expect_move_day(pg, MOVE_TODAY)
+    for day in (date(2027, 1, 1), date(2027, 1, 1), MOVE_MONDAY, date(2027, 1, 10)):
+        tap_move_tile(pg, day)
+        expect_move_day(pg, day)
+        expect(pg.locator(MOVE_CALENDAR)).to_have_value(day.isoformat())  # else picking the old date again does nothing
+    tap_move_tile(pg, date(2027, 1, 3))
+    pg.locator(f"{MOVE_TILES}:checked").focus()
+    for key, day in (("ArrowRight", date(2027, 1, 4)), ("ArrowRight", date(2027, 1, 5)), ("ArrowLeft", date(2027, 1, 4))):
+        pg.keyboard.press(key)
+        expect_move_day(pg, day)
+
+
+@pytest.mark.parametrize(("kind", "target", "toast"), [
+    ("recipe", date(2026, 12, 28), "Montag, 28. Dezember"),  # back, before today
+    ("recipe", date(2027, 1, 1), "Freitag, 1. Januar"),
+    ("recipe", date(2027, 1, 10), "Sonntag, 10. Januar"),  # the last tile, in a week not shown
+    ("leftover", date(2027, 1, 2), "Samstag, 2. Januar"),
+    ("free", date(2026, 12, 29), "Dienstag, 29. Dezember"),
+], ids=["recipe back", "recipe ahead", "recipe to the last tile", "leftover", "without recipe"])
+def test_a_meal_moves_to_the_tapped_day(open_page, client, kind, target, toast):
+    """Feature 0008, AC-3: tile and „Speichern“ move the entry and say where it went; nothing else changes."""
+    title = "Essen bei Oma" if kind == "free" else "Chili"
+    if kind == "free":
+        pid = move_plan(client, MOVE_TODAY, title=title, meal="Mittag")
+    else:
+        rid = seed_recipe(client, title)
+        cook = move_plan(client, date(2026, 12, 27), recipe_id=rid, servings=4) if kind == "leftover" else None
+        pid = move_plan(client, MOVE_TODAY, recipe_id=rid, servings=2, meal="Abend", leftover_of=cook)
+    before = move_entries(client)
+    pg = move_planner(open_page)
+    move_menu(pg, title)
+    tap_move_tile(pg, target)
+    pg.click(MOVE_SAVE)
+    expect(pg.locator("#toast")).to_contain_text(f"„{title}“ verschoben auf {toast}")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    shown = target < MOVE_MONDAY + timedelta(days=7)
+    expect(pg.locator(".card.meal")).to_have_count(1 if shown else 0)
+    if shown:
+        expect(pg.locator(".day").nth(target.weekday()).locator(".card.meal")).to_contain_text(title)
+    after = move_entries(client)
+    assert after[pid]["day"] == target.isoformat()
+    kept = ("recipe_id", "title", "servings", "meal", "leftover_of", "thaw")
+    assert [after[pid][k] for k in kept] == [before[pid][k] for k in kept]
+    assert {i: e["day"] for i, e in after.items() if i != pid} == {i: e["day"] for i, e in before.items() if i != pid}
+
+
+def test_a_tapped_tile_alone_moves_nothing(open_page, client):
+    """Feature 0008, AC-3: only „Speichern“ moves. „Abbrechen“ and the back gesture drop the choice; saving the
+    meal's own day changes the portions without a word about moving."""
+    pid = move_plan(client, MOVE_TODAY, recipe_id=seed_recipe(client, "Chili"), servings=2)
+    before = move_entries(client)
+    pg = move_planner(open_page)
+    for leave in (lambda: pg.click("#dlg .actions >> text=Abbrechen"), pg.go_back):
+        move_menu(pg, "Chili")
+        expect_move_day(pg, MOVE_TODAY)
+        tap_move_tile(pg, date(2027, 1, 1))
+        expect_move_day(pg, date(2027, 1, 1))
+        assert move_entries(client) == before
+        leave()
+        expect(pg.locator("#dlg")).to_be_hidden()
+        layers_open(pg, 0)
+        assert move_entries(client) == before
+    move_menu(pg, "Chili")
+    expect_move_day(pg, MOVE_TODAY)
+    pg.fill("#mp", "5")
+    pg.click(MOVE_SAVE)
+    expect(pg.locator(".card.meal")).to_contain_text("5 Portionen")
+    expect(pg.locator("body")).not_to_contain_text("verschoben auf")
+    assert move_entries(client)[pid]["day"] == MOVE_TODAY.isoformat()
+
+
+@pytest.mark.parametrize(("target", "calendar"), [(date(2027, 1, 1), False), (date(2027, 1, 20), True)], ids=["tile", "calendar"])
+def test_moving_saves_the_other_changes_too(open_page, client, target, calendar):
+    """Feature 0008, AC-3, AC-4: portions, slot and freezer marks go with the day; redrawn tiles don't reset them."""
+    pid = move_plan(client, MOVE_TODAY, servings=2, meal="Abend", recipe_id=seed_recipe(client, "Bolognese", ingredients=[
+        {"name": "Zwiebel", "amount": 1, "unit": "Stk.", "category": "Obst & Gemüse"},
+        {"name": "Hackfleisch", "amount": 500, "unit": "g", "category": "Fleisch & Fisch"}]))
+    pg = move_planner(open_page)
+    move_menu(pg, "Bolognese")
+    pg.fill("#mp", "5")
+    pg.select_option("#mm", "Mittag")
+    pg.locator("#mz label", has_text="Hackfleisch").click()
+    if calendar:
+        pick_move_date(pg, target.isoformat())
+    else:
+        tap_move_tile(pg, target)
+    expect_move_day(pg, target)
+    pg.click(MOVE_SAVE)
+    expect(pg.locator("#toast")).to_contain_text("„Bolognese“ verschoben auf")
+    entry = move_entries(client)[pid]
+    assert (entry["day"], entry["servings"], entry["meal"], entry["thaw"]) == (target.isoformat(), 5, "Mittag", ["Hackfleisch"])
+
+
+def test_the_text_of_an_entry_without_recipe_is_saved_with_its_day(open_page, client):
+    """Feature 0008, AC-3 (error case): without a text the dialog stays with the chosen day, and nothing moves."""
+    pid = move_plan(client, MOVE_TODAY, title="Essen bei Oma")
+    pg = move_planner(open_page)
+    move_menu(pg, "Essen bei Oma")
+    tap_move_tile(pg, date(2027, 1, 1))
+    pg.fill("#mt", " ")
+    pg.click(MOVE_SAVE)
+    expect(pg.locator("#mme")).to_have_text("Bitte eintragen, was es gibt.")
+    expect_move_day(pg, date(2027, 1, 1))
+    assert move_entries(client)[pid]["day"] == MOVE_TODAY.isoformat()
+    pg.fill("#mt", "Pizza bestellen")
+    pg.click(MOVE_SAVE)
+    expect(pg.locator(".day").nth(4).locator(".card.free")).to_contain_text("Pizza bestellen")
+    entry = move_entries(client)[pid]
+    assert (entry["day"], entry["title"]) == ("2027-01-01", "Pizza bestellen")
+
+
+def test_moving_a_meal_shows_that_it_works(open_page, client):
+    """Feature 0008, AC-3 with decision 0098: „Speichern“ is busy while the move is sent, and sends it once."""
+    pid = move_plan(client, MOVE_TODAY, recipe_id=seed_recipe(client, "Chili"))
+    pg = move_planner(open_page)
+    move_menu(pg, "Chili")
+    tap_move_tile(pg, date(2027, 1, 1))
+    held = hold(pg, "**/api/plan/*", "PUT")
+    save = pg.locator("#dlg .actions button", has_text="Speichern")
+    save.evaluate("b => { b.click(); b.click(); }")
+    request = arrived(pg, held)
+    expect_busy(save)
+    assert held == []  # the second tap sent nothing
+    request.continue_()
+    expect(pg.locator("#dlg")).to_be_hidden()
+    assert move_entries(client)[pid]["day"] == "2027-01-01"
+
+
+def test_the_chosen_day_stands_beside_the_question_and_opens_the_calendar(open_page, client):
+    """Feature 0008, AC-4: the native picker itself is a manual check (MP-PLAN-007)."""
+    move_plan(client, MOVE_TODAY, recipe_id=seed_recipe(client, "Chili"))
+    pg = move_planner(open_page)
+    move_menu(pg, "Chili")
+    day = move_day_text(pg, MOVE_TODAY)
+    expect(day).to_be_visible()
+    question = pg.locator("#dlg").get_by_text("An welchem Tag?").first.bounding_box()
+    box = day.bounding_box()
+    assert question["y"] < box["y"] + box["height"] / 2 < question["y"] + question["height"], (question, box)  # one line
+    first_tile = pg.locator(MOVE_TILES).first.bounding_box()
+    assert box["y"] + box["height"] <= first_tile["y"] + 1
+    pg.evaluate("HTMLInputElement.prototype.showPicker = function () { window.pickerFor = this.type; }")
+    pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    pg.wait_for_function("window.pickerFor === 'date' || document.activeElement.type === 'date'", timeout=5000)
+
+
+@pytest.mark.parametrize(("picked", "monday", "toast"), [
+    (date(2027, 1, 20), date(2027, 1, 18), "Mittwoch, 20. Januar"),
+    (date(2027, 1, 24), date(2027, 1, 18), "Sonntag, 24. Januar"),  # a Sunday belongs to the week before it
+    (date(2027, 1, 11), date(2027, 1, 11), "Montag, 11. Januar"),  # the day after the last tile
+    (date(2026, 12, 27), date(2026, 12, 21), "Sonntag, 27. Dezember"),  # the day before the first
+    (date(2027, 3, 28), date(2027, 3, 22), "Sonntag, 28. März"),  # the clocks change
+    (date(2027, 1, 5), MOVE_MONDAY, "Dienstag, 5. Januar"),  # among the tiles: they stay
+], ids=["Wednesday", "Sunday", "day after the tiles", "day before the tiles", "clock change", "among the tiles"])
+def test_a_date_from_the_calendar(open_page, client, picked, monday, toast):
+    """Feature 0008, AC-4: a day outside the tiles shows its two weeks with that day chosen; „Speichern“ moves there."""
+    pid = move_plan(client, MOVE_TODAY, recipe_id=seed_recipe(client, "Chili"))
+    pg = move_planner(open_page)
+    move_menu(pg, "Chili")
+    expect_move_tiles(pg, MOVE_MONDAY, MOVE_TODAY)
+    pick_move_date(pg, picked.isoformat())
+    expect_move_tiles(pg, monday, picked)
+    pg.click(MOVE_SAVE)
+    expect(pg.locator("#toast")).to_contain_text(f"„Chili“ verschoben auf {toast}")
+    [entry] = client.get(f"/api/plan?start={picked.isoformat()}&days=1").json()
+    assert entry["id"] == pid
+
+
+def test_the_redrawn_tiles_work_like_the_first(open_page, client):
+    """Feature 0008, AC-2, AC-4: tapping and the arrow keys after a date from the calendar, and back to today's weeks."""
+    pid = move_plan(client, MOVE_TODAY, recipe_id=seed_recipe(client, "Chili"))
+    pg = move_planner(open_page)
+    move_menu(pg, "Chili")
+    pick_move_date(pg, "2027-01-20")
+    expect_move_tiles(pg, date(2027, 1, 18), date(2027, 1, 20))
+    tap_move_tile(pg, date(2027, 1, 29))
+    expect_move_day(pg, date(2027, 1, 29))
+    pg.locator(f"{MOVE_TILES}:checked").focus()
+    pg.keyboard.press("ArrowLeft")
+    expect_move_day(pg, date(2027, 1, 28))
+    pick_move_date(pg, "2026-12-31")
+    expect_move_tiles(pg, MOVE_MONDAY, date(2026, 12, 31))
+    expect(pg.locator("#dlg #md label", has_text="Heute")).to_have_count(1)
+    pg.click(MOVE_SAVE)
+    expect(pg.locator(".day").nth(3).locator(".card.meal")).to_contain_text("Chili")
+    assert move_entries(client)[pid]["day"] == "2026-12-31"
+
+
+def test_a_date_can_be_typed(open_page, client):
+    """Feature 0008, decision 0102: a year typed digit by digit is a date after each digit. The tiles wait for the whole
+    year, and drawing them again leaves the focus in the field."""
+    move_plan(client, MOVE_TODAY, recipe_id=seed_recipe(client, "Chili"))
+    pg = move_planner(open_page)
+    move_menu(pg, "Chili")
+    pg.locator(MOVE_CALENDAR).focus()
+    for typed in ("0002-01-20", "0202-01-20"):
+        pick_move_date(pg, typed)
+        expect_move_tiles(pg, MOVE_MONDAY, MOVE_TODAY)
+    pick_move_date(pg, "2027-01-20")
+    expect_move_tiles(pg, date(2027, 1, 18), date(2027, 1, 20))
+    expect(pg.locator(MOVE_CALENDAR)).to_be_focused()
+
+
+def test_clearing_the_date_changes_nothing(open_page, client):
+    """Feature 0008, AC-4: the picker's „Löschen“ keeps the tiles and the choice."""
+    pid = move_plan(client, MOVE_TODAY, recipe_id=seed_recipe(client, "Chili"))
+    pg = move_planner(open_page)
+    move_menu(pg, "Chili")
+    tap_move_tile(pg, date(2027, 1, 1))
+    pick_move_date(pg, "")
+    expect_move_tiles(pg, MOVE_MONDAY, date(2027, 1, 1))
+    pg.click(MOVE_SAVE)
+    expect(pg.locator("#toast")).to_contain_text("„Chili“ verschoben auf Freitag, 1. Januar")
+    assert move_entries(client)[pid]["day"] == "2027-01-01"
+
+
+@pytest.mark.parametrize(("nth", "refused", "message", "allowed"), [
+    (1, date(2026, 12, 28), "Reste können nicht vor ihrem Kochtag liegen.", date(2026, 12, 29)),
+    (0, date(2027, 1, 1), "Der Kochtag kann nicht nach seinen Resten liegen. Zuerst die Reste-Tage verschieben.", date(2026, 12, 30)),
+    (0, date(2027, 1, 20), "Der Kochtag kann nicht nach seinen Resten liegen. Zuerst die Reste-Tage verschieben.", date(2026, 12, 28)),
+], ids=["leftover before its cook day", "cook day after its leftovers", "cook day after them through the calendar"])
+def test_a_refused_day_keeps_the_dialog_open(open_page, client, nth, refused, message, allowed):
+    """Feature 0008, AC-5: cooked on Tuesday, leftovers on Wednesday. The server's message shows, the choice stays,
+    nothing is saved; another day then works from the same dialog, also the other one's own."""
+    rid = seed_recipe(client, "Chili")
+    cook = move_plan(client, date(2026, 12, 29), recipe_id=rid, servings=4)
+    rest = move_plan(client, date(2026, 12, 30), recipe_id=rid, servings=2, leftover_of=cook)
+    before = move_entries(client)
+    pg = move_planner(open_page)
+    move_menu(pg, "Chili", nth)
+    pg.fill("#mp", "7")
+    if refused > date(2027, 1, 10):
+        pick_move_date(pg, refused.isoformat())
+    else:
+        tap_move_tile(pg, refused)
+    pg.click(MOVE_SAVE)
+    expect(pg.get_by_text(message)).to_be_visible()
+    expect(pg.locator("#dlg")).to_be_visible()
+    expect_move_day(pg, refused)
+    expect(pg.locator("#mp")).to_have_value("7")
+    assert move_entries(client) == before
+    if refused > date(2027, 1, 10):
+        pick_move_date(pg, allowed.isoformat())
+    else:
+        tap_move_tile(pg, allowed)
+    pg.click(MOVE_SAVE)
+    expect(pg.locator("#dlg")).to_be_hidden()
+    moved = move_entries(client)[[cook, rest][nth]]
+    assert (moved["day"], moved["servings"]) == (allowed.isoformat(), 7)
+
+
+def test_the_move_dialog_fits_a_small_phone(open_page, client):
+    """Feature 0008, AC-6: 390 x 667 px and 10 ingredients; the tiles fit the width, the buttons stay in view."""
+    names = ["Hackfleisch", "Zwiebeln", "Knoblauch", "Kidneybohnen", "Mais", "Tomaten", "Paprika", "Tomatenmark", "Kreuzkümmel", "Chilipulver"]
+    move_plan(client, MOVE_TODAY, recipe_id=seed_recipe(client, "Chili", ingredients=[
+        {"name": n, "amount": 100, "unit": "g", "category": "Sonstiges"} for n in names]))
+    pg = move_planner(open_page, viewport={"width": 390, "height": 667})
+    move_menu(pg, "Chili")
+    expect(pg.locator("#mz label")).to_have_count(10)
+    expect_move_tiles(pg, MOVE_MONDAY, MOVE_TODAY)
+    fits = """() => { const d = document.querySelector('#dlg'), box = d.getBoundingClientRect();
+        const tiles = [...d.querySelectorAll('#md label')].filter((l) => l.querySelector('input:not([type=date])'));
+        return { sideways: d.scrollWidth > d.clientWidth, outside: tiles.filter((t) => { const r = t.getBoundingClientRect();
+            return r.left < box.left || r.right > box.right; }).length, low: tiles.filter((t) => t.getBoundingClientRect().height < 44).length }; }"""
+    assert pg.evaluate(fits) == {"sideways": False, "outside": 0, "low": 0}
+    for part in (0, 0.5, 1):
+        pg.evaluate("(part) => { const d = document.querySelector('#dlg'); d.scrollTop = part * (d.scrollHeight - d.clientHeight); }", part)
+        for text in ("Entfernen", "Abbrechen", "Speichern"):
+            button = pg.locator("#dlg .actions button", has_text=text)
+            expect(button).to_be_in_viewport(ratio=0.99)
+            assert button.evaluate("""b => { const r = b.getBoundingClientRect();
+                return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }"""), (text, part)  # nothing over it
+
+
+def test_einplanen_keeps_its_own_tiles(open_page, client):
+    """Feature 0008, AC-7 (regression guard, passes before it): several of 14 days from the tapped day or today, no
+    calendar, „Meal Prep“ from two days on."""
+    seed_recipe(client, "Chili", servings=4)
+    pg = move_planner(open_page)
+
+    def check(start):
+        tiles = pg.locator("#dlg #pd input")
+        expect(tiles).to_have_count(14)
+        assert tiles.evaluate_all("els => els.map((el) => el.value)") == [(start + timedelta(days=n)).isoformat() for n in range(14)]
+        expect(pg.locator("#dlg #pd")).to_contain_text("An welchen Tagen?")
+        expect(pg.locator("#pd input:checked")).to_have_count(1)
+        expect(tiles.first).to_be_checked()
+        expect(pg.locator(MOVE_CALENDAR)).to_have_count(0)
+        expect(pg.locator("#pm-row")).to_be_hidden()
+        tiles.nth(9).click()
+        expect(pg.locator("#pd input:checked")).to_have_count(2)
+        expect(pg.locator("#pm-row")).to_be_visible()
+        tiles.nth(9).click()  # a second tap takes it back
+        expect(pg.locator("#pd input:checked")).to_have_count(1)
+        expect(pg.locator("#pm-row")).to_be_hidden()
+
+    friday = date(2027, 1, 1)
+    pg.locator(".day").nth(4).locator("[data-act=planDialog]").click()
+    check(friday)
+    pg.check(f"#pd input[value='{(friday + timedelta(days=1)).isoformat()}']")
+    pg.check("#pm")
+    pg.click("#dlg .actions >> text=Einplanen")
+    expect(pg.locator(".card.meal")).to_have_count(2)
+    first, second = sorted(move_entries(client).values(), key=lambda e: e["day"])
+    assert (first["day"], second["day"], second["leftover_of"]) == ("2027-01-01", "2027-01-02", first["id"])
+    pg.click("nav >> text=Sammlungen")
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card", has_text="Chili").click()
+    pg.click("dialog >> text=Einplanen")
+    check(MOVE_TODAY)
 
 
 def test_what_shall_we_cook(open_page, client):
@@ -3128,3 +3561,339 @@ def test_tidying_in_the_editor_shows_the_spinner(open_page, client, claude_key):
     assert waiting_look(pg, "Claude räumt die Zutaten auf …") == {"spinner": 1, "clock": False}
     request.fulfill(status=500, json={"detail": "Kaputt"})
     expect(pg.locator("#em")).to_have_text("Kaputt")
+
+
+# --- Leftovers of a planned meal for another day (feature 0009) ----------------------------------------
+# The browser's date is fixed, so week boundaries and weekday names are the same on any day the tests run;
+# the server answers for the days it is asked about.
+
+WEDNESDAY = date(2026, 12, 30)  # its week: Mon 28.12. to Sun 3.1.
+LEFTOVERS_BUTTON = "#dlg button >> text=Reste einplanen"
+
+
+def planner_on(open_page, today=WEDNESDAY, weeks=0):
+    """The planner with the browser's date set to today; weeks: other weeks to go to (negative: back)."""
+    context = open_page.new_context()
+    context.clock.set_fixed_time(f"{today.isoformat()}T12:00:00")
+    pg = open_page(context)
+    pg.click("nav >> text=Planer")
+    expect(pg.locator(".day.today")).to_have_count(1)
+    for _ in range(abs(weeks)):
+        before = pg.locator(".period-pick b").inner_text()
+        pg.click("[aria-label='Nächste Woche']" if weeks > 0 else "[aria-label='Vorige Woche']")
+        expect(pg.locator(".period-pick b")).not_to_have_text(before)
+    return pg
+
+
+def plan_meal(client, rid, day, servings=3, meal="Abend", leftover_of=None):
+    r = client.post("/api/plan", json={"day": day.isoformat(), "recipe_id": rid, "servings": servings, "meal": meal,
+                                       "leftover_of": leftover_of})
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+def planned(client):
+    """Every entry around the turn of the year by id."""
+    return {e["id"]: e for e in client.get("/api/plan?start=2026-12-07&days=62").json()}
+
+
+def day_section(pg, day):
+    """The section of a day in the week shown."""
+    return pg.locator(".day").nth(day.weekday())
+
+
+def open_leftovers(pg, day, title="Chili"):
+    """⋮ of the meal on that day → „Reste einplanen“."""
+    day_section(pg, day).locator(f"[aria-label='{title} ändern oder entfernen']").click()
+    expect(pg.locator(LEFTOVERS_BUTTON)).to_be_visible()
+    pg.click(LEFTOVERS_BUTTON)
+    expect(pg.locator("#dlg h3")).to_have_text("Reste einplanen")
+
+
+def save_leftovers(pg):
+    pg.click("#dlg .actions >> text=Einplanen")
+    expect(pg.locator("#dlg")).to_be_hidden()
+
+
+def test_the_menu_of_a_recipe_and_of_leftovers_offers_leftovers(open_page, client):
+    """Feature 0009, AC-1: not for an entry without recipe (there is nothing to portion or to buy)."""
+    rid = seed_recipe(client, "Chili")
+    cook = plan_meal(client, rid, WEDNESDAY)
+    plan_meal(client, rid, WEDNESDAY + timedelta(days=1), leftover_of=cook)
+    client.post("/api/plan", json={"day": (WEDNESDAY + timedelta(days=2)).isoformat(), "title": "Pizza bestellen"})
+    pg = planner_on(open_page)
+    for offset, title, buttons in ((0, "Chili", 1), (1, "Chili", 1), (2, "Pizza bestellen", 0)):
+        day_section(pg, WEDNESDAY + timedelta(days=offset)).locator(f"[aria-label='{title} ändern oder entfernen']").click()
+        expect(pg.locator("#dlg h3")).to_have_text(title)
+        expect(pg.locator(LEFTOVERS_BUTTON)).to_have_count(buttons)
+        pg.click("#dlg .actions >> text=Abbrechen")
+        expect(pg.locator("#dlg")).to_be_hidden()
+
+
+def test_the_leftovers_sheet_and_the_back_gesture(open_page, client):
+    """Feature 0009, AC-2: the dish and its cook day, portions, slot and 14 days of which one is chosen; no recipe
+    choice, no Meal Prep. One back closes it and leaves the planner."""
+    plan_meal(client, seed_recipe(client, "Chili"), WEDNESDAY)
+    seed_recipe(client, "Suppe")
+    client.put("/api/household", json={"persons": 3})
+    pg = planner_on(open_page)
+    open_leftovers(pg, WEDNESDAY)
+    sheet = pg.locator("#dlg")
+    expect(sheet).to_contain_text("Chili")
+    expect(sheet).to_contain_text("Kochtag Mi., 30.12.")
+    expect(sheet).to_contain_text("Reste kommen nicht auf die Einkaufsliste.")
+    expect(sheet.locator("label", has=pg.locator("#ps"))).to_contain_text("Portionen")
+    expect(sheet.locator("label", has=pg.locator("#pml"))).to_contain_text("Mahlzeit")
+    expect(sheet.locator("#ph")).to_have_text("Reicht für 3.")
+    pg.fill("#ps", "2")
+    expect(sheet.locator("#ph")).to_have_text("Reicht für 2 von 3.")
+
+    expect(sheet.locator("#pd legend")).to_have_text("An welchem Tag?")
+    days = sheet.locator("#pd input")
+    expect(days).to_have_count(14)
+    assert days.evaluate_all("els => els.map((el) => el.value)") == [
+        (WEDNESDAY + timedelta(days=n)).isoformat() for n in range(14)]
+    expect(sheet.locator("#pd label").first).to_contain_text("Heute")
+    for n in (5, 0, 13):  # choosing one takes back the one before
+        days.nth(n).check()
+        assert days.evaluate_all("els => els.flatMap((el, i) => el.checked ? [i] : [])") == [n]
+    for gone in ("Meal Prep", "Rezept", "Ohne Rezept", "Suppe"):
+        expect(sheet.get_by_text(gone, exact=True).filter(visible=True)).to_have_count(0)
+
+    pg.go_back()
+    expect(sheet).to_be_hidden()
+    expect(pg.locator("#app h2")).to_have_text("Planer")
+    layers_open(pg, 0)
+    open_leftovers(pg, WEDNESDAY)
+    pg.click("#dlg .actions >> text=Abbrechen")
+    expect(sheet).to_be_hidden()
+    assert len(planned(client)) == 1  # nothing planned by looking
+
+
+@pytest.mark.parametrize(("entry", "weeks", "chosen"), [
+    (date(2026, 12, 30), 0, date(2026, 12, 31)),  # today's meal: tomorrow
+    (date(2026, 12, 29), 0, date(2026, 12, 30)),  # yesterday's: today
+    (date(2026, 12, 28), 0, date(2026, 12, 30)),  # Monday's: today, later than the day after
+    (date(2027, 1, 2), 0, date(2027, 1, 3)),  # a later meal: the day after it, not today
+    (date(2026, 12, 17), -2, date(2026, 12, 30)),  # 13 days ago: today is the last tile
+    (date(2026, 12, 16), -2, date(2026, 12, 17)),  # 14 days ago: today isn't among the tiles
+])
+def test_the_day_chosen_first_for_leftovers(open_page, client, entry, weeks, chosen):
+    """Feature 0009, AC-3: the day after the entry, or today if that is later and among the tiles."""
+    plan_meal(client, seed_recipe(client, "Chili"), entry)
+    pg = planner_on(open_page, weeks=weeks)
+    open_leftovers(pg, entry)
+    expect(pg.locator("#pd input").first).to_have_value(entry.isoformat())
+    expect(pg.locator("#pd input:checked")).to_have_count(1)
+    expect(pg.locator("#pd input:checked")).to_have_value(chosen.isoformat())
+
+
+@pytest.mark.parametrize(("persons", "cooked", "left", "opened", "portions"), [
+    (3, 6, None, "cook", "3"),  # the household size
+    (3, 6, 1, "leftover", "3"),  # also from a leftover day
+    (None, 4, None, "cook", "4"),  # none given: what is eaten on the entry's day
+    (None, 4, 1, "cook", "3"),  # 4 cooked, 1 of them eaten on another day
+    (None, 4, 1, "leftover", "1"),
+    (None, 3, 3, "cook", "1"),  # nothing left for the cook day itself: at least 1
+])
+def test_the_portions_and_slot_given_first_for_leftovers(open_page, client, persons, cooked, left, opened, portions):
+    """Feature 0009, AC-3: the household size, else the portions eaten on the entry's day; the entry's own slot."""
+    rid = seed_recipe(client, "Chili")
+    cook = plan_meal(client, rid, WEDNESDAY, servings=cooked, meal=None)
+    if left:
+        plan_meal(client, rid, WEDNESDAY + timedelta(days=1), servings=left, meal="Mittag", leftover_of=cook)
+    client.put("/api/household", json={"persons": persons})
+    pg = planner_on(open_page)
+    open_leftovers(pg, WEDNESDAY + timedelta(days=1 if opened == "leftover" else 0))
+    expect(pg.locator("#ps")).to_have_value(portions)
+    expect(pg.locator("#pml")).to_have_value("Mittag" if opened == "leftover" else "")
+
+
+def test_leftovers_are_planned_for_the_chosen_day(open_page, client):
+    """Feature 0009, AC-4: one linked entry with the chosen day, portions and slot; the cook day keeps its servings.
+    A second tap doesn't plan it twice, and „+“ plans an ordinary meal afterwards as before (decision 2)."""
+    rid = seed_recipe(client, "Chili")
+    cook = plan_meal(client, rid, WEDNESDAY, servings=4)
+    friday = WEDNESDAY + timedelta(days=2)
+    pg = planner_on(open_page)
+    open_leftovers(pg, WEDNESDAY)
+    pg.check(f"#pd input[value='{friday.isoformat()}']")
+    pg.fill("#ps", "2")
+    pg.select_option("#pml", "Mittag")
+    pg.locator("#dlg .actions button", has_text="Einplanen").evaluate("b => { b.click(); b.click(); }")
+    expect(pg.locator("#dlg")).to_be_hidden()
+
+    card = day_section(pg, friday).locator(".card.meal")
+    expect(card).to_have_count(1)
+    expect(card).to_contain_text("Mittag · 2 Portionen")
+    expect(card.locator(".chip.leftover")).to_have_text("Reste vom Mi., 30.12.")
+    expect(card.locator(".cart")).to_have_count(0)
+    expect(day_section(pg, WEDNESDAY).locator(".card.meal")).to_contain_text("Abend · 4 Portionen · Meal Prep")
+    entries = planned(client)
+    assert entries.pop(cook)["servings"] == 4
+    [new] = entries.values()
+    assert (new["day"], new["recipe_id"], new["servings"], new["meal"], new["leftover_of"]) == (
+        friday.isoformat(), rid, 2, "Mittag", cook)
+
+    day_section(pg, WEDNESDAY + timedelta(days=1)).locator("[data-act=planDialog]").click()
+    expect(pg.locator("#dlg h3")).to_have_text("Einplanen")
+    expect(pg.locator("#pr")).to_be_visible()
+    expect(pg.locator("#dlg")).not_to_contain_text("Reste einplanen")
+    pg.click("#dlg .actions >> text=Einplanen")
+    expect(pg.locator(".card.meal")).to_have_count(3)
+    [ordinary] = [e for e in planned(client).values() if e["day"] == "2026-12-31"]
+    assert ordinary["leftover_of"] is None
+
+
+def test_lunch_is_eaten_again_in_the_evening(open_page, client):
+    """Feature 0009, AC-2, AC-4: the entry's own day can be chosen."""
+    cook = plan_meal(client, seed_recipe(client, "Chili"), WEDNESDAY, servings=6, meal="Mittag")
+    pg = planner_on(open_page)
+    open_leftovers(pg, WEDNESDAY)
+    pg.check(f"#pd input[value='{WEDNESDAY.isoformat()}']")
+    pg.select_option("#pml", "Abend")
+    save_leftovers(pg)
+    cards = day_section(pg, WEDNESDAY).locator(".card.meal")
+    expect(cards).to_have_count(2)
+    expect(cards.nth(1)).to_contain_text("Abend · ")
+    expect(cards.nth(1).locator(".chip.leftover")).to_have_text("Reste vom Mi., 30.12.")
+    [new] = [e for e in planned(client).values() if e["id"] != cook]
+    assert (new["day"], new["leftover_of"]) == (WEDNESDAY.isoformat(), cook)
+
+
+def test_more_leftovers_from_a_leftover_day_link_to_the_cook_day(open_page, client):
+    """Feature 0009, AC-5: the cook day is Sunday, a week not shown; Monday's leftovers last until Wednesday."""
+    rid = seed_recipe(client, "Chili")
+    sunday, monday = date(2026, 12, 27), date(2026, 12, 28)
+    cook = plan_meal(client, rid, sunday, servings=6)
+    first = plan_meal(client, rid, monday, leftover_of=cook)
+    pg = planner_on(open_page)
+    open_leftovers(pg, monday)
+    expect(pg.locator("#dlg")).to_contain_text("Kochtag So., 27.12.")
+    save_leftovers(pg)
+    expect(day_section(pg, WEDNESDAY).locator(".chip.leftover")).to_have_text("Reste vom So., 27.12.")
+    [new] = [e for e in planned(client).values() if e["id"] not in (cook, first)]
+    assert (new["day"], new["leftover_of"], new["leftover_day"]) == (WEDNESDAY.isoformat(), cook, sunday.isoformat())
+
+
+@pytest.mark.parametrize("listed", [True, False], ids=["cook day on the list", "cook day not on the list"])
+def test_leftovers_leave_the_shopping_list_alone_and_undo(open_page, client, listed):
+    """Feature 0009, AC-6, AC-7: neither planning, „Woche auf die Einkaufsliste“ nor „Rückgängig“ buys anything more;
+    the undo removes only the new entry."""
+    rid = seed_recipe(client, "Chili")
+    cook = plan_meal(client, rid, WEDNESDAY, servings=4)
+    if listed:  # with servings of its own on the list (decision 0028)
+        client.post("/api/shopping/recipes", json={"plan_id": cook})
+        [entry] = client.get("/api/shopping").json()["recipes"]
+        client.put(f"/api/shopping/recipes/{entry['id']}", json={"servings": 5})
+    before, plan_before = client.get("/api/shopping").json(), planned(client)
+    pg = planner_on(open_page)
+    open_leftovers(pg, WEDNESDAY)
+    save_leftovers(pg)
+    expect(pg.locator("#toast")).to_contain_text("Reste von „Chili“ eingeplant für Donnerstag, 31. Dezember")
+    assert len(planned(client)) == 2
+    assert client.get("/api/shopping").json() == before
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.meal")).to_have_count(1)
+    assert planned(client) == plan_before
+    assert client.get("/api/shopping").json() == before
+
+    open_leftovers(pg, WEDNESDAY)
+    save_leftovers(pg)
+    expect(pg.locator(".card.meal")).to_have_count(2)
+    pg.click("text=Woche auf die Einkaufsliste")
+    expect(pg.locator("#toast")).to_contain_text(
+        "Alle Rezepte der Woche stehen schon auf der Liste." if listed else "1 Rezept auf die Liste")
+    after = client.get("/api/shopping").json()
+    assert [(r["plan_id"], r["servings"]) for r in after["recipes"]] == [(cook, 5 if listed else 4)]
+    if listed:
+        assert after == before
+
+
+def test_sundays_leftovers_land_in_the_next_week(open_page, client):
+    """Feature 0009, AC-4, AC-7: Monday isn't on screen; the toast says where the leftovers went, and undoes it."""
+    sunday, monday = date(2027, 1, 3), date(2027, 1, 4)
+    cook = plan_meal(client, seed_recipe(client, "Chili"), sunday)
+    pg = planner_on(open_page, today=sunday)
+    open_leftovers(pg, sunday)
+    save_leftovers(pg)
+    toast = pg.locator("#toast")
+    expect(toast).to_contain_text("Reste von „Chili“ eingeplant für Montag, 4. Januar")
+    [new] = [e for e in planned(client).values() if e["id"] != cook]
+    assert (new["day"], new["leftover_of"]) == (monday.isoformat(), cook)
+    pg.click("#toast >> text=Rückgängig")
+    expect(toast).to_be_hidden()
+    pg.click("[aria-label='Nächste Woche']")
+    expect(pg.locator(".period-pick b")).to_have_text("Nächste Woche")
+    expect(pg.locator(".card.meal")).to_have_count(0)
+    assert list(planned(client)) == [cook]
+
+
+def test_leftovers_of_a_cook_day_removed_meanwhile(open_page, client):
+    """Feature 0009, AC-4 (error case): another phone removed the cook day; the message says so, nothing is planned."""
+    cook = plan_meal(client, seed_recipe(client, "Chili"), WEDNESDAY)
+    pg = planner_on(open_page)
+    open_leftovers(pg, WEDNESDAY)
+    client.delete(f"/api/plan/{cook}")
+    pg.click("#dlg .actions >> text=Einplanen")
+    expect(pg.get_by_text("Kochtag für die Reste nicht gefunden")).to_be_visible()
+    assert planned(client) == {}
+
+
+def test_a_dish_that_lasted_is_not_short_today(open_page, client):
+    """Feature 0009, AC-8: 3 portions cooked today for 3 last for tomorrow too: neither day warns. A dish that is
+    short by itself still does."""
+    rid = seed_recipe(client, "Chili")
+    plan_meal(client, rid, WEDNESDAY, servings=3)
+    plan_meal(client, seed_recipe(client, "Suppe"), WEDNESDAY, servings=2, meal="Mittag")
+    client.put("/api/household", json={"persons": 3})
+    pg = planner_on(open_page)
+    expect(pg.locator(".chip.warn")).to_have_text(["1 Portion fehlt"])
+    open_leftovers(pg, WEDNESDAY)
+    save_leftovers(pg)
+    expect(day_section(pg, WEDNESDAY + timedelta(days=1)).locator(".card.meal")).to_contain_text("3 Portionen")
+    chips = pg.locator(".chip.warn")
+    expect(chips).to_have_text(["1 Portion fehlt"])
+    expect(pg.locator(".card.meal", has=chips)).to_contain_text("Suppe")
+
+
+def test_js_leftovers_beyond_the_surplus_warn_only_on_a_later_cook_day(js):
+    """Feature 0009, AC-8, AC-9: a cook day that is today counts with its full servings, a later one with what its
+    leftover days leave, a past one not at all."""
+    yesterday, today, tomorrow = "2026-12-29", "2026-12-30", "2026-12-31"
+
+    def entry(id, day, servings, eats, meal="Abend", leftover_of=None):
+        return {"id": id, "day": day, "meal": meal, "recipe_id": 5, "servings": servings, "eats": eats, "leftover_of": leftover_of}
+    rest = entry(2, "2027-01-01", 3, 3, leftover_of=1)
+    check_table(js, "views/planner.js", "missingPortions", [
+        ([entry(1, today, 3, 0), rest], 3, today, {}),
+        ([entry(1, yesterday, 3, 0), rest], 3, today, {}),
+        ([entry(1, tomorrow, 3, 0), rest], 3, today, {"1": 3}),
+        ([entry(1, tomorrow, 4, 1), rest], 3, today, {"1": 2}),
+        ([entry(1, today, 2, -1), rest], 3, today, {"1": 1}),  # short by itself: 2 for 3, whatever is left
+        ([entry(1, today, 2, 2)], 3, today, {"1": 1}),
+        ([entry(2, today, 2, 2, leftover_of=1)], 3, today, {"2": 1}),  # today's leftovers are too few
+        ([entry(1, today, 2, 0), entry(3, today, 1, 1), rest], 3, today, {}),  # two dishes for one meal
+        ([entry(1, today, 3, 0, meal="Mittag"), entry(2, today, 3, 3, leftover_of=1)], 3, today, {}),  # lunch, again in the evening
+    ])
+
+
+def test_leftovers_of_a_later_dish_ask_to_cook_more(open_page, client):
+    """Feature 0009, AC-9: Friday's dish isn't cooked yet: 3 portions for Saturday are missing on Friday, and
+    „3 mehr kochen“ cooks (and buys) 6."""
+    friday = date(2027, 1, 1)
+    cook = plan_meal(client, seed_recipe(client, "Chili"), friday, servings=3)
+    client.post("/api/shopping/recipes", json={"plan_id": cook})
+    client.put("/api/household", json={"persons": 3})
+    pg = planner_on(open_page)
+    expect(pg.locator(".chip.warn")).to_have_count(0)
+    open_leftovers(pg, friday)
+    save_leftovers(pg)
+    expect(pg.locator(".chip.warn")).to_have_text(["3 Portionen fehlen"])
+    day_section(pg, friday).locator(".chip.warn").click()
+    pg.click("#dlg >> text=3 mehr kochen")
+    expect(pg.locator(".chip.warn")).to_have_count(0)
+    expect(day_section(pg, friday).locator(".card.meal")).to_contain_text("6 Portionen")
+    entries = planned(client)
+    assert (entries.pop(cook)["servings"], [e["servings"] for e in entries.values()]) == (6, [3])
+    assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == [6]

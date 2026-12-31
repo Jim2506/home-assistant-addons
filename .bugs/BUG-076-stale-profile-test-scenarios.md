@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch (manual test cases)
 - **Severity:** Low
-- **Status:** open (confirmed in code)
+- **Status:** fixed (docs) (/bugfix, 2026-12-30)
 - **Found:** 2026-12-28, by the QA step of feature [0005](../.features/0005-reslot-entries-on-slot-times/)
 - **Test cases:** `.tests/ernaehrungstagebuch/02-profile-and-goals.md` NT-GOAL-005, NT-GOAL-018
 

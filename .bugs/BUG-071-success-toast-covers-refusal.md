@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (Ernährungstagebuch)
 - **Found:** 2026-12-28, during `/bugfix` (the fixer of BUG-055, which fixed the same race in `saveMeasure()`)
 - **Test cases:** none yet
 

@@ -7,7 +7,7 @@ import { $, closeDialog, fab, on, openDialog, registerView, render, renderChange
 import { SLOTS, dayLabel, html, int, newId, num, round, slotName } from '../format.js';
 import { icon } from '../icons.js';
 import { change, dayData, enterParked, isOnline, loadWeek, park, parked, profile, unpark, weekData } from '../store.js';
-import { dayMissing, dayNav, notLoadedText, shiftDay, weekStrip } from '../week.js';
+import { dayMissing, dayNav, goalMark, kcalLeft, notLoadedText, shiftDay, weekStrip } from '../week.js';
 import { addDialog } from './add.js';
 import { amountText, deleteEntryWithUndo, editEntry } from './entry-form.js';
 import { productThumb, unknownProduct } from './products.js';
@@ -29,7 +29,8 @@ registerView('diary', async () => {
   const week = weekData(state.day);
   const { totals, goals } = current;
   const editing = state.selected != null;
-  const left = goals.kcal ? Math.round(goals.kcal - totals.kcal) : null;
+  const left = goals.kcal ? kcalLeft(totals.kcal, goals.kcal) : null;
+  const mark = goalMark(week.days.find((d) => d.day === state.day), goals.kcal);
   return html`
     <div class="hd">
       <h2>Tagebuch</h2>
@@ -43,7 +44,7 @@ registerView('diary', async () => {
       <div class="kcal-line"><span><b>${int(totals.kcal)}</b> kcal gegessen${goals.kcal ? html` <small>von ${int(goals.kcal)}</small>` : ''}</span>
         ${left == null ? html`<button class="link" data-act="tab" data-tab="profile">Ziel festlegen</button>`
           : html`<span class="${left < 0 ? 'over' : ''}">${left < 0 ? `${int(-left)} kcal zu viel` : `noch ${int(left)} kcal`}</span>`}</div>
-      ${goals.kcal ? html`<div class="bar-track"><span style="width: ${Math.min(100, (totals.kcal / goals.kcal) * 100).toFixed(1)}%" class="${left < 0 ? 'over' : ''}"></span></div>` : ''}
+      ${goals.kcal ? html`<div class="bar-track"><span style="width: ${Math.min(100, (totals.kcal / goals.kcal) * 100).toFixed(1)}%" class="${mark}"></span></div>` : ''}
       <div class="macros">
         ${MACROS.map(([k, label]) => html`<span>${label}<b>${int(totals[k])}${goals[k] ? html`<small>/${int(goals[k])}</small>` : ''} g</b>${delta(totals[k], goals[k])}</span>`)}
       </div>

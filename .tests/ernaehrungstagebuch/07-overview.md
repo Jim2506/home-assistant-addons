@@ -42,8 +42,8 @@
 **Expected:**
 - Gauge full, not red; text "noch 0 kcal".
 - Week table row of today: difference "0" (no sign), "100 %", not red.
-- Week strip ring of today full, not red (`over` only when kcal > goal).
-**Automated:** none (manual only)
+- Week strip ring of today full, not red and not green: today is never marked as kept (feature 0010). The same entry on a past day is green (`kept`).
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_kept_days_are_green_in_the_strip_and_the_week_chart` (a past day exactly at the goal), `nutrition_tracker/tests/test_ui.py::test_all_marks_agree_on_today_just_over_the_goal`
 
 ### NT-OVW-004 — No goals set
 **Priority:** P2   **Type:** Edge case
@@ -131,16 +131,16 @@
 
 ### NT-OVW-011 — Week chart: bars and goal line
 **Priority:** P2   **Type:** Functional
-**Preconditions:** Goal kcal 2000. Entries: Monday 1800 kcal, Tuesday 2600 kcal, today something; later days of the week empty.
+**Preconditions:** Goal kcal 2000, today Wednesday or later in the week. Entries: Monday 1800 kcal, Tuesday 2600 kcal, today 1700 kcal; later days of the week empty.
 **Steps:**
 1. Open **Übersicht** → "Deine Woche".
 **Expected:**
 - Seven columns labelled "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So" (no trailing dot).
 - A dashed goal line at the height of 2000; the chart top is max(goal × 1.25, highest day), so a day of 2600 kcal reaches the top.
-- Tuesday's bar is red (`over`); others not.
+- Monday's bar is green (`kept`: a past day from 80 % of the goal up to the goal), Tuesday's red (`over`), today's in the primary color. The rings of the week strip have the same colors.
 - The column of the selected day is highlighted (`on`).
 - Future days have no bar.
-**Automated:** none (manual only)
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_kept_days_are_green_in_the_strip_and_the_week_chart`, `nutrition_tracker/tests/test_ui.py::test_a_day_over_the_goal_is_red_in_all_marks` (colors)
 
 ### NT-OVW-012 — Week table rows, past and future days
 **Priority:** P2   **Type:** Functional
@@ -196,10 +196,10 @@
 3. Switch to **Tagebuch**.
 **Expected:**
 - Seven buttons Monday to Sunday; today has the `today` marker; the selected day has `aria-pressed="true"`.
-- Each button's label/tooltip is e.g. "Montag, 21. Dezember: 740 kcal"; a day without entries says "…: nichts eingetragen".
+- Each button's label/tooltip is e.g. "Montag, 21. Dezember: 740 kcal, über dem Ziel" for a day over the goal and "…: 450 kcal, Ziel eingehalten" for a kept past day (from 80 % of the goal up to the goal, green ring); today below the goal and a past day below 80 % say only "…: 370 kcal"; a day without entries says "…: nichts eingetragen".
 - After step 2 the gauge shows that day: "240 kcal zu viel".
 - After step 3 the Tagebuch shows the same day (state is shared): summary "240 kcal zu viel".
-**Automated:** `nutrition_tracker/tests/test_ui.py::test_week_strip_and_overview`
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_week_strip_and_overview`, `::test_the_labels_of_the_week_strip_say_kept_and_over`
 
 ### NT-OVW-017 — Day navigation: arrows, date picker, Zu heute
 **Priority:** P1   **Type:** Functional
@@ -269,8 +269,8 @@
 2. Open **Übersicht**.
 **Expected:**
 - Gauge "von 1.500 kcal", week goal "10.500 kcal", goal line and rings recomputed for 1500.
-- Past days' Differenz and % use the new goal (goals are not stored per day).
-**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_goals_in_the_profile_show_in_the_diary`
+- Past days' Differenz, % and colors use the new goal (goals are not stored per day): a green day can turn red.
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_goals_in_the_profile_show_in_the_diary`, `::test_a_new_kcal_goal_judges_past_days_again`
 
 ### NT-OVW-023 — Page left open overnight
 **Priority:** P2   **Type:** Edge case
@@ -304,3 +304,18 @@
 - Übersicht should also make clear the data is missing rather than showing a normal day with 0 kcal and "noch 2.000 kcal".
 **Note:** `overview.js` ignores the result of `loadWeek()` (line 14), so Übersicht currently shows 0 kcal without any notice for such a day. Likely bug; record what is shown.
 **Automated:** none (manual only)
+
+### NT-OVW-026 — Kept days in Home Assistant's themes
+**Priority:** P2   **Type:** UX
+**Preconditions:** Real Home Assistant on a phone (Companion app). Goal kcal 2000. This week or last week: a past day with 1700 kcal (kept), one with 2400 kcal, one with 500 kcal; today 1000 kcal.
+**Steps:**
+1. Open **Übersicht** in HA's default theme, light, and choose the 1700 kcal day.
+2. Switch to **Tagebuch**.
+3. Repeat in dark mode and in a custom theme that sets its own `success-color` (and one whose primary color is green).
+4. With TalkBack or VoiceOver, move over the days of the week strip.
+**Expected:**
+- Ring, bar in "Deine Woche", gauge and the Tagebuch's kcal bar of the 1700 kcal day have the theme's success color; the 2400 kcal day is red, the 500 kcal day and today have the primary color.
+- Green, primary color and red are easy to tell apart on the ring's thin line in light and dark mode, also for the paler bars of days that aren't chosen. With a green primary color, kept and not completed days look alike; the labels and the table still tell them apart.
+- The gauge above the green Kohlenhydrate bar stays understandable.
+- The screen reader reads "…, Ziel eingehalten" and "…, über dem Ziel".
+**Automated:** partial: `nutrition_tracker/tests/test_ui.py::test_kept_marks_are_drawn_in_the_themes_success_color`, `::test_the_labels_of_the_week_strip_say_kept_and_over`

@@ -32,10 +32,10 @@ Unter **Mahlzeiten** stehen die Uhrzeiten, ab denen ein Eintrag zu Mittag bzw. A
 
 ## Übersicht und Woche
 
-Oben in **Übersicht** und **Tagebuch** steht die Woche von Montag bis Sonntag. Der Ring um jeden Tag zeigt, wie viel vom kcal-Ziel gegessen ist; rot heißt: über dem Ziel. Tag antippen, um ihn anzusehen; die Pfeile gehen einen Tag weiter, der Tag in der Mitte öffnet den Kalender, und **Zu heute** darunter springt zurück. Der Planer des Essensplaners blättert seine Wochen genauso.
+Oben in **Übersicht** und **Tagebuch** steht die Woche von Montag bis Sonntag. Der Ring um jeden Tag zeigt, wie viel vom kcal-Ziel gegessen ist; rot heißt: über dem Ziel, grün: Ziel eingehalten. Grün wird ein Tag erst, wenn er vorbei ist, und nur ab 80 % des Ziels: Bei weniger fehlen vielleicht Einträge. Verglichen wird immer mit dem Ziel, das jetzt im Profil steht; ein neues Ziel kann also auch vergangene Tage umfärben. Tag antippen, um ihn anzusehen; die Pfeile gehen einen Tag weiter, der Tag in der Mitte öffnet den Kalender, und **Zu heute** darunter springt zurück. Der Planer des Essensplaners blättert seine Wochen genauso.
 
 - **Dein Tag:** gegessen gegen das Ziel, darunter Fett, Kohlenhydrate und Eiweiß gegen ihre Ziele, und woher die kcal kommen (Gramm, kcal und Anteil, mit „davon Zucker“).
-- **Deine Woche:** ein Balken pro Tag (die gestrichelte Linie ist das Tagesziel), eine Tabelle mit gegessen / Ziel, Differenz und Prozent pro Tag, darunter die Summe der Woche, das Wochenziel (7 × Tagesziel), was übrig ist, wie viel erreicht ist und der Durchschnitt pro Tag (über die Tage mit Einträgen).
+- **Deine Woche:** ein Balken pro Tag, rot und grün wie die Ringe (die gestrichelte Linie ist das Tagesziel), eine Tabelle mit gegessen / Ziel, Differenz und Prozent pro Tag, darunter die Summe der Woche, das Wochenziel (7 × Tagesziel), was übrig ist, wie viel erreicht ist und der Durchschnitt pro Tag (über die Tage mit Einträgen).
 
 Im **Tagebuch** zeigt die Karte oben für kcal, Fett, Kohlenhydrate und Eiweiß, was noch übrig ist oder wie viel zu viel.
 
