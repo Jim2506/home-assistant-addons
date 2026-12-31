@@ -3496,6 +3496,23 @@ def test_a_toast_stays_when_its_sheet_is_drawn_again(page):
     expect(toast).to_be_hidden()
 
 
+def test_a_toast_stays_when_its_question_is_replaced(page):
+    """BUG-101: a second ask() keeps the toast that shows in the first one, with its button."""
+    page.evaluate("""async () => {
+        const { ask, toast } = await import('./js/ui.js');
+        ask('Eins?');
+        toast('Das Add-on wurde aktualisiert.', { action: 'Neu laden', run: () => { window.reloaded = true; }, ms: 60000 });
+        ask('Zwei?');
+    }""")
+    toast = page.locator("#toast")
+    expect(page.locator("#ask-text")).to_have_text("Zwei?")
+    expect(toast).to_be_visible(timeout=2000)
+    toast.get_by_role("button", name="Neu laden").click()
+    expect(toast).to_be_hidden()
+    assert page.evaluate("window.reloaded") is True
+    expect(page.locator("#ask")).to_be_visible()  # the tap on the toast answered nothing
+
+
 @contextmanager
 def cut_answers(path, stall=False):
     """The add-on's answers to path end in the middle of the body: the connection closes, or nothing more comes."""

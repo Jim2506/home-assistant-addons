@@ -3468,6 +3468,24 @@ def test_a_dialog_is_named_after_its_heading_and_starts_there(open_page):
     expect(heading).to_be_focused()
 
 
+def test_a_toast_stays_when_its_question_is_replaced(open_page):
+    """BUG-101: a second ask() keeps the toast that shows in the first one, with its button."""
+    pg = open_page()
+    pg.evaluate("""async () => {
+        const { ask, toast } = await import('./js/ui.js');
+        ask('Eins?');
+        toast('Das Add-on wurde aktualisiert.', { action: 'Neu laden', run: () => { window.reloaded = true; }, ms: 60000 });
+        ask('Zwei?');
+    }""")
+    toast = pg.locator("#toast")
+    expect(pg.locator("#ask-text")).to_have_text("Zwei?")
+    expect(toast).to_be_visible(timeout=2000)
+    toast.get_by_role("button", name="Neu laden").click()
+    expect(toast).to_be_hidden()
+    assert pg.evaluate("window.reloaded") is True
+    expect(pg.locator("#ask")).to_be_visible()  # the tap on the toast answered nothing
+
+
 def test_an_update_offers_a_reload(open_page, monkeypatch):
     pg = open_page()
     expect(pg.locator(".tile", has_text="Alle Rezepte")).to_be_visible()

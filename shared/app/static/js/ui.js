@@ -87,12 +87,9 @@ let dlgLayer = null;
 export function openDialog(markup, { cls = '' } = {}) {
   const d = $('#dlg');
   d.className = cls;
-  const toastShown = d.open && d.querySelector('#toast:popover-open'); // in the sheet: it stays its time (BUG-079)
+  const keepToast = toastShows();
   d.innerHTML = String(markup);
-  if (toastShown) {
-    d.append(toastShown);
-    toastShown.showPopover(); // taking it out of the page closed it
-  }
+  if (keepToast) placeToast();
   const heading = nameAfterHeading(d, 'dlg-title');
   if (d.open) return;
   d.showModal();
@@ -118,12 +115,14 @@ export const closeDialog = () => $('#dlg').close();
 let asked = null; // the open question: { resolve, layer }
 export function ask(message, { ok = 'OK', danger = false } = {}) {
   const d = $('#ask');
+  const keepToast = toastShows();
   d.innerHTML = String(html`
     <p id="ask-text">${message}</p>
     <div class="actions">
       <button class="btn secondary" value="">Abbrechen</button>
       <button class="btn ${danger ? 'destructive' : ''}" value="ok">${ok}</button>
     </div>`);
+  if (keepToast) placeToast();
   return new Promise((resolve) => {
     const before = asked;
     asked = { resolve, layer: before?.layer ?? null };
@@ -157,14 +156,22 @@ export function ask(message, { ok = 'OK', danger = false } = {}) {
 // so while one is open the snackbar is moved into it (and closes with it).
 // The element is kept here: replacing a dialog's content may remove it from the page.
 let toastTimer, toastEl;
+const toastShows = () => !!toastEl?.matches(':popover-open');
+// Where it can be seen and tapped. What replaces a dialog's content asks toastShows() before and calls this after it, so
+// the toast stays for its time (BUG-079, BUG-101).
+function placeToast() {
+  const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body; // #ask is after #dlg
+  if (toastShows() && toastEl.parentNode === host) return;
+  host.append(toastEl); // closes the popover if it was open
+  toastEl.showPopover();
+}
 export function toast(message, { action, run, ms = 5000 } = {}) {
   const t = (toastEl ||= $('#toast'));
   clearTimeout(toastTimer);
-  if (t.matches(':popover-open')) t.hidePopover();
-  ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(t); // #ask is after #dlg
+  if (toastShows()) t.hidePopover();
   t.innerHTML = String(html`<span>${message}</span>${action ? html`<button>${action}</button>` : ''}`);
-  t.showPopover();
-  const hide = () => { if (t.matches(':popover-open')) t.hidePopover(); };
+  placeToast();
+  const hide = () => { if (toastShows()) t.hidePopover(); };
   if (action) t.querySelector('button').onclick = () => { hide(); Promise.resolve().then(run).catch(report); };
   toastTimer = setTimeout(hide, ms);
 }
