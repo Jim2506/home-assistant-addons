@@ -1707,6 +1707,31 @@ def test_a_double_tap_on_another_recipe_swaps_once(open_page, client):
     expect(pg.locator("dialog h3")).to_have_text("Ratatouille" if first == "Hähnchencurry" else "Hähnchencurry")
 
 
+def test_a_double_tap_on_cook_more_adds_the_portions_once(open_page, client):
+    """BUG-136: a second tap on „2 mehr kochen“ sends nothing: 2 + 2 portions, planned and on the shopping list."""
+    client.put("/api/household", json={"persons": 4})
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    rid = seed_recipe(client, "Chili", servings=2)
+    pid = client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": rid, "servings": 2}).json()["id"]
+    client.post("/api/shopping/recipes", json={"plan_id": pid})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click(".chip.warn")
+    held = hold(pg, "**/api/plan/*/more")
+    cook = pg.locator("#dlg button", has_text="2 mehr kochen")
+    cook.evaluate("b => { b.click(); b.click(); }")
+    request = arrived(pg, held)
+    pg.wait_for_timeout(400)  # past the 300 ms after which the button shows that it works
+    assert held == []  # the second tap sent nothing
+    expect_busy(cook)
+    request.continue_()
+    expect(pg.locator("#dlg")).to_be_hidden()
+    expect(pg.locator(".chip.warn")).to_have_count(0)
+    expect(pg.locator(".card.meal")).to_contain_text("4 Portionen")
+    assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == [4]
+
+
 FILL_MAINS = (("Hähnchenbrust", "Fleisch & Fisch"), ("Rinderhack", "Fleisch & Fisch"), ("Lachsfilet", "Fleisch & Fisch"),
               ("Spaghetti", "Nudeln, Reis & Getreide"), ("Reis", "Nudeln, Reis & Getreide"), ("Kartoffeln", "Obst & Gemüse"),
               ("Zucchini", "Obst & Gemüse"))

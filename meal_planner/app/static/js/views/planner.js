@@ -193,11 +193,11 @@ on('missingMenu', (el) => {
     </div>
     <div class="actions"><button class="btn secondary" data-act="closeDialog">Abbrechen</button></div>`);
 });
-on('cookMore', async (el) => {
+on('cookMore', (el) => once(el, async () => {
   await api(`plan/${el.dataset.id}/more`, 'POST', { servings: +el.dataset.n });
   closeDialog();
   return render();
-});
+}));
 on('planBesides', async (el) => {
   const p = byId(el.dataset.id);
   const recipes = await api('recipes');
