@@ -43,6 +43,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-194](BUG-194-long-joined-notes-make-restore-fail.md) | Essensplaner | A backup can't be restored and „Liste leeren“ can't be undone when an item's joined notes are longer than 200 characters |
 | [BUG-198](BUG-198-typing-lost-while-tidying-in-editor.md) | Essensplaner | What is typed in the recipe editor while „Aufräumen“ runs is lost |
 | [BUG-208](BUG-208-typing-lost-while-recipe-is-saved.md) | Essensplaner | What is typed in the recipe editor while the recipe is being saved is lost |
+| [BUG-211](BUG-211-removed-ingredient-passes-its-product-to-the-next.md) | Essensplaner | After an ingredient is removed, the next one can take over its product and marks |
 
 ### Low
 
