@@ -405,7 +405,7 @@ def test_goals_in_the_profile_show_in_the_diary(page, local):
     page.get_by_role("button", name="Tagebuch").click()
     expect(page.locator(".summary")).to_contain_text("noch 1.630 kcal")
     expect(page.locator(".macros")).to_contain_text("/120")
-    expect(page.locator(".macros")).to_contain_text("noch 107 g")  # 120 - 13.5 Eiweiß
+    expect(page.locator(".macros")).to_contain_text("noch 106 g")  # 13.5 g Eiweiß, shown as 14/120 (BUG-127)
 
 
 def test_a_kcal_goal_of_0_saves_as_no_goal(page):
@@ -892,6 +892,35 @@ def test_a_macro_just_over_its_goal_has_0_g_left(page, local):
     open_tab(page, "Tagebuch")
     expect(page.locator(".macros span").first).to_contain_text("70/70 g")
     expect(page.locator(".macros em").first).to_have_text("noch 0 g")
+
+
+@pytest.mark.parametrize("sunday, label, left, over", [(2000.3, "Übrig", "0 kcal", False), (2000.5, "Zu viel", "1 kcal", True)])
+def test_the_weeks_sum_is_red_only_when_over_as_shown(page, local, sunday, label, left, over):
+    """BUG-127: the week's goal and sum are compared in the whole kcal shown, like a day's."""
+    open_week(page, local, {**dict.fromkeys(LAST_WEEK, 2000), LAST_WEEK[6]: sunday})
+    pick_day(page, LAST_WEEK[0])
+    rest = page.locator(".week-sum > span").nth(2)
+    expect(rest).to_have_text(f"{label}{left}")
+    assert ("over" in (rest.locator("b").get_attribute("class") or "")) == over
+
+
+@pytest.mark.parametrize("goal, fat, shown, text, over", [
+    (70, 70.3, "70 / 70 g", "noch 0 g", False),
+    (70, 70.5, "71 / 70 g", "1 g zu viel", True),
+    (70.4, 70.5, "71 / 70 g", "1 g zu viel", True),  # both rounded, then compared
+    (70.5, 70.9, "71 / 71 g", "noch 0 g", False),
+])
+def test_a_macro_is_over_its_goal_in_whole_grams_as_shown(page, local, goal, fat, shown, text, over):
+    """BUG-127: the bar of the Übersicht and the text of the Tagebuch agree with the numbers beside them."""
+    open_week(page, local, {}, fat=goal)
+    seed_quick(local, "Tagesessen", "08:00", day=WED, kcal=1000, fat=fat)
+    page.reload()
+    open_tab(page, "Übersicht")
+    expect(page.locator(".mbar-hd").first).to_contain_text(shown)
+    assert page.evaluate(STATES, ".mbar .fat") == ["over" if over else ""]
+    open_tab(page, "Tagebuch")
+    expect(page.locator(".macros em").first).to_have_text(text)
+    assert page.evaluate(STATES, ".macros em")[0] == ("over" if over else "")
 
 
 def test_all_marks_agree_on_today_just_over_the_goal(page, local):

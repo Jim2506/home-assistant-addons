@@ -18,7 +18,7 @@ let current = null; // the day as last loaded from /api/diary
 const MACROS = [['fat', 'Fett'], ['carbs', 'Kohlenhydrate'], ['protein', 'Eiweiß']];
 const delta = (v, goal) => {
   if (!goal) return html`<em>kein Ziel</em>`;
-  const left = Math.round(goal - v);
+  const left = kcalLeft(v, goal);
   return left < 0 ? html`<em class="over">${int(-left)} g zu viel</em>` : html`<em>noch ${int(left)} g</em>`;
 };
 
