@@ -114,6 +114,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-155](BUG-155-flaky-test-change-only-one-tab-has.md) | Ernährungstagebuch (tests) | The UI test of a change only one tab has sometimes fails |
 | [BUG-156](BUG-156-weight-progress-rounded-differently-on-server.md) | Ernährungstagebuch | The weight progress can change by 1 % once a value is sent |
 | [BUG-157](BUG-157-flaky-test-background-import-job.md) | Essensplaner (tests) | The test of a background import sometimes finds it already finished |
+| [BUG-158](BUG-158-long-word-in-sheet-title-under-button.md) | both (shared) | A long word in a sheet's title runs under the button beside it |
 
 ## Not a bug?
 
