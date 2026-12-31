@@ -50,7 +50,7 @@ function gauge(kcal, goal, mark) {
 const macroBar = (label, v, goal, key) => html`
   <div class="mbar">
     <div class="mbar-hd"><span>${label}</span><span>${int(v)}${goal ? ` / ${int(goal)}` : ''} g${goal ? html` <small>${pct(v, goal)} %</small>` : ''}</span></div>
-    ${goal ? html`<div class="bar-track"><span class="${key} ${v > goal ? 'over' : ''}" style="width: ${Math.min(100, (v / goal) * 100).toFixed(1)}%"></span></div>` : ''}
+    ${goal ? html`<div class="bar-track"><span class="${key} ${kcalLeft(v, goal) < 0 ? 'over' : ''}" style="width: ${Math.min(100, (v / goal) * 100).toFixed(1)}%"></span></div>` : ''}
   </div>`;
 
 // Where the kcal come from: Fett 9 kcal/g, Kohlenhydrate and Eiweiß 4 kcal/g.
@@ -89,6 +89,7 @@ function weekTable(week, missing) {
   const goal = week.goals.kcal;
   const now = today();
   const eaten = week.days.filter((d) => d.count);
+  const left = goal ? kcalLeft(week.totals.kcal, goal * 7) : null;
   const average = eaten.length ? week.totals.kcal / eaten.length : null;
   const rows = week.days.map((d) => {
     const future = d.day > now;
@@ -109,7 +110,7 @@ function weekTable(week, missing) {
       : 'Nicht alle Tage dieser Woche sind auf dem Handy gespeichert. Die Summen der Woche erscheinen, sobald Home Assistant erreichbar ist.'}</p>` : html`<div class="week-sum">
       <span>Gegessen<b>${int(week.totals.kcal)} kcal</b></span>
       ${goal ? html`<span>Wochenziel<b>${int(goal * 7)} kcal</b></span>
-        <span>${goal * 7 - week.totals.kcal < 0 ? 'Zu viel' : 'Übrig'}<b class="${goal * 7 - week.totals.kcal < 0 ? 'over' : ''}">${int(Math.abs(goal * 7 - week.totals.kcal))} kcal</b></span>
+        <span>${left < 0 ? 'Zu viel' : 'Übrig'}<b class="${left < 0 ? 'over' : ''}">${int(Math.abs(left))} kcal</b></span>
         <span>Erreicht<b>${pct(week.totals.kcal, goal * 7)} %</b></span>` : ''}
       <span>Ø pro Tag<b>${int(average)} kcal</b><small>${eaten.length} ${eaten.length === 1 ? 'Tag' : 'Tage'} mit Einträgen</small></span>
     </div>`}`;

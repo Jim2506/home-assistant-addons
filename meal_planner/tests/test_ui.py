@@ -2900,6 +2900,8 @@ def test_js_amounts_and_formatting(js):
     check_table(js, "format.js", "fmt", [
         (1500, "g", "1,5 kg"), (999, "g", "999 g"), (2500, "ml", "2,5 l"), (None, "g", "n.B."), (0.25, "TL", "0,3 TL"), (3, None, "3")])
     check_table(js, "format.js", "minutes", [(75, "1 Std. 15 Min."), (60, "1 Std."), (45, "45 Min."), (0, "0 Min.")])
+    check_table(js, "format.js", "int", [  # BUG-103: a little below 0 is 0, without a sign
+        (-0.3, "0"), (-0.5, "0"), (0, "0"), (-0.7, "-1"), (1850.4, "1.850"), (None, "–")])
 
 
 def test_js_planned_kcal_of_a_day_and_the_product_in_the_shared_list(js):
