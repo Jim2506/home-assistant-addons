@@ -117,6 +117,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-158](BUG-158-long-word-in-sheet-title-under-button.md) | both (shared) | A long word in a sheet's title runs under the button beside it |
 | [BUG-159](BUG-159-rename-ingredient-error-not-announced.md) | Essensplaner | The error in „Zutat umbenennen“ and „Zutaten zusammenführen“ isn't announced to screen readers |
 | [BUG-160](BUG-160-sent-change-shown-undone-until-list-fetched.md) | Essensplaner | A shopping list change just sent is shown as undone until the list is fetched again |
+| [BUG-161](BUG-161-flaky-test-tick-waiting-for-its-moment.md) | Essensplaner (tests) | The UI test of a tick waiting for its moment sometimes finds it already done |
 
 ## Not a bug?
 
