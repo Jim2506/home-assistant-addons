@@ -637,7 +637,7 @@ export function withWaiting(r, ops, startWeight = null) {
 
 // --- Barcodes scanned offline ---------------------------------------------------------------------
 // { id (the entry id to use), ean, day, time, slot, amount, unknown (Open Food Facts doesn't know it),
-//   tries (failed lookups so far) }
+//   tries (failed lookups so far), product ({ id, name } of its product without kcal, enterParked) }
 // One whose entry is only in this page (storage full) stays stored until that is sent, but isn't listed.
 export const parked = () => {
   const paths = new Set(queue().map((op) => op.req.path));
@@ -699,9 +699,18 @@ async function lookUpParked() {
     else updated();
   }
 }
-// Returns change()'s promise. The barcode is taken off the list as soon as its entry is stored, as another tab could look
+// Returns change()'s promise; null for a product without kcal, whose entry the server would refuse: the barcode stays,
+// with the product to complete, and each sync looks whether it has them now (BUG-153). The barcode is taken off the list as soon as its entry is stored, as another tab could look
 // it up again; one whose entry is only in this page stays until that is sent (flush).
 export function enterParked(x, product) {
+  if (product.kcal == null) {
+    if (x.unknown || x.product?.id !== product.id || x.product.name !== product.name) {
+      const { id, name } = product;
+      keep('parked', kept('parked').map((p) => (p.id === x.id ? { ...p, unknown: false, product: { id, name } } : p)));
+      updated();
+    }
+    return null;
+  }
   const body = { day: x.day, time: x.time, slot: x.slot, product_id: product.id, amount: x.amount, unit: 'g', portion: null };
   const saved = change({ path: 'entries/' + x.id, method: 'PUT', body }, [{ set: entryOf(x.id, body, { ...product, basis: basisOf(product) }) }]);
   if (!onlyHere(saved.id)) dropParked(x.id);

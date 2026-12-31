@@ -3,14 +3,15 @@
 // the copy on the phone and works offline (decision 0041); changes are queued.
 // Edit mode selects entries to move, copy or delete them together (with undo); a slot or the whole
 // day can be copied from another day (decision 0038).
-import { $, closeDialog, fab, on, openDialog, registerView, render, renderChanged, state, toast } from '../core.js';
+import { api } from '../api.js';
+import { $, closeDialog, fab, on, once, openDialog, registerView, render, renderChanged, state, toast } from '../core.js';
 import { SLOTS, dayLabel, html, int, newId, num, round, slotName } from '../format.js';
 import { icon } from '../icons.js';
 import { change, dayData, enterParked, isOnline, loadWeek, park, parked, profile, unpark, weekData } from '../store.js';
 import { dayMissing, dayNav, goalMark, kcalLeft, notLoadedText, shiftDay, weekStrip } from '../week.js';
 import { addDialog } from './add.js';
 import { amountText, deleteEntryWithUndo, editEntry } from './entry-form.js';
-import { productThumb, unknownProduct } from './products.js';
+import { productForm, productThumb, unknownProduct } from './products.js';
 
 let current = null; // the day as last loaded from /api/diary
 
@@ -83,29 +84,49 @@ function entryRow(e) {
   return html`<button class="row entry" data-act="openEntry" data-swipe="swipeDeleteEntry" data-id="${e.id}">${body}</button>`;
 }
 
-// A barcode scanned offline that the phone didn't know: entered once Home Assistant can look it up.
+// A barcode scanned offline that the phone didn't know: entered once Home Assistant can look it up, and its product has
+// kcal (BUG-153).
+const withoutKcal = (x) => !x.unknown && x.product;
+const parkedName = (x) => (withoutKcal(x) ? x.product.name : 'Unbekanntes Produkt');
 const parkedRow = (x) => html`<button class="row entry parked" data-act="openParked" data-id="${x.id}">
   <div class="ph quick" aria-hidden="true">${icon('barcode')}</div>
-  <span>Unbekanntes Produkt<small class="note">EAN ${x.ean} · ${num(x.amount)} g · ${x.time}</small>
-    <small class="note">${x.unknown ? 'Nicht gefunden: antippen zum Anlegen' : 'Wird ergänzt, sobald Home Assistant erreichbar ist'}</small></span>
+  <span>${parkedName(x)}<small class="note">EAN ${x.ean} · ${num(x.amount)} g · ${x.time}</small>
+    <small class="note">${x.unknown ? 'Nicht gefunden: antippen zum Anlegen' : withoutKcal(x) ? 'Ohne kcal: ergänzen' : 'Wird ergänzt, sobald Home Assistant erreichbar ist'}</small></span>
   <span class="q">? kcal</span></button>`;
+
+// The product was created or completed: enters the barcode with its amount and time, if there are kcal now.
+async function enterNow(x, product) {
+  const saved = enterParked(x, product);
+  closeDialog();
+  if (saved) return renderChanged(saved, `${product.name} eingetragen`);
+  await render();
+  return toast(`„${product.name}“ hat noch keine kcal und ist nicht eingetragen.`);
+}
 
 on('openParked', (el) => {
   const x = parked().find((p) => p.id === el.dataset.id);
   if (!x) return render();
-  if (x.unknown && isOnline()) {
-    return unknownProduct(x.ean, (product) => { const saved = enterParked(x, product); closeDialog(); return renderChanged(saved, `${product.name} eingetragen`); });
-  }
+  if (x.unknown && isOnline()) return unknownProduct(x.ean, (product) => enterNow(x, product));
   openDialog(html`
-    <h3>Unbekanntes Produkt</h3>
+    <h3>${parkedName(x)}</h3>
     <p>EAN ${x.ean}, ${num(x.amount)} g, ${slotName(x.slot)} um ${x.time}.</p>
     <p class="mut">${x.unknown ? 'Open Food Facts kennt es nicht. Mit Verbindung lässt es sich hier anlegen (Fotos oder von Hand).'
+      : withoutKcal(x) ? `Für „${x.product.name}“ sind keine kcal bekannt. Sobald sie im Produkt stehen, wird es eingetragen.`
       : 'Ohne Verbindung lässt es sich nicht nachschlagen. Sobald Home Assistant erreichbar ist, wird es bei Open Food Facts gesucht und eingetragen.'}</p>
     <div class="actions">
       <button class="btn danger" data-act="dropParked" data-id="${x.id}">${icon('delete')}Verwerfen</button>
       <button class="btn secondary" data-act="closeDialog">Schließen</button>
+      ${withoutKcal(x) ? html`<button class="btn" data-act="completeParked" data-id="${x.id}">Produkt bearbeiten</button>` : ''}
     </div>`);
 });
+on('completeParked', (el) => once(el, async () => {
+  const x = parked().find((p) => p.id === el.dataset.id);
+  if (!x?.product) { // entered meanwhile: someone else added the kcal
+    closeDialog();
+    return render();
+  }
+  return productForm(await api('products/' + x.product.id), { onSaved: (product) => enterNow(x, product) });
+}));
 on('dropParked', (el) => {
   const x = parked().find((p) => p.id === el.dataset.id);
   unpark(el.dataset.id);

@@ -2520,6 +2520,72 @@ def test_a_parked_barcode_with_unusable_data_is_marked_not_found_and_the_next_is
     expect(page.locator(".row.parked")).to_contain_text("Nicht gefunden: antippen zum Anlegen")
 
 
+@pytest.mark.parametrize("width", [390, 320])
+def test_a_parked_barcode_whose_product_has_no_kcal_waits_for_them(page, local, width):
+    """BUG-153: the product was saved without kcal meanwhile: the barcode stays in the Tagebuch and says so. A tap leads
+    to the product; with its kcal it is entered with the parked amount and time."""
+    page.set_viewport_size({"width": width, "height": 820})
+    park_barcode(page)
+    at = page.locator(".row.parked .note").first.text_content().split(" · ")[-1]
+    seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None, ean="40084060")
+    assert sync_parked(page) == [False]
+    row = page.locator(".row.parked")
+    expect(row).to_contain_text("Brot")
+    expect(row).to_contain_text("Ohne kcal: ergänzen")
+    expect(page.locator("#toast")).not_to_contain_text("Nicht gespeichert")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert row.locator(".note").last.evaluate("(el) => el.offsetHeight < 1.9 * parseFloat(getComputedStyle(el).fontSize)")  # one line
+    with page.expect_response("**/api/products/off"):  # each later sync looks again
+        back_online(page)
+    expect(row).to_have_count(1)
+    row.click()
+    expect(page.locator("#dlg")).to_contain_text("Für „Brot“ sind keine kcal bekannt.")
+    assert page.locator("#dlg").evaluate("(el) => el.scrollWidth <= el.clientWidth")
+    page.locator("#dlg").get_by_role("button", name="Produkt bearbeiten").click()
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()  # still without
+    expect(page.locator("#toast")).to_contain_text("„Brot“ hat noch keine kcal und ist nicht eingetragen")
+    expect(row).to_contain_text("Ohne kcal: ergänzen")
+    row.click()
+    page.locator("#dlg").get_by_role("button", name="Produkt bearbeiten").click()
+    page.locator("#pv-kcal").fill("250")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast")).to_contain_text("Brot eingetragen")
+    expect(row).to_have_count(0)
+    wait_until_sent(page)
+    [e] = local.get(f"/api/diary?day={TODAY}").json()["entries"]
+    assert (e["name"], e["grams"], e["kcal"], e["slot"], e["time"]) == ("Brot", 250, 625, "morning", at)
+
+
+def test_a_parked_barcode_is_entered_once_someone_adds_the_kcal(page, local):
+    """BUG-153: the kcal can also come from someone else: the next sync enters it."""
+    park_barcode(page)
+    body = {"name": "Brot", "ean": "40084060"}
+    product = local.post("/api/products", json=body).json()
+    sync_parked(page)
+    expect(page.locator(".row.parked")).to_contain_text("Ohne kcal: ergänzen")
+    assert local.put(f"/api/products/{product['id']}", json={**body, "kcal": 250}).status_code == 200
+    back_online(page)
+    expect(page.locator(".row.parked")).to_have_count(0)
+    expect(page.locator(".row.entry")).to_contain_text("250 g")
+    wait_until_sent(page)
+    assert entries(local) == [("Brot", 250)]
+
+
+def test_an_unknown_barcode_created_without_kcal_stays_parked(page, local, monkeypatch):
+    """BUG-153: „Nicht gefunden: antippen zum Anlegen“, then the product is saved without kcal: nothing is refused, the
+    barcode stays with the reason."""
+    monkeypatch.setattr(products, "lookup_off", lambda ean: None)
+    park_barcode(page)
+    assert sync_parked(page) == [True]
+    page.locator(".row.parked").click()
+    page.get_by_role("button", name="Von Hand").click()
+    page.locator("#pn").fill("Brot")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.parked")).to_contain_text("Ohne kcal: ergänzen")
+    expect(page.locator("#toast")).to_contain_text("„Brot“ hat noch keine kcal und ist nicht eingetragen")
+    assert entries(local) == []
+
+
 class HeldLookups:
     """Keeps the lookups of parked barcodes (POST api/products/off) waiting until the test lets them go."""
     def __init__(self, context):

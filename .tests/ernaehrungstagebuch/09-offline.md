@@ -131,7 +131,8 @@
 - Dialog text: "EAN 40084060 ist nicht auf dem Handy, und ohne Verbindung lässt es sich nicht nachschlagen. …"; toast "Gemerkt, wird mit Verbindung eingetragen".
 - Diary row "Unbekanntes Produkt" with "EAN 40084060 · 250 g · <time>", "Wird ergänzt, sobald Home Assistant erreichbar ist", "? kcal"; status "(1 Änderung warten)".
 - After 3: the row is replaced by "Vollmilch" 250 g, summary "160 kcal gegessen"; the product now exists for everyone.
-**Automated:** `nutrition_tracker/tests/test_ui.py::test_unknown_barcode_offline_is_entered_later`
+- If someone saved the product without kcal meanwhile, the row stays, with the product's name and "Ohne kcal: ergänzen"; tap → **Produkt bearbeiten** → add the kcal → it is entered with the parked amount and time (BUG-153).
+**Automated:** `nutrition_tracker/tests/test_ui.py::test_unknown_barcode_offline_is_entered_later`, `nutrition_tracker/tests/test_ui.py::test_a_parked_barcode_whose_product_has_no_kcal_waits_for_them`
 
 ### NT-OFF-011 — Parked barcode that Open Food Facts doesn't know
 **Priority:** P2   **Type:** Functional
