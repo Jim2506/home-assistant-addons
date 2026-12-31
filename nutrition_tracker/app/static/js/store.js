@@ -379,7 +379,7 @@ export function weekData(day, p = copyOf('profile')) {
 }
 
 // --- Values of an entry, as the server computes them ---------------------------------------------
-const r1 = (v) => Math.round(v * 10) / 10;
+export const r1 = (v) => Math.round(v * 10) / 10;
 export function unitGrams(basis, unit, portion) {
   if (unit === 'g' || unit === 'ml') return 1;
   if (unit === 'portion') return (basis.portions || []).find((x) => x.name === portion)?.grams ?? null;
