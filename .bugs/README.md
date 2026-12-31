@@ -81,6 +81,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-217](BUG-217-more-tracker-ui-tests-with-timing-gaps.md) | Ernährungstagebuch (tests) | Four more UI tests can fail because of their timing |
 | [BUG-218](BUG-218-undo-of-filled-week-that-fails-halfway-not-redrawn.md) | Essensplaner | When „Rückgängig“ of „Woche füllen“ fails halfway, the Planer still shows meals that are gone |
 | [BUG-221](BUG-221-product-ids-reused-after-delete.md) | Essensplaner | Saving a product that was deleted elsewhere can overwrite a different product |
+| [BUG-222](BUG-222-scanner-still-searching-after-failed-lookup.md) | both (shared) | After a failed barcode search, the scan sheet still says it is searching |
 
 ## Not a bug?
 
