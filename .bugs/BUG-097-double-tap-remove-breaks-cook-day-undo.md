@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** medium
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (Essensplaner)
 - **Found:** 2026-12-30, during the analysis of feature 0008 at commit `4616df0`; reproduced in Edge against the running app
 - **Test cases:** none yet
 
