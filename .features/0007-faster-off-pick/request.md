@@ -49,3 +49,4 @@ Open points for the analysis:
 - 2026-12-30: approved by the user with the proposed defaults; waiting for BUG-078 on main before the tests.
 - 2026-12-31: the user asked to start; the /bugfix runs with BUG-078 are on main, main (646dc21) merged into this branch. Tests first.
 - 2026-12-31: tests and test plan written (feature-qa), QA commit dfe81c3; checked: only the new tests fail. BUG-221 (product ids reused in the Essensplaner) found and filed on bugfix/2026-12-31-4; waiting for the user's approval (Gate B).
+- 2026-12-31: paused by the user until the running work is finished. BUG-221 (product ids reused in the Essensplaner) is a rare case and stays unfixed: no migration. The implementation itself must keep a late picture off another product, e.g. deleting a product ends its download (`test_a_product_deleted_meanwhile_stays_deleted[another-saved-after-it]`).
