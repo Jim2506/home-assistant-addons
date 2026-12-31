@@ -493,10 +493,8 @@ export function flush() {
           offline(e);
           break;
         }
-        if (e.unavailable) { // the add-on answered, a service behind it didn't: keep the change, no try used up
-          reachable();
-          break;
-        }
+        answeredWithError(e); // BUG-091
+        if (e.unavailable) break; // the add-on answered, a service behind it didn't: keep the change, no try used up
         const tries = (op.tries || 0) + 1;
         if (!refused(e) && tries < RETRIES) { // a server error: keep the change, try again later (FE-1)
           keep('queue', queue().map((o) => (sameOp(o, op) ? { ...o, tries } : o)));

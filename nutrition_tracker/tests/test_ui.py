@@ -2120,6 +2120,26 @@ def test_a_server_error_after_an_offline_spell_ends_offline(page, local):
     expect(page.locator('.wday[aria-label$="nicht auf dem Handy gespeichert"]')).to_have_count(0)
 
 
+def test_a_waiting_change_answered_with_a_server_error_ends_offline(page, local):
+    """BUG-091: back in reach, the waiting entry is answered with a server error: Home Assistant is reachable, so
+    the status line stops saying „Offline“; the entry stays marked as waiting."""
+    seed_product(local)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/**", lambda route: route.abort())  # out of reach without an "online" event that would sync
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".status")).to_contain_text("Offline")
+    page.unroute("**/api/**")
+    page.route("**/api/entries/*", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    with page.expect_response("**/api/entries/*"):
+        page.evaluate("window.dispatchEvent(new Event('online'))")  # the next sync
+    expect(page.locator(".status")).not_to_contain_text("Offline")
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+
+
 def test_an_answer_that_cannot_be_read_does_not_end_offline(page, local):
     """BUG-067: an answer without a readable body (a cut connection, a captive portal's page) doesn't prove Home
     Assistant is reachable: the status line stays, and an unloaded day still speaks of the phone."""
