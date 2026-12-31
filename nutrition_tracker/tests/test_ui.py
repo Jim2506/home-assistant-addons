@@ -4028,6 +4028,25 @@ def test_a_waiting_edit_of_the_first_weight_keeps_the_change_in_the_period(page,
     expect(page.locator(".row.measure")).to_contain_text("−1,0 kg")
 
 
+def test_a_bericht_copy_from_an_older_version_keeps_the_change_in_the_period(page, local):
+    """BUG-122: a report without the last value before the period (a copy stored before that came) still shows the right
+    change on the first row while a value waits."""
+    for n, value in ((90, 90), (60, 88), (5, 86)):
+        local.put(f"/api/measurements/weight/{(date.today() - timedelta(days=n)).isoformat()}", json={"value": value})
+
+    def older(route):
+        report = local.get("/api/" + route.request.url.split("/api/")[1]).json()
+        route.fulfill(json={k: v for k, v in report.items() if k != "before"})
+    page.route("**/api/report?*", older)
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_contain_text("−2,0 kg")
+    go_offline(page)
+    save_weight(page, TODAY, 85)
+    expect(page.locator(".row.measure")).to_have_count(2)
+    expect(page.locator(".row.measure").first).to_contain_text("−1,0 kg")
+    expect(page.locator(".row.measure").last).to_contain_text("−2,0 kg")
+
+
 def test_a_shared_phone_sends_no_change_as_another_person(browser, base_url, local):
     """SEC-4: Anna's change queued offline isn't sent with Ben's session, even when his profile is slow, and
     Ben doesn't see Anna's copy; it goes out when Anna opens the app again."""
@@ -4223,6 +4242,15 @@ def test_js_measurements_waiting_to_be_sent(js):
     assert [v["change"] for v in got["values"]] == [-2, -2] and got["first"]["value"] == 95
     got = js("store.js", "withWaiting", server, [put("2026-11-10", 91)], 90)  # the last one before the period itself
     assert [v["change"] for v in got["values"]] == [-3, -2]
+    older = {k: v for k, v in server.items() if k != "before"}  # a copy or an answer from before 0.19
+    for ops, changes in [([put("2026-12-20", 85)], [-2, -2, -1]), ([put("2026-12-01", 87)], [-3, -1]), ([delete("2026-12-15")], [-2]),
+                         ([put("2026-11-05", 91)], [-3, -2])]:
+        assert [v["change"] for v in js("store.js", "withWaiting", older, ops, 90)["values"]] == changes, ops
+    got = js("store.js", "withWaiting", {**older, "values": [], "latest": {"day": "2026-11-10", "value": 90}}, [put("2026-12-20", 85)], 90)
+    assert [v["change"] for v in got["values"]] == [-5]
+    got = js("store.js", "withWaiting", {**older, "first": server["latest"], "values": [{**server["values"][1], "change": None}]},
+             [put("2026-12-20", 85)], 90)
+    assert [v["change"] for v in got["values"]] == [None, -1]
     got = js("store.js", "withWaiting", {**server, "start": 86, "first": server["latest"], "before": None, "values": server["values"][1:]},
              [put("2026-11-01", 87)], None)  # before the period, earlier than the first: the new start
     assert got["first"]["value"] == 87 and got["start"] == 87

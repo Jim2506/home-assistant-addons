@@ -587,6 +587,7 @@ export function undoWhenSent(id, fromValue = null) {
 // profile's, else the first weight is the start (as on the server). Waiting values are marked pending. A
 // change whose undo waits too (undoWhenSent) doesn't count, so a later edit starts from the value before
 // it, and so does that edit's own undo (BUG-074); its days are still marked pending.
+// A copy an older version stored has no before: there the first row's change says what the value before it was.
 const r2 = (v) => Math.round(v * 100) / 100;
 const bmiOf = (w, heightCm) => (w && heightCm ? Math.round((w / (heightCm / 100) ** 2) * 10) / 10 : null);
 export function withWaiting(r, ops, startWeight = null) {
@@ -594,6 +595,7 @@ export function withWaiting(r, ops, startWeight = null) {
   const mine = ops.filter((op) => op.req.path.startsWith(prefix));
   if (!mine.length) return r;
   const values = new Map([r.first, r.before, ...r.values, r.latest].filter(Boolean).map((v) => [v.day, v.value]));
+  const waiting = new Set();
   const pending = new Set();
   for (const op of mine) {
     const day = op.req.path.slice(prefix.length);
@@ -601,10 +603,12 @@ export function withWaiting(r, ops, startWeight = null) {
     if (op.undo) continue;
     if (op.req.method === 'DELETE') values.delete(day);
     else values.set(day, op.req.body.value);
+    waiting.add(day);
   }
   const days = [...values.keys()].sort();
   const lastBefore = days.filter((d) => d < r.since).at(-1);
-  let prev = lastBefore ? values.get(lastBefore) : null;
+  const row = r.before === undefined && !waiting.has(lastBefore) && r.values[0];
+  let prev = row ? (row.change == null ? null : row.value - row.change) : lastBefore ? values.get(lastBefore) : null;
   const inPeriod = days.filter((d) => d >= r.since).map((day) => {
     const value = values.get(day);
     const v = { day, value, change: prev == null ? null : r2(value - prev), bmi: r.kind === 'weight' ? bmiOf(value, r.height_cm) : null,
