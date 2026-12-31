@@ -20,6 +20,8 @@ Before BUG-130 all of these changes were lost.
 
 Another order, from reading the code (found 2026-12-31 by the fixer of BUG-138): a tick made offline is stored; then the storage fills up and the same item is unticked, only in the page. On leaving, the untick goes out at once, and the stored older tick at the next opening, so the item is ticked again.
 
+With a second tab open, „add, then tick the new item“ now ends the same way as with one tab: on the list, but not ticked (11 of 12 runs). The tick can reach the server before the added item; it changes nothing there, but its id counts as applied, so the repeat from the second tab, in the right order, is ignored (decision 0103). Before that decision the item ended ticked, but was there twice.
+
 ## Steps to reproduce
 Fill `localStorage` until nothing fits, make the add-on unreachable, make the changes above, make it reachable and leave the page at once.
 
