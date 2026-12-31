@@ -297,9 +297,10 @@
 **Preconditions:** New recipe with new ingredient names (save waits for Claude's categories).
 **Steps:**
 1. Tap „Speichern“ twice quickly on a slow connection.
+2. Repeat, but tap „+ Zutat“ between the two taps.
 **Expected:**
-- The button is disabled while saving; exactly one recipe is created.
-**Automated:** none (manual only)
+- The button is disabled while saving, also after the editor was drawn again; exactly one recipe is created.
+**Automated:** `meal_planner/tests/test_ui.py::test_a_new_recipe_is_saved_once_when_the_editor_is_redrawn`; `meal_planner/tests/test_ui.py::test_saving_a_recipe_shows_that_it_works`
 
 ### MP-REC-024 — Delete a recipe that is planned and on the list
 **Priority:** P1   **Type:** Functional

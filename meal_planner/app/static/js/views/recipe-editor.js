@@ -120,7 +120,7 @@ function showEditor() {
       <p class="err" id="em" role="status"></p>
       ${d.id ? html`<button class="btn danger" data-act="deleteRecipe" data-id="${d.id}" data-title="${d.title}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="${d.id ? 'showRecipe' : 'closeDialog'}" data-id="${d.id || ''}">Abbrechen</button>
-      <button class="btn" data-act="saveRecipe">Speichern</button>
+      <button class="btn" data-act="saveRecipe" ${d.saving ? html`disabled aria-busy="true"` : ''}>${d.saving ? spinner() : ''}Speichern</button>
     </div>`);
   if (d.tidying) $('#dlg [data-act=tidyIngredients]').disabled = true;
 }
@@ -385,6 +385,7 @@ on('saveRecipe', (el) => once(el, async () => {
   if (error) return ($('#em').textContent = error);
   // Sorting in new ingredients takes a while: the editor may be closed or show another recipe by then (BUG-170).
   const [saving, still] = [draft, sheetWatch()];
+  saving.saving = true; // drawn again meanwhile, „Speichern“ stays locked: a new recipe was saved twice (BUG-200)
   try {
     // Saving asks Claude for the categories of new ingredient names (0076): the model's timeout, not the
     // short one, or a second tap after "Keine Verbindung" saves the recipe twice (review FE-2).
@@ -401,5 +402,13 @@ on('saveRecipe', (el) => once(el, async () => {
   } catch (e) {
     if (e.offline || !still()) throw e;
     $('#em').textContent = e.message;
+  } finally {
+    saving.saving = false;
+    const button = still() && $('#dlg [data-act=saveRecipe]');
+    if (button && button !== el) { // once() unlocks only the one tapped
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+      button.querySelector('.spinner').remove();
+    }
   }
 }));

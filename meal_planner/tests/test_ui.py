@@ -3580,6 +3580,31 @@ def test_an_editor_left_while_it_tidies_stays_left(open_page, client, monkeypatc
         expect(pg.locator("#ei .ip").first).to_have_value("")
 
 
+def test_a_new_recipe_is_saved_once_when_the_editor_is_redrawn(open_page, client):
+    """BUG-200: the redrawn „Speichern“ could be tapped again while the recipe had no id yet. After an error it works
+    again, also when it was drawn anew."""
+    pg = open_page()
+    pg.click("[aria-label='Rezept hinzufügen']")
+    pg.click("#dlg >> text=Manuell eingeben")
+    pg.fill("#et", "Testsuppe")
+    held = hold(pg, "**/api/recipes")
+    save = pg.locator("#dlg [data-act=saveRecipe]")
+    save.click()
+    request = arrived(pg, held)
+    pg.click("[data-act=addIngredient]")
+    expect_busy(save)
+    request.fulfill(status=500, json={"detail": "Kaputt"})
+    expect(pg.locator("#em")).to_have_text("Kaputt")
+    expect_idle(save)
+    save.click()
+    request = arrived(pg, held)
+    pg.click("[data-act=addIngredient]")
+    expect(save).to_be_disabled()
+    request.continue_()
+    expect(pg.locator("#dlg .hero")).to_be_visible()
+    assert [r["title"] for r in client.get("/api/recipes").json()] == ["Testsuppe"]
+
+
 # --- Products (decision 0034) -----------------------------------------------------------
 
 EAN = "4006040000006"
