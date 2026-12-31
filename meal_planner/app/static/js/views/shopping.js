@@ -17,6 +17,8 @@ const FULL = 'Der Speicher auf dem Handy ist voll:'; // what is changed offline 
 
 const POLL_MS = 5000;
 let shownSig = '';
+let shownTicked = new Set(); // itemKey of what is drawn as ticked
+const itemKey = (i) => JSON.stringify([i.name, i.unit ?? null]);
 
 // Don't redraw while another tab is shown, the app is hidden, a dialog is open, the user types or a tick
 // waits for its moment (the row would lose its tick and flicker, review FE-14).
@@ -57,6 +59,7 @@ function build() {
   const frequent = (data.frequent || []).filter((n) => !onList.has(nameKey(n))); // also hides offline adds
   const pending = list.queue().length;
   shownSig = sig;
+  shownTicked = new Set(items.filter((i) => i.checked).map(itemKey));
 
   // A row whose tick waits for its moment keeps it when the list is drawn again (another tick was sent).
   const itemRow = (g) => {
@@ -242,11 +245,15 @@ on('addItem', () => {
   addByName(name);
   $('#n')?.focus(); // the keyboard stays open for the next item
 });
-// What "clear checked" removed is kept for undo, which works offline too (decision 0048).
+// "Clear checked" removes what the list shows as ticked, also a tick still waiting for its moment, but nothing another
+// phone has ticked or unticked meanwhile (BUG-167). It is kept for undo, which works offline too (decision 0048).
 on('clearChecked', () => {
+  const ticking = [...checking.keys()].flatMap((keys) => JSON.parse(keys).map(([name, unit]) => itemKey({ name, unit })));
+  const shown = new Set([...shownTicked, ...ticking]);
   flushChecks();
-  const items = list.current().data.items.filter((i) => i.checked).map(({ id, pending, ...item }) => item);
-  toastKept(change({ k: 'clear' }), items.length === 1 ? '1 Artikel entfernt' : `${items.length} Artikel entfernt`, {
+  const items = list.current().data.items.filter((i) => i.checked && shown.has(itemKey(i))).map(({ id, pending, ...item }) => item);
+  if (!items.length) return change(); // removed or unticked on another phone: draws the newer list
+  return toastKept(change({ k: 'clear', items: items.map(({ name, unit }) => ({ name, unit })) }), items.length === 1 ? '1 Artikel entfernt' : `${items.length} Artikel entfernt`, {
     action: UNDO, run: () => change({ k: 'restore', items }),
   });
 });

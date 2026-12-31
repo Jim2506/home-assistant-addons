@@ -3402,6 +3402,90 @@ def test_the_other_tab_shows_a_sent_change_before_it_fetches_the_list(open_page,
     assert shown_names(two) == ["Brot", "Eier", "Milch"]
 
 
+# --- "Erledigte entfernen" removes what this phone showed as ticked (BUG-167) -------------------------
+
+def two_phones(open_page, client, ticked="Kaffee"):
+    """Phones A and B show Kaffee, Brot and Eier."""
+    for name in ("Kaffee", "Brot", "Eier"):
+        client.post("/api/shopping", json={"name": name})
+    client.post("/api/shopping/check", json={"name": ticked, "unit": None, "checked": True})
+    phones = [open_list(open_page, client, open_page.new_context(), items=("Kaffee", "Brot", "Eier")) for _ in range(2)]
+    for page in phones:
+        expect(row(page, ticked)).to_have_class(re.compile(r"\bdone\b"))
+    return phones
+
+
+@pytest.mark.parametrize("offline", [False, True])
+def test_clearing_leaves_what_another_phone_has_just_ticked(open_page, client, offline):
+    a, b = two_phones(open_page, client)
+    if offline:
+        no_connection(a)
+    else:
+        release = hold_list(a)
+    tick(b, "Brot")
+    wait_for_server(b, client, [("Brot", 1), ("Eier", 0), ("Kaffee", 1)])
+    a.click("[aria-label='Erledigte entfernen']")
+    expect(a.locator("#toast")).to_contain_text("1 Artikel entfernt")
+    if offline:
+        connection_back(a)
+    else:
+        release()
+    wait_for_server(a, client, [("Brot", 1), ("Eier", 0)])
+    expect(row(a, "Brot")).to_have_class(re.compile(r"\bdone\b"), timeout=8000)
+    a.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    wait_for_server(a, client, [("Brot", 1), ("Eier", 0), ("Kaffee", 1)])
+
+
+def fetch_without_drawing(page):
+    """The page has the newest list, but doesn't draw it while "Artikel hinzufügen" has the focus."""
+    page.locator("#n").focus()
+    with page.expect_response(lambda r: r.url.endswith("/api/shopping") and r.request.method == "GET"):
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+    page.wait_for_load_state("networkidle")
+
+
+def test_clearing_keeps_to_a_newer_list_not_drawn_yet(open_page, client):
+    """BUG-108: another phone unticked Kaffee and ticked Brot: neither is removed, so „Rückgängig“ doesn't tick Kaffee."""
+    client.post("/api/shopping", json={"name": "Salz"})
+    client.post("/api/shopping/check", json={"name": "Salz", "unit": None, "checked": True})
+    a, b = two_phones(open_page, client)
+    a.locator("#n").focus()
+    row(b, "Kaffee").locator("input").uncheck()
+    tick(b, "Brot")
+    wait_for_server(b, client, [("Brot", 1), ("Eier", 0), ("Kaffee", 0), ("Salz", 1)])
+    fetch_without_drawing(a)
+    expect(row(a, "Kaffee")).to_have_class(re.compile(r"\bdone\b"))  # not drawn
+    a.evaluate("document.querySelector('[data-act=clearChecked]').click()")
+    expect(a.locator("#toast")).to_contain_text("1 Artikel entfernt")
+    wait_for_server(a, client, [("Brot", 1), ("Eier", 0), ("Kaffee", 0)])
+    a.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    wait_for_server(a, client, [("Brot", 1), ("Eier", 0), ("Kaffee", 0), ("Salz", 1)])
+
+
+def test_clearing_what_another_phone_has_removed_only_draws_the_list(open_page, client):
+    a, b = two_phones(open_page, client)
+    a.locator("#n").focus()
+    b.click("[aria-label='Erledigte entfernen']")
+    wait_for_server(b, client, [("Brot", 0), ("Eier", 0)])
+    fetch_without_drawing(a)
+    expect(row(a, "Kaffee")).to_have_count(1)
+    a.evaluate("document.querySelector('[data-act=clearChecked]').click()")
+    expect(row(a, "Kaffee")).to_have_count(0)
+    a.wait_for_timeout(300)
+    expect(a.locator("#toast")).not_to_be_visible()  # no undo that would bring Kaffee back
+    assert on_server(client) == [("Brot", 0), ("Eier", 0)]
+
+
+def test_a_clearing_queued_by_the_version_before_clears_everything_ticked(open_page, client):
+    page = open_list(open_page, client, items=("Milch", "Eier"))
+    no_connection(page)
+    client.post("/api/shopping/check", json={"name": "Milch", "unit": None, "checked": True})
+    page.evaluate("localStorage['meal_planner.queue'] = JSON.stringify([{k: 'clear', id: 'old', at: 1}])")
+    connection_back(page)
+    wait_for_waiting(page, [])
+    assert on_server(client) == [("Eier", 0)]
+
+
 def test_week_on_the_list_says_so_and_can_be_undone(open_page, client):
     client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client)})
     pg = open_page()
@@ -3703,6 +3787,18 @@ def test_js_shopping_queue_applies_to_the_cached_list(js):
     items = js("shopping-store.js", "current")["data"]["items"]
     assert [(i["name"], i["unit"], i["checked"], i.get("pending")) for i in items] == [
         ("Milch", None, 0, None), ("Brot", None, 0, 1), ("Milch", "l", 1, 1)]  # the unchecked Milch wasn't cleared: not restored twice
+
+
+def test_js_a_queued_clearing_removes_only_its_ticked_items(js):
+    """BUG-167: as the server does: by name and unit, and only if ticked."""
+    js.page.evaluate("""() => {
+      localStorage.setItem('meal_planner.shop', JSON.stringify({recipes: [], items: [
+        {id: 1, name: 'Milch', unit: 'l', checked: 1}, {id: 2, name: 'Milch', unit: null, checked: 1},
+        {id: 3, name: 'Weißwein', unit: 'ml', checked: 1}, {id: 4, name: 'Brot', unit: null, checked: 0}]}));
+      localStorage.setItem('meal_planner.queue', JSON.stringify([{k: 'clear', items: [
+        {name: 'milch', unit: 'l'}, {name: 'Weisswein', unit: 'ml'}, {name: 'Brot', unit: null}]}]));
+    }""")
+    assert [i["id"] for i in js("shopping-store.js", "current")["data"]["items"]] == [2, 4]
 
 
 # --- Older recipes with today's rules, possible duplicates (decision 0068) -------------------------

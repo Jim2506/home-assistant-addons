@@ -152,7 +152,7 @@ function apply(data, op, mark = {}) {
     if (!mark.pending && data.items.some((i) => !i.checked && sameItem(i, op))) return;
     data.items.push({ id: null, name: op.name, amount: null, unit: null, category: 'Sonstiges', category_pending: 1, checked: 0, manual: 1, ...mark });
   } else if (op.k === 'clear') {
-    data.items = data.items.filter((i) => !i.checked);
+    data.items = data.items.filter((i) => !(i.checked && (!op.items || op.items.some((k) => sameItem(i, k)))));
   } else if (op.k === 'restore') {
     data.items.push(...op.items.filter((r) => !data.items.some((i) => sameItem(i, r))).map((r) => ({ ...r, ...mark })));
   }
@@ -166,8 +166,9 @@ export function current() {
   return { data, sig: JSON.stringify([data, online, ops.length, anyOnlyHere()]) };
 }
 
-// Queue a change: { k: 'check', name, unit, checked } | { k: 'add', name } | { k: 'clear' }
-// | { k: 'restore', items } (undo of 'clear': the items it removed, decision 0048). Returns its id.
+// Queue a change: { k: 'check', name, unit, checked } | { k: 'add', name }
+// | { k: 'clear', items } (their name and unit; those ticked go, BUG-167; without items, from the version before: all
+// ticked) | { k: 'restore', items } (undo of 'clear': the items it removed, decision 0048). Returns its id.
 export function enqueue(op) {
   const ops = queue();
   const id = newId();
@@ -180,7 +181,8 @@ const send = (op, request = api) =>
   op.k === 'check' ? request('shopping/check', 'POST', { name: op.name, unit: op.unit, checked: op.checked })
     : op.k === 'add' ? request('shopping', 'POST', { name: op.name })
       : op.k === 'restore' ? request('shopping/restore', 'POST', { items: op.items })
-        : request('shopping/checked', 'DELETE');
+        : op.items ? request('shopping/clear', 'POST', { items: op.items })
+          : request('shopping/checked', 'DELETE');
 
 // Every tab knows the whole queue: where the browser has Web Locks (only over HTTPS) one sends at a time.
 const exclusive = (fn) => (navigator.locks ? navigator.locks.request(PREFIX + 'flush', fn) : fn());

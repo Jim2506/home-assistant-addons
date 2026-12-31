@@ -259,6 +259,26 @@ def test_clear_checked_hides_derived_and_deletes_manual(client, make_recipe):
     assert items(client)["Mehl"] == (1000, "g", 0)
 
 
+def test_clear_removes_only_the_named_items_that_are_checked(client, make_recipe):
+    """BUG-167: what another phone has just ticked stays; name as name_key compares it, exact unit."""
+    client.post("/api/shopping/recipes", json={"plan_id": plan(client, make_recipe(ings=[ONION, FLOUR, MILK]))})
+    for name in ("Weißbrot", "Kaffee", "Tee"):
+        client.post("/api/shopping", json={"name": name})
+    for name in ("Mehl", "Milch", "Weißbrot", "Kaffee"):
+        check(client, name)
+    named = [("mehl", "g"), ("Milch", "Stk."), ("WEISSBROT", None), ("Tee", None), ("Fehlt", None)]
+    answer = client.post("/api/shopping/clear", json={"items": [{"name": n, "unit": u} for n, u in named]})
+    assert answer.json() == {"ok": True}
+    assert {n: c for n, (*_, c) in items(client).items()} == {"Zwiebel": 0, "Milch": 1, "Kaffee": 1, "Tee": 0}
+    client.post("/api/shopping/recipes", json={"plan_id": plan(client, make_recipe("B", 2, [ONION]))})
+    assert "Mehl" not in items(client)  # hidden like before, not deleted
+    assert client.post("/api/shopping/clear", json={"items": []}).json() == {"ok": True}
+    assert items(client)["Kaffee"][2] == 1  # none named: none removed
+    refused = client.post("/api/shopping/clear", json={"items": [{"name": "", "unit": None}]})
+    assert refused.status_code == 422 and "Name" in refused.json()["detail"]
+    assert client.post("/api/shopping/clear", json={}).status_code == 422
+
+
 def test_manual_items_survive_rebuilds(client, make_recipe):
     client.post("/api/shopping", json={"name": "Kaffee"})
     lid = client.post("/api/shopping/recipes", json={"plan_id": plan(client, make_recipe(ings=[ONION]))}).json()["id"]
