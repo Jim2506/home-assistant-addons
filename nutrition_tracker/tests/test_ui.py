@@ -120,6 +120,76 @@ def test_portions_in_the_amount_form(page, local):
 
 
 
+@pytest.mark.parametrize("font", [None, 'Verdana, "DejaVu Sans"'], ids=["app-font", "wide-font"])
+def test_a_long_word_in_a_sheets_title_stays_beside_the_button(page, local, font):
+    """BUG-158: „Sonnenblumenkernen“ ran under the heart of the amount form."""
+    seed_product(local, "Vollkornbrot mit Sonnenblumenkernen vom Bäcker")
+    page.set_viewport_size({"width": 320, "height": 820})
+    page.reload()
+    if font:
+        page.add_style_tag(content=f":root {{ --font: {font} !important; }}")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("vollkorn")
+    page.locator("#ar").get_by_role("button", name="Vollkornbrot").first.click()
+    expect(page.locator("#dlg .dlg-hd").get_by_role("button", name="Favorit")).to_be_visible()
+    text, heart = page.evaluate("""() => { const range = document.createRange();
+        range.selectNodeContents(document.querySelector('#dlg .dlg-hd h3'));
+        return [range.getBoundingClientRect().right, document.querySelector('#dlg .dlg-hd .fav').getBoundingClientRect().left]; }""")
+    assert text <= heart
+
+
+HEADER = """() => {
+    const h3 = document.querySelector('#dlg h3'), text = h3.firstChild, range = document.createRange(), broken = [];
+    for (const word of text.data.matchAll(/\\S+/g)) {
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) broken.push(word[0]);
+    }
+    range.selectNodeContents(h3);
+    const t = range.getBoundingClientRect(), buttons = [...document.querySelectorAll('#dlg .dlg-hd .icon-btn')].map((b) => b.getBoundingClientRect());
+    return { broken, covered: buttons.some((b) => b.left < t.right && b.right > t.left && b.top < t.bottom && b.bottom > t.top),
+      small: buttons.some((b) => b.width < 44 || b.height < 44), buttons: buttons.length }; }"""
+
+
+@pytest.mark.parametrize("width", [390, 360, 320])
+def test_ordinary_words_in_a_recipes_title_stay_whole(page, local, width):
+    """BUG-158: with the heart, the pencil and ✕ beside it, the title had 122 px at 390 px: „Gemüsesupp/e“, and at 320 px
+    it ran under the buttons. Only a word longer than the sheet breaks."""
+    long = "Donaudampfschifffahrtsgesellschaftskapitänskuchen"
+    for name in ("Gemüsesuppe", "Frühstücksbrot mit Marmelade", "Milch mit Proteinpulver", "Hähnchengeschnetzeltes", long):
+        local.post("/api/recipes", json={"name": name, "servings": 1, "items": [{"quick": {"name": "x", "kcal": 100}, "amount": 1}]})
+    page.set_viewport_size({"width": width, "height": 820})
+    page.get_by_role("button", name="Rezepte").click()
+    found = {}
+    for name in local.get("/api/recipes").json():
+        page.locator("#rl .row", has_text=name["name"]).click()
+        expect(page.locator("#dlg h3")).to_have_text(name["name"])
+        found[name["name"]] = page.evaluate(HEADER)
+        page.locator("#dlg .actions").get_by_role("button", name="Schließen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+    assert found == {name: {"broken": [long] if name == long else [], "covered": False, "small": False, "buttons": 3} for name in found}
+
+
+def test_a_long_word_in_a_title_without_buttons_breaks(page, local):
+    """BUG-196: it ran out of the sheet. An ordinary title that fits stays on one line."""
+    for name in ("Donaudampfschifffahrtsgesellschaftskapitänskuchen", "Hähnchengeschnetzeltes"):
+        local.post("/api/recipes", json={"name": name, "servings": 1, "items": [{"quick": {"name": "x", "kcal": 100}, "amount": 1}]})
+    page.set_viewport_size({"width": 320, "height": 820})
+    page.get_by_role("button", name="Rezepte").click()
+    fits = """() => { const sheet = document.querySelector('#dlg'), h3 = sheet.querySelector('h3'), range = document.createRange();
+        range.selectNodeContents(h3);
+        return [range.getBoundingClientRect().right <= h3.getBoundingClientRect().right + 1, sheet.scrollWidth - sheet.clientWidth,
+          new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size]; }"""
+    for name, lines in (("Donaudampf", 2), ("Hähnchen", 1)):
+        page.locator("#rl .row", has_text=name).click()
+        page.get_by_role("button", name="Zutaten einzeln eintragen").click()
+        expect(page.locator("#dlg > h3")).to_contain_text(name)
+        assert page.evaluate(fits) == [True, 0, lines], name
+        page.locator("#dlg .actions").get_by_role("button", name="Abbrechen").click()
+        page.locator("#dlg .actions").get_by_role("button", name="Schließen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+
+
 def test_a_product_without_kcal_is_not_entered_until_completed(page, local):
     """BUG-020: the amount form says the kcal are missing and sends nothing; „Produkt bearbeiten“ completes it."""
     seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None)
@@ -1100,6 +1170,77 @@ def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
     expect(page.locator("#app")).to_contain_text("Verbunden mit dem Essensplaner")
 
 
+def test_the_entry_form_says_where_a_recipe_without_weight_is_from(page, local, monkeypatch):
+    """BUG-154: an own recipe without weight has a portion basis like the Essensplaner's, and its entry said „Aus dem
+    Essensplaner“. Once the recipe is deleted, the entry no longer knows whose it was: only the kcal are said."""
+    from test_planner import FakePlanner
+    monkeypatch.setattr(state, "planner", FakePlanner())
+    planner_recipe = local.get("/api/planner/recipes").json()[0]
+    made = [local.post("/api/recipes", json={"name": name, "servings": 1, "items": [
+        {"quick": {"name": "Kakao fertig", "kcal": 300}, "amount": 1}]}).json()["id"] for name in ("Kakao", "Kaba")]
+
+    def enter(**source):
+        return seed_entry(local, None, amount=1, unit="portion", portion="Portion", **source)
+    enter(recipe_id=made[0])
+    enter(recipe_id=made[1])
+    enter(planner_recipe_id=planner_recipe["id"])
+    recorded = enter(planner_recipe_id=planner_recipe["id"])
+    with db.tx() as c:  # „Gegessen?“ for a planned meal without a recipe
+        db.run(c, "UPDATE entries SET name='Resteessen', planner_recipe_id=NULL, plan_id=7 WHERE id=?", recorded)
+    local.delete(f"/api/recipes/{made[1]}")
+    page.reload()
+    page.wait_for_function("() => Object.keys(localStorage).some((k) => k.endsWith('.get:recipes') && localStorage[k].includes('Kakao'))")
+    for name, about in (("Kakao", "Eigenes Rezept"), ("Kaba", "300 kcal pro Portion"),
+                        (planner_recipe["name"], "Aus dem Essensplaner"), ("Resteessen", "Aus dem Essensplaner")):
+        page.locator(".row.entry", has_text=name).click()
+        expect(page.locator("#dlg .dlg-hd")).to_contain_text(name)
+        expect(page.locator("#dlg .dlg-hd + small")).to_have_text(about)
+        page.locator("#dlg").get_by_role("button", name="Abbrechen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+
+
+def test_an_entry_of_a_shared_recipe_says_whose_it_is(page, local):
+    """BUG-195: it said „Eigenes Rezept“. No longer shared, the phone doesn't know whose it is: only „Rezept“."""
+    ben = TestClient(main.app, headers={"X-Remote-User-Id": "u-ben", "X-Remote-User-Display-Name": "Ben"})
+    bread = seed_product(local, "Brot")
+    made = {}
+    for name, item_ in (("Kakao", {"quick": {"name": "Kakao fertig", "kcal": 300}, "amount": 1}),
+                        ("Toast", {"product_id": bread["id"], "amount": 50, "unit": "g"}),
+                        ("Waffel", {"product_id": bread["id"], "amount": 80, "unit": "g"})):
+        made[name] = ben.post("/api/recipes", json={"name": name, "servings": 1, "items": [item_]}).json()["id"]
+        ben.put(f"/api/recipes/{made[name]}/sharing", json={"all": True, "persons": []})
+        seed_entry(local, None, recipe_id=made[name], amount=1, unit="portion", portion="Portion")
+    ben.put(f"/api/recipes/{made['Waffel']}/sharing", json={"all": False, "persons": []})
+    page.reload()
+    page.wait_for_function("() => Object.keys(localStorage).some((k) => k.endsWith('.get:recipes') && localStorage[k].includes('Kakao'))")
+    for name, about in (("Kakao", "Rezept von Ben"), ("Toast", "Rezept von Ben"), ("Waffel", "Rezept")):
+        page.locator(".row.entry", has_text=name).click()
+        expect(page.locator("#dlg .dlg-hd")).to_contain_text(name)
+        expect(page.locator("#dlg .dlg-hd + small")).to_have_text(about)
+        page.locator("#dlg").get_by_role("button", name="Abbrechen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+
+
+def test_a_planned_meal_changed_offline_is_still_from_the_essensplaner(page, local):
+    """BUG-154: the phone's copy of a changed entry had no plan_id, so a planned meal without a recipe, opened again
+    before it was sent, no longer said where it was from."""
+    eid = seed_entry(local, None, name="Resteessen", kcal=650, amount=None)
+    basis = {"kcal": 650, "portions": [{"name": "Portion", "grams": 100}], "per_portion": True}
+    with db.tx() as c:  # as POST api/link/eaten records it
+        db.run(c, "UPDATE entries SET plan_id=7, amount=1, unit='portion', portion='Portion', basis=? WHERE id=?", json.dumps(basis), eid)
+    page.reload()
+    entry = page.locator(".row.entry", has_text="Resteessen")
+    expect(entry).to_be_visible()
+    page.context.set_offline(True)
+    entry.click()
+    expect(page.locator("#dlg .dlg-hd + small")).to_have_text("Aus dem Essensplaner")
+    page.locator("#fa").fill("2")
+    page.get_by_role("button", name="Speichern", exact=True).click()
+    expect(entry).to_contain_text("1300 kcal")
+    entry.click()
+    expect(page.locator("#dlg .dlg-hd + small")).to_have_text("Aus dem Essensplaner")
+
+
 # --- Recently entered at the other meals (feature 0004) ---------------------------------------------
 
 def recent_section(page, heading):
@@ -1735,6 +1876,160 @@ def test_an_undone_change_sent_again_keeps_a_later_edit(page, local):
     assert weights(local) == [(day, 85)]
 
 
+def undone_after_a_lost_answer(page, local, day):
+    """The day has 85; 87 reached the server, its answer was lost, and its undo waits."""
+    local.put(f"/api/measurements/weight/{day}", json={"value": 85})
+    page.get_by_role("button", name="Bericht").click()
+    page.wait_for_load_state("networkidle")
+    lost = []
+
+    def lose_the_answer(route):
+        if not lost and route.request.method == "PUT":
+            lost.append(route.fetch().status)
+        route.abort()
+    page.route("**/api/**", lose_the_answer)
+    save_weight(page, day, 87)
+    expect(page.locator(".status")).to_contain_text("Offline")  # the answer is lost
+    undo_that_waits(page)
+    assert lost == [200] and weights(local) == [(day, 87)]
+
+
+def test_a_fresh_bericht_comes_without_a_value_undone_after_a_lost_answer(page, local):
+    """BUG-125: the undo goes out before a fresh report is loaded, so the undone value isn't shown again and isn't
+    the earlier value of the next undo."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    undone_after_a_lost_answer(page, local, day)
+    page.unroute("**/api/**")
+    page.get_by_role("button", name="3 Monate").click()  # before the next sync
+    expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+    page.locator(".row.measure").click()
+    page.locator("#mx").fill("88")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.measure")).to_contain_text("88,0 kg")
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+    wait_until_sent(page)
+    assert weights(local) == [(day, 85)]
+
+
+def test_a_bericht_is_not_loaded_while_an_undo_cannot_be_sent(page, local):
+    """BUG-125: as long as sending the undo fails for lack of a connection, a report without a copy isn't shown with
+    the undone value; it comes once the undo is sent."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    undone_after_a_lost_answer(page, local, day)
+    page.route("**/api/measurements/**", lambda route: route.abort())  # before the rest is back: a redraw sends too
+    page.unroute("**/api/**")
+    page.get_by_role("button", name="3 Monate").click()
+    expect(page.locator("#app")).to_contain_text("diese Seite ist nicht auf dem Handy gespeichert")
+    page.unroute("**/api/measurements/**")
+    back_online(page)
+    expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+
+
+@pytest.mark.parametrize("status", [500, 503])
+@pytest.mark.parametrize("copy", [False, True], ids=["no copy", "copy"])
+def test_an_undone_value_stays_away_while_its_change_gets_a_server_error(page, local, status, copy):
+    """BUG-125: the change reached the server but its undo can't be sent, as the add-on answers with an error: the
+    Bericht shows its copy, or without one that error, and a later edit starts from the value before the undone one."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    if copy:
+        local.put(f"/api/measurements/weight/{day}", json={"value": 85})
+        page.get_by_role("button", name="Bericht").click()
+        page.get_by_role("button", name="3 Monate").click()
+        expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+        page.get_by_role("button", name="1 Monat").click()
+        expect(page.locator(".row.measure")).to_have_count(0)
+    undone_after_a_lost_answer(page, local, day)
+    version = local.get("/api/health").headers["X-Addon-Version"]
+    page.route("**/api/measurements/**", lambda route: route.fulfill(
+        status=status, json={"detail": "Datenbank gesperrt"}, headers={"X-Addon-Version": version}))
+    page.unroute("**/api/**")
+    with page.expect_response("**/api/measurements/**"):
+        page.get_by_role("button", name="3 Monate").click()
+    page.wait_for_timeout(700)  # a fresh report would be shown by now
+    if copy:
+        expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+        page.locator(".row.measure").click()
+        page.locator("#mx").fill("88")
+        page.locator("#dlg").get_by_role("button", name="Speichern").click()
+        expect(page.locator(".row.measure")).to_contain_text("88,0 kg")
+        page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    else:
+        expect(page.locator(".error-state")).to_contain_text("Datenbank gesperrt")
+    page.unroute("**/api/measurements/**")
+    back_online(page)
+    expect(page.locator(".row.measure")).to_contain_text("85,0 kg")
+    wait_until_sent(page)
+    assert weights(local) == [(day, 85)]
+
+
+def entry_before_a_waiting_undo(page, local, day):
+    """An entry waits first in the queue, behind it a weight with its undo; all periods of the Bericht have a copy."""
+    seed_product(local)
+    local.put(f"/api/measurements/weight/{day}", json={"value": 85})
+    page.reload()
+    page.get_by_role("button", name="Bericht").click()
+    for period in ("3 Monate", "6 Monate", "1 Jahr", "1 Monat"):
+        with page.expect_response("**/api/report?*"):
+            page.get_by_role("button", name=period).click()
+    page.get_by_role("button", name="Tagebuch").click()
+    no_connection(page)
+    enter_oats(page)
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    page.get_by_role("button", name="Bericht").click()
+    save_weight(page, day, 87)
+    expect(page.locator(".status")).to_contain_text("Offline")
+    undo_that_waits(page)
+
+
+def test_drawing_the_bericht_uses_up_no_try_of_an_entry(page, local):
+    """BUG-125: the Bericht sends the queue while an undo waits; with a server error for the entry before it, opening
+    period after period must not use up the entry's tries, or it would be dropped within seconds."""
+    day = (date.today() - timedelta(days=60)).isoformat()
+    entry_before_a_waiting_undo(page, local, day)
+    page.route("**/api/entries/*", lambda route: route.fulfill(status=500, json={"detail": "Datenbank gesperrt"}))
+    page.unroute("**/api/**")
+    for period in ("3 Monate", "6 Monate", "1 Jahr", "1 Monat", "3 Monate", "6 Monate"):
+        with page.expect_response("**/api/entries/*"):
+            page.get_by_role("button", name=period).click()
+        page.wait_for_timeout(100)
+    expect(page.locator("#toast")).not_to_contain_text("Nicht gespeichert")
+    page.unroute("**/api/entries/*")
+    back_online(page)
+    wait_until_sent(page)
+    assert entries(local) == [("Haferflocken", 60)]
+    assert weights(local) == [(day, 85)]
+
+
+def test_a_waiting_undo_holds_back_only_its_own_kind(page, local):
+    """BUG-125: the undo of a weight waits behind an entry that can't be sent: „Hüfte“ has nothing to do with it and is
+    loaded, also without a copy."""
+    local.put(f"/api/measurements/hip/{TODAY}", json={"value": 100})
+    entry_before_a_waiting_undo(page, local, (date.today() - timedelta(days=60)).isoformat())
+    version = local.get("/api/health").headers["X-Addon-Version"]
+    page.route("**/api/entries/*", lambda route: route.fulfill(
+        status=503, json={"detail": "Der Essensplaner ist gerade nicht erreichbar."}, headers={"X-Addon-Version": version}))
+    page.unroute("**/api/**")
+    page.get_by_role("button", name="Hüfte").click()
+    expect(page.locator(".row.measure")).to_contain_text("100,0 cm")
+
+
+def test_a_sync_that_joins_the_berichts_sending_counts_its_try(page, local):
+    """BUG-125: a sync while the Bericht is sending the queue waits for that; its server error counts as one try, so
+    an entry the server never takes is still given up some day."""
+    entry_before_a_waiting_undo(page, local, (date.today() - timedelta(days=60)).isoformat())
+    held = []  # one route for all: a redraw may be sending the entry right now
+    page.route("**/api/**", lambda route: held.append(route) if "/api/entries/" in route.request.url else None)
+    page.get_by_role("button", name="3 Monate").click()
+    put = arrived(page, held)
+    wait_for_queue(page, lambda tries: tries == [0, 0])
+    back_online(page)  # joins
+    page.wait_for_timeout(100)
+    assert held == []
+    put.fulfill(status=500, json={"detail": "Datenbank gesperrt"})
+    wait_for_queue(page, lambda tries: tries == [1, 0])
+
+
 def test_an_undo_that_waits_keeps_an_edit_made_and_sent_in_another_tab(browser, base_url, local):
     """BUG-074: two tabs share the queue: the other tab edits the day later and sends everything."""
     day = (date.today() - timedelta(days=60)).isoformat()
@@ -2092,6 +2387,17 @@ def test_a_profile_that_fails_with_a_server_error_isnt_called_offline(page, loca
     expect(page.locator('.wday[aria-label$="nicht auf dem Handy gespeichert"]')).to_have_count(0)
 
 
+def test_a_page_without_a_copy_shows_the_profiles_server_error(page):
+    """BUG-090: a page the phone has no copy of shows the add-on's message when the profile answers with a server
+    error before the person is confirmed, not the offline notice."""
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/profile", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    page.reload()
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".error-state")).to_contain_text("Kaputt")
+    expect(page.locator("#app")).not_to_contain_text("nicht erreichbar")
+
+
 def test_a_server_error_after_an_offline_spell_ends_offline(page, local):
     """BUG-067: a server error proves Home Assistant is reachable again: the status line and the week texts
     leave the offline wording at once, not only after a request that succeeds."""
@@ -2107,6 +2413,28 @@ def test_a_server_error_after_an_offline_spell_ends_offline(page, local):
     expect(page.locator(".status")).to_have_count(0)
     expect(page.locator('.wday[aria-label$=": konnte nicht geladen werden"]').first).to_be_visible()
     expect(page.locator('.wday[aria-label$="nicht auf dem Handy gespeichert"]')).to_have_count(0)
+
+
+def test_a_waiting_change_answered_with_a_server_error_ends_offline(page, local):
+    """BUG-091: back in reach, the waiting entry is answered with a server error: Home Assistant is reachable, so
+    the status line stops saying „Offline“; the entry stays marked as waiting."""
+    seed_product(local)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/**", lambda route: route.abort())  # out of reach without an "online" event that would sync
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+    page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".status")).to_contain_text("Offline")
+    page.wait_for_timeout(300)  # the redraw for „Offline“ has asked for the day too
+    # Only the entry is answered: a redraw's answer for the day would end „Offline“ as well, without the fix.
+    page.route("**/api/**", lambda route: None)
+    page.route("**/api/entries/*", lambda route: route.fulfill(status=500, json={"detail": "Kaputt"}))
+    with page.expect_response("**/api/entries/*"):
+        page.evaluate("window.dispatchEvent(new Event('online'))")  # the next sync
+    expect(page.locator(".status")).not_to_contain_text("Offline")
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
 
 
 def test_an_answer_that_cannot_be_read_does_not_end_offline(page, local):
@@ -2343,6 +2671,117 @@ def test_a_parked_barcode_with_unusable_data_is_marked_not_found_and_the_next_is
     expect(page.locator(".row.entry:not(.parked)")).to_contain_text("Vollmilch")
     expect(page.locator(".row.parked")).to_have_count(1)
     expect(page.locator(".row.parked")).to_contain_text("Nicht gefunden: antippen zum Anlegen")
+
+
+@pytest.mark.parametrize("width", [390, 320])
+def test_a_parked_barcode_whose_product_has_no_kcal_waits_for_them(page, local, width):
+    """BUG-153: the product was saved without kcal meanwhile: the barcode stays in the Tagebuch and says so. A tap leads
+    to the product; with its kcal it is entered with the parked amount and time."""
+    page.set_viewport_size({"width": width, "height": 820})
+    park_barcode(page)
+    at = page.locator(".row.parked .note").first.text_content().split(" · ")[-1]
+    seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None, ean="40084060")
+    assert sync_parked(page) == [False]
+    row = page.locator(".row.parked")
+    expect(row).to_contain_text("Brot")
+    expect(row).to_contain_text("Ohne kcal: ergänzen")
+    expect(page.locator("#toast")).not_to_contain_text("Nicht gespeichert")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert row.locator(".note").last.evaluate("(el) => el.offsetHeight < 1.9 * parseFloat(getComputedStyle(el).fontSize)")  # one line
+    with page.expect_response("**/api/products/off"):  # each later sync looks again
+        back_online(page)
+    expect(row).to_have_count(1)
+    row.click()
+    expect(page.locator("#dlg")).to_contain_text("Für „Brot“ sind keine kcal bekannt.")
+    assert page.locator("#dlg").evaluate("(el) => el.scrollWidth <= el.clientWidth")
+    page.locator("#dlg").get_by_role("button", name="Produkt bearbeiten").click()
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()  # still without
+    expect(page.locator("#toast")).to_contain_text("„Brot“ hat noch keine kcal und ist nicht eingetragen")
+    expect(row).to_contain_text("Ohne kcal: ergänzen")
+    row.click()
+    page.locator("#dlg").get_by_role("button", name="Produkt bearbeiten").click()
+    page.locator("#pv-kcal").fill("250")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator("#toast")).to_contain_text("Brot eingetragen")
+    expect(row).to_have_count(0)
+    wait_until_sent(page)
+    [e] = local.get(f"/api/diary?day={TODAY}").json()["entries"]
+    assert (e["name"], e["grams"], e["kcal"], e["slot"], e["time"]) == ("Brot", 250, 625, "morning", at)
+
+
+def test_a_parked_barcode_is_entered_once_someone_adds_the_kcal(page, local):
+    """BUG-153: the kcal can also come from someone else: the next sync enters it."""
+    park_barcode(page)
+    body = {"name": "Brot", "ean": "40084060"}
+    product = local.post("/api/products", json=body).json()
+    sync_parked(page)
+    expect(page.locator(".row.parked")).to_contain_text("Ohne kcal: ergänzen")
+    assert local.put(f"/api/products/{product['id']}", json={**body, "kcal": 250}).status_code == 200
+    back_online(page)
+    expect(page.locator(".row.parked")).to_have_count(0)
+    expect(page.locator(".row.entry")).to_contain_text("250 g")
+    wait_until_sent(page)
+    assert entries(local) == [("Brot", 250)]
+
+
+def test_an_unknown_barcode_created_without_kcal_stays_parked(page, local, monkeypatch):
+    """BUG-153: „Nicht gefunden: antippen zum Anlegen“, then the product is saved without kcal: nothing is refused, the
+    barcode stays with the reason."""
+    monkeypatch.setattr(products, "lookup_off", lambda ean: None)
+    park_barcode(page)
+    assert sync_parked(page) == [True]
+    page.locator(".row.parked").click()
+    page.get_by_role("button", name="Von Hand").click()
+    page.locator("#pn").fill("Brot")
+    page.locator("#dlg").get_by_role("button", name="Speichern").click()
+    expect(page.locator(".row.parked")).to_contain_text("Ohne kcal: ergänzen")
+    expect(page.locator("#toast")).to_contain_text("„Brot“ hat noch keine kcal und ist nicht eingetragen")
+    assert entries(local) == []
+
+
+def five_server_errors(page):
+    """Five lookups of the parked barcode in a row that end with a server error."""
+    page.route("**/api/products/off", lambda route: route.fulfill(status=500, json={"detail": "Datenbank gesperrt"}))
+    for _ in range(5):
+        sync_parked(page)
+    page.unroute("**/api/products/off")
+
+
+def test_a_parked_barcode_waiting_for_kcal_survives_server_errors(page, local, monkeypatch):
+    """BUG-153: its product is known, so server errors don't make it „Nicht gefunden“ and it is still looked up; only
+    when the product is gone and Open Food Facts doesn't know it, it is."""
+    monkeypatch.setattr(products, "lookup_off", lambda ean: None)
+    park_barcode(page)
+    product = local.post("/api/products", json={"name": "Brot", "ean": "40084060"}).json()
+    sync_parked(page)
+    row = page.locator(".row.parked")
+    expect(row).to_contain_text("Ohne kcal: ergänzen")
+    five_server_errors(page)
+    expect(row).to_contain_text("Ohne kcal: ergänzen")
+    expect(row).to_contain_text("Brot")
+    local.delete(f"/api/products/{product['id']}")
+    assert sync_parked(page) == [True]
+    expect(row).to_contain_text("Nicht gefunden: antippen zum Anlegen")
+
+
+@pytest.mark.parametrize("kcal", [250, None])
+def test_an_unknown_barcode_someone_else_saved_meanwhile_goes_on_with_that_product(page, local, kcal):
+    """BUG-153: given up after server errors, while someone else saved the product: a tap doesn't ask to create it,
+    which the server would refuse."""
+    park_barcode(page)
+    five_server_errors(page)
+    row = page.locator(".row.parked")
+    expect(row).to_contain_text("Nicht gefunden: antippen zum Anlegen")
+    seed_product(local, "Brot", kcal=kcal, ean="40084060")
+    row.click()
+    if kcal is None:
+        expect(row).to_contain_text("Ohne kcal: ergänzen")
+        expect(page.locator("#dlg")).not_to_be_visible()
+        return
+    expect(page.locator("#toast")).to_contain_text("Brot eingetragen")
+    expect(row).to_have_count(0)
+    wait_until_sent(page)
+    assert entries(local) == [("Brot", 250)]
 
 
 class HeldLookups:
@@ -2751,11 +3190,12 @@ def test_undo_of_changes_only_the_page_has(page, local, stored_before):
     expect(page.locator("#toast")).to_contain_text(STORAGE_FULL)
     page.locator("#toast").get_by_role("button", name="Rückgängig").click()
     expect(page.locator(".row.measure")).to_contain_text("86,0 kg")
-    sent = sent_changes(page)
+    sent = []  # only what is answered: a redraw may be sending the change right now (BUG-125)
+    page.on("requestfinished", lambda r: sent.append(r.post_data_json["value"]) if r.method == "PUT" else None)
     connection_back(page)
     expect(page.locator(".status")).to_have_count(0)
     page.wait_for_load_state("networkidle")
-    assert [body["value"] for _, body in sent] == [87, 85, 88, 86]  # the undo that waited right after its change
+    assert sent == [87, 85, 88, 86]  # the undo that waited right after its change
     assert weights(local) == [(before_period, 85), (TODAY, 86)]
 
 
@@ -3576,6 +4016,82 @@ def test_js_and_the_server_round_an_entrys_values_alike(js, local):
             assert {k: sent[k] for k in ("grams", *products.NUTRIENTS)} == {k: shown[k] for k in ("grams", *products.NUTRIENTS)}, body
 
 
+def test_the_amount_form_shows_the_kcal_the_entry_will_have(page, local):
+    """BUG-163: 132 g of 64 kcal are 84.48, the entry has 84.5 and shows 85: the form said 84. Checked for every
+    amount in 5 g steps and for portions whose grams have more than one decimal, against the app's own entryOf()."""
+    portions = [{"name": "Stück", "grams": 12.5}, {"name": "Löffel", "grams": 8.33}]
+    seed_product(local, "Brot", kcal=64, protein=8.35, carbs=12.45, fat=1.15, portions=portions)
+    seed_product(local, "Zwieback", kcal=361, protein=9.95, carbs=64.45, fat=1.45, portions=portions)
+    page.reload()
+    for name in ("Zwieback", "Brot"):
+        page.get_by_role("button", name="Frühstück eintragen").click()
+        page.get_by_placeholder("Lebensmittel suchen …").fill(name)
+        page.locator("#ar").get_by_role("button", name=name).first.click()
+        expect(page.locator("#fu")).to_be_visible()
+        wrong = page.evaluate("""async (basis) => {
+            const { entryOf } = await import('./js/store.js');
+            const { int, num } = await import('./js/format.js');
+            const wrong = [];
+            for (const key of ['g', 'portion:Stück', 'portion:Löffel']) {
+              const [unit, portion] = key.split(':');
+              document.querySelector('#fu').value = key;
+              for (const n of [...Array(200).keys()].map((i) => (i + 1) * 5).concat(132, 0.35, 1.25, 2.7)) {
+                const amount = unit === 'g' ? n : n / 10;
+                const el = document.querySelector('#fa');
+                el.value = String(amount).replace('.', ',');
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                await null; // actions run in a microtask
+                const e = entryOf('e', { day: '2026-12-21', time: '08:00', product_id: 1, amount, unit, portion }, { name: 'x', basis });
+                const want = `${Math.round(e.kcal)} kcalFett ${num(e.fat)} · KH ${num(e.carbs)} · Eiweiß ${num(e.protein)} g`;
+                const got = document.querySelector('#fv').textContent;
+                if (got !== want) wrong.push([key, amount, got, want]);
+              }
+            }
+            return wrong; }""", next(p for p in local.get("/api/products").json() if p["name"] == name))
+        assert wrong == [], len(wrong)
+        page.locator("#fu").select_option("g")
+        page.locator("#fa").fill("132")
+        shown = page.locator("#fv b").inner_text()
+        page.get_by_role("button", name="Eintragen", exact=True).click()
+        expect(page.locator(".row.entry", has_text=name).locator(".q")).to_have_text(shown)
+    assert shown == "85 kcal"
+
+
+def test_a_recipes_ingredients_show_the_kcal_their_entries_will_have(page, local):
+    """BUG-163: the same in the recipe editor and in „Zutaten einzeln eintragen“, for each row and the sum: a product
+    (132 g of 64 kcal), and an item without product (1.32 × 64 kcal)."""
+    seed_product(local, "Brot", kcal=64, protein=8, carbs=12, fat=1)
+    page.get_by_role("button", name="Rezepte").click()
+    page.get_by_role("button", name="Rezept hinzufügen").click()
+    page.locator("#rn").fill("Brotzeit")
+    page.get_by_role("button", name="Zutat suchen").click()
+    page.get_by_placeholder("Produkt suchen …").fill("brot")
+    page.locator("#ar").get_by_role("button", name="Brot").first.click()
+    item(page, 0, "ia").fill("132")
+    expect(item(page, 0, "note")).to_have_text("85 kcal")
+    expect(page.locator("#rv")).to_have_text("85 kcal85 kcal pro Portion")
+    page.get_by_role("button", name="Ohne Produkt").click()
+    item(page, 1, "in").fill("Butter")
+    item(page, 1, "ik").fill("64")
+    item(page, 1, "ia").fill("1,32")
+    expect(item(page, 1, "note")).to_have_text("85 kcal")
+    page.locator("#rs").fill("2")
+    expect(page.locator("#rv")).to_have_text("169 kcal85 kcal pro Portion")
+    page.locator("#rs").fill("1")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#dlg .values b")).to_have_text("169 kcal")
+    expect(page.locator("#dlg .row.entry .q")).to_have_text(["85 kcal", "85 kcal"])
+    page.get_by_role("button", name="Zutaten einzeln eintragen").click()
+    expect(page.locator("#ii .row.ingredient .note")).to_have_text(["85 kcal", "85 kcal"])
+    expect(page.locator("#iv b")).to_have_text("169 kcal")
+    page.locator("#ii").get_by_role("button", name="Butter entfernen").click()
+    expect(page.locator("#iv b")).to_have_text("85 kcal")
+    page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True).click()
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator(".row.entry .q")).to_have_text("85 kcal")
+    expect(page.locator(".summary")).to_contain_text("85 kcal gegessen")
+
+
 def test_a_day_keeps_its_kcal_once_an_entry_is_sent(page, local):
     """BUG-150: 370,45 kcal of 370 offline: „1 kcal zu viel“, which must not become „noch 0 kcal“ after sending."""
     local.put("/api/profile", json={"goals": {"kcal": 370}})
@@ -3836,6 +4352,101 @@ def test_a_weight_entered_offline_shows_in_the_card_chart_and_list(page, local):
     assert local.get("/api/report?kind=weight").json()["latest"]["value"] == 85
 
 
+def test_a_waiting_edit_of_the_first_weight_keeps_the_change_in_the_period(page, local):
+    """BUG-122: the first value of the period keeps its change to the last value before the period while an edit of
+    an older day waits."""
+    first, last, shown = ((date.today() - timedelta(days=n)).isoformat() for n in (90, 60, 5))
+    for day, value in ((first, 90), (last, 88), (shown, 86)):
+        local.put(f"/api/measurements/weight/{day}", json={"value": value})
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_contain_text("−2,0 kg")
+    go_offline(page)
+    save_weight(page, first, 91)
+    expect(page.locator(".notice", has_text="Noch nicht übertragen")).to_contain_text("91,0 kg")
+    expect(page.locator(".row.measure")).to_contain_text("−2,0 kg")
+    save_weight(page, last, 87)  # the last one before the period does count
+    expect(page.locator(".row.measure")).to_contain_text("−1,0 kg")
+
+
+@pytest.mark.parametrize("days, deleted, card, row", [
+    ((90, 75, 60, 5), 60, "86,0 kg", "86,0 kg"), ((100, 80, 60, 5), 100, "86,0 kg", "86,0 kg−2,0 kg"),
+    ((100, 80, 60), 60, "Der letzte Wert steht hier, sobald die Änderung übertragen ist.", None),
+], ids=["the last before the period", "the first", "the latest"])
+def test_the_bericht_leaves_out_what_a_waiting_deletion_makes_unknown(page, local, days, deleted, card, row):
+    """BUG-162: with a value before the period deleted offline, „1 Monat“ doesn't take another one for it: no wrong
+    change, no wrong „seit Start“, no older value as the latest. Once sent, the figures are back."""
+    ago = lambda n: (date.today() - timedelta(days=n)).isoformat()  # noqa: E731
+    for n, value in zip(days, (92, 90, 88, 86), strict=False):
+        local.put(f"/api/measurements/weight/{ago(n)}", json={"value": value})
+    page.get_by_role("button", name="Bericht").click()
+    page.get_by_role("button", name="6 Monate").click()
+    expect(page.locator(".row.measure")).to_have_count(len(days))
+    go_offline(page)
+    page.locator(f'.row.measure[data-day="{ago(deleted)}"]').click()
+    page.locator("#dlg").get_by_role("button", name="Löschen").click()
+    expect(page.locator(".row.measure")).to_have_count(len(days) - 1)
+    page.get_by_role("button", name="1 Monat").click()
+    expect(page.locator("#app .panel").first).to_contain_text(card)
+    if deleted != 60 or row is None:
+        expect(page.locator("#app .panel").first).not_to_contain_text("seit Start")
+    if row:
+        expect(page.locator(".row.measure .q")).to_have_text(row)
+    page.context.set_offline(False)
+    back_online(page)
+    expect(page.locator(".notice", has_text="Noch nicht übertragen")).to_have_count(0)
+    expect(page.locator("#app .panel").first).to_contain_text("seit Start")
+    if row:
+        expect(page.locator(".row.measure .q")).to_have_text("86,0 kg−4,0 kg" if deleted == 60 else "86,0 kg−2,0 kg")
+
+
+def test_a_bericht_copy_from_an_older_version_keeps_the_change_in_the_period(page, local):
+    """BUG-122: a report without the last value before the period (a copy stored before that came) still shows the right
+    change on the first row while a value waits."""
+    for n, value in ((90, 90), (60, 88), (5, 86)):
+        local.put(f"/api/measurements/weight/{(date.today() - timedelta(days=n)).isoformat()}", json={"value": value})
+
+    def older(route):
+        report = local.get("/api/" + route.request.url.split("/api/")[1]).json()
+        route.fulfill(json={k: v for k, v in report.items() if k != "before"})
+    page.route("**/api/report?*", older)
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure")).to_contain_text("−2,0 kg")
+    go_offline(page)
+    save_weight(page, TODAY, 85)
+    expect(page.locator(".row.measure")).to_have_count(2)
+    expect(page.locator(".row.measure").first).to_contain_text("−1,0 kg")
+    expect(page.locator(".row.measure").last).to_contain_text("−2,0 kg")
+
+
+@pytest.mark.parametrize("day, value", [(90, 96), (60, None), (90, None)], ids=["first edited", "last deleted", "first deleted"])
+def test_a_bericht_copy_from_an_older_version_leaves_out_what_an_older_change_makes_unknown(page, local, day, value):
+    """BUG-122: without the last value before the period in the copy, no wrong change and no wrong „seit Start“ show
+    while a change of a day before the period waits."""
+    ago = lambda n: (date.today() - timedelta(days=n)).isoformat()  # noqa: E731
+    for n, v in ((90, 95), (60, 88), (5, 86)):
+        local.put(f"/api/measurements/weight/{ago(n)}", json={"value": v})
+
+    def older(route):
+        report = local.get("/api/" + route.request.url.split("/api/")[1]).json()
+        route.fulfill(json={k: v for k, v in report.items() if k != "before"})
+    page.route("**/api/report?*", older)
+    page.get_by_role("button", name="Bericht").click()
+    expect(page.locator(".row.measure .q")).to_have_text("86,0 kg−2,0 kg")
+    page.get_by_role("button", name="6 Monate").click()
+    expect(page.locator(".row.measure")).to_have_count(3)
+    go_offline(page)
+    page.locator(f'.row.measure[data-day="{ago(day)}"]').click()
+    if value:
+        page.locator("#mx").fill(str(value))
+    page.locator("#dlg").get_by_role("button", name="Speichern" if value else "Löschen").click()
+    expect(page.locator("#dlg")).not_to_be_visible()
+    page.get_by_role("button", name="1 Monat").click()
+    expect(page.locator(".row.measure")).to_have_count(1)
+    expect(page.locator(".row.measure .q")).to_have_text("86,0 kg")
+    expect(page.locator(".big-value")).to_contain_text("86,0 kg")
+    expect(page.locator("#app .panel").first).not_to_contain_text("seit Start")
+
+
 def test_a_shared_phone_sends_no_change_as_another_person(browser, base_url, local):
     """SEC-4: Anna's change queued offline isn't sent with Ben's session, even when his profile is slow, and
     Ben doesn't see Anna's copy; it goes out when Anna opens the app again."""
@@ -4008,7 +4619,8 @@ def test_js_measurements_waiting_to_be_sent(js):
     """FE-7: the report with the measurements still in the queue, as the server would answer once they are sent."""
     since = "2026-11-22"
     server = {"kind": "weight", "since": since, "height_cm": 180, "target": 80, "start": 90,
-              "first": {"day": "2026-10-01", "value": 90}, "latest": {"day": "2026-12-15", "value": 86},
+              "first": {"day": "2026-10-01", "value": 92}, "before": {"day": "2026-11-10", "value": 90},
+              "latest": {"day": "2026-12-15", "value": 86},
               "values": [{"day": "2026-12-01", "value": 88, "change": -2, "bmi": 27.2},
                          {"day": "2026-12-15", "value": 86, "change": -2, "bmi": 26.5}]}
     put = lambda day, v: {"req": {"path": f"measurements/weight/{day}", "method": "PUT", "body": {"value": v}}}  # noqa: E731
@@ -4024,18 +4636,73 @@ def test_js_measurements_waiting_to_be_sent(js):
     assert got["latest"] == {"day": "2026-12-01", "value": 88} and [v["day"] for v in got["values"]] == ["2026-12-01"]
     got = js("store.js", "withWaiting", server, [put("2026-12-01", 87.5), delete("2026-12-01")], 90)  # in order
     assert [v["value"] for v in got["values"]] == [86] and got["values"][0]["change"] == -4  # from the 90 before
-    got = js("store.js", "withWaiting", {**server, "kind": "waist", "values": [], "first": None, "latest": None}, [other])
+    got = js("store.js", "withWaiting", {**server, "kind": "waist", "values": [], "first": None, "before": None, "latest": None}, [other])
     assert got["latest"] == {"day": "2026-12-20", "value": 90, "pending": True} and got["values"][0]["change"] is None
-    got = js("store.js", "withWaiting", {**server, "start": 86, "first": server["latest"], "values": server["values"][1:]},
+    got = js("store.js", "withWaiting", server, [put("2026-10-01", 95), put("2026-10-20", 94)], 90)  # BUG-122: older ones
+    assert [v["change"] for v in got["values"]] == [-2, -2] and got["first"]["value"] == 95
+    got = js("store.js", "withWaiting", server, [put("2026-11-10", 91)], 90)  # the last one before the period itself
+    assert [v["change"] for v in got["values"]] == [-3, -2]
+    older = {k: v for k, v in server.items() if k != "before"}  # a copy or an answer from before 0.19
+    for ops, changes in [([put("2026-12-20", 85)], [-2, -2, -1]), ([put("2026-12-01", 87)], [-3, -1]), ([delete("2026-12-15")], [-2]),
+                         ([put("2026-12-01", 87), delete("2026-12-15")], [-3])]:
+        got = js("store.js", "withWaiting", older, ops, None)
+        assert [v["change"] for v in got["values"]] == changes and got["first"]["value"] == got["start"] == 92, ops
+    # A change of a day before the period: which one the last value there was from isn't known, so what rests on them is left out.
+    for op in (put("2026-10-01", 95), put("2026-11-05", 91), delete("2026-11-10"), delete("2026-10-01")):
+        got = js("store.js", "withWaiting", older, [op], None)
+        assert [v["change"] for v in got["values"]] == [None, -2] and got["latest"]["value"] == 86, op
+        assert (got["first"], got["start"], got["since_start"], got["progress"]) == (None, None, None, None), op
+        assert js("store.js", "withWaiting", older, [op], 90)["since_start"] == -4, op  # the profile's start weight
+    got = js("store.js", "withWaiting", older, [delete("2026-12-01"), delete("2026-12-15")], 90)
+    assert got["latest"] is None and got["latestUnknown"] and got["values"] == []  # not the first: there is a later one
+    got = js("store.js", "withWaiting", {**older, "values": [], "latest": {"day": "2026-11-10", "value": 90}}, [put("2026-12-20", 85)], 90)
+    assert [v["change"] for v in got["values"]] == [-5]
+    got = js("store.js", "withWaiting", {**older, "first": server["latest"], "values": [{**server["values"][1], "change": None}]},
+             [put("2026-12-20", 85)], 90)
+    assert [v["change"] for v in got["values"]] == [None, -1]
+    got = js("store.js", "withWaiting", {**server, "start": 86, "first": server["latest"], "before": None, "values": server["values"][1:]},
              [put("2026-11-01", 87)], None)  # before the period, earlier than the first: the new start
     assert got["first"]["value"] == 87 and got["start"] == 87
+
+
+def test_js_a_waiting_deletion_leaves_out_what_is_not_known(js):
+    """BUG-162: the report names only the first and the last value before the period. With one of them deleted or moved,
+    the next one isn't known: the figure that rests on it is left out. What is known still counts."""
+    at = lambda day, value: {"day": day, "value": value}  # noqa: E731
+    in_period = [{**at("2026-12-01", 88), "change": -2, "bmi": None}]
+    server = {"kind": "weight", "since": "2026-11-22", "height_cm": None, "target": 80, "first": at("2026-10-01", 92),
+              "before": at("2026-11-10", 90), "latest": at("2026-12-01", 88), "values": in_period}
+    empty = {**server, "values": [], "latest": server["before"]}  # nothing in the period
+    only = {**server, "first": server["before"]}  # one value before the period
+    put = lambda day, v: {"req": {"path": f"measurements/weight/{day}", "method": "PUT", "body": {"value": v}}}  # noqa: E731
+    delete = lambda day: {"req": {"path": f"measurements/weight/{day}", "method": "DELETE"}}  # noqa: E731
+    before, first = delete("2026-11-10"), delete("2026-10-01")
+    for report, ops, expected in [  # changes, first, latest, since_start, latestUnknown
+        (server, [before], ([None], 92, 88, -4, None)),
+        (server, [before, put("2026-11-05", 91)], ([None], 92, 88, -4, None)),  # one between may still be later
+        (server, [before, put("2026-11-15", 91)], ([-3], 92, 88, -4, None)),
+        (server, [before, put("2026-11-10", 91)], ([-3], 92, 88, -4, None)),  # entered again
+        (server, [before, put("2026-12-05", 87)], ([None, -1], 92, 87, -5, None)),  # moved into the period
+        (server, [first], ([-2], None, 88, None, None)),
+        (server, [first, put("2026-10-05", 91)], ([-2], None, 88, None, None)),
+        (server, [first, put("2026-09-01", 95)], ([-2], 95, 88, -7, None)),
+        (server, [delete("2026-12-01")], ([], 92, 90, -2, None)),
+        (empty, [before], ([], 92, None, None, True)),
+        (empty, [before, first], ([], None, None, None, True)),
+        (empty, [before, put("2026-12-05", 87)], ([None], 92, 87, -5, None)),
+        (only, [before], ([None], 88, 88, 0, None)),  # nothing else before the period: all is known
+        ({**empty, "first": server["before"]}, [before], ([], None, None, None, None)),
+    ]:
+        got = js("store.js", "withWaiting", report, ops, None)
+        value = lambda k, got=got: got[k] and got[k]["value"]  # noqa: E731
+        assert ([v["change"] for v in got["values"]], value("first"), value("latest"), got["since_start"], got.get("latestUnknown")) == expected, ops
 
 
 def test_js_an_undone_measurement_is_not_shown_but_waits(js):
     """BUG-074: a waiting change whose undo waits too (marked undo) doesn't count; its day is still marked as
     waiting, and a later change of the day counts."""
     server = {"kind": "waist", "since": "2026-11-22", "height_cm": None, "target": None,
-              "first": {"day": "2026-12-01", "value": 88}, "latest": {"day": "2026-12-15", "value": 86},
+              "first": {"day": "2026-12-01", "value": 88}, "before": None, "latest": {"day": "2026-12-15", "value": 86},
               "values": [{"day": "2026-12-01", "value": 88, "change": None, "bmi": None},
                          {"day": "2026-12-15", "value": 86, "change": -2, "bmi": None}]}
     put = lambda day, v: {"req": {"path": f"measurements/waist/{day}", "method": "PUT", "body": {"value": v}}}  # noqa: E731

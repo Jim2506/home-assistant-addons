@@ -2,7 +2,7 @@
 
 - **Add-on:** both (Essensplaner reproduced; the shared product form read in the code)
 - **Severity:** medium
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-30, by the verification of feature 0008 at commit `ba76c45` (the recipe editor is the same on `main`, `4616df0`)
 - **Test cases:** none yet
 

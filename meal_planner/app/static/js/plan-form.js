@@ -11,6 +11,15 @@ const PLAN_DAYS = 14;
 export const MEALS = SLOTS.map(([, label]) => label);
 export const mealSelect = (id, selected = '') => html`
   <select id="${id}"><option value="">Egal</option>${MEALS.map((m) => html`<option ${m === selected ? html`selected` : ''}>${m}</option>`)}</select>`;
+// The number in a „Portionen“ field: null if it is left empty, undefined if it is refused, which the line for
+// errors then says (BUG-123).
+export function typedPortions(field, line) {
+  const text = $(field).value.trim();
+  const ok = !text || (+text >= 1 && +text <= 100 && Number.isInteger(+text));
+  $(line).textContent = ok ? '' : 'Portionen: eine Zahl von 1 bis 100.';
+  if (!ok) return undefined;
+  return text ? +text : null;
+}
 const longDay = (d) => d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 const weekday = (d) => d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
 
@@ -143,9 +152,11 @@ on('savePlan', async (el) => {
   const free = planFree();
   const title = free ? $('#pt').value.trim() : null;
   if (free && !title) return ($('#pe').textContent = 'Bitte eintragen, was es gibt.');
+  const servings = free ? null : typedPortions('#ps', '#pe');
+  if (servings === undefined) return;
   const mealPrep = !free && days.length > 1 && $('#pm').checked;
   const planned = await once(el, () => api('plan', 'POST', free ? { days, title, meal: $('#pml').value || null } : {
-    days, recipe_id: +(el.dataset.id || $('#pr').value), servings: +$('#ps').value || null, meal_prep: mealPrep, meal: $('#pml').value || null,
+    days, recipe_id: +(el.dataset.id || $('#pr').value), servings, meal_prep: mealPrep, meal: $('#pml').value || null,
   }));
   if (!planned) return; // a second tap while the first was sent
   if (el.dataset.after === 'planner') {
@@ -170,23 +181,34 @@ export function leftoverForm(p) {
   const [next, today, last] = [iso(addDays(start, 1)), iso(new Date()), iso(addDays(start, PLAN_DAYS - 1))];
   openDialog(html`
     <h3>Reste einplanen</h3>
-    <p class="mut">${p.title}, Kochtag ${dayShort(p.leftover_day ?? p.day)}<br>Reste kommen nicht auf die Einkaufsliste.</p>
+    <p class="mut"><span id="pdish">${p.title}</span>, Kochtag ${dayShort(p.leftover_day ?? p.day)}<br>Reste kommen nicht auf die Einkaufsliste.</p>
     <div class="two">
       <label>Portionen<input id="ps" inputmode="numeric" value="${householdNow() || Math.max(1, p.eats ?? p.servings)}" data-input="planHint"></label>
       <label>Mahlzeit${mealSelect('pml', p.meal || '')}</label>
     </div>
     <p id="ph" class="mut small-print" aria-live="polite"></p>
     ${dayTiles({ id: 'pd', legend: 'An welchem Tag?', start, selected: today > next && today <= last ? today : next })}
+    <p id="pe" class="err" role="status"></p>
     <div class="actions">
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="saveLeftovers" data-id="${p.recipe_id}" data-of="${p.leftover_of ?? p.id}" data-title="${p.title}">${icon('plan')}Einplanen</button>
     </div>`);
   planHint();
 }
+// "Anderes Rezept" gave the cook day another recipe while this sheet is open: its leftovers are that dish now. What was
+// chosen stays (BUG-140).
+export function leftoversFollowSwap(cookId, recipe) {
+  const save = $(`#dlg[open] [data-act=saveLeftovers][data-of="${cookId}"]`);
+  if (!save) return;
+  Object.assign(save.dataset, { id: recipe.id, title: recipe.title });
+  $('#pdish').textContent = recipe.title;
+}
 on('saveLeftovers', async (el) => {
   const day = $('#pd input:checked').value;
+  const servings = typedPortions('#ps', '#pe');
+  if (servings === undefined) return;
   const planned = await once(el, () => api('plan', 'POST', {
-    days: [day], recipe_id: +el.dataset.id, servings: +$('#ps').value || null, meal: $('#pml').value || null, leftover_of: +el.dataset.of,
+    days: [day], recipe_id: +el.dataset.id, servings, meal: $('#pml').value || null, leftover_of: +el.dataset.of,
   }));
   if (!planned) return; // a second tap while the first was sent
   closeDialog();

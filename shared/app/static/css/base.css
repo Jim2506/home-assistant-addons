@@ -214,8 +214,8 @@ button.chip { margin-top: 6px; }
 .chip-row .chip { margin: 0; }
 dialog .chip-row { margin: 12px 0 4px; }
 .panel + .chip-row { margin-top: 12px; }
-/* A chip with a checkbox inside: picked or not */
-label.chip.toggle { cursor: pointer; gap: 6px; padding: 0 12px 0 8px; font-size: 14px; color: var(--primary-text-color); margin: 0; }
+/* A chip with a checkbox inside: picked or not. In a sheet too, where a label is a block otherwise (BUG-098) */
+label.chip.toggle { display: inline-flex; cursor: pointer; gap: 6px; padding: 0 12px 0 8px; font-size: 14px; color: var(--primary-text-color); margin: 0; }
 label.chip.toggle:has(input:checked) { background: var(--tint); border-color: transparent; color: var(--primary-color); }
 label.chip.toggle input { margin: 0; }
 /* − value + */
@@ -252,6 +252,7 @@ dialog {
 }
 #ask { width: min(88vw, 360px); }
 dialog::backdrop { background: var(--scrim-color); }
+dialog h3 { overflow-wrap: break-word; } /* only a word longer than the line (BUG-158, BUG-196) */
 dialog h4 { margin: 20px 0 6px; }
 dialog ul, dialog ol { padding-left: 22px; margin: 0; }
 dialog p { margin: 8px 0; }
@@ -264,6 +265,13 @@ dialog p { margin: 8px 0; }
 .dlg-hd h3 { flex: 1; min-width: 0; margin: 0; }
 .dlg-hd > img, .dlg-hd > .ph { width: 48px; height: 48px; border-radius: 8px; object-fit: contain; flex: none; font-size: 20px; }
 .dlg-hd > img { background: var(--secondary-background-color); }
+/* On a phone, a picture and two or more buttons (the tracker's recipe) leave the title no room for an ordinary word: it
+   gets the line below them, as under the photo of the Essensplaner's recipe (BUG-158) */
+@media (max-width: 480px) {
+  .dlg-hd:has(> :is(img, .ph) ~ .icon-btn ~ .icon-btn) { flex-wrap: wrap; row-gap: 8px; }
+  .dlg-hd:has(> :is(img, .ph) ~ .icon-btn ~ .icon-btn) > h3 { order: 1; flex-basis: 100%; }
+  .dlg-hd > :is(img, .ph):has(~ .icon-btn ~ .icon-btn) { margin-right: auto; }
+}
 /* Actions that stay visible at the bottom of a long dialog */
 .actions.sticky {
   /* flush with the sheet's lower edge, also over the system bar: offset and margin by the whole end padding */
@@ -316,7 +324,7 @@ button.row.product { width: 100%; text-align: left; font: inherit; color: inheri
 #pimg > img, #pimg > .ph { display: grid; width: 96px; height: 96px; border-radius: 12px; object-fit: contain; background: var(--secondary-background-color); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
 .input-row { display: flex; gap: 8px; align-items: center; }
-.input-row input { flex: 1; min-width: 0; }
+.input-row :is(input, select) { flex: 1; min-width: 0; } /* equal shares: a select keeps 100 % of the row else (BUG-165) */
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
 .scan { position: relative; margin: 8px 0; border-radius: var(--radius); overflow: hidden; background: var(--secondary-background-color); aspect-ratio: 4 / 3; }
 .scan video { width: 100%; height: 100%; object-fit: cover; display: block; }

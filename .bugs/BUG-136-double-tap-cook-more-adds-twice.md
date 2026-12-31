@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** medium (wrong amounts, no undo)
-- **Status:** open (confirmed in code and reproduced in a browser)
+- **Status:** fixed, unreleased (Essensplaner)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-097)
 - **Test cases:** none yet
 

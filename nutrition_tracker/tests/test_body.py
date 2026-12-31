@@ -44,6 +44,16 @@ def test_report_with_change_bmi_and_progress(client):
     assert len(client.get("/api/report?kind=weight&days=90").json()["values"]) == 4
 
 
+def test_report_has_the_last_value_before_the_period(client):
+    """BUG-122: with its day, so the phone can lay waiting changes of older days over the report."""
+    assert client.get("/api/report?days=30").json()["before"] is None
+    for n, v in ((90, 90), (60, 88), (5, 86)):
+        measure(client, "weight", ago(n), v)
+    assert client.get("/api/report?days=30").json()["before"] == {"day": ago(60), "value": 88}
+    assert client.get("/api/report?days=80").json()["before"] == {"day": ago(90), "value": 90}
+    assert client.get("/api/report?days=180").json()["before"] is None
+
+
 def test_start_is_the_first_weight_without_profile(client):
     measure(client, "weight", ago(5), 70)
     measure(client, "weight", ago(1), 71.5)
@@ -65,6 +75,14 @@ def test_the_bmi_is_rounded_as_the_app_does(client):
     measure(client, "weight", ago(0), 61)
     r = client.get("/api/report?kind=weight&days=30").json()
     assert (r["bmi"], r["values"][0]["bmi"]) == (15.3, 15.3)
+
+
+def test_progress_is_rounded_as_on_the_phone(client):
+    """BUG-156: halves up, as withWaiting in store.js does while the value waits, so sending it doesn't change the number."""
+    client.put("/api/profile", json={"start_weight": 80, "target_weight": 70})
+    for value, progress in ((78.75, 13), (77.75, 23), (78.76, 12), (76.25, 38)):  # 12.5, 22.5, 12.4 and 37.5 %
+        measure(client, "weight", ago(0), value)
+        assert client.get("/api/report").json()["progress"] == progress, value
 
 
 def test_hip_and_waist_have_no_bmi_or_target(client):

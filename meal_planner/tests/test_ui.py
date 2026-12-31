@@ -1601,6 +1601,101 @@ def test_undoing_the_removal_of_a_cook_day_relinks_its_leftovers(open_page, clie
     assert [r["title"] for r in client.get("/api/shopping").json()["recipes"]] == ["Chili"]
 
 
+def test_undoing_a_removal_brings_back_the_lists_own_servings_and_choice(open_page, client):
+    """BUG-088: planned with 2 portions, bought for 4, without Sahne, with Salz (always at home, but ticked). What
+    another phone does to the list between „Entfernen“ and „Rückgängig“ stays."""
+    client.put("/api/pantry", json={"name": "Salz", "have": True})
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    chili, soup = (client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": rid, "servings": 2}).json()["id"]
+                   for rid in (seed_recipe(client, "Chili"), seed_recipe(client, "Suppe", ingredients=ings(("Linsen", 200, "g", "Sonstiges")))))
+    lid = client.post("/api/shopping/recipes", json={"plan_id": chili, "excluded": ["Sahne"]}).json()["id"]
+    client.put(f"/api/shopping/recipes/{lid}", json={"servings": 4})
+    soup_lid = client.post("/api/shopping/recipes", json={"plan_id": soup}).json()["id"]
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    pg.click("dialog >> text=Entfernen")
+    expect(pg.locator(".card.meal")).to_have_count(1)
+
+    client.put(f"/api/shopping/recipes/{soup_lid}", json={"servings": 6})
+    client.post("/api/shopping", json={"name": "Brot"})
+    for name, unit in (("Brot", None), ("Linsen", "g")):
+        client.post("/api/shopping/check", json={"name": name, "unit": unit, "checked": True})
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.meal", has_text="Chili").locator(".cart.on")).to_have_count(1)
+    expect(pg.locator(".card.meal", has_text="Chili")).to_contain_text("2 Portionen")  # the plan's own
+    shopping = client.get("/api/shopping").json()
+    assert {r["title"]: (r["servings"], r["excluded"]) for r in shopping["recipes"]} == {"Chili": (4, ["sahne"]), "Suppe": (6, [])}
+    assert {i["name"]: (i["amount"], i["checked"]) for i in shopping["items"]} == {
+        "Kartoffeln": (1000, 0), "Salz": (None, 0), "Linsen": (600, 1), "Brot": (None, 1)}
+
+
+def test_undoing_a_removal_leaves_a_meal_off_the_list_it_was_taken_from_meanwhile(open_page, client):
+    """BUG-088: another phone took the meal off the list after this one loaded the week: the undo doesn't put it back."""
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    pid = client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": seed_recipe(client, "Chili")}).json()["id"]
+    lid = client.post("/api/shopping/recipes", json={"plan_id": pid}).json()["id"]
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    expect(pg.locator(".cart.on")).to_have_count(1)
+    client.delete(f"/api/shopping/recipes/{lid}")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    pg.click("dialog >> text=Entfernen")
+    expect(pg.locator(".card.meal")).to_have_count(0)
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator(".card.meal")).to_have_count(1)
+    assert client.get("/api/shopping").json()["recipes"] == []
+
+
+def test_undoing_a_removal_brings_back_the_ticks(open_page, client):
+    """BUG-171: what was ticked for the meal is ticked again after „Rückgängig“; what another phone unticked meanwhile
+    and what was open stays open."""
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    for title, items in (("Chili", (("Bohnen", 1, "Dose", "Sonstiges"), ("Linsen", 100, "g", "Sonstiges"), ("Mais", 1, "Dose", "Sonstiges"))),
+                         ("Suppe", (("Linsen", 200, "g", "Sonstiges"),))):
+        rid = seed_recipe(client, title, ingredients=ings(*items))
+        pid = client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": rid}).json()["id"]
+        client.post("/api/shopping/recipes", json={"plan_id": pid})
+    for name, unit in (("Bohnen", "Dose"), ("Linsen", "g")):
+        client.post("/api/shopping/check", json={"name": name, "unit": unit, "checked": True})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+
+    def undo_after(meanwhile):
+        pg.click("[aria-label='Chili ändern oder entfernen']")
+        pg.click("dialog >> text=Entfernen")
+        expect(pg.locator(".card.meal")).to_have_count(1)
+        meanwhile()
+        pg.click("#toast >> text=Rückgängig")
+        expect(pg.locator(".card.meal")).to_have_count(2)
+        return {i["name"]: (i["amount"], i["checked"]) for i in client.get("/api/shopping").json()["items"]}
+    assert undo_after(lambda: None) == {"Bohnen": (1, 1), "Linsen": (300, 1), "Mais": (1, 0)}
+    untick = {"name": "Linsen", "unit": "g", "checked": False}
+    assert undo_after(lambda: client.post("/api/shopping/check", json=untick)) == {"Bohnen": (1, 1), "Linsen": (300, 0), "Mais": (1, 0)}
+
+
+def test_a_meal_planned_again_shows_although_the_list_refused_it(open_page, client):
+    """BUG-171: „Rückgängig“ planned the meal again, then the shopping list's part fails: the message shows, and so does
+    the meal."""
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    pid = client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": seed_recipe(client, "Chili")}).json()["id"]
+    client.post("/api/shopping/recipes", json={"plan_id": pid})
+    pg = open_page()
+    pg.route("**/api/shopping/restore", lambda route: route.fulfill(status=422, json={"detail": "Geht gerade nicht"}))
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    pg.click("dialog >> text=Entfernen")
+    expect(pg.locator(".card.meal")).to_have_count(0)
+    pg.click("#toast >> text=Rückgängig")
+    expect(pg.locator("#toast")).to_contain_text("Geht gerade nicht")
+    expect(pg.locator(".card.meal .title")).to_have_text("Chili")
+    expect(pg.locator(".cart.on")).to_have_count(0)
+
+
 def test_a_double_tap_on_remove_keeps_the_undo_of_a_cook_day(open_page, client):
     """BUG-097: a second tap on „Entfernen“ sends nothing, so "Rückgängig" still links the leftover day again."""
     rid = seed_recipe(client, "Chili", servings=4)
@@ -2191,6 +2286,52 @@ def test_fill_the_week_and_swap_a_day(open_page, client):
     expect(pg.locator(".card.meal")).to_have_count(3)
 
 
+def test_a_toggle_chip_in_a_sheet_has_its_circle_beside_the_text(open_page, client):
+    """BUG-098: in a sheet the circle sat above the text (a sheet's label rule won over the chip's), 48 px high."""
+    for name in ("Mittag", "Abends"):
+        seed_recipe(client, f"Suppe {name}", collection=name)
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, "Chili")})
+    pg = open_page()
+
+    def check(chips):
+        expect(pg.locator(f"{chips} label.chip.toggle").first).to_be_visible()
+        for chip in pg.locator(f"{chips} label.chip.toggle").all():
+            box, circle = chip.bounding_box(), chip.locator("input").bounding_box()
+            assert abs(box["y"] + box["height"] / 2 - circle["y"] - circle["height"] / 2) <= 1, (chips, box, circle)
+            assert box["height"] <= 34, (chips, box)
+    pg.click("nav >> text=Planer")
+    pg.click(".card.meal [data-act=mealMenu]")
+    check("#mz")  # „Liegt im Tiefkühler“
+    pg.click("#dlg >> text=Abbrechen")
+    pg.click("text=Woche füllen")
+    check("#fwc")
+    pg.click("#dlg >> text=Abbrechen")
+    pg.click("nav >> text=Sammlungen")
+    pg.click("[aria-label='Rezept hinzufügen']")
+    pg.click("dialog >> text=Manuell eingeben")
+    check("#ecs")
+    check("#esea")
+
+
+def test_a_long_word_in_a_sheets_title_breaks(open_page, client):
+    """BUG-196: it ran out of the sheet. An ordinary title that fits stays on one line."""
+    for title, meal in (("Donaudampfschifffahrtsgesellschaftskapitänskuchen", "Mittag"), ("Hähnchengeschnetzeltes", "Abend")):
+        client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, title), "meal": meal})
+    pg = open_page()
+    pg.set_viewport_size({"width": 320, "height": 820})
+    pg.click("nav >> text=Planer")
+    fits = """() => { const sheet = document.querySelector('#dlg'), h3 = sheet.querySelector('h3'), range = document.createRange();
+        range.selectNodeContents(h3);
+        return [range.getBoundingClientRect().right <= h3.getBoundingClientRect().right + 1, sheet.scrollWidth - sheet.clientWidth,
+          new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size]; }"""
+    for title, lines in (("Donaudampf", 2), ("Hähnchen", 1)):
+        pg.locator(".card.meal", has_text=title).locator("[data-act=mealMenu]").click()
+        expect(pg.locator("#dlg h3")).to_contain_text(title)
+        assert pg.evaluate(fits) == [True, 0, lines], title
+        pg.click("#dlg .actions >> text=Abbrechen")
+        expect(pg.locator("#dlg")).to_be_hidden()
+
+
 def test_a_double_tap_on_another_recipe_swaps_once(open_page, client):
     """BUG-110: a second tap on „Anderes Rezept“ while the first runs sends nothing, so no suggestion passes unseen."""
     seed_recipe(client, "Ratatouille", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse")))
@@ -2215,6 +2356,219 @@ def test_a_double_tap_on_another_recipe_swaps_once(open_page, client):
     swap.click()
     arrived(pg, held).continue_()
     expect(pg.locator("dialog h3")).to_have_text("Ratatouille" if first == "Hähnchencurry" else "Hähnchencurry")
+
+
+def swap_next_week(open_page, client, leftovers=False):
+    """The ⋮ sheet of „Chili“, planned with 2 portions for next Monday (leftovers: 1 more on Wednesday), with other
+    recipes to swap to; → (page, Monday, plan id)."""
+    seed_recipe(client, "Ratatouille", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse")))
+    seed_recipe(client, "Hähnchencurry", ingredients=ings(("Hähnchenbrust", 400, "g", "Fleisch & Fisch")))
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    rid = seed_recipe(client, "Chili")
+    pid = client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": rid, "servings": 2}).json()["id"]
+    client.post("/api/plan", json={"day": (monday + timedelta(days=1)).isoformat(), "title": "Pizza"})
+    if leftovers:
+        plan_meal(client, rid, monday + timedelta(days=2), servings=1, leftover_of=pid)
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.locator("[aria-label='Chili ändern oder entfernen']").first.click()
+    expect(pg.locator("#dlg h3")).to_have_text("Chili")
+    return pg, monday, pid
+
+
+SWAPPED = re.compile("Ratatouille|Hähnchencurry")
+
+
+@pytest.mark.parametrize("waiting", ["swap", "recipe"])
+@pytest.mark.parametrize("then", ["closed", "another meal"])
+def test_a_meal_sheet_left_during_a_swap_does_not_come_back(open_page, client, waiting, then):
+    """BUG-140: closed (or left for another meal's sheet) while the swap or the new recipe is on its way: the week shows
+    the new recipe, and nothing opens by itself."""
+    pg, _, _ = swap_next_week(open_page, client)
+    held = hold(pg, "**/api/plan/*/swap") if waiting == "swap" else hold(pg, "**/api/recipes/*", "GET")
+    pg.click("#dlg >> text=Anderes Rezept")
+    request = arrived(pg, held)
+    pg.click("#dlg .actions >> text=Abbrechen")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    if then == "another meal":
+        pg.click("[aria-label='Pizza ändern oder entfernen']")
+        expect(pg.locator("#dlg h3")).to_have_text("Pizza")
+    request.continue_()
+    expect(pg.locator(".card.meal .title").first).to_have_text(SWAPPED)
+    pg.wait_for_timeout(700)  # the sheet came back right after the week was drawn
+    if then == "closed":
+        assert not pg.locator("#dlg").is_visible()
+    else:
+        assert pg.locator("#dlg h3").inner_text() == "Pizza"
+
+
+@pytest.mark.parametrize("opened_from", ["cook day", "leftover day"])
+@pytest.mark.parametrize("save", ["before the week", "after the week"])
+def test_the_leftovers_sheet_follows_a_swap(open_page, client, opened_from, save):
+    """BUG-140: „Reste einplanen“ opened while the swap runs, from the meal itself or a day that eats its leftovers:
+    it plans the new recipe's leftovers with the portions, slot and day chosen, instead of being refused."""
+    pg, monday, pid = swap_next_week(open_page, client, leftovers=True)
+    held = hold(pg, "**/api/plan/*/swap")
+    week, week_open = gate(pg, r"/api/plan\?")
+    pg.click("#dlg >> text=Anderes Rezept")
+    answer = arrived(pg, held)
+    if opened_from == "leftover day":
+        pg.click("#dlg .actions >> text=Abbrechen")
+        day_section(pg, monday + timedelta(days=2)).locator("[data-act=mealMenu]").click()
+    pg.click(LEFTOVERS_BUTTON)
+    expect(pg.locator("#dlg")).to_contain_text("Chili, Kochtag Mo.")
+    friday = (monday + timedelta(days=4)).isoformat()
+    pg.fill("#ps", "3")
+    pg.select_option("#pml", "Mittag")
+    pg.check(f"#pd input[value='{friday}']")
+    answer.continue_()
+    week_request = arrived(pg, week)
+    week_open.append(True)
+    if save == "after the week":
+        week_request.continue_()
+        expect(pg.locator(".card.meal .title").first).to_have_text(SWAPPED)
+    expect(pg.locator("#dlg")).to_contain_text(re.compile(f"({SWAPPED.pattern}), Kochtag Mo\\."))
+    pg.click("#dlg .actions >> text=Einplanen")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    if save == "before the week":
+        week_request.continue_()
+    expect(pg.locator("#toast")).to_contain_text(re.compile(f"Reste von „({SWAPPED.pattern})“ eingeplant für Freitag"))
+    entries = client.get(f"/api/plan?start={monday.isoformat()}&days=7").json()
+    [cook] = [e for e in entries if e["id"] == pid]
+    [new] = [e for e in entries if e["day"] == friday]
+    assert SWAPPED.fullmatch(new["title"])
+    assert (new["recipe_id"], new["leftover_of"], new["servings"], new["meal"]) == (cook["recipe_id"], pid, 3, "Mittag")
+
+
+def test_a_meal_sheet_opened_again_during_a_swap_shows_the_new_recipe(open_page, client):
+    """BUG-140: closed and opened again before the answer: it is open for this meal, so it follows."""
+    pg, _, _ = swap_next_week(open_page, client)
+    held = hold(pg, "**/api/plan/*/swap")
+    pg.click("#dlg >> text=Anderes Rezept")
+    request = arrived(pg, held)
+    pg.click("#dlg .actions >> text=Abbrechen")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    expect(pg.locator("#dlg h3")).to_have_text("Chili")
+    request.continue_()
+    expect(pg.locator("#dlg h3")).to_have_text(SWAPPED)
+
+
+def gate(page, pattern):
+    """Holds every GET to pattern (a regex) until open.append(…); → (held routes, open)."""
+    held, opened = [], []
+    page.route(re.compile(pattern), lambda route: held.append(route) if route.request.method == "GET" and not opened else route.fallback())
+    return held, opened
+
+
+@pytest.mark.parametrize(("tapped", "last"), [("before the answer", "recipe"), ("after the answer", "recipe"), ("after the answer", "week")])
+def test_a_meal_sheet_still_loading_at_a_swap_shows_the_new_recipe(open_page, client, tapped, last):
+    """BUG-140: closed, and ⋮ tapped again before the swap answered or while the week still loads: whatever arrives
+    last, the sheet is the new recipe's, and „Speichern“ stores its freezer marks."""
+    pg, _, pid = swap_next_week(open_page, client)
+    swap = hold(pg, "**/api/plan/*/swap")
+    week, week_open = gate(pg, r"/api/plan\?")
+    recipe, recipe_open = gate(pg, r"/api/recipes/\d+$")
+    pg.click("#dlg >> text=Anderes Rezept")
+    answer = arrived(pg, swap)
+    pg.click("#dlg .actions >> text=Abbrechen")
+    more_button = pg.locator(".card.meal [data-act=mealMenu]").first
+    if tapped == "before the answer":
+        more_button.click()
+        recipe_request = arrived(pg, recipe)
+        answer.continue_()
+        week_request = arrived(pg, week)
+    else:
+        answer.continue_()
+        week_request = arrived(pg, week)
+        more_button.click()
+        recipe_request = arrived(pg, recipe)
+    week_open.append(True)
+    recipe_open.append(True)
+    title = pg.locator(".card.meal .title").first
+    if last == "recipe":
+        week_request.continue_()
+        expect(title).to_have_text(SWAPPED)
+        recipe_request.continue_()
+    else:
+        recipe_request.continue_()
+        expect(pg.locator("#dlg")).to_be_visible()
+        week_request.continue_()
+        expect(title).to_have_text(SWAPPED)
+    expect(pg.locator("#dlg h3")).to_have_text(title.inner_text())
+    chips = pg.locator("#mz .chip")
+    expect(chips).to_have_text(["Zucchini" if title.inner_text() == "Ratatouille" else "Hähnchenbrust"])
+    chips.first.click()
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    [entry] = [e for e in client.get(f"/api/plan?start={date.today().isoformat()}&days=20").json() if e["id"] == pid]
+    assert entry["thaw"] == chips.all_inner_texts()
+
+
+def test_a_meal_sheet_closes_when_the_meal_is_gone_after_a_swap(open_page, client):
+    """BUG-140: another device removes the meal between the swap's answer and the week: its buttons would do nothing."""
+    pg, _, pid = swap_next_week(open_page, client)
+    week, week_open = gate(pg, r"/api/plan\?")
+    pg.click("#dlg >> text=Anderes Rezept")
+    request = arrived(pg, week)
+    client.delete(f"/api/plan/{pid}")
+    week_open.append(True)
+    request.continue_()
+    expect(pg.locator(".card.meal .title")).to_have_text(["Pizza"])
+    expect(pg.locator("#dlg")).to_be_hidden()
+
+
+def test_saving_the_old_sheet_after_a_swap_stores_no_freezer_marks(open_page, client):
+    """BUG-140: the swap has answered, the week still loads, so the sheet shows the old recipe: its freezer marks
+    are not the new recipe's. The portions are saved."""
+    pg, _, pid = swap_next_week(open_page, client)
+    week, week_open = gate(pg, r"/api/plan\?")
+    pg.click("#dlg >> text=Anderes Rezept")
+    week_request = arrived(pg, week)
+    week_open.append(True)
+    expect(pg.locator("#dlg h3")).to_have_text("Chili")
+    pg.click("#mz >> text=Kartoffeln")
+    pg.fill("#mp", "3")
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    week_request.continue_()
+    expect(pg.locator(".card.meal .title").first).to_have_text(SWAPPED)
+    [entry] = [e for e in client.get(f"/api/plan?start={date.today().isoformat()}&days=20").json() if e["id"] == pid]
+    assert (entry["thaw"], entry["servings"]) == ([], 3)
+
+
+@pytest.mark.parametrize("weeks", [0, 3], ids=["tile", "calendar"])
+def test_another_recipe_keeps_what_was_changed_in_the_sheet(open_page, client, weeks):
+    """BUG-109: portions, slot and day chosen but not saved yet, also what is typed while the swap runs; „Speichern“
+    then saves them for the new recipe."""
+    pg, monday, pid = swap_next_week(open_page, client)
+    day = monday + timedelta(days=3, weeks=weeks)
+    if weeks:
+        pg.fill("#md input[type=date]", day.isoformat())
+    else:
+        pg.click(f"#md input[value='{day.isoformat()}']")
+    tiles = pg.locator("#md input[type=radio]")
+    first_tile = (monday + timedelta(weeks=weeks)).isoformat()
+    expect(tiles.first).to_have_value(first_tile)
+    pg.select_option("#mm", "Mittag")
+    held = hold(pg, "**/api/plan/*/swap")
+    pg.click("#dlg >> text=Anderes Rezept")
+    request = arrived(pg, held)
+    pg.fill("#mp", "5")
+    request.continue_()
+    expect(pg.locator("#dlg h3")).to_have_text(SWAPPED)
+    expect(pg.locator("#mp")).to_have_value("5")
+    expect(pg.locator("#mm")).to_have_value("Mittag")
+    expect(tiles).to_have_count(14)
+    expect(tiles.first).to_have_value(first_tile)
+    expect(pg.locator("#md input:checked")).to_have_value(day.isoformat())
+    expect(pg.locator("#md input[type=date]")).to_have_value(day.isoformat())
+    expect(pg.locator("#mz")).not_to_contain_text("Sahne")  # the new recipe's ingredients
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    [entry] = [e for e in client.get(f"/api/plan?start={monday.isoformat()}&days=40").json() if e["id"] == pid]
+    assert (entry["day"], entry["meal"], entry["servings"]) == (day.isoformat(), "Mittag", 5)
+    assert SWAPPED.fullmatch(entry["title"])
 
 
 def test_a_double_tap_on_cook_more_adds_the_portions_once(open_page, client):
@@ -5134,6 +5488,23 @@ def test_shopping_items_are_sorted_in_later_and_can_be_changed(open_page, client
     assert client.get(f"/api/recipes/{rid}").json()["ingredients"][0]["category"] == "Konserven & Vorräte"
 
 
+@pytest.mark.parametrize("width", [390, 320])
+def test_the_amount_of_a_shopping_item_can_be_read(open_page, client, width):
+    """BUG-165: the unit took the whole row, and the amount's field was 26 px wide, with nothing of it to see."""
+    rid = seed_recipe(client, "Brot", ingredients=[{"name": "Mehl", "amount": 1250.5, "unit": "g"}])
+    client.post("/api/shopping/recipes", json={"recipe_id": rid})
+    pg = open_page()
+    pg.set_viewport_size({"width": width, "height": 820})
+    pg.click("nav >> text=Einkaufsliste")
+    pg.locator("label.row", has_text="Mehl").locator("button.q").click()
+    amount, unit = pg.locator("#iq"), pg.locator("#iun")
+    expect(amount).to_have_value("1250,5")
+    a, u = amount.bounding_box(), unit.bounding_box()
+    assert abs(a["width"] - u["width"]) <= 1, (a, u)
+    assert abs(a["y"] - u["y"]) <= 1  # one row
+    assert amount.evaluate("el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth")  # all of the number is in view
+
+
 def test_js_the_general_food_of_an_ingredient(js):
     """Decision 0079: the general food the link dialog offers for an ingredient name."""
     check_table(js, "views/products.js", "sameFood", [
@@ -5932,6 +6303,104 @@ def test_leftovers_of_a_later_dish_ask_to_cook_more(open_page, client):
     entries = planned(client)
     assert (entries.pop(cook)["servings"], [e["servings"] for e in entries.values()]) == (6, [3])
     assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == [6]
+
+
+def test_a_cook_day_says_meal_prep_when_its_leftovers_are_in_the_next_week(open_page, client):
+    """BUG-086: Sunday's leftovers are on Monday, which isn't shown. A cook day without leftovers and the leftover
+    day itself don't say it."""
+    rid, sunday = seed_recipe(client, "Chili"), date(2027, 1, 3)
+    cook = plan_meal(client, rid, sunday, servings=4)
+    plan_meal(client, rid, sunday + timedelta(days=1), servings=2, leftover_of=cook)
+    plan_meal(client, rid, WEDNESDAY, servings=4)
+    pg = planner_on(open_page)
+    portions = ".card.meal .body > small"
+    expect(day_section(pg, sunday).locator(portions)).to_have_text("Abend · 4 Portionen · Meal Prep")
+    expect(day_section(pg, WEDNESDAY).locator(portions)).to_have_text("Abend · 4 Portionen")
+    pg.click("[aria-label='Nächste Woche']")
+    expect(day_section(pg, sunday + timedelta(days=1)).locator(portions)).to_have_text("Abend · 2 Portionen")
+
+
+@pytest.mark.parametrize("listed", [True, False], ids=["cook day on the list", "cook day not on the list"])
+def test_missing_portions_say_the_list_follows_a_cook_day_in_the_week_before(open_page, client, listed):
+    """BUG-087: cooked on Sunday, leftovers on Monday, whose week is shown: „2 mehr kochen“ raises the list too."""
+    rid, sunday = seed_recipe(client, "Chili"), date(2027, 1, 3)
+    cook = plan_meal(client, rid, sunday, servings=4)
+    plan_meal(client, rid, sunday + timedelta(days=1), servings=1, leftover_of=cook)
+    if listed:
+        client.post("/api/shopping/recipes", json={"plan_id": cook})
+    client.put("/api/household", json={"persons": 3})
+    pg = planner_on(open_page, weeks=1)
+    pg.locator(".chip.warn", has_text="2 Portionen fehlen").click()
+    expect(pg.locator("[data-act=cookMore] small")).to_have_text(
+        "Der Kochtag kocht mehr, dieser Tag bekommt es" + ("; die Einkaufsliste geht mit" if listed else ""))
+    pg.click("[data-act=cookMore]")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == ([6] if listed else [])
+
+
+def refuses_portions(pg, field, line, button):
+    """Each invalid number: the message shows, the sheet stays open with what was typed, and nothing is sent."""
+    sent = []
+    pg.on("request", lambda r: sent.append(r.method) if r.method != "GET" else None)
+    for value in ("2,5", "abc", "0", "-1", "101"):
+        pg.evaluate("(s) => { const p = document.querySelector(s); if (p) p.textContent = ''; }", line)
+        pg.fill(field, value)
+        pg.click(button)
+        expect(pg.locator("#dlg").get_by_text("Portionen: eine Zahl von 1 bis 100.")).to_be_visible()
+        expect(pg.locator(line)).to_have_text("Portionen: eine Zahl von 1 bis 100.")
+        expect(pg.locator(field)).to_have_value(value)
+        expect_idle(pg.locator(button))
+    assert sent == []
+
+
+@pytest.mark.parametrize(("typed", "saved"), [("3", 3), ("", 5)], ids=["corrected", "left empty"])
+def test_an_invalid_number_of_portions_is_refused_when_planning(open_page, client, typed, saved):
+    """BUG-123: „Einplanen“ planned the recipe's servings instead. Empty still means those; an entry without
+    recipe has no portions to refuse."""
+    seed_recipe(client, "Chili", servings=5)
+    pg = planner_on(open_page)
+    day_section(pg, WEDNESDAY).locator("[data-act=planDialog]").click()
+    refuses_portions(pg, "#ps", "#pe", "#dlg [data-act=savePlan]")
+    assert planned(client) == {}
+    pg.fill("#ps", typed)
+    pg.click("#dlg [data-act=savePlan]")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    assert [e["servings"] for e in planned(client).values()] == [saved]
+
+    day_section(pg, WEDNESDAY).locator("[data-act=planDialog]").click()
+    pg.fill("#ps", "abc")
+    pg.click("#dlg >> text=Ohne Rezept")
+    pg.fill("#pt", "Pizza")
+    pg.click("#dlg [data-act=savePlan]")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    assert [e["title"] for e in planned(client).values()] == ["Chili", "Pizza"]
+
+
+@pytest.mark.parametrize(("typed", "saved"), [("3", 3), ("", 5)], ids=["corrected", "left empty"])
+def test_an_invalid_number_of_portions_is_refused_for_leftovers(open_page, client, typed, saved):
+    """BUG-123: „Reste einplanen“ planned the recipe's servings instead. Empty still means those."""
+    cook = plan_meal(client, seed_recipe(client, "Chili", servings=5), WEDNESDAY, servings=4)
+    pg = planner_on(open_page)
+    open_leftovers(pg, WEDNESDAY)
+    refuses_portions(pg, "#ps", "#pe", "#dlg [data-act=saveLeftovers]")
+    assert list(planned(client)) == [cook]
+    pg.fill("#ps", typed)
+    save_leftovers(pg)
+    assert [e["servings"] for e in planned(client).values() if e["leftover_of"] == cook] == [saved]
+
+
+@pytest.mark.parametrize(("typed", "saved"), [("3", 3), ("", 4)], ids=["corrected", "left empty"])
+def test_an_invalid_number_of_portions_is_refused_in_the_meal_menu(open_page, client, typed, saved):
+    """BUG-123: „Speichern“ closed the dialog and kept the old number. Empty still changes nothing."""
+    pid = plan_meal(client, seed_recipe(client, "Chili", servings=5), WEDNESDAY, servings=4)
+    pg = planner_on(open_page)
+    day_section(pg, WEDNESDAY).locator("[data-act=mealMenu]").click()
+    refuses_portions(pg, "#mp", "#mme", "#dlg [data-act=saveMeal]")
+    assert planned(client)[pid]["servings"] == 4
+    pg.fill("#mp", typed)
+    pg.click("#dlg [data-act=saveMeal]")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    assert planned(client)[pid]["servings"] == saved
 
 
 def shows_above_the_buttons(page, line, text):
