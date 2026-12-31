@@ -310,6 +310,7 @@ on('cook', async (el) => {
   await keepAwake();
 });
 function goStep(delta) {
+  if (!cook) return;
   const step = Math.min(cook.r.steps.length - 1, Math.max(0, cook.step + delta));
   if (step === cook.step) return;
   cook.ingredientsOpen = !!$('.cook-ing')?.open; // stays open on the next step
@@ -335,9 +336,9 @@ document.addEventListener('touchend', (e) => {
   if (Math.abs(dx) >= SWIPE_PX && Math.abs(dy) < Math.abs(dx) / 2) goStep(dx < 0 ? 1 : -1);
 }, { passive: true });
 on('cookEaten', (el) => once(el, () => recordEaten({ recipe_id: +el.dataset.id })));
-// Back to the recipe (the dialog stays open, so release the lock here).
-on('stopCooking', (el) => {
-  const servings = cook?.servings;
+// Back to the recipe (the dialog stays open, so release the lock here). Only once the recipe is shown: until
+// then, and when it can't be loaded, the cooking mode goes on (BUG-115).
+on('stopCooking', (el) => once(el, async () => {
+  await showRecipe(+el.dataset.id, null, cook?.servings);
   letSleep();
-  return showRecipe(+el.dataset.id, null, servings);
-});
+}));
