@@ -17,7 +17,6 @@ const FULL = 'Der Speicher auf dem Handy ist voll:'; // what is changed offline 
 
 const POLL_MS = 5000;
 let shownSig = '';
-let shownItems = [];
 
 // Don't redraw while another tab is shown, the app is hidden, a dialog is open, the user types or a tick
 // waits for its moment (the row would lose its tick and flicker, review FE-14).
@@ -58,7 +57,6 @@ function build() {
   const frequent = (data.frequent || []).filter((n) => !onList.has(nameKey(n))); // also hides offline adds
   const pending = list.queue().length;
   shownSig = sig;
-  shownItems = items;
 
   // A row whose tick waits for its moment keeps it when the list is drawn again (another tick was sent).
   const itemRow = (g) => {
@@ -244,20 +242,10 @@ on('addItem', () => {
   addByName(name);
   $('#n')?.focus(); // the keyboard stays open for the next item
 });
-// What "clear checked" removes: what the list shows as ticked, also a tick still waiting, and what is ticked in a newer
-// list not drawn yet. The cached list alone lacks a tick from when it is sent until the list is fetched again (BUG-108).
-function tickedItems() {
-  const key = (i) => JSON.stringify([i.name, i.unit ?? null]);
-  const ticking = new Set([...checking.keys()].flatMap((keys) => JSON.parse(keys).map((k) => JSON.stringify(k))));
-  const shown = shownItems.filter((i) => i.checked || ticking.has(key(i)));
-  const known = new Set(shown.map(key));
-  return [...shown, ...list.current().data.items.filter((i) => i.checked && !known.has(key(i)))]
-    .map(({ id, pending, ...item }) => ({ ...item, checked: 1 }));
-}
-// It is kept for undo, which works offline too (decision 0048).
+// What "clear checked" removed is kept for undo, which works offline too (decision 0048).
 on('clearChecked', () => {
-  const items = tickedItems();
   flushChecks();
+  const items = list.current().data.items.filter((i) => i.checked).map(({ id, pending, ...item }) => item);
   toastKept(change({ k: 'clear' }), items.length === 1 ? '1 Artikel entfernt' : `${items.length} Artikel entfernt`, {
     action: UNDO, run: () => change({ k: 'restore', items }),
   });

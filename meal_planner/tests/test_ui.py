@@ -3282,6 +3282,126 @@ def test_an_item_ticked_and_sent_before_the_list_is_fetched_again_is_cleared_wit
     wait_for_server(pg, client, [("Kaffee", 1), ("Sahne", 1)])
 
 
+# --- A change that was sent, before the list is fetched again (BUG-160) ------------------------------
+
+def hold_list(page):
+    """The page's requests for the list wait until release() is called; with drop=True the connection is gone then."""
+    held, holding = [], [True]
+    page.route("**/api/shopping",
+               lambda route: held.append(route) if holding[0] and route.request.method == "GET" else route.fallback())
+
+    def release(drop=False):
+        holding[0] = False
+        if drop:
+            no_connection(page)
+        for route in held:
+            route.abort() if drop else route.continue_()
+    return release
+
+
+def shown_names(page):
+    return page.evaluate("async () => (await import('./js/shopping-store.js')).current().data.items.map((i) => i.name).sort()")
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_a_sent_change_stays_on_the_list_until_it_is_fetched_again(open_page, client, full):
+    """Another change draws the list, then the connection drops: what was sent doesn't look undone, also not after the
+    app was opened again."""
+    page = open_list(open_page, client, items=("Kaffee", "Sahne"))
+    if full:
+        fill_storage(page)
+    release = hold_list(page)
+    add_to_list(page, "Brot")
+    page.locator("#n").blur()
+    wait_for_waiting(page, [])
+    tick(page, "Kaffee")
+    expect(page.locator("#toast")).to_contain_text("„Kaffee“ abgehakt")
+    wait_for_waiting(page, [])
+    tick(page, "Sahne")
+    expect(page.locator("#toast")).to_contain_text("„Sahne“ abgehakt")
+    wait_for_waiting(page, [])
+
+    def shows_all():
+        for name in ("Kaffee", "Sahne"):
+            expect(row(page, name)).to_have_class(re.compile(r"\bdone\b"))
+        expect(row(page, "Brot")).to_have_count(1)
+        expect(page.locator(".pending")).to_have_count(0)
+    release(drop=True)
+    expect(page.locator(".off")).to_be_visible()
+    shows_all()
+    assert shown_names(page) == ["Brot", "Kaffee", "Sahne"]
+    if not full:
+        page.reload()
+        page.click("nav >> text=Einkaufsliste")
+        shows_all()
+
+
+def test_clearing_counts_what_was_sent_before_the_list_is_fetched_again(open_page, client):
+    """BUG-108: on a slow connection „Rückgängig“ brings back an item added and ticked just before, and leaves one
+    that was just unticked alone."""
+    client.post("/api/shopping", json={"name": "Kaffee"})
+    client.post("/api/shopping/check", json={"name": "Kaffee", "unit": None, "checked": True})
+    page = open_list(open_page, client, items=("Kaffee", "Eier"))
+    release = hold_list(page)
+    row(page, "Kaffee").locator("input").uncheck()
+    wait_for_waiting(page, [])
+    add_to_list(page, "Brot")
+    page.locator("#n").blur()
+    wait_for_waiting(page, [])
+    tick(page, "Brot")
+    expect(page.locator("#toast")).to_contain_text("„Brot“ abgehakt")
+    wait_for_waiting(page, [])
+    tick(page, "Eier")
+    expect(page.locator("#toast")).to_contain_text("„Eier“ abgehakt")
+    wait_for_waiting(page, [])
+    page.click("[aria-label='Erledigte entfernen']")
+    expect(page.locator("#toast")).to_contain_text("2 Artikel entfernt")
+    wait_for_server(page, client, [("Kaffee", 0)])
+    release()
+    page.locator("#toast").get_by_role("button", name="Rückgängig").click()
+    wait_for_server(page, client, [("Brot", 1), ("Eier", 1), ("Kaffee", 0)])
+
+
+def test_an_added_item_in_a_list_fetched_while_it_was_sent_is_there_once(open_page, client):
+    page = open_list(open_page, client)
+    release_list = hold_list(page)
+    with page.expect_request(lambda r: r.url.endswith("/api/shopping") and r.method == "GET"):
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+    adding = []
+    page.route("**/api/shopping", lambda route: adding.append((route, route.fetch())) if route.request.method == "POST" else route.fallback())
+    add_to_list(page, "Brot")
+    page.locator("#n").blur()
+    wait_for_server(page, client, [("Brot", 0), ("Milch", 0)])
+    with page.expect_response(lambda r: r.url.endswith("/api/shopping") and r.request.method == "GET"):
+        release_list()
+    page.wait_for_function("localStorage['meal_planner.shop'].includes('Brot')")
+    hold_list(page)
+    for route, answer in adding:
+        route.fulfill(response=answer)
+    wait_for_waiting(page, [])
+    assert shown_names(page) == ["Brot", "Milch"]
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_the_other_tab_shows_a_sent_change_before_it_fetches_the_list(open_page, client, full):
+    context = open_page.new_context()
+    one, two = (open_list(open_page, client, context, items=("Milch", "Eier")) for _ in range(2))
+    if full:
+        fill_storage(one)
+        fill_storage(two)
+    hold_list(two)
+    add_to_list(one, "Brot")
+    one.locator("#n").blur()
+    tick(one, "Milch")
+    wait_for_server(one, client, [("Brot", 0), ("Eier", 0), ("Milch", 1)])
+    wait_for_waiting(one, [])
+    wait_for_waiting(two, [])
+    tick(two, "Eier")
+    expect(two.locator("#toast")).to_contain_text("„Eier“ abgehakt")
+    expect(row(two, "Milch")).to_have_class(re.compile(r"\bdone\b"))
+    assert shown_names(two) == ["Brot", "Eier", "Milch"]
+
+
 def test_week_on_the_list_says_so_and_can_be_undone(open_page, client):
     client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client)})
     pg = open_page()
