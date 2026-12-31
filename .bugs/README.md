@@ -150,6 +150,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-202](BUG-202-huge-amount-makes-restore-fail.md) | Essensplaner | A backup can't be restored when the list needs more than 1,000,000 g or ml of an item |
 | [BUG-203](BUG-203-long-ingredient-name-cannot-be-left-off.md) | Essensplaner | „Was brauchst du?“ is refused when an unticked ingredient has a name over 100 characters |
 | [BUG-204](BUG-204-undo-order-test-misses-request-under-way.md) | Ernährungstagebuch (tests) | The UI test of an undo that another tab queued sometimes misses the first change |
+| [BUG-205](BUG-205-bericht-locked-by-period-not-on-phone.md) | Ernährungstagebuch | Offline, choosing a period that isn't on the phone locks the whole Bericht |
 
 ## Not a bug?
 
