@@ -31,7 +31,7 @@ def merged(ingredients, answer):
 
 def renames(old, new):
     """{old name key: new name} for ingredients renamed in place: same position, amount and unit. Rows added
-    or removed at the end are not renames."""
+    or removed at the end are not renames. Only right when none was added or removed before the end (the bulk run)."""
     out = {}
     for a, b in zip(old, new, strict=False):
         if (a.get("amount"), a.get("unit")) != (b.get("amount"), b.get("unit")):
@@ -39,6 +39,20 @@ def renames(old, new):
         if (ka := name_key(a.get("name"))) != name_key(b.get("name")) and ka:
             out[ka] = b["name"].strip()
     return out
+
+
+def renamed(old, ingredients):
+    """renames() for a recipe saved by hand (ingredients: IngredientIn), where rows are also added and removed
+    (BUG-211): the editor sends the name each row had. Without it (an app from before that) by position, but not
+    to a name the recipe already had. What belongs to a name stays with it while the recipe still has it."""
+    before = {name_key(i.get("name")) for i in old}
+    now = {name_key(i.name) for i in ingredients}
+    if any("old_name" in i.model_fields_set for i in ingredients):
+        pairs = {name_key(i.old_name): i.name for i in ingredients if name_key(i.old_name) in before}
+    else:
+        guessed = renames(old, [i.model_dump() for i in ingredients])
+        pairs = {key: name for key, name in guessed.items() if name_key(name) not in before}
+    return {key: name for key, name in pairs.items() if key and key not in now}
 
 
 def carry_over(c, rid, names, links=True):

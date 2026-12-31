@@ -134,11 +134,13 @@
 1. Open it → „Bearbeiten“ → „Aufräumen“ (under the ingredients).
 2. Review the rows; tap „Abbrechen“.
 3. Repeat „Aufräumen“, then „Speichern“.
+4. In a recipe with „Knoblauch“, „Basilikum“ and „Käse“, 2 Stk. each, link „Basilikum“ to a product and mark it „Habe ich immer da“; in the editor remove it → „Aufräumen“ → „Speichern“.
 **Expected:**
 - Step 1: the note „Claude räumt die Zutaten auf …“ while waiting, then „N Zutaten geändert. Bitte prüfen und speichern.“ (or „1 Zutat …“, or „Die Zutaten entsprechen schon den Regeln.“). Names unified („Knoblauch“), Sorte „light“, Zubereitung „gewürfelt“; amounts and units unchanged.
 - Step 2: nothing saved.
 - Step 3: saved; the recipe is marked tidied; product links, pantry staples and left-off/freezer marks follow renamed ingredients.
-**Automated:** `meal_planner/tests/test_ui.py::test_the_editor_tidies_the_ingredients_for_review`; `meal_planner/tests/test_cleanup.py::test_the_editor_gets_a_proposal_with_the_same_amounts`; `meal_planner/tests/test_cleanup.py::test_saving_the_tidied_ingredients_takes_links_and_marks_along`
+- Step 4: „Käse“ has no product and isn't „Habe ich immer da“; nothing of a removed ingredient goes to another one.
+**Automated:** `meal_planner/tests/test_ui.py::test_the_editor_tidies_the_ingredients_for_review`; `meal_planner/tests/test_ui.py::test_a_removed_ingredient_leaves_its_product_behind`; `meal_planner/tests/test_ui.py::test_an_ingredient_renamed_in_two_saves_keeps_its_mark`; `meal_planner/tests/test_cleanup.py::test_only_a_renamed_ingredient_passes_its_product_and_marks_on`; `meal_planner/tests/test_cleanup.py::test_the_editor_gets_a_proposal_with_the_same_amounts`; `meal_planner/tests/test_cleanup.py::test_saving_the_tidied_ingredients_takes_links_and_marks_along`
 
 ### MP-ING-012 — Tidy in the editor: negative cases
 **Priority:** P2   **Type:** Negative

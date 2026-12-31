@@ -4178,6 +4178,52 @@ def test_the_last_photo_picked_or_removed_stays(open_page, client, then):
     assert photo_size(client, "Suppe") == (None if then == "removed" else [20, 50])
 
 
+def test_a_removed_ingredient_leaves_its_product_behind(open_page, client, monkeypatch, claude_key):
+    """BUG-211: the ingredient after it took over its product and „Habe ich immer da“."""
+    pg, request = tidy_in_the_editor(open_page, client, monkeypatch)
+    product = client.post("/api/products", json={"name": "Bio-Basilikum", "kcal": 40}).json()["id"]
+    client.put("/api/ingredients/product", json={"name": "Basilikum", "product_id": product})
+    client.put("/api/pantry", json={"name": "Basilikum", "have": True})
+    pg.locator("#ei .row.ingredient", has=pg.locator(".in[value=Basilikum]")).locator("[aria-label*=entfernen]").click()
+    request.continue_()
+    expect(pg.locator("#eth")).to_contain_text("2 Zutaten geändert")
+    pg.click(SAVE)
+    expect(pg.locator("#dlg .hero")).to_be_visible()
+    assert [(i["name"], i.get("product")) for i in client.get("/api/recipes/1").json()["ingredients"]] == [("Knoblauch", None), ("Käse", None)]
+    assert client.get("/api/pantry").json() == ["Basilikum"]
+
+
+def test_an_ingredient_renamed_in_two_saves_keeps_its_mark(open_page, client, monkeypatch, claude_key):
+    """BUG-211: after the first save the names to compare with are the saved ones, also for a row „Aufräumen“
+    filled in while it was saved."""
+    pg, request = tidy_in_the_editor(open_page, client, monkeypatch)
+    request.continue_()
+    expect(pg.locator("#eth")).to_contain_text("3 Zutaten geändert")
+    client.post("/api/shopping/recipes", json={"recipe_id": 1, "excluded": ["Basilikum"]})
+    excluded = lambda: db.q("SELECT excluded FROM shopping_recipes")[0]["excluded"]
+    tidies, saves = hold(pg, "**/api/recipes/tidy"), hold(pg, "**/api/recipes/1", method="PUT")
+    save = pg.locator("#dlg [data-act=saveRecipe]")
+    names = pg.locator("#ei .in")
+    pg.locator("#ei [aria-label*=entfernen]").first.click()
+    names.nth(0).fill("Minze")
+    pg.click("[data-act=tidyIngredients]")
+    tidying = arrived(pg, tidies)
+    save.click()
+    saving = arrived(pg, saves)
+    tidying.continue_()
+    expect(pg.locator("#eth")).to_have_text("Die Zutaten entsprechen schon den Regeln.")
+    pg.fill("#et", "Pesto rosso")
+    saving.continue_()
+    expect(pg.locator("#em")).to_have_text(UNSAVED)
+    assert excluded() == '["minze"]'
+    names.nth(0).fill("Koriander")
+    save.click()
+    arrived(pg, saves).continue_()
+    expect(pg.locator("#dlg .hero")).to_be_visible()
+    assert excluded() == '["koriander"]'
+    assert [i["name"] for i in client.get("/api/recipes/1").json()["ingredients"]] == ["Koriander", "Käse"]
+
+
 # --- Products (decision 0034) -----------------------------------------------------------
 
 EAN = "4006040000006"

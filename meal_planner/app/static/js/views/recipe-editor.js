@@ -161,7 +161,8 @@ async function editRecipe(id) {
     n: ++drafts, id, title: v.title, servings: v.servings, servings_guessed: v.servings_guessed, source_url: v.source_url || '',
     allCollections: collections.map((c) => c.name), collections: recipeCollections(v).filter(Boolean), newCollection: '', newTag: '', mainBefore: v.collection,
     tags: [...v.tags], seasons: v.seasons, seasonsBefore: JSON.stringify(v.seasons), knownTags: [...new Set(all.flatMap((x) => x.tags))].sort((a, b) => a.localeCompare(b, 'de')),
-    ingredients: (v.ingredients.length ? v.ingredients : [{}]).map((i) => ({ ...i, amount: i.amount == null ? '' : num(i.amount) })),
+    // stored: { name } of the row in the stored recipe, {} for a row added here (see readIngredients)
+    ingredients: (v.ingredients.length ? v.ingredients : [{}]).map((i) => ({ ...i, amount: i.amount == null ? '' : num(i.amount), stored: { name: i.name } })),
     steps: v.steps.join('\n'), photoSrc: v.thumbnail, photoChange: null, tidied: false, tidyNote: '',
     factsRaw: { eft: f.prep_minutes, efc: f.cook_minutes, efk: n.kcal, efp: n.protein, efh: n.carbs, eff: n.fat },
   };
@@ -234,7 +235,7 @@ function takeTidied(d, sent, tidied) {
     }
     const i = tidied[n];
     if (TIDIED.some((k) => (i[k] || '') !== (ingredient[k] || ''))) changed++;
-    d.ingredients[at] = { ...i, amount: i.amount == null ? '' : num(i.amount), open: row.open };
+    d.ingredients[at] = { ...i, amount: i.amount == null ? '' : num(i.amount), open: row.open, stored: row.stored };
   });
   d.tidied = true;
   d.tidyNote = [
@@ -346,7 +347,8 @@ function readFacts() {
 }
 
 // The ingredients of draft; { ingredients, rows: the row of each } or { error } (German). Category null: automatic (the server
-// takes the name's category in the recipes or asks the model, decision 0076).
+// takes the name's category in the recipes or asks the model, decision 0076). old_name: the name the row has in the
+// stored recipe, so that the server knows what was renamed (BUG-211).
 function readIngredients() {
   const ingredients = [];
   const rows = [];
@@ -357,8 +359,9 @@ function readIngredients() {
     if (!name) return { error: 'Bei einer Zutat fehlt der Name.' };
     if (Number.isNaN(amount) || amount < 0) return { error: `Menge bei „${name}“ ist keine Zahl.` };
     rows.push(i);
+    i.stored ||= {};
     ingredients.push({ name, amount, unit: i.unit || null, category: i.category || known.get(nameKey(name)) || null,
-      note: i.note?.trim() || null, prep: i.prep?.trim() || null });
+      note: i.note?.trim() || null, prep: i.prep?.trim() || null, old_name: i.stored.name || null });
   }
   return { ingredients, rows };
 }
@@ -377,7 +380,7 @@ function readCollections() {
 // Reads the form; returns the request body or a German error message.
 function readEditor() {
   captureEditor();
-  const { ingredients, error } = readIngredients();
+  const { ingredients, rows, error } = readIngredients();
   if (error) return { error };
   const body = {
     title: draft.title.trim(),
@@ -394,13 +397,13 @@ function readEditor() {
   if (!body.facts) return { error: 'Zeiten und Nährwerte müssen Zahlen sein.' };
   if (!body.title) return { error: 'Bitte einen Titel eingeben.' };
   if (!(body.servings >= 1)) return { error: 'Portionen müssen mindestens 1 sein.' };
-  return { body };
+  return { body, rows };
 }
 
 // What is typed while the recipe is being saved isn't part of it (BUG-208). Compared as it would be sent, so an
 // empty row, a space or "1.50" for "1,5" is no change; with a tag typed but not added yet.
-const formOf = ({ seasons, tidied, ...body }) => JSON.stringify([{ ...body, tags: [...body.tags].sort() }, draft.seasons || [],
-  draft.newTag.trim()]);
+const formOf = ({ seasons, tidied, ...body }) => JSON.stringify([{ ...body, tags: [...body.tags].sort(),
+  ingredients: body.ingredients.map(({ old_name, ...i }) => i) }, draft.seasons || [], draft.newTag.trim()]);
 function changedSince(sent) {
   const { body, error } = readEditor();
   return !!error || formOf(body) !== sent || !!draft.scaling || !!draft.photoChange;
@@ -408,7 +411,7 @@ function changedSince(sent) {
 const UNSAVED = 'Gespeichert, aber deine Änderungen seitdem noch nicht. Bitte noch einmal auf „Speichern“ tippen.';
 
 on('saveRecipe', (el) => once(el, async () => {
-  const { body, error } = readEditor();
+  const { body, rows, error } = readEditor();
   if (error) return ($('#em').textContent = error);
   $('#em').textContent = '';
   const sent = formOf(body);
@@ -421,6 +424,7 @@ on('saveRecipe', (el) => once(el, async () => {
     const saved = await api(saving.id ? 'recipes/' + saving.id : 'recipes', saving.id ? 'PUT' : 'POST', body, { timeout: MODEL_MS });
     saving.id = saved.id; // saving again (photo upload failed, changed meanwhile) must not create a second recipe
     saving.mainBefore = body.collection;
+    rows.forEach((row, n) => { row.stored.name = body.ingredients[n].name; });
     if (body.seasons) saving.seasonsBefore = JSON.stringify(body.seasons);
     try {
       await savePhoto(saving);
