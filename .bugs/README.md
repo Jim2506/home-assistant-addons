@@ -149,6 +149,7 @@ New bugs go into a severity table here (High, Medium, Low).
 =======
 | [BUG-169](BUG-169-full-storage-changes-out-of-order-on-leaving.md) | Essensplaner | With the phone's storage full, the last changes to the shopping list can end up wrong when the page is left |
 | [BUG-191](BUG-191-long-name-from-ha-list-blocks-clearing.md) | Essensplaner | An item with a name over 200 characters from the HA to-do list can't be ticked in the app and blocks „Erledigte entfernen“ |
+| [BUG-192](BUG-192-shopping-list-vanishes-behind-loading.md) | Essensplaner | On a slow connection the Einkaufsliste appears, vanishes behind „Lädt …“ and comes back |
 >>>>>>> bugfix/2026-12-31-2
 
 ## Not a bug?
