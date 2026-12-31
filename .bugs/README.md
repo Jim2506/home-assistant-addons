@@ -102,6 +102,8 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-143](BUG-143-read-then-write-collisions.md) | Essensplaner | Changes that read first and then write can collide with another change at the same moment |
 | [BUG-144](BUG-144-product-change-while-deleted-500.md) | Ernährungstagebuch | Changing a product that someone deletes at the same moment ends in a server error |
 | [BUG-145](BUG-145-recipe-saved-with-deleted-product.md) | Ernährungstagebuch | A recipe saved while one of its products is deleted keeps pointing to the deleted product |
+| [BUG-146](BUG-146-copy-of-recipe-deleted-meanwhile-is-empty.md) | Ernährungstagebuch | Copying a shared recipe while its owner deletes it makes an empty copy |
+| [BUG-147](BUG-147-entry-save-asks-essensplaner-under-lock.md) | Ernährungstagebuch | Saving an entry can ask the Essensplaner while it holds the write lock |
 
 ## Not a bug?
 
