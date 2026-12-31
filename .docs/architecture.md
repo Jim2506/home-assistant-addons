@@ -187,6 +187,7 @@ js/imports.js              background imports: announces this device's jobs (ids
 js/units.js                combineAmounts(): one row's amounts, spoons folded into ml/g (0030)
 js/household.js            the household size (how many eat per meal), loaded at start; shares() like the server's for the plan form's hint (0074, 0078)
 js/bulk.js                 runs over many recipes: "Jetzt" or "Im Batch", the waiting notice (0070)
+js/sheet.js                sheetWatch(): is the sheet an action was tapped in still open? For actions that open one after waiting for the server
 js/views/collections.js    Sammlungen tab (start tab): grid, collection view, search, collection dialogs, the ⋮ menu with the hints (0072)
 js/views/planner.js        Planer tab
 js/views/recipe.js         recipe sheet: detail, servings stepper, rating, times and nutrition, notes, Einkaufsliste and Einplanen

@@ -5,6 +5,7 @@ import { decimal, html, nameKey, num, parseAmount, totalMinutes } from '../forma
 import { icon } from '../icons.js';
 import { householdNow } from '../household.js';
 import { shrinkPhoto } from '../photos.js';
+import { sheetWatch } from '../sheet.js';
 import { MODEL_MS, scanDialog } from '../product-form.js';
 import { ingredientActions, ingredientRow, photoField, rowField } from '../recipe-form.js';
 import { currentCollection, recipeCollections } from './collections.js';
@@ -86,7 +87,7 @@ function showEditor() {
   const f = d.factsRaw;
   const numberField = (fid, label) => html`<label>${label}<input id="${fid}" inputmode="decimal" value="${f[fid] ?? ''}" data-input="refreshTags"></label>`;
   openDialog(html`
-    <h3>${d.id ? 'Rezept bearbeiten' : 'Neues Rezept'}</h3>
+    <h3 data-sheet="edit-${d.id ?? ''}">${d.id ? 'Rezept bearbeiten' : 'Neues Rezept'}</h3>
     ${photoField(d.photoSrc, { pick: 'photoPicked', drop: 'removePhoto' })}
     <label>Titel<input id="et" value="${d.title}"></label>
     <label>Portionen<input id="es" inputmode="numeric" value="${d.servings}">${d.servings_guessed
@@ -268,10 +269,9 @@ on('removePhoto', () => {
   showEditor();
 });
 
-async function savePhoto(id) {
-  if (photoChange instanceof Blob) await api(`recipes/${id}/photo`, 'PUT', photoChange, { timeout: PHOTO_TIMEOUT_MS });
-  else if (photoChange === 'remove') await api(`recipes/${id}/photo`, 'DELETE');
-  photoChange = null;
+async function savePhoto(id, change) {
+  if (change instanceof Blob) await api(`recipes/${id}/photo`, 'PUT', change, { timeout: PHOTO_TIMEOUT_MS });
+  else if (change === 'remove') await api(`recipes/${id}/photo`, 'DELETE');
 }
 
 // Times and nutrition as opened in the editor; a value still the same keeps "geschätzt".
@@ -344,21 +344,25 @@ function readEditor() {
 on('saveRecipe', (el) => once(el, async () => {
   const { body, error } = readEditor();
   if (error) return ($('#em').textContent = error);
+  // Sorting in new ingredients takes a while: the editor may be closed or show another recipe by then (BUG-170).
+  const [saving, photo, open] = [draft, photoChange, sheetWatch()];
+  const still = () => open() && draft === saving;
   try {
     // Saving asks Claude for the categories of new ingredient names (0076): the model's timeout, not the
     // short one, or a second tap after "Keine Verbindung" saves the recipe twice (review FE-2).
-    const saved = await api(draft.id ? 'recipes/' + draft.id : 'recipes', draft.id ? 'PUT' : 'POST', body, { timeout: MODEL_MS });
-    draft.id = saved.id; // saving again (photo upload failed) must not create a second recipe
+    const saved = await api(saving.id ? 'recipes/' + saving.id : 'recipes', saving.id ? 'PUT' : 'POST', body, { timeout: MODEL_MS });
+    saving.id = saved.id; // saving again (photo upload failed) must not create a second recipe
     try {
-      await savePhoto(saved.id);
+      await savePhoto(saved.id, photo);
+      if (draft === saving) photoChange = null;
     } catch (e) {
       if (!e.offline) e.message = 'Rezept gespeichert, das Foto aber nicht: ' + e.message;
       throw e;
     }
     await render();
-    await showRecipe(saved.id);
+    await showRecipe(saved.id, undefined, undefined, still);
   } catch (e) {
-    if (e.offline) throw e;
+    if (e.offline || !still()) throw e;
     $('#em').textContent = e.message;
   }
 }));

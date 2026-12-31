@@ -354,3 +354,16 @@
 **Expected:**
 - The product name shows under the ingredient in this and every recipe with that ingredient; the nutrition basis line counts „1 mit eigenem Produkt“. „Lösen“ removes it.
 **Automated:** `meal_planner/tests/test_ui.py::test_recipe_ingredient_uses_an_own_product`
+
+### MP-REC-029 — Close a recipe while it loads
+**Priority:** P3   **Type:** Regression
+**Preconditions:** Slow connection (dev tools: throttling); recipes R1 and R3.
+**Steps:**
+1. Open R1, tap a star and close the sheet at once (✕, Escape or the back gesture).
+2. Repeat with „Speichern“ in the note, „Speichern“ in the editor and „Fertig“ in the cooking mode.
+3. Open R1, tap a star, close the sheet and open R3 at once.
+4. Tap the cards of R1 and R3 quickly one after the other.
+**Expected:**
+- Steps 1 and 2: the sheet stays closed; the rating, the note and the changes are saved.
+- Step 3: R3 stays open. Step 4: R3 opens.
+**Automated:** `meal_planner/tests/test_ui.py::test_a_recipe_closed_while_it_loads_stays_closed`; `meal_planner/tests/test_ui.py::test_another_recipe_opened_while_one_loads_stays_open`; `meal_planner/tests/test_ui.py::test_of_two_cards_tapped_quickly_the_second_opens`

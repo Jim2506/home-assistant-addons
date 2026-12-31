@@ -11,7 +11,8 @@ import { recordEaten, trackerLinked } from '../eaten.js';
 import { icon } from '../icons.js';
 import { showRecipe } from './recipe.js';
 
-let cook = null; // { r, servings, step }
+let cook = null; // { n, r, servings, step }
+let cooks = 0; // n: its steps are one sheet (js/sheet.js), opened again it is another
 let lock = null;
 
 // --- Timers: keep running when the step or the dialog changes; ring and vibrate at the end ---
@@ -275,7 +276,7 @@ function show() {
   const factor = servings && r.servings ? servings / r.servings : 1;
   const last = step === r.steps.length - 1;
   openDialog(html`
-    <div class="cook-hd">
+    <div class="cook-hd" data-sheet="cook-${cook.n}">
       <button class="icon-btn" data-act="stopCooking" data-id="${r.id}" title="Kochmodus beenden" aria-label="Kochmodus beenden">${icon('close')}</button>
       <span>Schritt ${step + 1} von ${r.steps.length}</span>
     </div>
@@ -303,7 +304,7 @@ function show() {
 on('cook', async (el) => {
   const r = await api('recipes/' + el.dataset.id);
   if (!r.steps.length) return toast('Dieses Rezept hat keine Schritte.');
-  cook = { r, servings: +el.dataset.servings || r.servings, step: 0, linked: await trackerLinked() };
+  cook = { n: ++cooks, r, servings: +el.dataset.servings || r.servings, step: 0, linked: await trackerLinked() };
   show();
   // Before the await: closed while the lock is asked for, the screen may still sleep (review FE-13).
   $('#dlg').addEventListener('close', letSleep, { once: true });
@@ -339,6 +340,5 @@ on('cookEaten', (el) => once(el, () => recordEaten({ recipe_id: +el.dataset.id }
 // Back to the recipe (the dialog stays open, so release the lock here). Only once the recipe is shown: until
 // then, and when it can't be loaded, the cooking mode goes on (BUG-115).
 on('stopCooking', (el) => once(el, async () => {
-  await showRecipe(+el.dataset.id, null, cook?.servings);
-  letSleep();
+  if (await showRecipe(+el.dataset.id, null, cook?.servings)) letSleep();
 }));

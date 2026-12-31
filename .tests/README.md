@@ -6,10 +6,10 @@ Manual and exploratory test cases for both add-ons. Written for Essensplaner 0.4
 
 | Folder | Covers | Files | Cases | P1 | Not automated |
 |---|---|---|---|---|---|
-| [essensplaner/](essensplaner/) | Essensplaner (`meal_planner/`) | 10 | 241 | 68 | 26 |
+| [essensplaner/](essensplaner/) | Essensplaner (`meal_planner/`) | 10 | 242 | 68 | 26 |
 | [ernaehrungstagebuch/](ernaehrungstagebuch/) | Ernährungstagebuch (`nutrition_tracker/`) | 11 | 266 | 79 | 60 |
 | [cross-cutting/](cross-cutting/) | Both add-ons and the platform: installation, upgrade, security, the link between the add-ons, backup, KI-Nutzung, shared UI | 7 | 138 | 52 | 18 |
-| **Total** | | **28** | **645** | **199** | **104** |
+| **Total** | | **28** | **646** | **199** | **104** |
 
 "Not automated" counts the cases with `**Automated:** none`. `python tools/check_test_cases.py` compares these tables with the files, in CI too: run it after adding or changing cases and correct the numbers it names.
 
@@ -20,7 +20,7 @@ Many more cases are only partly automated (`partial:`), for example because an A
 | File | IDs | Cases |
 |---|---|---|
 | [01-import.md](essensplaner/01-import.md) | MP-IMP | 35 |
-| [02-recipes.md](essensplaner/02-recipes.md) | MP-REC | 28 |
+| [02-recipes.md](essensplaner/02-recipes.md) | MP-REC | 29 |
 | [03-collections.md](essensplaner/03-collections.md) | MP-COL | 18 |
 | [04-cook-and-timers.md](essensplaner/04-cook-and-timers.md) | MP-COOK | 21 |
 | [05-ingredients-and-cleanup.md](essensplaner/05-ingredients-and-cleanup.md) | MP-ING | 23 |

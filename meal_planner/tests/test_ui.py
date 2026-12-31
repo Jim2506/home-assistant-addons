@@ -2918,6 +2918,169 @@ def test_a_recipe_opened_again_while_its_times_are_determined_shows_them(open_pa
     expect(pg.locator("#rs")).to_have_text("3 Portionen")
 
 
+def answered(page, request):
+    """Lets a held request through and waits until the app has worked on its answer (a later one is back too)."""
+    with page.expect_response(request.request.url) as answer:
+        request.continue_()
+    answer.value.finished()
+    page.evaluate("async () => { for (let i = 0; i < 3; i++) await (await fetch('api/health')).text(); }")
+
+
+def close_sheet(page, how):
+    if how == "back":
+        page.go_back()
+    else:
+        page.keyboard.press("Escape")
+    expect(page.locator("#dlg")).to_be_hidden()
+
+
+def write_note(page):
+    page.click("#dlg >> text=Notiz hinzufügen")
+    page.fill("#nt", "Weniger Salz")
+
+
+def open_product_dialog(page):
+    page.click("#ri li >> text=Salz")
+    expect(page.locator("#dlg h3")).to_have_text("Salz")
+
+
+# What draws the recipe's sheet again: (what comes before, the tap, the request it waits for: method and path).
+TO_THE_RECIPE = {
+    "star": (None, "#dlg [aria-label='4 Sterne']", "GET", "recipes/1"),
+    "star, still saving": (None, "#dlg [aria-label='4 Sterne']", "PUT", "recipes/1/rating"),
+    "Fertig": (lambda pg: pg.click("#dlg >> text=Kochmodus"), "#dlg >> text=Fertig", "GET", "recipes/1"),
+    "note": (write_note, "#dlg >> text=Speichern", "GET", "recipes/1"),
+    "note, still saving": (write_note, "#dlg >> text=Speichern", "PUT", "recipes/1/notes"),
+    "note cancelled": (write_note, "#dlg >> text=Abbrechen", "GET", "recipes/1"),
+    "editor": (lambda pg: pg.click("#dlg [aria-label=Bearbeiten]"), "#dlg .actions >> text=Speichern", "PUT", "recipes/1"),
+    "put on the list": (lambda pg: pg.click("#dlg >> text=Einkaufsliste"), "#dlg >> text=Auf die Liste", "POST", "shopping/recipes"),
+    "back from the check dialog": (lambda pg: pg.click("#dlg >> text=Einkaufsliste"), "#dlg >> text=Abbrechen", "GET", "recipes/1"),
+    "no product needed": (open_product_dialog, "#dlg >> text=Kein Produkt nötig", "PUT", "ingredients/loose"),
+}
+
+
+def wait_for_the_recipe(page, action):
+    """Opens the recipe „Suppe“ and does what draws its sheet again; the held request."""
+    before, tap, method, path = TO_THE_RECIPE[action]
+    page.locator(".tile", has_text="Alle Rezepte").click()
+    page.locator(".card", has_text="Suppe").click()
+    expect(page.locator("#dlg h3")).to_have_text("Suppe")
+    if before:
+        before(page)
+    held = hold(page, f"**/api/{path}", method=method)
+    page.click(tap)
+    return arrived(page, held)
+
+
+@pytest.mark.parametrize("action", TO_THE_RECIPE)
+def test_a_recipe_closed_while_it_loads_stays_closed(open_page, client, action):
+    """BUG-170: the sheet opened again by itself when the answer came."""
+    seed_recipe(client, "Suppe")
+    pg = open_page()
+    request = wait_for_the_recipe(pg, action)
+    close_sheet(pg, "back" if action == "star" else "Escape")
+    answered(pg, request)
+    pg.wait_for_load_state("networkidle")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    layers_open(pg, 1)  # the collection's
+
+
+@pytest.mark.parametrize("action", ["star", "star, still saving", "note", "Fertig"])
+def test_another_recipe_opened_while_one_loads_stays_open(open_page, client, action):
+    """BUG-170: the first recipe replaced it when the answer came."""
+    seed_recipe(client, "Suppe")
+    seed_recipe(client, "Salat")
+    pg = open_page()
+    request = wait_for_the_recipe(pg, action)
+    close_sheet(pg, "Escape")
+    pg.locator(".card", has_text="Salat").click()
+    expect(pg.locator("#dlg h3")).to_have_text("Salat")
+    answered(pg, request)
+    pg.wait_for_load_state("networkidle")
+    expect(pg.locator("#dlg h3")).to_have_text("Salat")
+    pg.click("#dlg [aria-label='Mehr Portionen']")  # and works on its own recipe
+    expect(pg.locator("#ri li").first).to_have_text("750 g Kartoffeln")
+
+
+@pytest.mark.parametrize("first", ["Suppe", "Salat"])
+def test_of_two_cards_tapped_quickly_the_second_opens(open_page, client, first):
+    """BUG-170: whichever answer comes first; a sheet opened meanwhile (⋮) isn't replaced either."""
+    seed_recipe(client, "Suppe")
+    seed_recipe(client, "Salat")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    held = {title: hold(pg, f"**/api/recipes/{n}", method="GET") for n, title in ((1, "Suppe"), (2, "Salat"))}
+    requests = {}
+    for title in ("Suppe", "Salat"):
+        pg.locator(".card", has_text=title).click()
+        requests[title] = arrived(pg, held[title])
+    answered(pg, requests.pop(first))
+    answered(pg, *requests.values())
+    expect(pg.locator("#dlg h3")).to_have_text("Salat")
+
+    close_sheet(pg, "Escape")
+    pg.locator(".card", has_text="Suppe").click()
+    request = arrived(pg, held["Suppe"])
+    pg.click("[aria-label='Rezept hinzufügen']")
+    expect(pg.locator("#dlg h3")).to_have_text("Rezept hinzufügen")
+    answered(pg, request)
+    expect(pg.locator("#dlg h3")).to_have_text("Rezept hinzufügen")
+
+
+def test_two_ratings_in_a_row_show_the_last_one(open_page, client):
+    """The first one draws the sheet again while the second is on its way: that is no other sheet (BUG-170)."""
+    seed_recipe(client, "Suppe")
+    pg = open_page()
+    first = wait_for_the_recipe(pg, "star, still saving")
+    held = hold(pg, "**/api/recipes/1/rating", method="PUT")
+    pg.click("#dlg [aria-label='2 Sterne']")
+    second = arrived(pg, held)
+    answered(pg, first)
+    expect(pg.locator("#dlg .stars .on")).to_have_count(4)
+    answered(pg, second)
+    expect(pg.locator("#dlg .stars .on")).to_have_count(2)
+
+
+@pytest.mark.parametrize("answer", ["saved", "refused"])
+def test_another_editor_opened_while_a_recipe_is_saved_is_its_own(open_page, client, answer):
+    """BUG-170: the second editor stays open now; the first one's answer must not make it save into the first recipe."""
+    seed_recipe(client, "Suppe")
+    seed_recipe(client, "Salat")
+    pg = open_page()
+    request = wait_for_the_recipe(pg, "editor")
+    close_sheet(pg, "Escape")
+    pg.locator(".card", has_text="Salat").click()
+    expect(pg.locator("#dlg h3")).to_have_text("Salat")
+    pg.click("#dlg [aria-label=Bearbeiten]")
+    pg.fill("#et", "Gurkensalat")
+    if answer == "saved":
+        answered(pg, request)
+    else:
+        request.fulfill(status=422, json={"detail": "Kaputt"})
+        expect(pg.locator("#toast")).to_have_text("Kaputt")
+        pg.evaluate("document.querySelector('#toast').hidePopover()")  # it covers the buttons
+    expect(pg.locator("#et")).to_have_value("Gurkensalat")
+    expect(pg.locator("#em")).to_be_empty()
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#dlg h3")).to_have_text("Gurkensalat")
+    assert {r["id"]: r["title"] for r in client.get("/api/recipes").json()} == {1: "Suppe", 2: "Gurkensalat"}
+
+
+def test_another_product_dialog_opened_while_one_is_saved_works(open_page, client):
+    """BUG-170: the same with the product of an ingredient."""
+    seed_recipe(client, "Suppe")
+    pg = open_page()
+    request = wait_for_the_recipe(pg, "no product needed")
+    close_sheet(pg, "Escape")
+    pg.locator(".card").click()
+    pg.click("#ri li >> text=Sahne")
+    expect(pg.locator("#dlg h3")).to_have_text("Sahne")
+    answered(pg, request)
+    expect(pg.locator("#dlg h3")).to_have_text("Sahne")
+    pg.click("#dlg >> text=Zurück")
+    expect(pg.locator("#dlg h3")).to_have_text("Suppe")
+
+
 def test_fill_times_and_nutrition_for_all_recipes(open_page, client, monkeypatch, claude_key):
     from app import importer
     for title in ("Suppe", "Salat"):
