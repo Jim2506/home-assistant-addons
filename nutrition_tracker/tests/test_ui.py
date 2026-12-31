@@ -4028,6 +4028,37 @@ def test_a_waiting_edit_of_the_first_weight_keeps_the_change_in_the_period(page,
     expect(page.locator(".row.measure")).to_contain_text("−1,0 kg")
 
 
+@pytest.mark.parametrize("days, deleted, card, row", [
+    ((90, 75, 60, 5), 60, "86,0 kg", "86,0 kg"), ((100, 80, 60, 5), 100, "86,0 kg", "86,0 kg−2,0 kg"),
+    ((100, 80, 60), 60, "Der letzte Wert steht hier, sobald die Änderung übertragen ist.", None),
+], ids=["the last before the period", "the first", "the latest"])
+def test_the_bericht_leaves_out_what_a_waiting_deletion_makes_unknown(page, local, days, deleted, card, row):
+    """BUG-162: with a value before the period deleted offline, „1 Monat“ doesn't take another one for it: no wrong
+    change, no wrong „seit Start“, no older value as the latest. Once sent, the figures are back."""
+    ago = lambda n: (date.today() - timedelta(days=n)).isoformat()  # noqa: E731
+    for n, value in zip(days, (92, 90, 88, 86), strict=False):
+        local.put(f"/api/measurements/weight/{ago(n)}", json={"value": value})
+    page.get_by_role("button", name="Bericht").click()
+    page.get_by_role("button", name="6 Monate").click()
+    expect(page.locator(".row.measure")).to_have_count(len(days))
+    go_offline(page)
+    page.locator(f'.row.measure[data-day="{ago(deleted)}"]').click()
+    page.locator("#dlg").get_by_role("button", name="Löschen").click()
+    expect(page.locator(".row.measure")).to_have_count(len(days) - 1)
+    page.get_by_role("button", name="1 Monat").click()
+    expect(page.locator("#app .panel").first).to_contain_text(card)
+    if deleted != 60 or row is None:
+        expect(page.locator("#app .panel").first).not_to_contain_text("seit Start")
+    if row:
+        expect(page.locator(".row.measure .q")).to_have_text(row)
+    page.context.set_offline(False)
+    back_online(page)
+    expect(page.locator(".notice", has_text="Noch nicht übertragen")).to_have_count(0)
+    expect(page.locator("#app .panel").first).to_contain_text("seit Start")
+    if row:
+        expect(page.locator(".row.measure .q")).to_have_text("86,0 kg−4,0 kg" if deleted == 60 else "86,0 kg−2,0 kg")
+
+
 def test_a_bericht_copy_from_an_older_version_keeps_the_change_in_the_period(page, local):
     """BUG-122: a report without the last value before the period (a copy stored before that came) still shows the right
     change on the first row while a value waits."""
@@ -4254,6 +4285,39 @@ def test_js_measurements_waiting_to_be_sent(js):
     got = js("store.js", "withWaiting", {**server, "start": 86, "first": server["latest"], "before": None, "values": server["values"][1:]},
              [put("2026-11-01", 87)], None)  # before the period, earlier than the first: the new start
     assert got["first"]["value"] == 87 and got["start"] == 87
+
+
+def test_js_a_waiting_deletion_leaves_out_what_is_not_known(js):
+    """BUG-162: the report names only the first and the last value before the period. With one of them deleted or moved,
+    the next one isn't known: the figure that rests on it is left out. What is known still counts."""
+    at = lambda day, value: {"day": day, "value": value}  # noqa: E731
+    in_period = [{**at("2026-12-01", 88), "change": -2, "bmi": None}]
+    server = {"kind": "weight", "since": "2026-11-22", "height_cm": None, "target": 80, "first": at("2026-10-01", 92),
+              "before": at("2026-11-10", 90), "latest": at("2026-12-01", 88), "values": in_period}
+    empty = {**server, "values": [], "latest": server["before"]}  # nothing in the period
+    only = {**server, "first": server["before"]}  # one value before the period
+    put = lambda day, v: {"req": {"path": f"measurements/weight/{day}", "method": "PUT", "body": {"value": v}}}  # noqa: E731
+    delete = lambda day: {"req": {"path": f"measurements/weight/{day}", "method": "DELETE"}}  # noqa: E731
+    before, first = delete("2026-11-10"), delete("2026-10-01")
+    for report, ops, expected in [  # changes, first, latest, since_start, latestUnknown
+        (server, [before], ([None], 92, 88, -4, None)),
+        (server, [before, put("2026-11-05", 91)], ([None], 92, 88, -4, None)),  # one between may still be later
+        (server, [before, put("2026-11-15", 91)], ([-3], 92, 88, -4, None)),
+        (server, [before, put("2026-11-10", 91)], ([-3], 92, 88, -4, None)),  # entered again
+        (server, [before, put("2026-12-05", 87)], ([None, -1], 92, 87, -5, None)),  # moved into the period
+        (server, [first], ([-2], None, 88, None, None)),
+        (server, [first, put("2026-10-05", 91)], ([-2], None, 88, None, None)),
+        (server, [first, put("2026-09-01", 95)], ([-2], 95, 88, -7, None)),
+        (server, [delete("2026-12-01")], ([], 92, 90, -2, None)),
+        (empty, [before], ([], 92, None, None, True)),
+        (empty, [before, first], ([], None, None, None, True)),
+        (empty, [before, put("2026-12-05", 87)], ([None], 92, 87, -5, None)),
+        (only, [before], ([None], 88, 88, 0, None)),  # nothing else before the period: all is known
+        ({**empty, "first": server["before"]}, [before], ([], None, None, None, None)),
+    ]:
+        got = js("store.js", "withWaiting", report, ops, None)
+        value = lambda k, got=got: got[k] and got[k]["value"]  # noqa: E731
+        assert ([v["change"] for v in got["values"]], value("first"), value("latest"), got["since_start"], got.get("latestUnknown")) == expected, ops
 
 
 def test_js_an_undone_measurement_is_not_shown_but_waits(js):

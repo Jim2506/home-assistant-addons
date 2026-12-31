@@ -37,8 +37,11 @@ registerView('report', async () => {
     ${valueList(current, unit)}`;
 });
 
+// Without a latest value: none at all, or the last one waits to be deleted and the one before isn't known (withWaiting).
+const noLatest = (r, none) => html`<p class="mut">${r.latestUnknown ? 'Der letzte Wert steht hier, sobald die Änderung übertragen ist.' : none}</p>`;
+
 function weightCard(r) {
-  if (!r.latest) return html`<p class="mut">Noch kein Gewicht eingetragen.</p>`;
+  if (!r.latest) return noLatest(r, 'Noch kein Gewicht eingetragen.');
   const reached = r.to_target != null && (r.start >= r.target ? r.to_target <= 0 : r.to_target >= 0);
   return html`
     <div class="big-value"><b>${dec(r.latest.value)} kg</b><small>${dayLabel(r.latest.day)}</small></div>
@@ -53,7 +56,7 @@ function weightCard(r) {
 }
 
 function sizeCard(r, unit) {
-  if (!r.latest) return html`<p class="mut">Noch nichts eingetragen.</p>`;
+  if (!r.latest) return noLatest(r, 'Noch nichts eingetragen.');
   const change = r.first && r.first.day !== r.latest.day ? r.latest.value - r.first.value : null;
   return html`
     <div class="big-value"><b>${dec(r.latest.value)} ${unit}</b><small>${dayLabel(r.latest.day)}</small></div>
