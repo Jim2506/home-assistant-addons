@@ -157,6 +157,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-207](BUG-207-diary-kcal-without-thousands-separator.md) | Ernährungstagebuch | The Tagebuch shows 1000 kcal and more without the thousands separator |
 | [BUG-209](BUG-209-import-toast-view-inside-suggestions-does-nothing.md) | Essensplaner | „Ansehen“ in the import message can do nothing while „Was kochen wir?“ is open |
 | [BUG-210](BUG-210-long-word-in-ingredient-or-chip-widens-sheet.md) | Essensplaner | A very long word in an ingredient or a collection makes a sheet scroll sideways |
+| [BUG-212](BUG-212-focus-lost-in-ingredient-row-after-tidying.md) | Essensplaner | Typing in an ingredient row stops when the answer of „Aufräumen“ arrives |
 
 ## Not a bug?
 
