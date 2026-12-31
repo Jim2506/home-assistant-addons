@@ -149,6 +149,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-201](BUG-201-linking-product-closes-other-dialog.md) | Essensplaner | On „Produkte und Nährwerte“, linking a product closes another dialog opened meanwhile |
 | [BUG-202](BUG-202-huge-amount-makes-restore-fail.md) | Essensplaner | A backup can't be restored when the list needs more than 1,000,000 g or ml of an item |
 | [BUG-203](BUG-203-long-ingredient-name-cannot-be-left-off.md) | Essensplaner | „Was brauchst du?“ is refused when an unticked ingredient has a name over 100 characters |
+| [BUG-204](BUG-204-undo-order-test-misses-request-under-way.md) | Ernährungstagebuch (tests) | The UI test of an undo that another tab queued sometimes misses the first change |
 
 ## Not a bug?
 
