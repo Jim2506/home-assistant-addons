@@ -69,5 +69,10 @@ export async function api(path, method = 'GET', body, { timeout = TIMEOUT_MS } =
     throw Object.assign(new Error(Array.isArray(detail) ? detail.map((x) => x.msg).join('; ') : detail || `Fehler im Add-on (${r.status})`),
       { status: r.status, unavailable: UNAVAILABLE_STATUS.includes(r.status) });
   }
-  return r.json();
+  try {
+    return await r.json();
+  } catch (e) {
+    if (e instanceof SyntaxError) throw new Error('Keine brauchbare Antwort von Home Assistant.'); // e.g. a Wi-Fi's login page
+    throw offlineError(); // the connection broke, or the time was up, while the answer was read (BUG-099)
+  }
 }

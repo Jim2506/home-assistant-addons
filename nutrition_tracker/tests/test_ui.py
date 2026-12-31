@@ -14,6 +14,7 @@ import socket
 import threading
 import time
 import typing
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -118,6 +119,76 @@ def test_portions_in_the_amount_form(page, local):
     page.get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator(".slot", has_text="Mittag").locator(".row.entry")).to_contain_text("2 × Scheibe (80 g)")
 
+
+
+@pytest.mark.parametrize("font", [None, 'Verdana, "DejaVu Sans"'], ids=["app-font", "wide-font"])
+def test_a_long_word_in_a_sheets_title_stays_beside_the_button(page, local, font):
+    """BUG-158: „Sonnenblumenkernen“ ran under the heart of the amount form."""
+    seed_product(local, "Vollkornbrot mit Sonnenblumenkernen vom Bäcker")
+    page.set_viewport_size({"width": 320, "height": 820})
+    page.reload()
+    if font:
+        page.add_style_tag(content=f":root {{ --font: {font} !important; }}")
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("vollkorn")
+    page.locator("#ar").get_by_role("button", name="Vollkornbrot").first.click()
+    expect(page.locator("#dlg .dlg-hd").get_by_role("button", name="Favorit")).to_be_visible()
+    text, heart = page.evaluate("""() => { const range = document.createRange();
+        range.selectNodeContents(document.querySelector('#dlg .dlg-hd h3'));
+        return [range.getBoundingClientRect().right, document.querySelector('#dlg .dlg-hd .fav').getBoundingClientRect().left]; }""")
+    assert text <= heart
+
+
+HEADER = """() => {
+    const h3 = document.querySelector('#dlg h3'), text = h3.firstChild, range = document.createRange(), broken = [];
+    for (const word of text.data.matchAll(/\\S+/g)) {
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) broken.push(word[0]);
+    }
+    range.selectNodeContents(h3);
+    const t = range.getBoundingClientRect(), buttons = [...document.querySelectorAll('#dlg .dlg-hd .icon-btn')].map((b) => b.getBoundingClientRect());
+    return { broken, covered: buttons.some((b) => b.left < t.right && b.right > t.left && b.top < t.bottom && b.bottom > t.top),
+      small: buttons.some((b) => b.width < 44 || b.height < 44), buttons: buttons.length }; }"""
+
+
+@pytest.mark.parametrize("width", [390, 360, 320])
+def test_ordinary_words_in_a_recipes_title_stay_whole(page, local, width):
+    """BUG-158: with the heart, the pencil and ✕ beside it, the title had 122 px at 390 px: „Gemüsesupp/e“, and at 320 px
+    it ran under the buttons. Only a word longer than the sheet breaks."""
+    long = "Donaudampfschifffahrtsgesellschaftskapitänskuchen"
+    for name in ("Gemüsesuppe", "Frühstücksbrot mit Marmelade", "Milch mit Proteinpulver", "Hähnchengeschnetzeltes", long):
+        local.post("/api/recipes", json={"name": name, "servings": 1, "items": [{"quick": {"name": "x", "kcal": 100}, "amount": 1}]})
+    page.set_viewport_size({"width": width, "height": 820})
+    page.get_by_role("button", name="Rezepte").click()
+    found = {}
+    for name in local.get("/api/recipes").json():
+        page.locator("#rl .row", has_text=name["name"]).click()
+        expect(page.locator("#dlg h3")).to_have_text(name["name"])
+        found[name["name"]] = page.evaluate(HEADER)
+        page.locator("#dlg .actions").get_by_role("button", name="Schließen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+    assert found == {name: {"broken": [long] if name == long else [], "covered": False, "small": False, "buttons": 3} for name in found}
+
+
+def test_a_long_word_in_a_title_without_buttons_breaks(page, local):
+    """BUG-196: it ran out of the sheet. An ordinary title that fits stays on one line."""
+    for name in ("Donaudampfschifffahrtsgesellschaftskapitänskuchen", "Hähnchengeschnetzeltes"):
+        local.post("/api/recipes", json={"name": name, "servings": 1, "items": [{"quick": {"name": "x", "kcal": 100}, "amount": 1}]})
+    page.set_viewport_size({"width": 320, "height": 820})
+    page.get_by_role("button", name="Rezepte").click()
+    fits = """() => { const sheet = document.querySelector('#dlg'), h3 = sheet.querySelector('h3'), range = document.createRange();
+        range.selectNodeContents(h3);
+        return [range.getBoundingClientRect().right <= h3.getBoundingClientRect().right + 1, sheet.scrollWidth - sheet.clientWidth,
+          new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size]; }"""
+    for name, lines in (("Donaudampf", 2), ("Hähnchen", 1)):
+        page.locator("#rl .row", has_text=name).click()
+        page.get_by_role("button", name="Zutaten einzeln eintragen").click()
+        expect(page.locator("#dlg > h3")).to_contain_text(name)
+        assert page.evaluate(fits) == [True, 0, lines], name
+        page.locator("#dlg .actions").get_by_role("button", name="Abbrechen").click()
+        page.locator("#dlg .actions").get_by_role("button", name="Schließen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
 
 
 def test_a_product_without_kcal_is_not_entered_until_completed(page, local):
@@ -1100,6 +1171,77 @@ def test_essensplaner_recipes_are_entered_by_portions(page, local, monkeypatch):
     expect(page.locator("#app")).to_contain_text("Verbunden mit dem Essensplaner")
 
 
+def test_the_entry_form_says_where_a_recipe_without_weight_is_from(page, local, monkeypatch):
+    """BUG-154: an own recipe without weight has a portion basis like the Essensplaner's, and its entry said „Aus dem
+    Essensplaner“. Once the recipe is deleted, the entry no longer knows whose it was: only the kcal are said."""
+    from test_planner import FakePlanner
+    monkeypatch.setattr(state, "planner", FakePlanner())
+    planner_recipe = local.get("/api/planner/recipes").json()[0]
+    made = [local.post("/api/recipes", json={"name": name, "servings": 1, "items": [
+        {"quick": {"name": "Kakao fertig", "kcal": 300}, "amount": 1}]}).json()["id"] for name in ("Kakao", "Kaba")]
+
+    def enter(**source):
+        return seed_entry(local, None, amount=1, unit="portion", portion="Portion", **source)
+    enter(recipe_id=made[0])
+    enter(recipe_id=made[1])
+    enter(planner_recipe_id=planner_recipe["id"])
+    recorded = enter(planner_recipe_id=planner_recipe["id"])
+    with db.tx() as c:  # „Gegessen?“ for a planned meal without a recipe
+        db.run(c, "UPDATE entries SET name='Resteessen', planner_recipe_id=NULL, plan_id=7 WHERE id=?", recorded)
+    local.delete(f"/api/recipes/{made[1]}")
+    page.reload()
+    page.wait_for_function("() => Object.keys(localStorage).some((k) => k.endsWith('.get:recipes') && localStorage[k].includes('Kakao'))")
+    for name, about in (("Kakao", "Eigenes Rezept"), ("Kaba", "300 kcal pro Portion"),
+                        (planner_recipe["name"], "Aus dem Essensplaner"), ("Resteessen", "Aus dem Essensplaner")):
+        page.locator(".row.entry", has_text=name).click()
+        expect(page.locator("#dlg .dlg-hd")).to_contain_text(name)
+        expect(page.locator("#dlg .dlg-hd + small")).to_have_text(about)
+        page.locator("#dlg").get_by_role("button", name="Abbrechen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+
+
+def test_an_entry_of_a_shared_recipe_says_whose_it_is(page, local):
+    """BUG-195: it said „Eigenes Rezept“. No longer shared, the phone doesn't know whose it is: only „Rezept“."""
+    ben = TestClient(main.app, headers={"X-Remote-User-Id": "u-ben", "X-Remote-User-Display-Name": "Ben"})
+    bread = seed_product(local, "Brot")
+    made = {}
+    for name, item_ in (("Kakao", {"quick": {"name": "Kakao fertig", "kcal": 300}, "amount": 1}),
+                        ("Toast", {"product_id": bread["id"], "amount": 50, "unit": "g"}),
+                        ("Waffel", {"product_id": bread["id"], "amount": 80, "unit": "g"})):
+        made[name] = ben.post("/api/recipes", json={"name": name, "servings": 1, "items": [item_]}).json()["id"]
+        ben.put(f"/api/recipes/{made[name]}/sharing", json={"all": True, "persons": []})
+        seed_entry(local, None, recipe_id=made[name], amount=1, unit="portion", portion="Portion")
+    ben.put(f"/api/recipes/{made['Waffel']}/sharing", json={"all": False, "persons": []})
+    page.reload()
+    page.wait_for_function("() => Object.keys(localStorage).some((k) => k.endsWith('.get:recipes') && localStorage[k].includes('Kakao'))")
+    for name, about in (("Kakao", "Rezept von Ben"), ("Toast", "Rezept von Ben"), ("Waffel", "Rezept")):
+        page.locator(".row.entry", has_text=name).click()
+        expect(page.locator("#dlg .dlg-hd")).to_contain_text(name)
+        expect(page.locator("#dlg .dlg-hd + small")).to_have_text(about)
+        page.locator("#dlg").get_by_role("button", name="Abbrechen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+
+
+def test_a_planned_meal_changed_offline_is_still_from_the_essensplaner(page, local):
+    """BUG-154: the phone's copy of a changed entry had no plan_id, so a planned meal without a recipe, opened again
+    before it was sent, no longer said where it was from."""
+    eid = seed_entry(local, None, name="Resteessen", kcal=650, amount=None)
+    basis = {"kcal": 650, "portions": [{"name": "Portion", "grams": 100}], "per_portion": True}
+    with db.tx() as c:  # as POST api/link/eaten records it
+        db.run(c, "UPDATE entries SET plan_id=7, amount=1, unit='portion', portion='Portion', basis=? WHERE id=?", json.dumps(basis), eid)
+    page.reload()
+    entry = page.locator(".row.entry", has_text="Resteessen")
+    expect(entry).to_be_visible()
+    page.context.set_offline(True)
+    entry.click()
+    expect(page.locator("#dlg .dlg-hd + small")).to_have_text("Aus dem Essensplaner")
+    page.locator("#fa").fill("2")
+    page.get_by_role("button", name="Speichern", exact=True).click()
+    expect(entry).to_contain_text("1300 kcal")
+    entry.click()
+    expect(page.locator("#dlg .dlg-hd + small")).to_have_text("Aus dem Essensplaner")
+
+
 # --- Recently entered at the other meals (feature 0004) ---------------------------------------------
 
 def recent_section(page, heading):
@@ -1211,7 +1353,7 @@ def test_other_meals_and_plus_work_offline_from_the_copy(page, local):
     go_offline(page)
     page.get_by_role("button", name="Abend eintragen").click()
     recent_section(page, "andere Mahlzeiten").get_by_role("button", name="Noch einmal eintragen").click()
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     expect(page.locator(".slot", has_text="Abend").locator(".row.entry .pending")).to_have_count(1)
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
@@ -1942,7 +2084,7 @@ def test_offline_entry_is_kept_and_sent_later(page, local):
     page.locator("#fa").fill("60")
     page.get_by_role("button", name="Eintragen", exact=True).click()
     expect(page.locator(".status")).to_contain_text("Offline")
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     expect(page.locator(".row.entry")).to_contain_text("60 g")
     expect(page.locator(".row.entry .pending")).to_have_count(1)
     expect(page.locator(".summary")).to_contain_text("222 kcal gegessen")
@@ -2315,6 +2457,31 @@ def test_an_answer_that_cannot_be_read_does_not_end_offline(page, local):
     expect(page.locator("#app")).not_to_contain_text("Dieser Tag konnte nicht geladen werden")
 
 
+def test_a_connection_lost_while_an_answer_is_read_is_offline(page, local):
+    """BUG-099: the day speaks of the phone, the status line of „Offline“, and a waiting change isn't given up after
+    5 tries that all lost the connection in the answer."""
+    seed_product(local)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    with cut_answers("/api/"):
+        pick_day(page, (date.today() - timedelta(days=40)).isoformat())
+        expect(page.locator(".status")).to_contain_text("Offline")
+        expect(page.locator("#app p.off")).to_contain_text("Dieser Tag ist nicht auf dem Handy gespeichert")
+        pick_day(page, TODAY)
+        page.get_by_role("button", name="Frühstück eintragen").click()
+        page.get_by_placeholder("Lebensmittel suchen …").fill("hafer")
+        page.locator("#ar").get_by_role("button", name="Haferflocken").first.click()
+        with page.expect_response(lambda r: r.request.method == "PUT"):
+            page.get_by_role("button", name="Eintragen", exact=True).click()
+        for _ in range(6):
+            page.evaluate("import('./js/store.js').then((store) => store.flush())")
+        expect(page.locator(".row.entry .pending")).to_have_count(1)
+        assert [op.get("tries") for op in page.evaluate("import('./js/store.js').then((store) => store.queue())")] == [None]
+    page.evaluate("import('./js/store.js').then((store) => store.sync())")
+    expect(page.locator(".status")).to_have_count(0)
+    assert [e["name"] for e in local.get(f"/api/diary?day={TODAY}").json()["entries"]] == ["Haferflocken"]
+
+
 def test_a_failed_load_at_start_still_sends_the_waiting_changes(page, local):
     """BUG-056: a server error in the start's loading doesn't skip the sync that sends waiting changes."""
     seed_product(local)
@@ -2410,7 +2577,7 @@ def test_unknown_barcode_offline_is_entered_later(page, local, monkeypatch):
     page.locator("#fs").select_option("morning")
     page.get_by_role("button", name="Merken").click()
     expect(page.locator(".row.parked")).to_contain_text("EAN 40084060")
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
     expect(page.locator(".row.parked")).to_have_count(0)
@@ -2472,8 +2639,8 @@ def park_barcode(page, ean="40084060"):
 
 def sync_parked(page):
     """Goes online, waits for the lookup of the parked barcode and returns whether the phone marked it unknown."""
-    page.context.set_offline(False)
     with page.expect_response("**/api/products/off"):
+        page.context.set_offline(False)  # the browser's own event may start the lookup already
         page.evaluate("window.dispatchEvent(new Event('online'))")
     page.wait_for_load_state("networkidle")
     return [x.get("unknown", False) for x in page.evaluate("JSON.parse(localStorage['nutrition_tracker.local.parked'])")]
@@ -2599,10 +2766,21 @@ def test_an_unknown_barcode_created_without_kcal_stays_parked(page, local, monke
 
 
 def five_server_errors(page):
-    """Five lookups of the parked barcode in a row that end with a server error."""
-    page.route("**/api/products/off", lambda route: route.fulfill(status=500, json={"detail": "Datenbank gesperrt"}))
-    for _ in range(5):
-        sync_parked(page)
+    """Five lookups of the parked barcode in a row that end with a server error. Counted, as one sync can look it up
+    twice (the browser's own event and this one) and an unknown barcode isn't looked up any more."""
+    failed = []
+
+    def fail(route):
+        failed.append(route)
+        route.fulfill(status=500, json={"detail": "Datenbank gesperrt"})
+    page.route("**/api/products/off", fail)
+    page.context.set_offline(False)
+    deadline = time.monotonic() + 20
+    while len(failed) < 5:
+        assert time.monotonic() < deadline, f"{len(failed)} of 5 lookups"
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+        page.wait_for_timeout(50)
+    page.wait_for_load_state("networkidle")
     page.unroute("**/api/products/off")
 
 
@@ -2951,7 +3129,7 @@ def test_a_full_storage_makes_room_for_a_change(page, local, monkeypatch, kind):
     expect(page.locator("#dlg")).not_to_be_visible()
     page.wait_for_timeout(300)  # the sheet's history entry is gone: a reload during that step is aborted
     page.reload()
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     connection_back(page)
     expect(page.locator(".status")).to_have_count(0)
     page.wait_for_load_state("networkidle")
@@ -3008,7 +3186,7 @@ def test_a_change_only_the_page_has_says_so_and_is_sent_later(page, local, monke
     expect(page.locator("#toast")).to_contain_text(
         f"{message}. {STORAGE_FULL}: Die Änderung bleibt nur erhalten, bis die App geschlossen wird.")
     expect(page.locator(".status")).to_contain_text(f"{STORAGE_FULL}: Neue Änderungen bleiben nur, bis die App geschlossen wird.")
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     expect(row).to_have_count(1)
     if kind != "barcode":
         expect(row.locator(".pending")).to_have_count(1)
@@ -3433,7 +3611,7 @@ def test_a_change_made_before_the_person_is_known_goes_to_that_person_with_a_ful
       (await import('./js/store.js')).change({ path: 'measurements/weight/' + day, method: 'PUT', body: { value: 61.5 } });
       (await import('./js/core.js')).render(); // as the app's own actions do
     }""", TODAY)
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     connection_back(page)
     expect(page.locator(".status")).to_have_count(0)
     page.wait_for_load_state("networkidle")
@@ -3779,6 +3957,326 @@ def test_a_toast_stays_when_its_sheet_is_drawn_again(page):
     expect(toast).to_be_hidden()
 
 
+def test_a_deletion_can_be_undone_with_a_sheet_open(page, local):
+    """BUG-100: „Rückgängig“ of a deleted entry works although another sheet was opened, and after it was closed."""
+    seed_entry(local, seed_product(local)["id"])
+    page.reload()
+    undo = page.locator("#toast").get_by_role("button", name="Rückgängig")
+    for close in (False, True):
+        page.locator(".row.entry").click()
+        page.locator("#dlg").get_by_role("button", name="Löschen").click()
+        expect(page.locator(".row.entry")).to_have_count(0)
+        page.get_by_role("button", name="Frühstück eintragen").click()
+        expect(page.locator("#aq")).to_be_visible()
+        if close:
+            page.keyboard.press("Escape")
+        undo.click(timeout=4000)
+        if not close:
+            page.keyboard.press("Escape")
+        expect(page.locator(".row.entry")).to_have_count(1)
+
+
+def test_a_toast_moves_into_a_sheet_and_back(page):
+    """BUG-100: whatever opens or closes, a toast sits where it can be tapped: in the topmost sheet or question, on the
+    page when all are closed. Its time runs on."""
+    page.evaluate("""async () => {
+        window.ui = await import('./js/ui.js');
+        window.undone = 0;
+        window.show = (ms) => window.ui.toast('Gelöscht', { action: 'Rückgängig', run: () => { window.undone++; }, ms });
+    }""")
+    toast = page.locator("#toast")
+
+    def usable_in(host):
+        expect(page.locator(f"{host} > #toast")).to_be_visible(timeout=2000)
+        toast.get_by_role("button", name="Rückgängig").click(trial=True, timeout=2000)  # nothing covers it, it isn't inert
+    page.evaluate("window.show(60000)")
+    usable_in("body")
+    page.evaluate("window.ui.openDialog('<h3>Blatt</h3>')")
+    usable_in("#dlg")
+    expect(page.locator("#dlg h3")).to_be_focused()  # as without a toast
+    page.evaluate("void window.ui.ask('Sicher?')")
+    usable_in("#ask")
+    page.locator("#ask").get_by_role("button", name="Abbrechen").click()
+    usable_in("#dlg")
+    page.keyboard.press("Escape")
+    expect(page.locator("#dlg")).to_be_hidden()
+    usable_in("body")
+    page.evaluate("void window.ui.ask('Sicher?')")
+    usable_in("#ask")
+    toast.get_by_role("button", name="Rückgängig").click()
+    expect(toast).to_be_hidden()
+    assert page.evaluate("window.undone") == 1
+    page.keyboard.press("Escape")
+    expect(page.locator("#ask")).to_be_hidden()
+    expect(toast).to_be_hidden()  # one that has gone doesn't come back
+
+    page.evaluate("window.show(1500); window.ui.openDialog('<h3>Blatt</h3>'); window.ui.closeDialog();")
+    usable_in("body")
+    expect(toast).to_be_hidden(timeout=3000)
+
+
+@pytest.mark.parametrize("width", [390, 320])
+def test_a_toast_leaves_the_buttons_of_a_sheet_free(page, width):
+    """BUG-141: it sits above the button bar whatever its height, and moves up when an error line or a wrapped button
+    makes the bar higher; without a bar in the way it stays in its usual place."""
+    page.set_viewport_size({"width": width, "height": 640})
+    boxes = """() => new Promise((r) => requestAnimationFrame(() => setTimeout(() => {
+        const box = (el) => { const b = el.getBoundingClientRect(); return [b.top, b.bottom]; };
+        const bar = [...document.querySelectorAll('dialog[open] .actions')].pop() || document.querySelector('nav');
+        r([box(document.querySelector('#toast')), box(bar)]);
+    })))"""
+    show = """async ([buttons, sticky, lines]) => {
+        const { openDialog, toast } = await import('./js/ui.js');
+        openDialog(`<h3>Blatt</h3>${'<p>Text</p>'.repeat(lines)}<div class="actions ${sticky ? 'sticky' : ''}"><p class="err"></p>${
+            buttons.map((b) => `<button class="btn">${b}</button>`).join('')}</div>`);
+        toast('Das hat nicht geklappt, bitte noch einmal versuchen.', { ms: 60000 });
+    }"""
+    three = ["Entfernen", "Abbrechen", "Speichern und weiter"]
+    for buttons, sticky, lines in [(three[:1], True, 40), (three[:2], True, 40), (three, True, 40), (three, True, 1), (three, False, 1)]:
+        page.evaluate(show, [buttons, sticky, lines])
+        toast, bar = page.evaluate(boxes)
+        assert 0 < bar[0] - toast[1] <= 13, (buttons, sticky, lines, toast, bar)
+        page.evaluate("document.querySelector('#dlg .err').textContent = 'Bitte einen Namen angeben. '.repeat(4)")
+        toast, higher = page.evaluate(boxes)
+        assert higher[1] - higher[0] > bar[1] - bar[0] + 20
+        assert 0 < higher[0] - toast[1] <= 13, (buttons, sticky, lines, toast, higher)
+    page.evaluate(show, [three, False, 40])  # the buttons are at the end of the sheet, out of view
+    toast, bar = page.evaluate(boxes)
+    assert 640 - 64 - 13 < toast[1] < 640 - 64
+    page.evaluate("document.querySelector('#dlg').scrollTop = 1e6")
+    toast, bar = page.evaluate(boxes)
+    assert 0 < bar[0] - toast[1] <= 13
+    page.evaluate("import('./js/ui.js').then((ui) => ui.closeDialog())")
+    expect(page.locator("body > #toast")).to_be_visible()
+    toast, nav = page.evaluate(boxes)
+    assert 0 < nav[0] - toast[1] <= 13  # on the page above the navigation, as before
+
+
+def test_a_toast_stays_when_its_question_is_replaced(page):
+    """BUG-101: a second ask() keeps the toast that shows in the first one, with its button."""
+    page.evaluate("""async () => {
+        const { ask, toast } = await import('./js/ui.js');
+        ask('Eins?');
+        toast('Das Add-on wurde aktualisiert.', { action: 'Neu laden', run: () => { window.reloaded = true; }, ms: 60000 });
+        ask('Zwei?');
+    }""")
+    toast = page.locator("#toast")
+    expect(page.locator("#ask-text")).to_have_text("Zwei?")
+    expect(toast).to_be_visible(timeout=2000)
+    toast.get_by_role("button", name="Neu laden").click()
+    expect(toast).to_be_hidden()
+    assert page.evaluate("window.reloaded") is True
+    expect(page.locator("#ask")).to_be_visible()  # the tap on the toast answered nothing
+
+
+def test_the_focus_stays_in_a_sheet_that_is_replaced(page):
+    """BUG-124: another sheet starts on its heading, its [autofocus] field or (without both) its first button, also when a
+    disabled button lost the focus before; the same sheet drawn again gives it back to the control that had it. A
+    question on top keeps it, and nothing scrolls."""
+    got = page.evaluate("""async () => {
+        const { ask, openDialog } = await import('./js/ui.js');
+        const d = document.querySelector('#dlg');
+        const at = () => { const a = document.activeElement; return a.dataset.act || a.id || a.localName; };
+        const sheet = (title, more = '') => openDialog(`<h3>${title}</h3><button data-act="less">Weniger</button><input id="field">
+            <button data-act="more">Mehr</button>${more}${'<p>Text</p>'.repeat(60)}`);
+        const got = {};
+        sheet('Eins');
+        got.opened = at();
+        d.querySelector('[data-act=more]').focus();
+        sheet('Zwei');
+        got.other = at();
+        d.querySelector('[data-act=more]').focus();
+        d.scrollTop = 200;
+        sheet('Zwei');
+        got.sameButton = [at(), d.scrollTop];
+        d.querySelector('#field').focus();
+        sheet('Zwei');
+        got.sameField = at();
+        sheet('Drei', '<input id="first" autofocus>');
+        got.autofocus = at();
+        d.querySelector('[data-act=more]').focus();
+        d.querySelector('[data-act=more]').disabled = true; // once()
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+        sheet('Vier');
+        got.disabled = at();
+        openDialog('<p>Eingeplant.</p><button data-act="ok">OK</button>');
+        got.noHeading = at();
+        ask('Sicher?');
+        const asked = document.activeElement;
+        sheet('Fünf');
+        got.question = document.activeElement === asked;
+        return got;
+    }""")
+    assert got == {"opened": "dlg-title", "other": "dlg-title", "sameButton": ["more", 200], "sameField": "field", "autofocus": "first",
+                   "disabled": "dlg-title", "noHeading": "ok", "question": True}
+
+
+def test_the_cursor_stays_in_a_sheet_that_is_drawn_again(page):
+    """BUG-124: a field that gets the focus back keeps its cursor or selection. If the new content has another text in it,
+    the cursor stays behind the text it was behind, else before the text it was before; at the end it stays at the end."""
+    got = page.evaluate("""async () => {
+        const { openDialog } = await import('./js/ui.js');
+        const field = () => document.querySelector('#text');
+        const redraw = (before, start, end, after = before, kind = 'textarea') => {
+            const sheet = (text) => openDialog(`<h3>Rezept</h3>${kind === 'textarea' ? `<textarea id="text" rows="2">${text}</textarea>`
+                : `<input id="text" type="${kind}" value="${text}">`}`);
+            sheet('');
+            sheet(before);
+            field().focus();
+            if (start != null) field().setSelectionRange(start, end);
+            sheet(after);
+            return document.activeElement === field() && [field().selectionStart, field().selectionEnd];
+        };
+        const lines = 'Zeile\\n'.repeat(30);
+        redraw(lines, 0, 0);
+        field().scrollTop = 200;
+        openDialog(`<h3>Rezept</h3><textarea id="text" rows="2">${lines}</textarea>`);
+        return {
+            scrolled: field().scrollTop,
+            middle: redraw('Zwiebeln braten', 3, 3),
+            selection: redraw('Zwiebeln braten', 3, 8),
+            input: redraw('Chili', 2, 4, 'Chili', 'text'),
+            withoutCursor: redraw('4', null, null, '4', 'number'),
+            shorter: redraw('Kochen. Dann essen', 18, 18, 'Kochen.'),
+            longerAfter: redraw('Kochen', 3, 3, 'Kochen. Essen.'),
+            longerBefore: redraw('Kochen', 3, 3, 'Schneiden. Kochen'),
+            empty: redraw('Kochen', 4, 6, ''),
+        };
+    }""")
+    assert got == {"scrolled": 200, "middle": [3, 3], "selection": [3, 8], "input": [2, 4], "withoutCursor": [None, None],
+                   "shorter": [7, 7], "longerAfter": [3, 3], "longerBefore": [14, 14], "empty": [0, 0]}
+
+
+def test_the_focus_never_goes_to_another_control_of_the_same_name(page):
+    """BUG-124: only the control that surely is the one before gets the focus back. Rows are drawn with their index, so after
+    a removal another row's button can look the same: then the sheet's heading has it, and a second Enter does nothing."""
+    got = page.evaluate("""async () => {
+        const { openDialog } = await import('./js/ui.js');
+        const d = document.querySelector('#dlg');
+        const row = (label, args) => `<button data-act="remove" ${args} aria-label="${label} entfernen">x</button>`;
+        const byIndex = (names) => names.map((name, i) => row(name, `data-i="${i}"`)).join('');
+        const byId = (ids) => ids.map((id) => row('Eintrag', `data-id="${id}"`)).join('');
+        const fields = (n) => [...Array(n).keys()].map((i) => `<input id="pon-${i}">`).join('');
+        const redraw = (before, n, after) => {
+            openDialog(`<h3>Rezept</h3>${before}`);
+            d.querySelectorAll('button, input')[n].focus();
+            openDialog(`<h3>Rezept</h3>${after}`);
+            const at = document.activeElement;
+            return at.localName === 'h3' ? 'heading' : [...d.querySelectorAll('button, input')].indexOf(at);
+        };
+        return {
+            removedLast: redraw(byIndex(['Salz', 'Mehl', 'Salz']), 2, byIndex(['Salz', 'Mehl'])),
+            removedFirst: redraw(byIndex(['Salz', 'Mehl', 'Salz']), 0, byIndex(['Mehl', 'Salz'])),
+            removedBetween: redraw(byIndex(['Salz', 'Salz', 'Salz']), 1, byIndex(['Salz', 'Salz'])),
+            otherRowGone: redraw(byIndex(['Mehl', 'Salz']), 1, byIndex(['Salz'])),
+            gone: redraw(byId([1, 2, 3]), 2, byId([1, 2])),
+            goneNextOne: redraw(byId([1, 2, 3]), 0, byId([2, 3, 4])),
+            twins: redraw(row('Salz', '') + row('Salz', ''), 1, row('Salz', '') + row('Salz', '')),
+            fieldOfARow: redraw(fields(3), 1, fields(2)),
+            unchanged: redraw(byIndex(['Salz', 'Mehl', 'Salz']), 2, byIndex(['Salz', 'Mehl', 'Salz'])),
+            unchangedById: redraw(byId([1, 2, 3]), 1, byId([1, 2, 3])),
+            unchangedField: redraw(fields(3), 1, fields(3)),
+        };
+    }""")
+    assert got == {"removedLast": "heading", "removedFirst": "heading", "removedBetween": "heading", "otherRowGone": "heading",
+                   "gone": "heading", "goneNextOne": "heading", "twins": "heading", "fieldOfARow": "heading",
+                   "unchanged": 2, "unchangedById": 1, "unchangedField": 1}
+
+
+@pytest.mark.parametrize("size", [(390, 820), (1280, 720), (390, 400), (320, 640)])
+def test_the_focused_field_is_never_behind_the_button_bar(page, local, size):
+    """BUG-166: Tab through the product form, down and up again: what has the focus is in view, above the bar."""
+    local.post("/api/products", json={"name": "Skyr"})
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    open_products(page)
+    page.locator(".row.product", has_text="Skyr").click()
+    expect(page.locator("#pn")).to_be_visible()
+    page.evaluate("document.querySelector('#pm').textContent = 'Bitte einen Namen angeben.'")  # a higher bar
+    page.wait_for_function("""() => { // measured with the next frame
+        const sheet = document.querySelector('#dlg');
+        return parseFloat(sheet.style.getPropertyValue('--bar-h')) === sheet.querySelector('.actions.sticky').offsetHeight;
+    }""")
+    look = """() => {
+        const el = document.activeElement, b = el.getBoundingClientRect(), sheet = document.querySelector('#dlg');
+        const bar = sheet.querySelector('.actions.sticky');
+        return { id: el.id || el.textContent.trim(), none: [document.body, sheet].includes(el), inBar: bar.contains(el), top: b.top, bottom: b.bottom,
+            sheet: sheet.getBoundingClientRect().top, bar: bar.getBoundingClientRect().top };
+    }"""
+    seen, hidden = [], []
+    for key in ["Tab"] * 24 + ["Shift+Tab"] * 24:
+        page.keyboard.press(key)
+        at = page.evaluate(look)
+        seen.append(at["id"])
+        if not at["inBar"] and not at["none"] and (at["bottom"] > at["bar"] or at["top"] < at["sheet"] - 1):
+            hidden.append((key, at["id"], at["top"], at["bottom"], at["sheet"], at["bar"]))
+    assert {"pn", "pb", "pq2", "ppg", "pps", "pe", "pv-kcal", "pv-salt", "Speichern"} <= set(seen)
+    assert hidden == []
+
+
+@pytest.mark.parametrize("size", [(390, 820), (390, 400)])
+def test_the_buttons_of_a_bar_take_the_focus_without_scrolling(page, size):
+    """BUG-166: the room kept for the bar doesn't scroll the sheet when a button in the bar gets the focus."""
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    got = page.evaluate("""async () => {
+        const { openDialog } = await import('./js/ui.js');
+        const buttons = '<button class="btn">Eins</button><button class="btn">Zwei</button>';
+        openDialog(`<h3>Blatt</h3>${'<p>Text</p>'.repeat(60)}<div class="actions sticky">${buttons}</div>`);
+        const d = document.querySelector('#dlg');
+        const got = [];
+        for (const top of [0, 300]) {
+            d.scrollTop = top;
+            for (const b of d.querySelectorAll('button')) { b.focus(); got.push(d.scrollTop - top); }
+        }
+        return got;
+    }""")
+    assert got == [0, 0, 0, 0]
+
+
+@contextmanager
+def cut_answers(path, stall=False):
+    """The add-on's answers to path end in the middle of the body: the connection closes, or nothing more comes."""
+    app = main.app.middleware_stack
+
+    async def cut(scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith(path):
+            return await app(scope, receive, send)
+        await receive()
+        await send({"type": "http.response.start", "status": 200, "headers": [
+            (b"content-type", b"application/json"), (b"content-length", b"1000")]})
+        await send({"type": "http.response.body", "body": b'{"a": ', "more_body": True})
+        if stall:
+            await receive()  # until the browser gives up
+    main.app.middleware_stack = cut
+    try:
+        yield
+    finally:
+        main.app.middleware_stack = app
+
+
+def test_js_an_answer_that_breaks_off_is_no_connection(js, base_url):
+    """BUG-099: a connection lost, or a timeout, after the headers is „offline“ like one before them; a body that isn't
+    JSON isn't, but its message is German too."""
+    call = """(timeout) => import('./js/api.js').then(({ api }) => api('cut', 'GET', undefined, { timeout }))
+        .then(() => 'no error', (e) => [e.message, e.offline ?? false])"""
+    js.page.evaluate("document.body.innerHTML = '<div id=toast popover=manual></div>'")
+    assert js.page.request.get(base_url + "api/health").ok  # the app's middlewares are built
+    with cut_answers("/api/cut"):
+        assert js.page.evaluate(call, 8000) == ["Keine Verbindung zu Home Assistant", True]
+    with cut_answers("/api/cut", stall=True):
+        assert js.page.evaluate(call, 500) == ["Keine Verbindung zu Home Assistant", True]
+    js.page.route("**/api/cut", lambda route: route.fulfill(content_type="text/html", body="<html>Anmelden</html>"))
+    assert js.page.evaluate(call, 8000) == ["Keine brauchbare Antwort von Home Assistant.", False]
+
+
+def test_js_the_status_line_counts_the_waiting_changes(js):
+    """BUG-131: one change „wartet“, several „warten“."""
+    def line(waiting, online=False):
+        return {"online": online, "waiting": waiting, "offlineText": "Gespeichert."}
+    texts = {n: re.sub("<[^>]+>", "", js("ui.js", "statusLine", line(n))) for n in (0, 1, 2)}
+    assert texts == {0: "Offline. Gespeichert.", 1: "Offline. Gespeichert. (1 Änderung wartet)", 2: "Offline. Gespeichert. (2 Änderungen warten)"}
+    assert "1 Änderung wird übertragen …" in js("ui.js", "statusLine", line(1, online=True))
+
+
 def test_js_amounts_slots_and_search(js):
     check_table(js, "format.js", "parseAmount", [("1,5", 1.5), ("1/2", 0.5), ("", None), ("viel", "NaN")])
     check_table(js, "format.js", "int", [  # BUG-103: a little below 0 is 0, without a sign
@@ -3883,6 +4381,82 @@ def test_js_and_the_server_round_an_entrys_values_alike(js, local):
             sent = local.put("/api/entries/00000000-test", json=body).json()
             shown = js("store.js", "entryOf", "00000000-test", body, {"name": "Brot", "basis": made})
             assert {k: sent[k] for k in ("grams", *products.NUTRIENTS)} == {k: shown[k] for k in ("grams", *products.NUTRIENTS)}, body
+
+
+def test_the_amount_form_shows_the_kcal_the_entry_will_have(page, local):
+    """BUG-163: 132 g of 64 kcal are 84.48, the entry has 84.5 and shows 85: the form said 84. Checked for every
+    amount in 5 g steps and for portions whose grams have more than one decimal, against the app's own entryOf()."""
+    portions = [{"name": "Stück", "grams": 12.5}, {"name": "Löffel", "grams": 8.33}]
+    seed_product(local, "Brot", kcal=64, protein=8.35, carbs=12.45, fat=1.15, portions=portions)
+    seed_product(local, "Zwieback", kcal=361, protein=9.95, carbs=64.45, fat=1.45, portions=portions)
+    page.reload()
+    for name in ("Zwieback", "Brot"):
+        page.get_by_role("button", name="Frühstück eintragen").click()
+        page.get_by_placeholder("Lebensmittel suchen …").fill(name)
+        page.locator("#ar").get_by_role("button", name=name).first.click()
+        expect(page.locator("#fu")).to_be_visible()
+        wrong = page.evaluate("""async (basis) => {
+            const { entryOf } = await import('./js/store.js');
+            const { int, num } = await import('./js/format.js');
+            const wrong = [];
+            for (const key of ['g', 'portion:Stück', 'portion:Löffel']) {
+              const [unit, portion] = key.split(':');
+              document.querySelector('#fu').value = key;
+              for (const n of [...Array(200).keys()].map((i) => (i + 1) * 5).concat(132, 0.35, 1.25, 2.7)) {
+                const amount = unit === 'g' ? n : n / 10;
+                const el = document.querySelector('#fa');
+                el.value = String(amount).replace('.', ',');
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                await null; // actions run in a microtask
+                const e = entryOf('e', { day: '2026-12-21', time: '08:00', product_id: 1, amount, unit, portion }, { name: 'x', basis });
+                const want = `${Math.round(e.kcal)} kcalFett ${num(e.fat)} · KH ${num(e.carbs)} · Eiweiß ${num(e.protein)} g`;
+                const got = document.querySelector('#fv').textContent;
+                if (got !== want) wrong.push([key, amount, got, want]);
+              }
+            }
+            return wrong; }""", next(p for p in local.get("/api/products").json() if p["name"] == name))
+        assert wrong == [], len(wrong)
+        page.locator("#fu").select_option("g")
+        page.locator("#fa").fill("132")
+        shown = page.locator("#fv b").inner_text()
+        page.get_by_role("button", name="Eintragen", exact=True).click()
+        expect(page.locator(".row.entry", has_text=name).locator(".q")).to_have_text(shown)
+    assert shown == "85 kcal"
+
+
+def test_a_recipes_ingredients_show_the_kcal_their_entries_will_have(page, local):
+    """BUG-163: the same in the recipe editor and in „Zutaten einzeln eintragen“, for each row and the sum: a product
+    (132 g of 64 kcal), and an item without product (1.32 × 64 kcal)."""
+    seed_product(local, "Brot", kcal=64, protein=8, carbs=12, fat=1)
+    page.get_by_role("button", name="Rezepte").click()
+    page.get_by_role("button", name="Rezept hinzufügen").click()
+    page.locator("#rn").fill("Brotzeit")
+    page.get_by_role("button", name="Zutat suchen").click()
+    page.get_by_placeholder("Produkt suchen …").fill("brot")
+    page.locator("#ar").get_by_role("button", name="Brot").first.click()
+    item(page, 0, "ia").fill("132")
+    expect(item(page, 0, "note")).to_have_text("85 kcal")
+    expect(page.locator("#rv")).to_have_text("85 kcal85 kcal pro Portion")
+    page.get_by_role("button", name="Ohne Produkt").click()
+    item(page, 1, "in").fill("Butter")
+    item(page, 1, "ik").fill("64")
+    item(page, 1, "ia").fill("1,32")
+    expect(item(page, 1, "note")).to_have_text("85 kcal")
+    page.locator("#rs").fill("2")
+    expect(page.locator("#rv")).to_have_text("169 kcal85 kcal pro Portion")
+    page.locator("#rs").fill("1")
+    page.get_by_role("button", name="Speichern").click()
+    expect(page.locator("#dlg .values b")).to_have_text("169 kcal")
+    expect(page.locator("#dlg .row.entry .q")).to_have_text(["85 kcal", "85 kcal"])
+    page.get_by_role("button", name="Zutaten einzeln eintragen").click()
+    expect(page.locator("#ii .row.ingredient .note")).to_have_text(["85 kcal", "85 kcal"])
+    expect(page.locator("#iv b")).to_have_text("169 kcal")
+    page.locator("#ii").get_by_role("button", name="Butter entfernen").click()
+    expect(page.locator("#iv b")).to_have_text("85 kcal")
+    page.locator("#dlg").get_by_role("button", name="Eintragen", exact=True).click()
+    page.get_by_role("button", name="Tagebuch").click()
+    expect(page.locator(".row.entry .q")).to_have_text("85 kcal")
+    expect(page.locator(".summary")).to_contain_text("85 kcal gegessen")
 
 
 def test_a_day_keeps_its_kcal_once_an_entry_is_sent(page, local):
@@ -4758,7 +5332,7 @@ def test_a_waiting_offline_barcode_row_is_not_swiped_away(touch, local):
     swipe(page, -200, selector=".row.parked", click=False)
     page.wait_for_timeout(400)
     expect(page.locator(".row.parked")).to_have_count(1)
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     swipe(page, -200, index=0)
     expect(page.locator(ENTRY)).to_have_count(0)
     expect(page.locator(".row.parked")).to_have_count(1)
@@ -4774,7 +5348,7 @@ def test_a_swipe_delete_offline_waits_and_is_sent_later(touch, local):
     expect(page.locator(ENTRY)).to_have_count(1)
     expect(page.locator(".summary")).to_contain_text("185 kcal gegessen")
     expect(page.locator(".status")).to_contain_text("Offline")
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     assert len(server_entries(local)) == 2  # not sent yet
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
@@ -4799,7 +5373,7 @@ def test_a_swipe_delete_offline_can_be_undone_after_it_was_sent(touch, local):
     first, second = two_breakfast_entries(local, page)
     go_offline(page)
     swipe(page, -200, index=1)
-    expect(page.locator(".status")).to_contain_text("1 Änderung warten")
+    expect(page.locator(".status")).to_contain_text("1 Änderung wartet")
     page.context.set_offline(False)
     page.evaluate("window.dispatchEvent(new Event('online'))")
     expect(page.locator(".status")).to_have_count(0)
@@ -4994,6 +5568,55 @@ BUSY_LOOK = """async () => {
 }"""
 
 
+def test_js_only_the_second_tap_of_a_double_tap_is_ignored(js):
+    """BUG-139: the action redraws its button at once. A second click within 400 ms counts only if it is another action,
+    has other arguments at another place, doesn't run through once(), or comes after another action or a failure."""
+    got = js.page.evaluate("""async () => {
+        const { installActions, on, once } = await import('./js/ui.js');
+        let log = [];
+        const button = (act, n, left) => `<button data-act="${act}" data-n="${n}" style="position:fixed;top:0;left:${left}px">x</button>`;
+        const draw = () => { document.body.innerHTML = button('slow', 1, 0) + button('slow', 2, 100) + button('other', 1, 200)
+            + button('fast', 1, 300) + button('turned', log.length, 400) + button('kept', 1, 500)
+            + button('failed', 1, 600) + '<div id="toast" popover="manual"></div>'; };
+        const run = (name) => (el) => once(el, async () => { log.push(name + el.dataset.n); draw(); });
+        ['slow', 'other', 'turned'].forEach((name) => on(name, run(name)));
+        on('fast', (el) => { log.push('fast' + el.dataset.n); draw(); });
+        on('kept', (el) => once(el, async () => { log.push('kept' + el.dataset.n); }));
+        on('failed', (el) => once(el, async () => { log.push('failed' + el.dataset.n); draw(); throw new Error('Kaputt'); }));
+        installActions();
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const click = (sel, detail, x) => document.querySelector(sel)
+            .dispatchEvent(new MouseEvent('click', { bubbles: true, detail, clientX: x, clientY: 5 }));
+        const taps = async (list, pause = 0) => {
+            await wait(450);
+            log = [];
+            draw();
+            for (const [sel, detail, x] of list) { click(sel, detail, x); await wait(pause); }
+            return log;
+        };
+        const slow = (n) => `[data-act=slow][data-n="${n}"]`, act = (name) => `[data-act=${name}]`;
+        return {
+            double: await taps([[slow(1), 1, 5], [slow(1), 2, 8]]),
+            keyboard: await taps([[slow(1), 0, 0], [slow(1), 0, 0]]),
+            changedArguments: await taps([[act('turned'), 1, 405], [act('turned'), 2, 405]]),
+            twoButtons: await taps([[slow(1), 1, 5], [slow(2), 1, 105]]),
+            twoByKeyboard: await taps([[slow(1), 0, 0], [slow(2), 0, 0]]),
+            twoActions: await taps([[slow(1), 1, 5], [act('other'), 1, 205]]),
+            later: await taps([[slow(1), 1, 5], [slow(1), 1, 5]], 450),
+            withoutOnce: await taps([[act('fast'), 1, 305], [act('fast'), 2, 305], [act('fast'), 3, 305]]),
+            notRedrawn: await taps([[act('kept'), 1, 505], [act('kept'), 2, 505]], 20),
+            otherBetween: await taps([[slow(1), 1, 5], [act('other'), 1, 205], [slow(1), 1, 5], [slow(1), 2, 5]]),
+            fastBetween: await taps([[slow(1), 1, 5], [act('fast'), 1, 305], [slow(1), 1, 5], [slow(1), 2, 5]]),
+            afterAFailure: await taps([[act('failed'), 1, 605], [act('failed'), 1, 605]], 20),
+        };
+    }""")
+    assert got == {
+        "double": ["slow1"], "keyboard": ["slow1"], "changedArguments": ["turned0"], "twoButtons": ["slow1", "slow2"],
+        "twoByKeyboard": ["slow1", "slow2"], "twoActions": ["slow1", "other1"], "later": ["slow1", "slow1"],
+        "withoutOnce": ["fast1", "fast1", "fast1"], "notRedrawn": ["kept1", "kept1"],
+        "otherBetween": ["slow1", "other1", "slow1"], "fastBetween": ["slow1", "fast1", "slow1"], "afterAFailure": ["failed1", "failed1"]}
+
+
 def test_js_a_busy_element_is_shown_at_full_opacity_with_a_visible_spinner(js):
     """AC-3: full opacity while disabled; the spinner's color is currentColor (so it shows on a primary .btn),
     it takes the icon's place on a text or icon button (no wider), and sits at the end of a result row."""
@@ -5009,6 +5632,27 @@ def test_js_a_busy_element_is_shown_at_full_opacity_with_a_visible_spinner(js):
         assert got[kind]["iconsShown"] == 0, f"{kind}: the spinner should take the icon's place: {got[kind]}"
         assert got[kind]["wider"] <= 1, f"{kind}: the busy button grew: {got[kind]}"
     assert got["row"]["rightHalf"], f"the row's spinner is not at its end: {got['row']}"
+
+
+def test_the_text_of_a_menu_row_stays_in_place_while_it_is_busy(page):
+    """BUG-142: the icon in front stays; the spinner takes the place of the chevron at the end."""
+    got = page.evaluate("""async () => {
+        const { menuRow, once, openDialog } = await import('./js/ui.js');
+        openDialog(`<h3>Mehr</h3><div class="list menu">${menuRow({ attrs: '', ic: 'report', label: 'Bericht' })}</div>`);
+        const row = document.querySelector('#dlg .row');
+        const look = () => [row.querySelector('span:not(.spinner)').getBoundingClientRect().x,
+            [...row.children].filter((c) => c.getClientRects().length).map((c) => c.classList[0] || c.localName)];
+        const before = look();
+        let done;
+        const run = once(row, () => new Promise((r) => { done = r; }));
+        await new Promise((r) => setTimeout(r, 400));
+        const busy = look();
+        done();
+        await run;
+        return [before, busy, look()];
+    }""")
+    x = got[0][0]
+    assert got == [[x, ["i", "span", "i"]], [x, ["i", "span", "spinner"]], [x, ["i", "span", "i"]]]
 
 
 def test_js_the_busy_spinner_turns_slowly_with_reduced_motion(js):
@@ -5308,6 +5952,73 @@ def test_a_refusal_before_the_redraw_is_not_covered_by_success(page, local, prep
     expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Abgelehnt.")
     page.wait_for_function("() => window.reads === 0 && performance.now() - window.lastRead > 400")
     expect(page.locator("#toast")).to_contain_text("Nicht gespeichert: Abgelehnt.")
+
+
+def test_the_refusal_of_an_older_change_comes_before_the_success_of_a_new_one(page, local):
+    """BUG-121: an entry made offline is refused while the page is drawn for a new one: the refusal stays for its 8 s, then
+    the success shows, and its „Rückgängig“ works."""
+    seed_product(local)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.route("**/api/entries/*", lambda route: route.abort() if route.request.method == "PUT" else route.fallback())
+    open_oats(page)
+    with page.expect_event("requestfailed", predicate=lambda r: r.method == "PUT"):
+        page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator("#toast")).to_contain_text("Haferflocken eingetragen")
+    expect(page.locator(".row.entry .pending")).to_have_count(1)
+    page.unroute("**/api/entries/*")
+    answers = []
+
+    def refuse_the_first(route):
+        if route.request.method != "PUT":
+            return route.fallback()
+        answers.append(route.request.url)
+        return route.fulfill(status=400, json={"detail": "Abgelehnt."}) if len(answers) == 1 else route.fallback()
+    page.route("**/api/entries/*", refuse_the_first)
+    open_oats(page)
+    slow_reads(page)
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    toast = page.locator("#toast")
+    expect(toast).to_contain_text("Nicht gespeichert: Abgelehnt.")
+    refused_at = time.monotonic()
+    page.wait_for_function("() => window.reads === 0 && performance.now() - window.lastRead > 400")
+    expect(toast).to_have_text("Nicht gespeichert: Abgelehnt.")
+    assert len(local.get(f"/api/diary?day={TODAY}").json()["entries"]) == 1
+    expect(toast).to_contain_text("Haferflocken eingetragen", timeout=10000)
+    assert time.monotonic() - refused_at > 7
+    with page.expect_response(lambda r: r.request.method == "DELETE"):
+        toast.get_by_role("button", name="Rückgängig").click()
+    assert local.get(f"/api/diary?day={TODAY}").json()["entries"] == []
+
+
+def test_refusals_and_success_toasts_take_turns(page):
+    """BUG-121: what the toast says at once and after each refusal's 8 s: a covered success comes again, also after a
+    second refusal; its own refusal or a newer toast ends it."""
+    page.wait_for_load_state("networkidle")
+    page.clock.install()
+    page.clock.pause_at(page.evaluate("Date.now()") + 1000)
+
+    def says(steps):
+        page.evaluate("""async (steps) => {
+            const core = await import('./js/core.js');
+            for (const [fn, ...args] of steps) core[fn](...args);
+        }""", steps)
+        seen = []
+        for _ in range(4):
+            page.evaluate("() => Promise.resolve()")
+            seen.append(page.evaluate("document.querySelector('#toast:popover-open')?.textContent"))
+            page.clock.run_for(8000)
+        return [text for text in seen if text]
+    refused_a, refused_b = ["toastRefused", "a", "Nein A"], ["toastRefused", "b", "Nein B"]
+    ok_a, ok_c, ok_d = [["toastKept", [i], f"Ok {i.upper()}", {}] for i in "acd"]
+    assert says([refused_a, ok_c]) == ["Nein A", "Ok C"]
+    assert says([ok_c, refused_a]) == ["Nein A", "Ok C"]
+    assert says([refused_a, ok_c, refused_b]) == ["Nein B", "Ok C"]
+    assert says([refused_a, ok_c, ok_d]) == ["Nein A", "Ok D"]  # as without a refusal: the newer one replaces the older
+    assert says([ok_a, refused_a]) == ["Nein A"]
+    assert says([refused_b, ok_a, refused_a]) == ["Nein A"]
+    assert says([refused_a, ok_c, ["toast", "Neu"]]) == ["Neu"]
+    assert says([ok_c]) == ["Ok C"]  # nothing is left of the ones before
 
 
 def test_success_shows_before_a_slow_answer_and_a_late_refusal_replaces_it(page, local):

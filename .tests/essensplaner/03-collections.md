@@ -219,3 +219,15 @@
 **Expected:**
 - Tiles and cards open with Enter/Space (`role="button"`, `tabindex="0"`); the opened dialog is named after its heading.
 **Automated:** `meal_planner/tests/test_ui.py::test_cards_open_by_keyboard`; `meal_planner/tests/test_ui.py::test_a_dialog_is_named_after_its_heading_and_starts_there`
+
+### MP-COL-019 — Type while times or a bulk run arrive
+**Priority:** P2   **Type:** Regression
+**Preconditions:** Phone (on-screen keyboard); API key set; two recipes without times.
+**Steps:**
+1. Open one, tap „Zeiten und Nährwerte ermitteln“, close it and type in „Rezepte durchsuchen …“ until the times arrive.
+2. ⋮ → „Ermitteln“ → „Jetzt“, then type in the search until the toast shows.
+3. As step 1, but type in „Artikel hinzufügen …“ of the shopping list.
+**Expected:**
+- The keyboard stays open, the text and the cursor stay where they are.
+- Steps 1 and 2: the recipes found show the new times at once, without a reload.
+**Automated:** `meal_planner/tests/test_ui.py::test_the_search_keeps_the_focus_when_the_times_arrive`; `meal_planner/tests/test_ui.py::test_the_search_keeps_the_focus_when_a_bulk_run_ends`; `meal_planner/tests/test_ui.py::test_a_new_item_keeps_the_focus_when_the_times_arrive`

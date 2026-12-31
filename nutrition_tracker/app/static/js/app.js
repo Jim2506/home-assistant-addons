@@ -1,6 +1,6 @@
 // Entry point: registers all views and actions (by importing them), then renders. The data on the phone
 // (store.js, decision 0041) is refreshed at start and synced whenever Home Assistant is reachable again.
-import { installActions, registerView, render, runAction, state, toast } from './core.js';
+import { installActions, registerView, render, runAction, state, toastRefused } from './core.js';
 import { html, today } from './format.js';
 import { icon } from './icons.js';
 import { isOnline, onRejected, onUpdate, prefetch, sync, waiting } from './store.js';
@@ -45,7 +45,7 @@ document.querySelector('#dlg').addEventListener('close', () => {
   redrawSoon(50);
 });
 onUpdate(() => redrawSoon(50));
-onRejected((op, e) => toast(`Nicht gespeichert: ${e.message}`, { ms: 8000 }));
+onRejected((op, e) => toastRefused(op.id, `Nicht gespeichert: ${e.message}`));
 prefetch().catch(() => {});
 // A page left open overnight (the Companion app keeps it): the diary moves on to the new day if it showed
 // the day that was today, so nothing is entered on yesterday by mistake (review FE-3).

@@ -10,14 +10,16 @@ import { $, closeDialog, on, openDialog, registerView, render, toast } from '../
 import { html, nameKey } from '../format.js';
 import { trackerLinked } from '../eaten.js';
 import { icon } from '../icons.js';
+import { sheetWatch } from '../sheet.js';
 import { kcalText, productLabel, productListPage, productThumb, scanDialog, setProductHooks } from '../product-form.js';
 
 let unlinked = { missing: [], loose: [] };
 let allUnlinked = false; // "Alle zeigen" in "Zutaten ohne Produkt"
 const UNLINKED_SHOWN = 8;
 // Set while the sheets are open for one ingredient of a recipe: the product found or saved is linked
-// to it, then after() shows the recipe again. null when opened from the products page.
+// to it, then after(still) shows the recipe again (still: see sheetWatch()). null when opened from the products page.
 let target = null;
+const targetDone = (t) => { if (target === t) target = null; }; // not the one of a dialog opened meanwhile (BUG-170)
 
 setProductHooks({
   created: (product) => linkDialog(product), // a new product: for which ingredients?
@@ -69,11 +71,13 @@ on('unlinkedIngredient', (el) => ingredientProductDialog(el.dataset.name, null, 
 }));
 
 // --- Linking ------------------------------------------------------------------------------------
-async function linkTo(product) {
-  const { name, after } = target;
+async function linkTo(product, still = sheetWatch()) {
+  const mine = target;
+  const { name, after } = mine;
+  const closed = !$('#dlg').open; // while the scanned product was looked up or saved
   await api('ingredients/product', 'PUT', { name, product_id: product.id });
-  target = null;
-  await after(); // replaces the dialog content, so the snackbar comes after it
+  targetDone(mine);
+  await after(() => !closed && still()); // replaces the dialog content, so the snackbar comes after it
   toast(`„${name}“ rechnet jetzt mit ${product.brand ? `${product.brand} ` : ''}${product.name}.`);
 }
 
@@ -175,18 +179,25 @@ function choiceRows(text) {
 }
 on('filterChoices', (el) => { $('#pc').innerHTML = String(choiceRows(el.value)); });
 on('looseIngredient', async (el) => {
-  const { name, after } = target;
+  const mine = target;
+  const { name, after } = mine;
   const loose = !!el.dataset.loose;
+  const still = sheetWatch();
   await api('ingredients/loose', 'PUT', { name, loose });
-  target = null;
-  await after();
+  targetDone(mine);
+  await after(still);
   if (loose) toast(`„${name}“ rechnet mit allgemeinen Werten.`);
 });
 on('scanForIngredient', () => scanDialog({ title: `Produkt für „${target.name}“`, onProduct: linkTo, onCancel: backToRecipe }));
-on('pickProduct', async (el) => linkTo(await api('products/' + el.dataset.id)));
+on('pickProduct', async (el) => {
+  const still = sheetWatch();
+  return linkTo(await api('products/' + el.dataset.id), still);
+});
 on('unlinkIngredient', async () => {
-  const { name, after } = target;
+  const still = sheetWatch();
+  const mine = target;
+  const { name, after } = mine;
   await api('ingredients/product', 'PUT', { name, product_id: null });
-  target = null;
-  return after();
+  targetDone(mine);
+  return after(still);
 });

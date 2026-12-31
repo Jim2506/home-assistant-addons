@@ -42,6 +42,9 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-193](BUG-193-list-does-not-follow-while-field-has-focus.md) | Essensplaner | After an item was added, the Einkaufsliste no longer follows the other phones |
 | [BUG-194](BUG-194-long-joined-notes-make-restore-fail.md) | Essensplaner | A backup can't be restored and „Liste leeren“ can't be undone when an item's joined notes are longer than 200 characters |
 | [BUG-198](BUG-198-typing-lost-while-tidying-in-editor.md) | Essensplaner | What is typed in the recipe editor while „Aufräumen“ runs is lost |
+| [BUG-208](BUG-208-typing-lost-while-recipe-is-saved.md) | Essensplaner | What is typed in the recipe editor while the recipe is being saved is lost |
+| [BUG-211](BUG-211-removed-ingredient-passes-its-product-to-the-next.md) | Essensplaner | After an ingredient is removed, the next one can take over its product and marks |
+| [BUG-216](BUG-216-undo-of-removed-meal-plans-it-twice.md) | Essensplaner | „Rückgängig“ after removing a meal can plan it twice when the answer is slow |
 
 ### Low
 
@@ -152,6 +155,14 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-204](BUG-204-undo-order-test-misses-request-under-way.md) | Ernährungstagebuch (tests) | The UI test of an undo that another tab queued sometimes misses the first change |
 | [BUG-205](BUG-205-bericht-locked-by-period-not-on-phone.md) | Ernährungstagebuch | Offline, choosing a period that isn't on the phone locks the whole Bericht |
 | [BUG-206](BUG-206-parked-barcode-discarded-in-other-tab-still-entered.md) | Ernährungstagebuch | A barcode discarded in another tab is still entered when its product is found |
+| [BUG-207](BUG-207-diary-kcal-without-thousands-separator.md) | Ernährungstagebuch | The Tagebuch shows 1000 kcal and more without the thousands separator |
+| [BUG-209](BUG-209-import-toast-view-inside-suggestions-does-nothing.md) | Essensplaner | „Ansehen“ in the import message can do nothing while „Was kochen wir?“ is open |
+| [BUG-210](BUG-210-long-word-in-ingredient-or-chip-widens-sheet.md) | Essensplaner | A very long word in an ingredient or a collection makes a sheet scroll sideways |
+| [BUG-212](BUG-212-focus-lost-in-ingredient-row-after-tidying.md) | Essensplaner | Typing in an ingredient row stops when the answer of „Aufräumen“ arrives |
+| [BUG-213](BUG-213-field-behind-button-bar-while-typing-on-small-screen.md) | both (shared) | When the phone's keyboard opens, a single-line field can stay hidden behind the buttons while you type |
+| [BUG-214](BUG-214-editor-message-gone-after-redraw.md) | Essensplaner | The message in the recipe editor disappears when the editor is drawn again |
+| [BUG-215](BUG-215-sensor-change-lost-at-end-of-check.md) | both (shared) | A change can be missing from the HA sensors for up to 10 minutes |
+| [BUG-217](BUG-217-more-tracker-ui-tests-with-timing-gaps.md) | Ernährungstagebuch (tests) | Four more UI tests can fail because of their timing |
 
 ## Not a bug?
 

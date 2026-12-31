@@ -227,7 +227,9 @@ def test_products_are_kept_in_the_ernaehrungstagebuch(client, tracker):
 
 
 def test_product_calls_wait_longer_than_the_trackers_open_food_facts_deadline(client, tracker):
-    """BUG-078: the tracker's wait for Open Food Facts < this add-on's wait for the tracker < the app's wait."""
+    """BUG-078: the tracker's wait for Open Food Facts < this add-on's wait for the tracker < the app's wait. In between
+    15 s each for a busy database (db.py), first the tracker's (BUG-107: it saved the product, and the Essensplaner said
+    it was unreachable), then this add-on's; 2 s for the tracker's own work."""
     waits, call = [], tracker.call
 
     def noting(method, path, **k):
@@ -241,7 +243,7 @@ def test_product_calls_wait_longer_than_the_trackers_open_food_facts_deadline(cl
     js = (Path(off.__file__).parent / "static/js/product-form.js").read_text(encoding="utf-8")
     app_s = int(re.search(r"LOOKUP_MS = (\d+);", js)[1]) / 1000
     assert [m for m, _ in waits] == ["POST", "PUT", "GET"]
-    assert all(off.OFF_DEADLINE_S + 5 <= s <= app_s - 5 for _, s in waits), (off.OFF_DEADLINE_S, waits, app_s)
+    assert all(off.OFF_DEADLINE_S + 15 + 2 <= s <= app_s - 15 for _, s in waits), (off.OFF_DEADLINE_S, waits, app_s)
 
 
 def test_backup_and_restore_after_the_move(client, tracker):

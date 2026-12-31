@@ -18,6 +18,8 @@ It takes three rare conditions together: nothing fits into the phone's storage, 
 
 Before BUG-130 all of these changes were lost.
 
+Another order, from reading the code (found 2026-12-31 by the fixer of BUG-138): a tick made offline is stored; then the storage fills up and the same item is unticked, only in the page. On leaving, the untick goes out at once, and the stored older tick at the next opening, so the item is ticked again.
+
 ## Steps to reproduce
 Fill `localStorage` until nothing fits, make the add-on unreachable, make the changes above, make it reachable and leave the page at once.
 
@@ -28,4 +30,4 @@ The changes take effect in the order they were made.
 `sendLast()` in `meal_planner/app/static/js/shopping-store.js` starts one request with `keepalive` per change; a page that goes away can't wait for one answer before it sends the next.
 
 ## Fix idea
-Send them as one request that the server applies in order (a list of changes), which would also suit the ids of [BUG-135](BUG-135-two-tabs-over-http-send-shopping-change-twice.md). Very rare, so parking it is reasonable. Release: Essensplaner patch.
+Send them as one request that the server applies in order (a list of changes), which would also suit the ids of [BUG-135](BUG-135-two-tabs-over-http-send-shopping-change-twice.md). For the stored older tick: when a tick that only the page has goes out on leaving, take the stored older ticks of the same item off the queue. Very rare, so parking it is reasonable. Release: Essensplaner patch.

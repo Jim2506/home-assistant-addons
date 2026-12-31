@@ -2,7 +2,7 @@
 // e.g. "Knoblauchzehen" into "Knoblauch". Also lists the pantry staples (decision 0027).
 // Opened from the collections overview.
 import { api } from '../api.js';
-import { $, closeDialog, on, openDialog, registerView, render, spinner, toast } from '../core.js';
+import { $, closeDialog, on, openDialog, refreshPage, registerView, render, spinner, toast } from '../core.js';
 import { html, recipeCount } from '../format.js';
 import { batchText, chooseRun, pollAfter, resultText, unseenBatch } from '../bulk.js';
 import { icon } from '../icons.js';
@@ -87,7 +87,7 @@ async function refreshTidy(start = null) {
   else if (was.running || was.batch || (start && (start.batch ? tidying.batch_result : tidying.done + tidying.failed > 0))) {
     const r = was.batch || start?.batch ? unseenBatch('tidy', tidying.batch_result) : tidying; // a batch's: once per phone (0075)
     if (r) toast(resultText('tidy', r), { ms: r.failed ? 15000 : 5000 });
-    if (box) await render(); // new names in the list
+    if (box) await refreshPage(); // new names in the list
   }
 }
 on('tidyAll', () => {
