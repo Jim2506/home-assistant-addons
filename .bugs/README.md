@@ -149,6 +149,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-190](BUG-190-scanned-product-linked-after-closing.md) | both (shared) | A scanned product is used although the scan sheet was closed during the lookup |
 | [BUG-191](BUG-191-long-name-from-ha-list-blocks-clearing.md) | Essensplaner | An item with a name over 200 characters from the HA to-do list can't be ticked in the app and blocks „Erledigte entfernen“ |
 | [BUG-192](BUG-192-shopping-list-vanishes-behind-loading.md) | Essensplaner | On a slow connection the Einkaufsliste appears, vanishes behind „Lädt …“ and comes back |
+| [BUG-195](BUG-195-shared-recipe-entry-says-own-recipe.md) | Ernährungstagebuch | Changing an entry of a recipe shared by someone else says „Eigenes Rezept“ |
 
 ## Not a bug?
 
