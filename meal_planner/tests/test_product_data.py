@@ -2,6 +2,8 @@
 (app/validation.py; decision 0084). The same file in both add-ons (tests/test_shared.py)."""
 import base64
 import io
+import re
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -14,6 +16,8 @@ from app import config, off, product_data
 from app.db import q, tx
 from app.product_data import ProductIn
 from app.validation import german_detail
+from open_food_facts import JPEG as LATE_JPEG
+from open_food_facts import PICTURE_URL, Answer, pictures_done
 
 JPEG = b"\xff\xd8\xff\xe0fake"
 
@@ -137,3 +141,133 @@ def test_a_picture_is_written_whole_and_removed_with_its_transaction(tmp_path):
         product_data.write_picture(str(new), JPEG)
     assert new.read_bytes() == JPEG
     assert sorted(f.name for f in tmp_path.iterdir() if f.suffix == ".tmp") == []
+
+
+# --- A picture that is slow comes after the answer (feature 0007) ----------------------------------------------
+
+QUARK = {"name": "Quark", "kcal": 67, "source": "openfoodfacts", "image_url": PICTURE_URL}
+
+
+def save_quark(client, off_service, **values):
+    """„Speichern“ of a draft from Open Food Facts while its picture is held."""
+    r = off_service.answer_without_picture(lambda: client.post("/api/products", json={**QUARK, **values}))
+    assert r.status_code == 200, r.text
+    assert (r.json()["name"], r.json()["image"]) == (values.get("name", "Quark"), None)
+    return r.json()["id"]
+
+
+def picture_files():
+    """The pictures and leftovers of writing them; each test has a folder of its own."""
+    return sorted(f.name for f in Path(config.THUMBS).iterdir() if f.suffix in (".jpg", ".tmp"))
+
+
+def test_saving_does_not_wait_for_a_slow_picture(client, open_food_facts):
+    """AC-3: at most 1.5 s for the picture (PICTURE_WAIT, as the user decided), so an answer within 3 s."""
+    open_food_facts.hold_pictures()
+    r = open_food_facts.answer_without_picture(lambda: client.post("/api/products", json=QUARK), within=3)
+    assert (r.status_code, r.json()["name"], r.json()["kcal"], r.json()["image"]) == (200, "Quark", 67, None)
+    assert open_food_facts.asked["picture"] == [PICTURE_URL]
+    assert product_data.PICTURE_WAIT == 1.5
+
+
+@pytest.mark.parametrize("seconds", [0, 0.3])
+def test_a_quick_picture_is_in_the_answer(client, open_food_facts, seconds):
+    """AC-3: as before the feature."""
+    open_food_facts.picture_takes = seconds
+    p = client.post("/api/products", json=QUARK).json()
+    assert re.fullmatch(rf"thumbs/p{p['id']}\.jpg\?v=\d+", p["image"])
+    assert Path(config.THUMBS, f"p{p['id']}.jpg").read_bytes() == LATE_JPEG
+
+
+def test_a_late_picture_is_added_to_the_product(client, slow_picture):
+    """AC-4; and wait_for_pictures() really tells whether one is still on its way (the tests rely on it)."""
+    pid = save_quark(client, slow_picture)
+    assert product_data.wait_for_pictures(0) is False
+    assert client.get(f"/api/products/{pid}").json()["image"] is None and picture_files() == []
+    slow_picture.let_pictures_come()
+    assert product_data.wait_for_pictures(10) is True
+    p = client.get(f"/api/products/{pid}").json()
+    assert re.fullmatch(rf"thumbs/p{pid}\.jpg\?v=\d+", p["image"]) and (p["name"], p["kcal"]) == ("Quark", 67)
+    assert Path(config.THUMBS, f"p{pid}.jpg").read_bytes() == LATE_JPEG and picture_files() == [f"p{pid}.jpg"]
+    assert len(slow_picture.asked["picture"]) == 1
+
+
+def test_a_product_changed_meanwhile_still_gets_its_late_picture(client, slow_picture):
+    """AC-4, AC-5: the late picture changes nothing but the picture."""
+    pid = save_quark(client, slow_picture)
+    assert client.put(f"/api/products/{pid}", json={"name": "Magerquark", "kcal": 66}).status_code == 200
+    slow_picture.let_pictures_come()
+    assert pictures_done()
+    p = client.get(f"/api/products/{pid}").json()
+    assert (p["name"], p["kcal"]) == ("Magerquark", 66) and p["image"].startswith(f"thumbs/p{pid}.jpg?v=")
+
+
+def test_an_own_photo_saved_meanwhile_stays(client, slow_picture):
+    """AC-5."""
+    pid = save_quark(client, slow_picture)
+    photo = base64.b64encode(JPEG).decode()
+    own = client.put(f"/api/products/{pid}", json={"name": "Quark", "kcal": 67, "photo": photo}).json()["image"]
+    slow_picture.let_pictures_come()
+    assert pictures_done()
+    assert own and client.get(f"/api/products/{pid}").json()["image"] == own
+    assert Path(config.THUMBS, f"p{pid}.jpg").read_bytes() == JPEG and picture_files() == [f"p{pid}.jpg"]
+
+
+@pytest.mark.parametrize("next_one", [False, True], ids=["deleted", "another-saved-after-it"])
+def test_a_product_deleted_meanwhile_stays_deleted(client, slow_picture, next_one):
+    """AC-5: no row and no file. The product saved after it doesn't get the picture either: in the Essensplaner it
+    has the deleted one's id, because SQLite gives that to the next row there (products has no AUTOINCREMENT)."""
+    pid, left = save_quark(client, slow_picture), []
+    assert client.delete(f"/api/products/{pid}").status_code == 200
+    if next_one:
+        left = [{"id": client.post("/api/products", json={"name": "Skyr", "kcal": 63}).json()["id"], "name": "Skyr", "image": None}]
+    slow_picture.let_pictures_come()
+    assert pictures_done()
+    assert q("SELECT id, name, image FROM products") == left and picture_files() == []
+
+
+@pytest.mark.parametrize("late", [False, True], ids=["at-once", "late"])
+@pytest.mark.parametrize("picture", [Answer(404), Answer(content=b"<html>"), off.requests.ConnectionError("down")],
+                         ids=["404", "not-a-jpeg", "unreachable"])
+def test_a_picture_that_fails_leaves_a_usable_product(client, slow_picture, picture, late):
+    """AC-5."""
+    slow_picture.picture = picture
+    if not late:
+        slow_picture.let_pictures_come()
+    pid = save_quark(client, slow_picture)
+    slow_picture.let_pictures_come()
+    assert pictures_done()
+    assert client.get(f"/api/products/{pid}").json()["image"] is None and picture_files() == []
+    assert client.put(f"/api/products/{pid}", json={"name": "Magerquark", "kcal": 66}).json()["name"] == "Magerquark"
+
+
+def test_a_picture_that_misses_its_deadline_is_left_out(client, slow_picture, monkeypatch):
+    """AC-5: off.OFF_DEADLINE_S ends the wait in the background too; what arrives afterwards is dropped."""
+    monkeypatch.setattr(off, "OFF_DEADLINE_S", 0.5)
+    pid = save_quark(client, slow_picture)
+    assert pictures_done()  # though the picture is still held
+    slow_picture.let_pictures_come()
+    time.sleep(0.2)
+    assert client.get(f"/api/products/{pid}").json()["image"] is None and picture_files() == []
+
+
+def test_a_late_picture_that_can_not_be_stored_is_logged(client, slow_picture, monkeypatch, caplog):
+    """AC-5: the database is busy (a restore); the product stays without picture, and no file is left behind."""
+    pid, store = save_quark(client, slow_picture), product_data.store_product_image
+
+    def busy(c, *a):
+        store(c, *a)
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(product_data, "store_product_image", busy)
+    slow_picture.let_pictures_come()
+    assert pictures_done()
+    assert client.get(f"/api/products/{pid}").json()["image"] is None and picture_files() == []
+    assert "database is locked" in caplog.text
+
+
+def test_a_refused_product_loads_no_picture(client, open_food_facts):
+    """AC-7: only the request that saves the product downloads its picture."""
+    assert client.post("/api/products", json={**QUARK, "ean": "4006381333931"}).status_code == 200
+    r = client.post("/api/products", json={**QUARK, "ean": "4006381333931"})
+    assert (r.status_code, r.json()["detail"]) == (409, "Dieses Produkt ist schon gespeichert: „Quark“.")
+    assert pictures_done() and len(open_food_facts.asked["picture"]) == 1

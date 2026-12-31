@@ -133,7 +133,7 @@ Not done here (no outside calls). Two checks on the real service, by hand and wi
 ## Risks
 
 - **Security:** no new input. Drafts come from the server's own cache after `off_draft`, and `ProductIn` checks them again. Pictures keep the host, redirect, size and JPEG checks.
-- **Data loss:** the late store only fills an empty picture, in one transaction. Ids are never reused (0045), so it can't hit another product.
+- **Data loss:** the late store only fills an empty picture, in one transaction. In the Ernährungstagebuch ids are never reused (0045), so it can't hit another product. **Corrected 2026-12-31:** in the Essensplaner they are: its `products` table has no AUTOINCREMENT (BUG-221), so "exists and has no picture" isn't enough there until that is fixed.
 - **Database busy** (e.g. a restore running) when the picture arrives: the store can time out after 15 s. It is logged, and the product stays without picture.
 - **A recipe saved in the very moment the picture arrives** can keep the placeholder for that item, because the tracker reads the items before its transaction (`routes/recipes.py`, `create_recipe`). It gets the picture when the recipe or product is next saved. Accepted.
 - **Slightly older values:** up to 15 minutes, and they are the ones the user saw in the row.

@@ -3,6 +3,7 @@ import base64
 import io
 import logging
 import os
+import re
 import threading
 import time
 import uuid
@@ -15,6 +16,7 @@ from fastapi.testclient import TestClient
 from app import bls, claude, config, db, llm, main, off, persons, product_data, products
 from app.routes import products as product_routes
 from conftest import REAL_CALL_TOOL
+from open_food_facts import EAN, JPEG, MILK, pictures_done
 
 DAY = "2026-12-21"
 
@@ -315,6 +317,146 @@ def test_unusable_open_food_facts_data_is_refused_not_a_failure(client, monkeypa
     r = client.post("/api/products/off", json={"ean": "40084060"})
     assert (r.status_code, r.json()["detail"]) == (422, "Open Food Facts liefert für dieses Produkt unbrauchbare Daten.")
     assert client.get("/api/products", params={"q": "Kaputt"}).json() == []
+
+
+# --- A faster pick: the search's draft, the picture afterwards (feature 0007) ----------------------------------
+
+def search_milk(client):
+    [draft] = client.get("/api/products/off", params={"text": "Vollmilch"}).json()
+    return draft
+
+
+def pick(client, ean=EAN, **more):
+    return client.post("/api/products/off", json={"ean": ean, **more})
+
+
+def test_a_pick_is_saved_from_the_search_result(client, open_food_facts):
+    """AC-1: Open Food Facts isn't asked for the product again, and it is saved as the search listed it."""
+    listed, saved = search_milk(client), pick(client)
+    assert saved.status_code == 200, saved.text
+    kept = ("ean", "name", "brand", "quantity", "package_grams", "portions", "source", *products.NUTRIENTS)
+    assert {k: saved.json()[k] for k in kept} == {k: listed[k] for k in kept}
+    assert (listed["name"], listed["kcal"], listed["portions"]) == ("Vollmilch", 64, [{"name": "1 Glas", "grams": 200}])
+    assert open_food_facts.asked["product"] == [] and len(open_food_facts.asked["search"]) == 1
+
+
+def eans(n):
+    """n valid EAN-8s Open Food Facts doesn't know here."""
+    return [f"{7000000 + i}{check}" for i in range(n) for check in range(10) if products.valid_ean(f"{7000000 + i}{check}")]
+
+
+def test_a_pick_works_when_the_product_reads_are_used_up(client, ben, open_food_facts):
+    """AC-1: 15 product reads a minute; a product someone's search listed needs none. AC-2: another one is refused."""
+    search_milk(client)
+    unknown = eans(16)
+    assert [client.get("/api/products/lookup", params={"ean": e}).status_code for e in unknown[:15]] == [404] * 15
+    refused = pick(client, unknown[15])
+    assert refused.status_code == 429 and "nur 15 Abfragen pro Minute" in refused.json()["detail"]
+    saved = pick(ben)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["name"] == "Vollmilch"
+
+
+@pytest.mark.parametrize("kept", ["never-searched", "too-old", "restarted"])
+def test_a_pick_without_the_search_result_asks_once(client, open_food_facts, monkeypatch, kept):
+    """AC-2: as before the feature."""
+    if kept != "never-searched":
+        search_milk(client)
+    if kept == "too-old":
+        monkeypatch.setattr(off, "CACHE_S", 0)
+    if kept == "restarted":
+        off.forget()
+    r = pick(client)
+    assert (r.status_code, r.json()["name"], r.json()["kcal"]) == (200, "Vollmilch", 64)
+    assert len(open_food_facts.asked["product"]) == 1
+
+
+def test_a_pick_open_food_facts_can_not_answer(client, open_food_facts):
+    """AC-2: 404 and 502 in German as before (429 above, 422 in test_unusable_open_food_facts_data_…)."""
+    unknown = pick(client, "4006040000006")
+    assert (unknown.status_code, unknown.json()["detail"]) == (404, "Produkt nicht gefunden")
+    open_food_facts.down = True
+    down = pick(client)
+    assert (down.status_code, down.json()["detail"]) == (502, "Open Food Facts nicht erreichbar. Bitte später noch einmal versuchen.")
+    assert db.q("SELECT id FROM products") == []
+
+
+@pytest.mark.parametrize("searched", [False, True])
+def test_a_pick_takes_nothing_but_the_ean_from_the_app(client, open_food_facts, searched):
+    """AC-2: what is labelled Open Food Facts comes from there."""
+    if searched:
+        search_milk(client)
+    p = pick(client, name="Falsch", kcal=1, source="manual", portions=[], image_url="https://images.openfoodfacts.org/falsch.jpg").json()
+    assert (p["name"], p["kcal"], p["source"], p["portions"]) == ("Vollmilch", 64, "openfoodfacts", [{"name": "1 Glas", "grams": 200}])
+    assert open_food_facts.asked["picture"] == [MILK["image_front_url"]]
+
+
+def test_a_pick_does_not_wait_for_a_slow_picture(client, open_food_facts):
+    """AC-3: at most 1.5 s for the picture, so an answer within 3 s."""
+    open_food_facts.hold_pictures()
+    r = open_food_facts.answer_without_picture(lambda: pick(client), within=3)
+    assert (r.status_code, r.json()["name"], r.json()["image"]) == (200, "Vollmilch", None)
+    assert len(open_food_facts.asked["picture"]) == 1
+
+
+def test_a_pick_with_a_quick_picture_has_it_at_once(client, open_food_facts):
+    """AC-3: as before the feature."""
+    p = pick(client).json()
+    assert re.fullmatch(rf"thumbs/p{p['id']}\.jpg\?v=\d+", p["image"])
+    with open(f"{config.THUMBS}/p{p['id']}.jpg", "rb") as f:
+        assert f.read() == JPEG
+
+
+def test_a_late_picture_reaches_the_entries_and_recipes_saved_meanwhile(client, ben, make_product, slow_picture):
+    """AC-4: entries and recipe items copy the picture when they are saved, and here there was none yet. The entries'
+    updated stays, or a change waiting on a phone would be refused (409)."""
+    other = make_product()
+    pid = slow_picture.answer_without_picture(lambda: pick(client)).json()["id"]
+    mine, his = enter(client, pid), enter(ben, pid)
+    oats = enter(client, other["id"])
+    recipe = client.post("/api/recipes", json={"name": "Müsli", "servings": 1, "items": [
+        {"product_id": pid, "amount": 200, "unit": "ml"}, {"product_id": other["id"], "amount": 50, "unit": "g"}]}).json()
+    before = db.q("SELECT id, updated FROM entries ORDER BY id")
+    assert mine["image"] is None and [i["image"] for i in recipe["items"]] == [None, None]
+    slow_picture.let_pictures_come()
+    assert pictures_done()
+    image = client.get(f"/api/products/{pid}").json()["image"]
+    assert re.fullmatch(rf"thumbs/p{pid}\.jpg\?v=\d+", image) and os.path.exists(f"{config.THUMBS}/p{pid}.jpg")
+    assert {r["id"]: r["image"] for r in db.q("SELECT id, image FROM entries")} == {mine["id"]: image, his["id"]: image, oats["id"]: None}
+    assert [i["image"] for i in client.get(f"/api/recipes/{recipe['id']}").json()["items"]] == [image, None]
+    assert db.q("SELECT id, updated FROM entries ORDER BY id") == before
+    waiting = client.put(f"/api/entries/{mine['id']}", json={
+        "day": DAY, "time": "08:00", "product_id": pid, "amount": 60, "base": mine["updated"]})
+    assert (waiting.status_code, waiting.json()["image"]) == (200, image)
+
+
+def test_an_entry_of_a_picked_product_deleted_meanwhile_gets_no_picture(client, slow_picture):
+    """AC-5."""
+    pid = slow_picture.answer_without_picture(lambda: pick(client)).json()["id"]
+    entry = enter(client, pid)
+    assert client.delete(f"/api/products/{pid}").status_code == 200
+    slow_picture.let_pictures_come()
+    assert pictures_done()
+    assert db.q("SELECT id, name, product_id, image FROM entries") == [
+        {"id": entry["id"], "name": "Vollmilch", "product_id": None, "image": None}]
+    assert db.q("SELECT id FROM products") == [] and not os.path.exists(f"{config.THUMBS}/p{pid}.jpg")
+
+
+def test_two_picks_at_once_load_the_picture_once(client, ben, open_food_facts, monkeypatch):
+    """AC-7: both find no product with this EAN; one saves it and loads its picture, the other one gets the same product."""
+    both_there, lookup = threading.Barrier(2, timeout=10), products.lookup_off
+
+    def together(ean):
+        both_there.wait()
+        return lookup(ean)
+    monkeypatch.setattr(products, "lookup_off", together)
+    with ThreadPoolExecutor(2) as pool:
+        answers = [p.result() for p in [pool.submit(pick, c) for c in (client, ben)]]
+    assert [r.status_code for r in answers] == [200, 200], [r.text for r in answers]
+    assert answers[0].json()["id"] == answers[1].json()["id"]
+    assert pictures_done() and len(open_food_facts.asked["picture"]) == 1
+    [saved] = db.q("SELECT id, image FROM products WHERE ean=?", EAN)
+    assert saved["image"].startswith(f"thumbs/p{saved['id']}.jpg?v=")
 
 
 def test_estimated_generic_food(client, monkeypatch, claude_key):

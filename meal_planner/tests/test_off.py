@@ -220,3 +220,41 @@ def test_the_app_waits_longer_than_the_servers_deadline():
     """Else it says "Keine Verbindung zu Home Assistant" while the server still works; 15 s: a busy database."""
     js = (Path(off.__file__).parent / "static/js/product-form.js").read_text(encoding="utf-8")
     assert int(re.search(r"LOOKUP_MS = (\d+);", js)[1]) >= (off.OFF_DEADLINE_S + 15) * 1000
+
+
+# --- A search's products are kept for the pick (feature 0007) --------------------------------------------------
+
+def test_a_product_the_search_listed_is_not_read_again():
+    """AC-1: the pick gets the draft the search listed, the same as a product read would give."""
+    listed, reads = counting({"products": [{"code": EAN, **GOOD}, {"code": "40084060", **GOOD, "product_name": "Quark"}]})
+    read, asked = counting({"status": 1, "product": GOOD})
+    drafts = off.search_off("Skyr", get=listed)
+    assert [d["name"] for d in drafts] == ["Skyr", "Quark"] and len(reads) == 1
+    drafts[0]["name"] = "geändert"  # a caller changing its draft doesn't change the kept one
+    assert off.lookup_off(EAN, get=read) == off.off_draft(EAN, GOOD)
+    assert off.lookup_off("40084060", get=read)["name"] == "Quark"
+    assert asked == []
+
+
+def test_a_search_replaces_only_an_unknown_product():
+    """AC-1: a product just read stays as it was read; one that was unknown is known once a search lists it."""
+    off.lookup_off(EAN, get=counting({"status": 1, "product": {**GOOD, "product_name": "Skyr gelesen"}})[0])
+    assert off.lookup_off("40084060", get=counting({}, status=404)[0]) is None
+    off.search_off("Skyr", get=counting({"products": [{"code": EAN, **GOOD}, {"code": "40084060", **GOOD}]})[0])
+    read, asked = counting({"status": 1, "product": GOOD})
+    assert off.lookup_off(EAN, get=read)["name"] == "Skyr gelesen"
+    assert off.lookup_off("40084060", get=read) == off.off_draft("40084060", GOOD)
+    assert asked == []
+
+
+def test_a_searchs_products_are_kept_as_long_as_the_search(monkeypatch):
+    """AC-2: 15 minutes from Open Food Facts' answer; the same search from the cache doesn't prolong it."""
+    now = [1000.0]
+    monkeypatch.setattr(off.time, "monotonic", lambda: now[0])
+    search, _ = counting({"products": [{"code": EAN, **GOOD}]})
+    read, asked = counting({"status": 1, "product": {**GOOD, "product_name": "Skyr neu"}})
+    off.search_off("Skyr", get=search)
+    now[0] += off.CACHE_S - 1
+    off.search_off("Skyr", get=search)
+    now[0] += 1
+    assert off.lookup_off(EAN, get=read)["name"] == "Skyr neu" and len(asked) == 1

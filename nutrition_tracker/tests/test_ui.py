@@ -21,6 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db, main, models, products, profiles, sensor_feed, state
+from open_food_facts import pictures_done
 
 pytestmark = pytest.mark.ui
 playwright_api = pytest.importorskip("playwright.sync_api")
@@ -5683,6 +5684,32 @@ def test_picking_an_open_food_facts_result_shows_that_it_loads(page, monkeypatch
     pick.fallback()
     expect(page.locator("#fa")).to_be_visible()
     expect(page.locator("#dlg .spinner")).to_have_count(0)
+
+
+def test_picking_with_a_slow_picture_goes_on_with_the_placeholder(page, open_food_facts):
+    """Feature 0007, AC-6: the amount form opens within 3 s with the first letter instead of the picture; once the
+    picture has arrived, the Tagebuch shows it when it is opened again."""
+    page.route("https://images.openfoodfacts.org/**", lambda route: route.abort())  # the search row's own preview
+    open_food_facts.hold_pictures()
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    page.get_by_placeholder("Lebensmittel suchen …").fill("weihenstephan")
+    row = page.locator("#off").get_by_role("button", name="Vollmilch")
+    expect(row).to_be_visible()
+    row.click()
+    expect(page.locator("#fa")).to_be_visible(timeout=3000)
+    expect(page.locator("#dlg .dlg-hd .ph")).to_have_text("V")
+    expect(page.locator("#toast")).not_to_contain_text("Keine Verbindung zu Home Assistant")
+    with page.expect_response(lambda r: "/api/entries/" in r.url and r.request.method == "PUT") as sent:
+        page.get_by_role("button", name="Eintragen", exact=True).click()
+    assert sent.value.json()["image"] is None
+    entry = page.locator(".row.entry", has_text="Vollmilch")
+    expect(entry.locator(".ph")).to_have_text("V")
+    open_food_facts.let_pictures_come()
+    assert pictures_done()
+    open_tab(page, "Übersicht")
+    open_tab(page, "Tagebuch")
+    expect(entry.locator("img")).to_have_attribute("src", re.compile(r"^thumbs/p\d+\.jpg\?v=\d+$"))
+    expect(page.locator("#toast")).not_to_contain_text("Keine Verbindung zu Home Assistant")
 
 
 def test_the_busy_status_is_inside_the_open_dialog(page, monkeypatch):
