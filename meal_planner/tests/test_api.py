@@ -817,6 +817,21 @@ def test_an_imported_recipe_deleted_while_its_picture_loads_leaves_none(client, 
     assert not os.path.exists(f"{config.THUMBS}/{r.json()['id']}.jpg")
 
 
+def test_an_own_photo_saved_while_the_imports_picture_loads_stays(client, monkeypatch, claude_key):
+    """BUG-164: the recipe is in the list while its picture loads; the import's replaced a photo saved meanwhile."""
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: {**FAKE_RECIPE, "thumbnail": "https://cdn.example/a.jpg"})
+    saved = []
+
+    def photo_meanwhile(url):
+        [r] = client.get("/api/recipes").json()
+        saved.append(client.put(f"/api/recipes/{r['id']}/photo", content=JPEG + b"own").json()["thumbnail"])
+        return JPEG
+    monkeypatch.setattr(importer, "fetch_image", photo_meanwhile)
+    rid = client.post("/api/recipes/import", json={"caption": "Text"}).json()["id"]
+    assert Path(config.THUMBS, f"{rid}.jpg").read_bytes() == JPEG + b"own"
+    assert client.get(f"/api/recipes/{rid}").json()["thumbnail"] == saved[0]
+
+
 def test_removing_a_photo_keeps_one_saved_meanwhile(client, make_recipe, monkeypatch):
     """BUG-151: the file was removed after the row was free again, so a photo saved in between lost its file."""
     rid, remove = make_recipe("Suppe"), os.remove
