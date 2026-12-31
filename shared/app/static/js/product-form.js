@@ -291,8 +291,8 @@ export function productForm(p, { photo = null, onSaved = null, onCancel = null }
     <button class="chip" data-act="addPortion">${icon('plus')}Portion</button>
     ${extras.note}
     ${p.id && extras.actions ? html`<div class="row-actions">${extras.actions}</div>` : ''}
-    <p class="err" id="pm" role="status"></p>
     <div class="actions sticky">
+      <p class="err" id="pm" role="status"></p>
       ${p.id ? html`<button class="btn danger" data-act="deleteProduct" data-id="${p.id}" data-name="${p.name}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="productCancel">Abbrechen</button>
       <button class="btn" data-act="saveProduct">${then && !p.id ? 'Speichern und weiter' : 'Speichern'}</button>

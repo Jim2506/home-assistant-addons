@@ -683,7 +683,7 @@ def on_server(client):
 
 
 def wait_for_server(page, client, want):
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 30  # a request still on its way when a test gives up would reach the next one's database
     while (got := on_server(client)) != want:
         assert time.monotonic() < deadline, f"on the server: {got}, expected {want}"
         page.wait_for_timeout(50)
@@ -973,6 +973,30 @@ def test_ticks_only_the_page_has_are_sent_when_it_is_left(open_page, client, bas
     tick(app, "Eier")
     leave(page, how)
     wait_for_server(page, client, [("Eier", 1), ("Milch", 1)])
+
+
+@pytest.mark.parametrize("locks", [True, False], ids=["locks", "no locks"])
+@pytest.mark.parametrize("storage", ["normal", "full"])
+def test_a_tick_right_before_the_tab_is_closed_is_sent(open_page, client, storage, locks):
+    """BUG-130: the tick still stays in place; it doesn't wait for the app to be opened again. With a full storage an
+    item just added goes out, too."""
+    context = open_page.new_context()
+    if not locks:  # as over plain HTTP
+        context.add_init_script("Object.defineProperty(navigator, 'locks', { value: undefined })")
+    page = open_list(open_page, client, context, items=("Milch", "Eier"))
+    context.new_page()  # the browser goes on
+    if storage == "full":
+        page.evaluate("localStorage.removeItem('meal_planner.shop')")
+        fill_storage(page)
+        page.evaluate("""async () => {  // only made, not on its way yet
+          (await import('./js/shopping-store.js')).enqueue({ k: 'add', name: 'Brot' });
+        }""")
+    tick(page, "Milch")
+    assert ("Milch", 1) not in on_server(client)
+    page.close()
+    wait_for_server(context.pages[0], client, [("Brot", 0)] * (storage == "full") + [("Eier", 0), ("Milch", 1)])
+    context.pages[0].wait_for_timeout(500)  # nothing goes out twice
+    assert on_server(client) == [("Brot", 0)] * (storage == "full") + [("Eier", 0), ("Milch", 1)]
 
 
 def hold_the_queue(app):
@@ -4645,3 +4669,46 @@ def test_leftovers_of_a_later_dish_ask_to_cook_more(open_page, client):
     entries = planned(client)
     assert (entries.pop(cook)["servings"], [e["servings"] for e in entries.values()]) == (6, [3])
     assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == [6]
+
+
+def shows_above_the_buttons(page, line, text):
+    """The message is in view without scrolling, over the full width of the bar and above its buttons, and
+    the empty line leaves no gap there (BUG-126)."""
+    expect(page.locator(line)).to_have_text(text)
+    expect(page.locator(line)).to_be_in_viewport(ratio=0.99)
+    assert page.evaluate("document.querySelector('#dlg').scrollTop") == 0
+    message, buttons = page.locator(line).bounding_box(), page.locator("#dlg .actions.sticky .btn").all()
+    boxes = [b.bounding_box() for b in buttons]
+    assert message["y"] + message["height"] <= min(b["y"] for b in boxes)
+    assert message["width"] >= max(b["x"] + b["width"] for b in boxes) - min(b["x"] for b in boxes) - 1
+    empty, without = page.evaluate("""(line) => {
+        const p = document.querySelector(line), bar = p.closest('.actions.sticky'), height = () => bar.getBoundingClientRect().height;
+        p.textContent = '';
+        const empty = height();
+        p.remove();
+        return [empty, height()]; }""", line)
+    assert empty == without
+
+
+@pytest.mark.parametrize("width", [390, 320])
+def test_a_refused_value_shows_above_the_buttons_of_a_long_sheet(open_page, client, width):
+    """BUG-126: „Speichern“ at the top of the recipe editor or the product form seemed to do nothing: the message
+    stood at the end of the sheet."""
+    seed_recipe(client, "Linsensuppe")
+    client.post("/api/products", json={"name": "Skyr"})
+    pg = open_page()
+    pg.set_viewport_size({"width": width, "height": 640})
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    pg.fill("#et", "")
+    pg.click("#dlg .actions >> text=Speichern")
+    shows_above_the_buttons(pg, "#em", "Bitte einen Titel eingeben.")
+    pg.click("#dlg .actions >> text=Abbrechen")
+    pg.click("#dlg [aria-label=Schließen]")
+    pg.click("[aria-label=Zurück]")
+    more(pg, "Produkte")
+    pg.click(".row.product >> text=Skyr")
+    pg.fill("#pn", "")
+    pg.click("#dlg .actions >> text=Speichern")
+    shows_above_the_buttons(pg, "#pm", "Bitte einen Namen angeben.")

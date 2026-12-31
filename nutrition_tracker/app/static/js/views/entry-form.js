@@ -90,8 +90,8 @@ export async function enterItems(recipe) {
     }))}</div>
     <div class="values" id="iv"></div>
     ${whenFields(ctx.slot, ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times))}
-    <p class="err" id="fm" role="status"></p>
     <div class="actions sticky">
+      <p class="err" id="fm" role="status"></p>
       <button class="btn secondary" data-act="backToRecipe">Abbrechen</button>
       <button class="btn" data-act="saveItems">Eintragen</button>
     </div>`);
@@ -188,8 +188,8 @@ export function amountForm({ product = null, recipe = null, entry = null, keep =
     </div>
     <div class="values" id="fv"></div>
     ${whenFields(keep ? keep.slot : entry ? entry.slot : ctx.slot, time)}
-    <p class="err" id="fm" role="status">${form.refused || ''}</p>
     <div class="actions sticky">
+      <p class="err" id="fm" role="status">${form.refused || ''}</p>
       ${entry ? html`<button class="btn danger" data-act="deleteEntry" data-id="${entry.id}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       ${fixProduct ? html`<button class="btn secondary" data-act="fixProduct">Produkt bearbeiten</button>` : ''}
@@ -278,8 +278,8 @@ export function quickForm(entry = null) {
     <label>Was?<input id="qn" maxlength="200" value="${entry?.name || ''}" placeholder="z. B. Stück Kuchen beim Bäcker"></label>
     <div class="grid2">${field('qk', 'kcal', entry?.kcal)}${field('qf', 'Fett (g)', entry?.fat)}${field('qc', 'Kohlenhydrate (g)', entry?.carbs)}${field('qp', 'Eiweiß (g)', entry?.protein)}</div>
     ${whenFields(entry ? entry.slot : ctx.slot, entry ? entry.time : ctx.day === today() ? nowTime() : defaultTime(ctx.slot, ctx.times))}
-    <p class="err" id="fm" role="status"></p>
     <div class="actions sticky">
+      <p class="err" id="fm" role="status"></p>
       ${entry ? html`<button class="btn danger" data-act="deleteEntry" data-id="${entry.id}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="saveQuick">${entry ? 'Speichern' : 'Eintragen'}</button>

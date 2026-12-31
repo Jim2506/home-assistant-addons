@@ -287,8 +287,8 @@ on('editItem', async (el, event) => {
       <select id="iun" aria-label="Einheit">${option('', '–', editing.unit)}${meta.units.map((u) => option(u, u, editing.unit))}</select></div>
     <label>Kategorie<select id="icat">${meta.categories.map((c) => option(c, c, g.category))}</select></label>
     ${g.members.some((i) => !i.manual) ? html`<p class="mut small-print">Die Kategorie gilt auch in den Rezepten.</p>` : ''}
-    <p id="iem" class="err"></p>
     <div class="actions sticky">
+      <p class="err" id="iem" role="status"></p>
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="saveItem">Speichern</button>
     </div>`);
