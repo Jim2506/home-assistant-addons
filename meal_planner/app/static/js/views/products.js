@@ -8,7 +8,6 @@
 import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
 import { html, nameKey } from '../format.js';
-import { trackerLinked } from '../eaten.js';
 import { icon } from '../icons.js';
 import { sheetWatch } from '../sheet.js';
 import { kcalText, productLabel, productListPage, productThumb, scanDialog, setProductHooks } from '../product-form.js';
@@ -33,13 +32,14 @@ setProductHooks({
 // --- Products page ------------------------------------------------------------------------------
 registerView('prod', async () => {
   target = null;
-  const [products, tracker, open] = await Promise.all([api('products'), trackerLinked(), api('ingredients/unlinked')]);
+  const [products, tracker, open] = await Promise.all([api('products'), api('tracker').catch(() => ({})), api('ingredients/unlinked')]);
   unlinked = open;
   // The general foods come from the Ernährungstagebuch (decision 0079); one linked to an ingredient counts as own.
   return productListPage({
     products,
     intro: 'Deine Produkte mit den Nährwerten von der Packung. Mit einer Zutat verknüpft, rechnen die Rezepte mit diesen Werten statt mit allgemeinen Schätzungen.',
-    top: tracker ? html`<p class="notice">${icon('nutrition')}<span>Die Produkte liegen im Ernährungstagebuch: Änderungen hier gelten auch dort, und dort gescannte Produkte stehen hier zur Auswahl.</span></p>` : '',
+    top: tracker.products_wait ? html`<p class="notice">${icon('nutrition')}<span>Das Ernährungstagebuch läuft nicht. Deine Produkte liegen dort: Hier siehst du sie auf dem Stand vom Umzug dorthin. Starte es, um Produkte hinzuzufügen oder zu ändern.</span></p>`
+      : tracker.linked ? html`<p class="notice">${icon('nutrition')}<span>Die Produkte liegen im Ernährungstagebuch: Änderungen hier gelten auch dort, und dort gescannte Produkte stehen hier zur Auswahl.</span></p>` : '',
     before: html`<div id="ul">${unlinkedRows()}</div>`,
     note: (p) => `${kcalText(p)} · ${p.ingredients.length ? `für ${p.ingredients.join(', ')}` : 'mit keiner Zutat verknüpft'}`,
     general: (p) => p.source === 'generic' && !p.ingredients.length,
@@ -124,7 +124,12 @@ on('filterLinks', (el) => {
 });
 on('toggleLink', async (el) => {
   const name = el.dataset.name;
-  await api('ingredients/product', 'PUT', { name, product_id: el.checked ? linking.product.id : null });
+  try {
+    await api('ingredients/product', 'PUT', { name, product_id: el.checked ? linking.product.id : null });
+  } catch (e) {
+    el.checked = !el.checked; // refused, e.g. while the Ernährungstagebuch is stopped (BUG-220)
+    throw e;
+  }
   linking.linked[el.checked ? 'add' : 'delete'](name.toLowerCase());
 });
 on('linksDone', () => {

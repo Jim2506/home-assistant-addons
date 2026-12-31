@@ -43,6 +43,10 @@ class FakeTracker:
     def absent(self):
         return self.gone
 
+    @property
+    def not_installed(self):  # the last answer, without asking the Supervisor again
+        return self.gone and not self.up
+
     def calls_from(self, ip):
         return ip == "testclient"
 
@@ -65,6 +69,7 @@ class FakeTracker:
                     continue
                 new = 100 + len(self.products)
                 self.products[new] = {**{k: v for k, v in p.items() if k not in ("ref", "photo")}, "id": new,
+                                      "created": date.today().isoformat(),
                                       "image": f"thumbs/p{new}.jpg?v=1" if p["photo"] else None}
                 ids[str(p["ref"])] = new
             return Reply(200, {"ids": ids})
@@ -118,7 +123,7 @@ def own_product(client, name="Frischkäse light", **values):
 
 
 def test_without_the_ernaehrungstagebuch_everything_stays_here(client, make_recipe):
-    assert client.get("/api/tracker").json() == {"linked": False}
+    assert client.get("/api/tracker").json() == {"linked": False, "products_wait": False}
     p = own_product(client)
     assert [x["id"] for x in client.get("/api/products").json()] == [p["id"]]
     assert client.get("/api/tracker/eaten?start=2026-12-14").json() == {"linked": False, "eaten": {}}
@@ -343,8 +348,6 @@ def test_a_restore_the_tracker_refuses_changes_nothing(client, tracker, monkeypa
               "products": [{"name": "Quark", "links": ["Quark"]}]}
     tracker.up = False
     monkeypatch.setattr(tracker_bridge, "in_tracker", lambda move=True: True)
-    from app.routes import backup as backup_routes
-    monkeypatch.setattr(backup_routes, "in_tracker", lambda move=True: True)
     r = client.post("/api/backup", json=backup)
     assert r.status_code == 424 and db.q("SELECT * FROM recipes") == []
 
@@ -371,6 +374,177 @@ def test_a_restore_before_the_move_keeps_the_products_here(client, tracker):
     backup = {"format": "essensplaner", "recipes": [], "products": [{"name": "Quark", "links": ["Quark"]}]}
     assert client.post("/api/backup", json=backup).status_code == 200
     assert [p["name"] for p in db.q("SELECT name FROM products")] == ["Quark"]
+
+
+def test_a_restore_without_the_tracker_installed_has_the_products_here(client, tracker):
+    """BUG-219: the Ernährungstagebuch was removed for good: the own products are in use, so a file with products goes
+    there, also one saved in that state."""
+    client.get("/api/products")  # the (empty) move
+    tracker.up, tracker.gone = False, True
+    pid = own_product(client, "Quark")["id"]
+    client.put("/api/ingredients/product", json={"name": "Magerquark", "product_id": pid})
+    backup = client.get("/api/backup").json()
+    client.delete(f"/api/products/{pid}")
+    r = client.post("/api/backup", json=backup)
+    assert r.status_code == 200, r.text
+    assert [(p["name"], p["ingredients"]) for p in client.get("/api/products").json()] == [("Quark", ["Magerquark"])]
+
+
+# --- Changing products while the Ernährungstagebuch is stopped or gone (BUG-220, decision 0105) ---
+
+EAN = "4006381333931"
+STOPPED = ("Das Ernährungstagebuch läuft nicht oder ist nicht erreichbar. Die Produkte liegen dort: starte es und versuche es "
+           "dann noch einmal.")
+
+
+def own_rows():
+    return [db.q(f"SELECT * FROM {t} ORDER BY 1") for t in ("products", "ingredient_products", "tracker_products", "loose_ingredients")]
+
+
+@pytest.mark.parametrize("method, path, body", [
+    ("POST", "/api/products", {"name": "Skyr", "kcal": 63}),
+    ("PUT", "/api/products/1", {"name": "Magerquark", "kcal": 67}),
+    ("DELETE", "/api/products/1", None),
+    ("PUT", "/api/ingredients/product", {"name": "Sahne", "product_id": 1}),
+    ("PUT", "/api/ingredients/product", {"name": "Quark", "product_id": None}),
+])
+def test_product_changes_while_the_tracker_is_stopped_are_refused(client, tracker, method, path, body):
+    """BUG-220: they went into the own tables, which no one reads once the Ernährungstagebuch runs again."""
+    db.q("INSERT INTO products(id,name,kcal) VALUES(1,'Quark',60)")
+    db.q("INSERT INTO ingredient_products(key,name,product_id) VALUES('quark','Quark',1)")
+    client.get("/api/products")  # the move
+    client.put("/api/ingredients/loose", json={"name": "Sahne", "loose": True})
+    before = own_rows()
+    tracker.up = False
+    r = client.request(method, path, json=body)
+    assert (r.status_code, r.json().get("detail")) == (424, STOPPED)
+    assert own_rows() == before
+    # Looking at them still works, and once it runs again the same change does too.
+    assert [(p["name"], p["ingredients"]) for p in client.get("/api/products").json()] == [("Quark", ["Quark"])]
+    assert client.get("/api/products/1").json()["name"] == "Quark"
+    assert tracker_bridge.setting("products_moved")
+    tracker.up = True
+    assert client.request(method, path.replace("/1", "/100"), json={**body, "product_id": body["product_id"] and 100}
+                          if body and "product_id" in body else body).status_code == 200
+
+
+def test_no_model_or_open_food_facts_for_a_product_that_could_not_be_saved(client, tracker, monkeypatch):
+    """BUG-220: refused before the paid reading of photos and the search, not only at „Speichern“. A barcode that is
+    known still shows its product."""
+    from app import importer, products
+    tracker.up = False
+    db.q("INSERT INTO products(id,name,ean) VALUES(1,'Quark',?)", EAN)
+    db.q("INSERT INTO settings(key,value) VALUES('products_moved','2026-12-01')")
+    asked = []
+    monkeypatch.setattr(importer, "read_product", lambda images: asked.append("photos"))
+    monkeypatch.setattr(importer, "read_barcode", lambda image: asked.append("barcode"))
+    monkeypatch.setattr(products, "lookup_off", lambda ean: asked.append("off"))
+    photo = base64.b64encode(JPEG).decode()
+    for r in (client.post("/api/products/read", json={"images": [photo]}), client.post("/api/products/barcode", json={"image": photo}),
+              client.get("/api/products/lookup?ean=4006040000006")):
+        assert (r.status_code, r.json()["detail"]) == (424, STOPPED)
+    assert asked == []
+    assert client.get(f"/api/products/lookup?ean={EAN}").json()["product"]["name"] == "Quark"
+
+
+def test_changing_recipes_works_while_the_tracker_is_stopped(client, tracker, make_recipe):
+    """BUG-220: only product actions are refused. Merging ingredient names takes the links along in both tables, and
+    "Kein Produkt nötig" is kept here."""
+    tracker.products[100] = {"id": 100, "name": "Magerquark", "image": None}
+    client.get("/api/products")  # the (empty) move
+    client.put("/api/ingredients/product", json={"name": "Speisequark", "product_id": 100})
+    make_recipe("Quarkspeise", ings=[("Speisequark", 500, "g", "Kühlregal")])
+    tracker.up = False
+    r = client.post("/api/ingredients/merge", json={"names": ["Speisequark"], "target": "Quark"})
+    assert r.status_code == 200, r.text
+    assert client.put("/api/ingredients/loose", json={"name": "Salz", "loose": True}).status_code == 200
+    tracker.up = True
+    assert ("Quark", 100) in [(x["name"], x["product_id"]) for x in db.q("SELECT * FROM tracker_products")]
+
+
+def test_the_app_knows_that_the_products_wait_for_the_tracker(client, tracker):
+    """BUG-220: for the notice on the products page; from the last answer, the Supervisor isn't asked again."""
+    tracker.absent = lambda: pytest.fail("asked the Supervisor")
+    tracker.up = False
+    assert client.get("/api/tracker").json() == {"linked": False, "products_wait": False}  # never moved
+    tracker.up = True
+    client.get("/api/products")  # the (empty) move
+    assert client.get("/api/tracker").json() == {"linked": True, "products_wait": False}
+    tracker.up = False
+    assert client.get("/api/tracker").json() == {"linked": False, "products_wait": True}
+    tracker.gone = True
+    assert client.get("/api/tracker").json() == {"linked": False, "products_wait": False}
+
+
+def reinstalled(monkeypatch, products=()):
+    fake = FakeTracker(products)
+    monkeypatch.setattr(state, "tracker", fake)
+    return fake
+
+
+def test_own_products_move_again_after_the_tracker_was_uninstalled(client, tracker, monkeypatch):
+    """BUG-219/220: made or restored while it wasn't installed, they move to the new Ernährungstagebuch, which starts
+    empty: links to the old one's ids would point to its unrelated new products."""
+    client.get("/api/products")  # the (empty) move
+    old = client.post("/api/products", json={"name": "Quark", "kcal": 67}).json()["id"]
+    client.put("/api/ingredients/product", json={"name": "Quark", "product_id": old})
+    tracker.up, tracker.gone = False, True
+    skyr = own_product(client, "Skyr")
+    assert client.put("/api/ingredients/product", json={"name": "Joghurt", "product_id": skyr["id"]}).status_code == 200
+    today = date.today().isoformat()
+    fake = reinstalled(monkeypatch, [{"id": old, "name": "Banane", "source": "generic", "image": None, "created": today}])
+    listed = client.get("/api/products").json()
+    assert [(p["name"], p["ingredients"]) for p in listed] == [("Banane", []), ("Skyr", ["Joghurt"])]
+    assert tracker_bridge.setting("products_moved") == today and tracker_bridge.setting("tracker_gone") is None
+    client.get("/api/products")
+    assert len(fake.imported) == 1  # only once
+    assert [p["name"] for p in db.q("SELECT name FROM products")] == ["Skyr"]  # they stay here too, as the first time
+
+
+def test_a_tracker_restored_from_a_backup_keeps_its_links(client, tracker, monkeypatch):
+    """Uninstalled, then back with its old data (HA's backup): its products are older than the day it was gone, so the
+    links to them still hold, except where another product was chosen meanwhile."""
+    products = [{"id": n, "name": name, "image": None, "created": "2026-01-02"} for n, name in ((100, "Quark"), (101, "Feta"))]
+    tracker.products = {p["id"]: p for p in products}
+    client.get("/api/products")  # the (empty) move
+    for name, pid in (("Quark", 100), ("Schafskäse", 101)):
+        client.put("/api/ingredients/product", json={"name": name, "product_id": pid})
+    tracker.up, tracker.gone = False, True
+    skyr = own_product(client, "Skyr")
+    client.put("/api/ingredients/product", json={"name": "Quark", "product_id": skyr["id"]})
+    reinstalled(monkeypatch, products)
+    listed = client.get("/api/products").json()
+    assert {p["name"]: p["ingredients"] for p in listed} == {"Feta": ["Schafskäse"], "Quark": [], "Skyr": ["Quark"]}
+
+
+def test_only_a_clear_not_installed_lets_the_products_move_again(client, tracker):
+    """Stopped, or no clear answer from the Supervisor: the move stays done, whatever is asked for. Clearly gone at the
+    start of the add-on: its products are the ones in use from then on."""
+    client.get("/api/products")  # the (empty) move
+    client.put("/api/ingredients/product", json={"name": "Quark", "product_id": client.post("/api/products", json={"name": "Quark"}).json()["id"]})
+    links = db.q("SELECT * FROM tracker_products")
+    tracker.up = False
+    for path in ("/api/products", "/api/backup", "/api/backup/check", "/api/tracker", "/api/facts"):
+        client.get(path)
+    client.post("/api/products", json={"name": "Skyr"})
+    tracker_bridge.move_at_startup(delay=0)
+    assert tracker_bridge.setting("products_moved") and tracker_bridge.setting("tracker_gone") is None
+    tracker.gone = True
+    tracker_bridge.move_at_startup(delay=0)
+    assert tracker_bridge.setting("products_moved") is None and tracker_bridge.setting("tracker_gone") == date.today().isoformat()
+    assert db.q("SELECT * FROM tracker_products") == links  # nothing deleted yet
+
+
+def test_a_failed_second_move_changes_nothing(client, tracker, monkeypatch):
+    client.get("/api/products")
+    client.put("/api/ingredients/product", json={"name": "Quark", "product_id": client.post("/api/products", json={"name": "Quark"}).json()["id"]})
+    tracker.up, tracker.gone = False, True
+    own_product(client, "Skyr")
+    links = db.q("SELECT * FROM tracker_products")
+    fake = reinstalled(monkeypatch)
+    answering(fake, "/api/link/products", Reply(500))  # the list that tells old links from valid ones
+    assert [p["name"] for p in client.get("/api/products").json()] == ["Skyr"]  # still the own ones
+    assert db.q("SELECT * FROM tracker_products") == links and tracker_bridge.setting("tracker_gone")
 
 
 def test_recipe_nutrition_uses_the_products_there(client, tracker, make_recipe):
@@ -490,7 +664,7 @@ def test_gegessen_records_a_portion_for_the_tapping_person(client, tracker, make
     db.q("UPDATE recipes SET facts=?, thumbnail='thumbs/1.jpg' WHERE id=?",
            '{"nutrition": {"kcal": 650, "protein": 32, "carbs": 55, "fat": 30}}', rid)
     pid = plan(client, "2026-12-15", rid)
-    assert client.get("/api/tracker").json() == {"linked": True}
+    assert client.get("/api/tracker").json() == {"linked": True, "products_wait": False}
     e = client.post("/api/tracker/eaten", json={"plan_id": pid}, headers=ANNA).json()
     assert {k: e[k] for k in ("plan_id", "recipe_id", "day", "meal", "name", "thumbnail", "portions", "kcal", "protein")} == \
         {"plan_id": pid, "recipe_id": rid, "day": "2026-12-15", "meal": "Abend", "name": "Lasagne", "thumbnail": "thumbs/1.jpg",

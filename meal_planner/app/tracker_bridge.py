@@ -2,8 +2,9 @@
 
 Once both add-ons are installed, the products live in the Ernährungstagebuch: the own ones move there
 once (with their links), the product endpoints pass on to it, and the links point to its ids
-(tracker_products). Reading photos stays here (the Essensplaner has the API key). Without it, or while
-it isn't installed, the own products are used as before.
+(tracker_products). Reading photos stays here (the Essensplaner has the API key). While it is stopped the own
+products can be looked at, but not changed (products_in_tracker); without it installed they are the ones in use,
+and move again if it comes back (decision 0105).
 """
 import base64
 import json
@@ -22,6 +23,8 @@ from app.product_data import PRODUCT_COLUMNS
 
 MOVE_BATCH = 20  # products per call (with their pictures)
 MOVE_RETRY = 600  # seconds after a failed move before it is tried again
+STOPPED = ("Das Ernährungstagebuch läuft nicht oder ist nicht erreichbar. Die Produkte liegen dort: starte es und versuche es "
+           "dann noch einmal.")
 
 
 def setting(key):
@@ -115,12 +118,26 @@ class TrackerProducts:
             self.version += 1
 
 
+def older_products(day):
+    """The ids of the Ernährungstagebuch's products from before this day."""
+    r = state.tracker.call("GET", "/api/link/products")
+    r.raise_for_status()
+    if not isinstance(found := r.json(), list):
+        raise ValueError("no list of products")
+    return {p["id"] for p in found if isinstance(p, dict) and isinstance(p.get("created"), str) and p["created"] < day}
+
+
 def move_products():
     """Moves the own products to the Ernährungstagebuch, once: same EAN (or name and brand) there means the
-    one there is used. The links go along; the own products and their links stay as they were."""
+    one there is used. The links go along; the own products and their links stay as they were.
+
+    Again if it was uninstalled in between (own_products_again): a new one starts empty, so the links to the old
+    one's ids go, except to products from before that day (its data was restored from a backup of HA)."""
     with state.move_lock:
         if setting("products_moved"):
             return
+        gone = setting("tracker_gone")
+        still_there = older_products(gone) if gone else set()
         own = q("SELECT * FROM products ORDER BY id")
         ids = {}
         for start in range(0, len(own), MOVE_BATCH):
@@ -136,13 +153,27 @@ def move_products():
             r.raise_for_status()
             ids |= r.json()["ids"]
         with tx() as c:
+            for row in run(c, "SELECT key, product_id FROM tracker_products") if gone else ():
+                if row["product_id"] not in still_there:
+                    run(c, "DELETE FROM tracker_products WHERE key=?", row["key"])
             for row in run(c, "SELECT * FROM ingredient_products"):
                 if str(row["product_id"]) in ids:
-                    run(c, "INSERT OR REPLACE INTO tracker_products(key,name,product_id) VALUES(?,?,?)",
+                    run(c, "INSERT OR IGNORE INTO tracker_products(key,name,product_id) VALUES(?,?,?)",
                         row["key"], row["name"], ids[str(row["product_id"])])
+            run(c, "DELETE FROM settings WHERE key='tracker_gone'")
             run(c, "INSERT OR REPLACE INTO settings(key,value) VALUES('products_moved',?)", date.today().isoformat())
         state.tracker_products.changed()
         logging.getLogger("meal_planner.link").info("%d products moved to the Ernährungstagebuch", len(own))
+
+
+def own_products_again():
+    """The Ernährungstagebuch is clearly not installed any more: the own products are the ones in use, and move
+    again if it comes back (decision 0105). Nothing is deleted before that move."""
+    if not setting("products_moved"):
+        return
+    with tx() as c:
+        run(c, "DELETE FROM settings WHERE key='products_moved'")
+        run(c, "INSERT OR REPLACE INTO settings(key,value) VALUES('tracker_gone',?)", date.today().isoformat())
 
 
 def in_tracker(move=True):
@@ -151,6 +182,8 @@ def in_tracker(move=True):
     pass move=False: the move uploads pictures and must not hold them up (review MP-5); it runs at startup
     (move_at_startup) and from the product endpoints."""
     if not state.tracker.available():
+        if move and state.tracker.not_installed:  # the last answer; the Supervisor isn't asked again
+            own_products_again()
         return False
     if setting("products_moved"):
         return True
@@ -165,6 +198,29 @@ def in_tracker(move=True):
         logging.getLogger("meal_planner.link").warning("moving the products to the Ernährungstagebuch failed: %s", e)
         state.move_failed["at"] = time.monotonic()
         return False
+
+
+def products_in_tracker(refusal=STOPPED):
+    """For what changes, backs up or restores products: True if they live in the Ernährungstagebuch, False if the own
+    ones are in use (before the move, or without it installed). 424 with this refusal if they live there but it is
+    stopped or can't be reached: the own ones are those of the day of the move, and no one reads them once it runs
+    again (decisions 0104, 0105)."""
+    if in_tracker():
+        return True
+    if not setting("products_moved"):
+        return False
+    if state.tracker.absent():
+        own_products_again()
+        return False
+    if in_tracker():  # started meanwhile: absent() asked the Supervisor again
+        return True
+    raise HTTPException(424, refusal)
+
+
+def products_wait():
+    """Whether products can't be changed because the Ernährungstagebuch they live in is stopped, for a notice: from
+    the last answer, without asking the Supervisor."""
+    return not state.tracker.available() and not state.tracker.not_installed and bool(setting("products_moved"))
 
 
 def move_at_startup(delay=30):

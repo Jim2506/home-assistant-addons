@@ -168,12 +168,14 @@
 1. Stop the tracker.
 2. Without reloading tap „Gegessen?“.
 3. Reload the planner after ≥ 60 s.
-4. Open Produkte und Nährwerte.
+4. Open Produkte und Nährwerte; add a product by hand, scan an unknown one, tick an ingredient for a product, delete one.
+5. Start the tracker, wait ≥ 30 s and save the form of step 4 again.
 **Expected:**
 - 2: error toast „Das Ernährungstagebuch ist gerade nicht erreichbar.“ (HTTP 424); button usable again.
 - 3: no „Gegessen?“ chips (the found address is trusted up to 60 s, a missing one 30 s).
-- 4: the Essensplaner uses its own products table again: the products as they were before the move (they stay after moving) with their old links; products created or changed in the tracker after the move are missing or show old values.
-**Automated:** `meal_planner/tests/test_tracker.py::test_ernaehrungstagebuch_down_shows_no_marks`, `meal_planner/tests/test_link.py::test_not_installed_or_stopped_means_not_available`
+- 4: the page shows the Essensplaner's own products as they were before the move (they stay after moving) with their old links; a notice on top says that the tracker isn't running and has to be started to add or change products. Each change is refused with „Das Ernährungstagebuch läuft nicht oder ist nicht erreichbar. Die Produkte liegen dort: starte es und versuche es dann noch einmal.“ (424): in the form or scanner, the rest as a toast; what was typed stays, the tick goes back. Package photos are refused before Claude reads them (BUG-220, decision 0105).
+- 5: saved in the tracker.
+**Automated:** `meal_planner/tests/test_tracker.py::test_ernaehrungstagebuch_down_shows_no_marks`, `meal_planner/tests/test_tracker.py::test_product_changes_while_the_tracker_is_stopped_are_refused`, `meal_planner/tests/test_tracker.py::test_no_model_or_open_food_facts_for_a_product_that_could_not_be_saved`, `meal_planner/tests/test_ui.py::test_products_wait_while_the_ernaehrungstagebuch_is_stopped`, `meal_planner/tests/test_link.py::test_not_installed_or_stopped_means_not_available`
 
 ### X-LINK-014 — Essensplaner stopped while the tracker is open
 **Priority:** P1   **Type:** Negative
@@ -250,3 +252,19 @@
 **Expected:**
 - Meals recorded show „Gegessen“; the one deleted in the tracker shows „Gegessen?“ again; future days show no chip.
 **Automated:** none (manual only)
+
+### X-LINK-021 — Tracker uninstalled and installed again
+**Priority:** P2   **Type:** Integration
+**Applies to:** both
+**Preconditions:** X-LINK-011 done; an ingredient linked to a product scanned in the tracker.
+**Steps:**
+1. Uninstall the tracker; wait ≥ 60 s and open Produkte und Nährwerte in the Essensplaner.
+2. Add a product and link it to an ingredient; restore an Essensplaner file with products.
+3. Install and start the tracker again (empty); wait ≥ 30 s and open Produkte und Nährwerte.
+4. Repeat 1 and 2, but bring the tracker back from a backup of Home Assistant.
+**Expected:**
+- 1 and 2: no notice; everything works with the Essensplaner's own products.
+- 3: the own products moved again with their links; no ingredient is linked to an unrelated product of the new tracker; `products_moved` is set again.
+- 4: links to the tracker's old products still hold; ingredients linked in step 2 keep the newer choice.
+- Merely stopping the tracker never moves anything again.
+**Automated:** partial: `meal_planner/tests/test_tracker.py::test_own_products_move_again_after_the_tracker_was_uninstalled`, `meal_planner/tests/test_tracker.py::test_a_tracker_restored_from_a_backup_keeps_its_links`, `meal_planner/tests/test_tracker.py::test_only_a_clear_not_installed_lets_the_products_move_again` (the real uninstall: manual)

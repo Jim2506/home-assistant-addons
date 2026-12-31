@@ -1,4 +1,5 @@
-"""Products (decision 0034): the own ones, or the Ernährungstagebuch's once they live there (decision 0042)."""
+"""Products (decision 0034): the own ones, or the Ernährungstagebuch's once they live there (decision 0042). While it is
+stopped then, they can be looked at, and every change is refused (products_in_tracker, decision 0105)."""
 import os
 
 from fastapi import APIRouter, HTTPException, Request
@@ -10,7 +11,7 @@ from app.off import OFF_DEADLINE_S
 from app.product_data import ProductIn, jpeg_of, write_product
 from app.product_store import local_products, product_out
 from app.routes.imports import claude_action
-from app.tracker_bridge import in_tracker, tracker_json, tracker_product, tracker_product_list
+from app.tracker_bridge import in_tracker, products_in_tracker, tracker_json, tracker_product, tracker_product_list
 from app.names import name_key
 from app.recipes import ingredient_list
 
@@ -64,6 +65,7 @@ def lookup_product(ean: str, request: Request):
         return found
     if own := q("SELECT id FROM products WHERE ean=?", ean):
         return {"product": get_product(own[0]["id"])}
+    products_in_tracker()  # refuses a new product that couldn't be saved, before the search
     try:
         draft = products.lookup_off(ean)
     except products.Busy as e:
@@ -78,6 +80,7 @@ def lookup_product(ean: str, request: Request):
 @router.post("/api/products/read")
 def read_product_photos(b: ProductPhotosIn, request: Request):
     """Photos of the front and the nutrition table -> a draft (not saved); takes a few seconds."""
+    products_in_tracker()  # refused before the paid call if the product couldn't be saved
     claude_action(request)
     try:
         d = importer.read_product(b.images)
@@ -91,6 +94,7 @@ def read_product_photos(b: ProductPhotosIn, request: Request):
 @router.post("/api/products/barcode")
 def read_barcode_photo(b: BarcodePhotoIn, request: Request):
     """Digits of a barcode on a photo, for phones whose browser can't decode barcodes itself."""
+    products_in_tracker()  # as for the other photos
     claude_action(request)
     try:
         code = importer.read_barcode(b.image)
@@ -103,7 +107,7 @@ def read_barcode_photo(b: BarcodePhotoIn, request: Request):
 
 @router.post("/api/products")
 def create_product(b: ProductIn, request: Request):
-    if in_tracker():
+    if products_in_tracker():
         made = tracker_json("POST", "/api/link/products", request, json=b.model_dump(), timeout=TRACKER_OFF_S)
         state.tracker_products.changed()
         return with_links(tracker_product(made), True)
@@ -120,7 +124,7 @@ def product(pid: int, request: Request):
 
 @router.put("/api/products/{pid}")
 def update_product(pid: int, b: ProductIn, request: Request):
-    if in_tracker():
+    if products_in_tracker():
         changed = tracker_json("PUT", f"/api/link/products/{pid}", request, json=b.model_dump(), timeout=TRACKER_OFF_S)
         state.tracker_products.changed()
         return with_links(tracker_product(changed), True)
@@ -137,7 +141,7 @@ def update_product(pid: int, b: ProductIn, request: Request):
 def delete_product(pid: int, request: Request):
     """Delete a product; ingredients linked to it go back to the generic values. In the Ernährungstagebuch
     it is deleted for everyone there too (diary entries keep their values)."""
-    if in_tracker():
+    if products_in_tracker():
         tracker_json("DELETE", f"/api/link/products/{pid}", request)
         q("DELETE FROM tracker_products WHERE product_id=?", pid)
         state.tracker_products.changed()
@@ -180,9 +184,10 @@ def mark_loose(b: LooseIn):
 def link_product(b: ProductLinkIn, request: Request):
     """The product the household uses for an ingredient name, in every recipe (case ignored); one with a
     product needs no "Kein Produkt nötig" any more (decision 0079)."""
+    tracker = products_in_tracker()
     if b.product_id is not None:
         q("DELETE FROM loose_ingredients WHERE key=?", name_key(b.name))
-    if in_tracker():
+    if tracker:
         if b.product_id is None:
             q("DELETE FROM tracker_products WHERE key=?", name_key(b.name))
         else:
@@ -190,6 +195,8 @@ def link_product(b: ProductLinkIn, request: Request):
             q("INSERT OR REPLACE INTO tracker_products(key,name,product_id) VALUES(?,?,?)", name_key(b.name), b.name, b.product_id)
         return {"name": b.name, "product_id": b.product_id}
     with tx(immediate=True) as c:
+        # Without the Ernährungstagebuch installed: if it comes back with its old data, this newer choice counts.
+        run(c, "DELETE FROM tracker_products WHERE key=?", name_key(b.name))
         if b.product_id is None:
             run(c, "DELETE FROM ingredient_products WHERE key=?", name_key(b.name))
         else:
