@@ -1590,7 +1590,9 @@ def test_undoing_the_removal_of_a_cook_day_relinks_its_leftovers(open_page, clie
     expect(pg.locator(".leftover")).to_have_count(0)
     client.post("/api/shopping/recipes", json={"plan_id": left[0]})  # a former leftover day put on the list meanwhile
 
-    pg.click("#toast >> text=Rückgängig")
+    # The last of the requests the undo sends one after another; then the page is drawn (BUG-104).
+    with pg.expect_response(lambda r: r.url.endswith("/api/shopping/restore")):
+        pg.click("#toast >> text=Rückgängig")
     expect(meals).to_have_count(3)
     expect(meals.nth(0)).to_contain_text("6 Portionen · Meal Prep")
     expect(pg.locator(".leftover")).to_have_text([re.compile("^Reste vom Mo")] * 2)
