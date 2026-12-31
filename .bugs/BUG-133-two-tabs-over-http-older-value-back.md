@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (seen in Node runs with the real `store.js`; confirmed in code)
+- **Status:** open, parked by the user (2026-12-31) (seen in Node runs with the real `store.js`; confirmed in code)
 - **Found:** 2026-12-30, during `/bugfix` (the verifier of BUG-105; the same before that fix)
 - **Test cases:** none yet
 
@@ -19,6 +19,9 @@ The last change wins.
 
 ## Cause
 `exclusive()` in `nutrition_tracker/app/static/js/store.js` runs without a lock when `navigator.locks` is missing, and the server takes a repeated PUT without `base` as a new one. Decision [0086](../.docs/decisions/0086-review-frontend-fixes.md) names the missing lock, not this effect.
+
+## Decision by the user (2026-12-31)
+Parked: it needs two open tabs over plain HTTP and stays a known limit. Don't fix it, the code for offline changes stays simpler.
 
 ## Fix idea
 The server remembers the ids of the changes it has applied (as for body values, BUG-045), or a short lease in `localStorage` stands in for the lock. Release: Ernährungstagebuch patch.

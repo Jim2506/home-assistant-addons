@@ -20,5 +20,8 @@ The change goes to Anna or to nobody, and isn't lost silently (decision [0086](.
 ## Cause
 `nutrition_tracker/app/static/js/store.js`: `become()` moves only the items with the tag of the page that is open now. An item with the tag of a page closed since stays in the last person's queue without an `owner`, and `ownedHere()` counts items without an owner as that person's.
 
+## Decision by the user (2026-12-31)
+Every person has their own device, so the shared-phone case is parked as a known limit: no question whose a change is, and nothing changes for it. Fix only the part that matters on an own device: a change made before the app has ever known a person on this phone (under `nutrition_tracker.local.*`) goes to the first person the app gets to know there, instead of staying on the phone without being sent.
+
 ## Fix idea
 Don't send items with another page's tag by themselves; the next person who opens the app is asked whether they are theirs (what to do with them is a product decision). Also look under `local`. UI test with two persons in one browser context. Release: Ernährungstagebuch patch.

@@ -20,5 +20,8 @@ The refusal of the older change can be read, for its usual 8 s or together with 
 ## Cause
 `flush()` in `nutrition_tracker/app/static/js/store.js` sends the queue in order, so the older change is refused while the page is drawn for the new one. `renderChanged()` in `core.js` ([BUG-071](BUG-071-success-toast-covers-refusal.md)) looks only at its own changes, and `toast()` (shared `ui.js`) replaces the toast that shows.
 
+## Decision by the user (2026-12-31)
+One after the other: the refusal stays for its 8 seconds, then the success message shows with its „Rückgängig“. Not both in one message.
+
 ## Fix idea
 Let `renderChanged()` notice every refusal reported since it started (where `onRejected` is handled in `app.js`). The new change was accepted, so its „Rückgängig“ shouldn't just disappear: show the success toast after the refusal, or both in one message. UI test with an older waiting change that is refused. Release: Ernährungstagebuch patch.

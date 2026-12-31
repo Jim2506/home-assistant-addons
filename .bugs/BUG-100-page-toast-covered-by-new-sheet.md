@@ -18,5 +18,8 @@ The toast stays visible and usable above the sheet for its time.
 ## Cause
 `shared/app/static/js/ui.js`, `openDialog()`: `d.showModal()` makes everything outside the dialog inert. Only `toast()` itself chooses where the toast sits, when it is shown. [BUG-079](BUG-079-toast-lost-when-sheet-redrawn.md) covers only a toast inside a sheet that is already open.
 
+## Decision by the user (2026-12-31)
+The toast moves along both ways: into the sheet when one opens, and back to the page when the sheet closes, for the rest of its time. „Rückgängig“ stays usable throughout; that it can briefly cover the sheet's buttons is accepted.
+
 ## Fix idea
 After `d.showModal()`, move a toast that is showing on the page into the dialog and call `showPopover()` again. Two things to decide: it must not cover the sheet's buttons for long, and whether it goes back to the page when the sheet closes (else the undo is lost then). `ask()` opens its dialog the same way. A JS test like the one of BUG-079. Release: patch of both add-ons.

@@ -18,5 +18,8 @@ The restore refuses the file with the same German message, or uses the default t
 ## Cause
 The check is only in the route (`nutrition_tracker/app/routes/profile.py`). `restore()` in `nutrition_tracker/app/backup.py` inserts the profile without it, and `ProfileIn` in `app/models.py` doesn't check the order.
 
+## Decision by the user (2026-12-31)
+The restore doesn't refuse the file: everything in it is restored, and only the two impossible times are replaced by the default ones.
+
 ## Fix idea
 Move the check into a validator of `ProfileIn`, so both paths use it; check that the message still reaches the UI as it is (`validation.py`). Refusing the whole file for this is harsh: consider the default times for the restore. A test in `tests/test_backup.py`. Release: Ernährungstagebuch patch.

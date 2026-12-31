@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (not before BUG-105's fix is merged, except 1 and 5, which exist today; 1 to 4 seen in Node runs with the real `store.js`, 5 from the code)
+- **Status:** open, parked by the user (2026-12-31) (not before BUG-105's fix is merged, except 1 and 5, which exist today; 1 to 4 seen in Node runs with the real `store.js`, 5 from the code)
 - **Found:** 2026-12-30, during `/bugfix` (the verifier of BUG-105)
 - **Test cases:** none yet
 
@@ -24,6 +24,9 @@ The undo takes place or the app says it can't; own edits aren't refused; nothing
 
 ## Cause
 `nutrition_tracker/app/static/js/store.js`: `unsaved` and `memory` belong to one page and other tabs don't know of them.
+
+## Decision by the user (2026-12-31)
+Parked: these cases need a completely full storage together with two tabs or a page closed at the wrong moment, and stay known limits. Don't fix them, the code for offline changes stays simpler.
 
 ## Fix idea
 For 1, say „Rückgängig ist hier nicht mehr möglich.“ when the change is gone and the mark was only here (as BUG-073). For 2, drop the days in memory when another tab stores them (`storage` event). For 3 and 4, check before sending such an entry that the barcode is still stored, and skip a barcode in `lookUpParked()` whose entry the days already have. For 6, a time on each change. 5 may stay as it is; decide when fixing. Release: Ernährungstagebuch patch.

@@ -22,6 +22,9 @@ The message is visible when „Speichern“ is tapped.
 - `meal_planner/app/static/js/views/shopping.js`, `saveItem` (`#iem`)
 - since feature 0008 the ⋮ dialog of an entry without recipe (`#mme` in `views/planner.js`): hidden only in a very low window (390 × 450, or 740 × 360 in landscape), visible at 390 × 667
 
+## Decision by the user (2026-12-31)
+The error line goes into the sticky button bar, directly above the buttons, in all of these sheets (the recommended fix). No scrolling to the message.
+
 ## Fix idea
 - Recommended: the error line inside the sticky bar, above the buttons, in all of these sheets.
 - Or one shared helper in `ui.js` that sets the text and scrolls it into view above the bar.
