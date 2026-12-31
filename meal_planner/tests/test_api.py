@@ -10,6 +10,7 @@ import pytest
 
 from app import claude, config, db, importer, jobs, nutrition, schema, share, state
 from app.plan import plan_of_day
+from app.routes import recipes as recipe_routes
 
 ONION = ("Zwiebel", 1, "Stk.", "Obst & Gemüse")
 FLOUR = ("Mehl", 0.5, "kg", "Nudeln, Reis & Getreide")
@@ -786,6 +787,33 @@ def test_photo_validation(client, make_recipe, monkeypatch):
     assert (r.status_code, r.json()["detail"]) == (413, "Das Foto ist zu groß (höchstens 5 MB).")
     assert client.put("/api/recipes/999/photo", content=JPEG).status_code == 404
     assert client.delete("/api/recipes/999/photo").status_code == 404
+
+
+def test_a_photo_for_a_recipe_deleted_meanwhile_is_not_stored(client, make_recipe, monkeypatch):
+    """BUG-148: deleted while its photo was uploaded: 404, and the picture doesn't stay behind for good."""
+    rid, store = make_recipe("Suppe"), recipe_routes.store_photo
+
+    def delete_first(*a):
+        assert client.delete(f"/api/recipes/{rid}").json() == {"ok": True}
+        return store(*a)
+    monkeypatch.setattr(recipe_routes, "store_photo", delete_first)
+    r = client.put(f"/api/recipes/{rid}/photo", content=JPEG, headers={"Content-Type": "image/jpeg"})
+    assert (r.status_code, r.json().get("detail")) == (404, "Rezept nicht gefunden")
+    assert not os.path.exists(f"{config.THUMBS}/{rid}.jpg")
+
+
+def test_an_imported_recipe_deleted_while_its_picture_loads_leaves_none(client, monkeypatch, claude_key):
+    """BUG-148: the same while an import downloads the picture; the import itself ends as usual."""
+    monkeypatch.setattr(importer, "import_one", lambda *a, **k: {**FAKE_RECIPE, "thumbnail": "https://cdn.example/a.jpg"})
+
+    def delete_meanwhile(url):
+        [r] = client.get("/api/recipes").json()
+        client.delete(f"/api/recipes/{r['id']}")
+        return JPEG
+    monkeypatch.setattr(importer, "fetch_image", delete_meanwhile)
+    r = client.post("/api/recipes/import", json={"caption": "Text"})
+    assert r.status_code == 200, r.text
+    assert not os.path.exists(f"{config.THUMBS}/{r.json()['id']}.jpg")
 
 
 def test_a_photo_is_cut_off_at_the_limit_without_its_length(client, make_recipe, monkeypatch):
