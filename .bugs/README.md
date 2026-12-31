@@ -47,6 +47,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-152](BUG-152-backup-with-tracker-stopped-has-old-products.md) | Essensplaner | An Essensplaner backup made while the Ernährungstagebuch is stopped holds old products and doesn't say so |
 | [BUG-165](BUG-165-shopping-item-amount-field-too-narrow.md) | Essensplaner | The „Menge“ field in a shopping item's sheet is 26 px wide and shows nothing |
 | [BUG-160](BUG-160-sent-change-shown-undone-until-list-fetched.md) | Essensplaner | A shopping list change just sent is shown as undone until the list is fetched again |
+| [BUG-167](BUG-167-clear-checked-removes-others-ticks-without-undo.md) | Essensplaner | „Erledigte entfernen“ also removes what another phone has just ticked, without undo |
 
 ### Low
 
