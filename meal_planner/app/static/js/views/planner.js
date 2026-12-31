@@ -221,9 +221,13 @@ function freezerPicker(p, recipe) {
 
 // The ⋮ of a meal. Its day: the shown week and the next as tiles, other days through the calendar (decision 0102).
 on('mealMenu', (el) => mealMenu(el.dataset.id));
-async function mealMenu(id) {
+const menuOpenFor = (id) => !!$(`#dlg[open] [data-act=swapMeal][data-id="${id}"]`);
+// swapped: drawn again after "Anderes Rezept", only while it is still open for this meal (BUG-140).
+async function mealMenu(id, { swapped = false } = {}) {
+  if (swapped && !menuOpenFor(id)) return;
   const p = byId(id);
   const recipe = p.recipe_id != null && !p.leftover_of ? await api('recipes/' + p.recipe_id) : null;
+  if (swapped && !menuOpenFor(id)) return; // left while the recipe was on its way
   openDialog(html`
     <h3>${p.title}</h3>
     ${p.leftover_of ? html`<p class="mut">Reste vom ${dayShort(p.leftover_day)}.</p>` : ''}
@@ -260,7 +264,7 @@ on('swapMeal', (el) => once(el, async () => {
     throw e;
   }
   await render();
-  return mealMenu(p.id);
+  return mealMenu(p.id, { swapped: true });
 }));
 
 // "Woche füllen" (decisions 0064, 0073): a suggestion on every free day from today on, the main ingredient

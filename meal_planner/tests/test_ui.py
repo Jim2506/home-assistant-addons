@@ -2241,6 +2241,63 @@ def test_a_double_tap_on_another_recipe_swaps_once(open_page, client):
     expect(pg.locator("dialog h3")).to_have_text("Ratatouille" if first == "Hähnchencurry" else "Hähnchencurry")
 
 
+def swap_next_week(open_page, client):
+    """The ⋮ sheet of „Chili“, planned with 2 portions for next Monday, with other recipes to swap to; → (page, Monday, plan id)."""
+    seed_recipe(client, "Ratatouille", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse")))
+    seed_recipe(client, "Hähnchencurry", ingredients=ings(("Hähnchenbrust", 400, "g", "Fleisch & Fisch")))
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=7)
+    pid = client.post("/api/plan", json={"day": monday.isoformat(), "recipe_id": seed_recipe(client, "Chili"), "servings": 2}).json()["id"]
+    client.post("/api/plan", json={"day": (monday + timedelta(days=1)).isoformat(), "title": "Pizza"})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.click("[aria-label='Nächste Woche']")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    expect(pg.locator("#dlg h3")).to_have_text("Chili")
+    return pg, monday, pid
+
+
+SWAPPED = re.compile("Ratatouille|Hähnchencurry")
+
+
+@pytest.mark.parametrize("waiting", ["swap", "recipe"])
+@pytest.mark.parametrize("then", ["closed", "another meal", "leftovers"])
+def test_a_meal_sheet_left_during_a_swap_does_not_come_back(open_page, client, waiting, then):
+    """BUG-140: closed (or left for another sheet) while the swap or the new recipe is on its way: the week shows
+    the new recipe, and nothing opens by itself."""
+    pg, _, _ = swap_next_week(open_page, client)
+    held = hold(pg, "**/api/plan/*/swap") if waiting == "swap" else hold(pg, "**/api/recipes/*", "GET")
+    pg.click("#dlg >> text=Anderes Rezept")
+    request = arrived(pg, held)
+    if then == "leftovers":
+        pg.click(LEFTOVERS_BUTTON)
+    else:
+        pg.click("#dlg .actions >> text=Abbrechen")
+        expect(pg.locator("#dlg")).to_be_hidden()
+    if then == "another meal":
+        pg.click("[aria-label='Pizza ändern oder entfernen']")
+        expect(pg.locator("#dlg h3")).to_have_text("Pizza")
+    request.continue_()
+    expect(pg.locator(".card.meal .title").first).to_have_text(SWAPPED)
+    pg.wait_for_timeout(700)  # the sheet came back right after the week was drawn
+    if then == "closed":
+        assert not pg.locator("#dlg").is_visible()
+    else:
+        assert pg.locator("#dlg h3").inner_text() == {"another meal": "Pizza", "leftovers": "Reste einplanen"}[then]
+
+
+def test_a_meal_sheet_opened_again_during_a_swap_shows_the_new_recipe(open_page, client):
+    """BUG-140: closed and opened again before the answer: it is open for this meal, so it follows."""
+    pg, _, _ = swap_next_week(open_page, client)
+    held = hold(pg, "**/api/plan/*/swap")
+    pg.click("#dlg >> text=Anderes Rezept")
+    request = arrived(pg, held)
+    pg.click("#dlg .actions >> text=Abbrechen")
+    pg.click("[aria-label='Chili ändern oder entfernen']")
+    expect(pg.locator("#dlg h3")).to_have_text("Chili")
+    request.continue_()
+    expect(pg.locator("#dlg h3")).to_have_text(SWAPPED)
+
+
 def test_a_double_tap_on_cook_more_adds_the_portions_once(open_page, client):
     """BUG-136: a second tap on „2 mehr kochen“ sends nothing: 2 + 2 portions, planned and on the shopping list."""
     client.put("/api/household", json={"persons": 4})
