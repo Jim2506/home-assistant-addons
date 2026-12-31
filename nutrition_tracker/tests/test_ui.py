@@ -884,6 +884,16 @@ def test_texts_and_table_say_what_the_marks_show_near_the_goal(page, local, kcal
     expect(page.locator(".kcal-line")).to_contain_text(text)
 
 
+def test_a_macro_just_over_its_goal_has_0_g_left(page, local):
+    """BUG-103: „noch 0 g“, not „noch -0 g“."""
+    open_week(page, local, {}, fat=70)
+    seed_quick(local, "Tagesessen", "08:00", day=WED, kcal=1000, fat=70.3)
+    page.reload()
+    open_tab(page, "Tagebuch")
+    expect(page.locator(".macros span").first).to_contain_text("70/70 g")
+    expect(page.locator(".macros em").first).to_have_text("noch 0 g")
+
+
 def test_all_marks_agree_on_today_just_over_the_goal(page, local):
     """AC-3, AC-7: less than half a kcal too much today is red in no mark."""
     open_week(page, local, {WED: 370.3}, goal=370)
@@ -3382,6 +3392,8 @@ def test_a_toast_stays_when_its_sheet_is_drawn_again(page):
 
 def test_js_amounts_slots_and_search(js):
     check_table(js, "format.js", "parseAmount", [("1,5", 1.5), ("1/2", 0.5), ("", None), ("viel", "NaN")])
+    check_table(js, "format.js", "int", [  # BUG-103: a little below 0 is 0, without a sign
+        (-0.3, "0"), (-0.5, "0"), (0, "0"), (-0.7, "-1"), (1850.4, "1.850"), (None, "–")])
     times = {"noon_from": "11:00", "evening_from": "15:00"}
     check_table(js, "format.js", "slotAt", [("07:00", times, "morning"), ("11:00", times, "noon"), ("14:59", times, "noon"),
                                             ("15:00", times, "evening"), ("23:59", times, "evening")])
