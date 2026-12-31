@@ -174,7 +174,6 @@ const TELL_MS = 100; // what another tab has just told arrives within it
 // Replay the queue in order; stop at the first connection problem or server error (the op stays and is
 // tried again with the next flush, at most RETRIES times), drop ops the server refuses.
 export function flush() {
-  if (leaving) return sendLast();
   if (flushing) return flushing;
   const run = exclusive(sendWaiting).finally(() => { if (flushing === run) flushing = null; });
   flushing = run;
@@ -182,12 +181,11 @@ export function flush() {
 }
 
 // --- The page goes away ---
-// Nothing that waits (for the lock, another tab's word, an answer) goes on then, and the browser breaks off its
-// requests, except with keepalive. What would be lost with the page goes out at once; what is stored goes out in its
-// order when the app is opened again (BUG-130).
-let leaving = false;
+// A flush often still gets through when a tab is closed, but not always: what waits (for the lock, another tab's word,
+// an answer) may not go on, and the browser may break off a request without keepalive. What is stored then goes out in
+// its order when the app is opened again; what would be lost with the page goes out at once, with keepalive (BUG-130).
 const LAST_MS = 8000;
-const last = new Map(); // id -> promise of its request: should the page come back, it isn't sent twice
+const last = new Map(); // id -> promise of its request: a flush that still runs, or the page coming back, doesn't send it again
 const lastRequest = async (path, method, body) => {
   const r = await fetch('api/' + path, {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true, signal: AbortSignal.timeout(LAST_MS),
@@ -199,23 +197,24 @@ function sendLast() {
     .forEach((op) => last.set(op.id, send(op, lastRequest)
       .then(() => { sent++; finish(op); }, (e) => console.warn(e)) // still queued, should the page come back
       .finally(() => last.delete(op.id))));
-  return Promise.all(last.values());
 }
 // changes: makes the page's last changes.
 export function leave(changes) {
-  leaving = true;
   changes();
   sendLast();
 }
-addEventListener('pageshow', () => { leaving = false; }); // back from the browser's back/forward cache
 
 async function sendWaiting() {
-  await Promise.all(last.values());
   if (memory.size) {
     await sleep(TELL_MS);
+    await Promise.all(last.values()); // stored now, one that arrives would go out again with the next opening
     keep(queue()); // the storage may have room again
   }
   for (let op; (op = queue()[0]);) {
+    if (last.has(op.id)) { // also of a page left while this runs
+      await last.get(op.id);
+      continue;
+    }
     try {
       await send(op);
       online = true;

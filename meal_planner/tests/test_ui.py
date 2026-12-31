@@ -683,7 +683,7 @@ def on_server(client):
 
 
 def wait_for_server(page, client, want):
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 30  # a request still on its way when a test gives up would reach the next one's database
     while (got := on_server(client)) != want:
         assert time.monotonic() < deadline, f"on the server: {got}, expected {want}"
         page.wait_for_timeout(50)
@@ -973,6 +973,30 @@ def test_ticks_only_the_page_has_are_sent_when_it_is_left(open_page, client, bas
     tick(app, "Eier")
     leave(page, how)
     wait_for_server(page, client, [("Eier", 1), ("Milch", 1)])
+
+
+@pytest.mark.parametrize("locks", [True, False], ids=["locks", "no locks"])
+@pytest.mark.parametrize("storage", ["normal", "full"])
+def test_a_tick_right_before_the_tab_is_closed_is_sent(open_page, client, storage, locks):
+    """BUG-130: the tick still stays in place; it doesn't wait for the app to be opened again. With a full storage an
+    item just added goes out, too."""
+    context = open_page.new_context()
+    if not locks:  # as over plain HTTP
+        context.add_init_script("Object.defineProperty(navigator, 'locks', { value: undefined })")
+    page = open_list(open_page, client, context, items=("Milch", "Eier"))
+    context.new_page()  # the browser goes on
+    if storage == "full":
+        page.evaluate("localStorage.removeItem('meal_planner.shop')")
+        fill_storage(page)
+        page.evaluate("""async () => {  // only made, not on its way yet
+          (await import('./js/shopping-store.js')).enqueue({ k: 'add', name: 'Brot' });
+        }""")
+    tick(page, "Milch")
+    assert ("Milch", 1) not in on_server(client)
+    page.close()
+    wait_for_server(context.pages[0], client, [("Brot", 0)] * (storage == "full") + [("Eier", 0), ("Milch", 1)])
+    context.pages[0].wait_for_timeout(500)  # nothing goes out twice
+    assert on_server(client) == [("Brot", 0)] * (storage == "full") + [("Eier", 0), ("Milch", 1)]
 
 
 def hold_the_queue(app):
