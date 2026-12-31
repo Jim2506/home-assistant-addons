@@ -3581,6 +3581,79 @@ def test_a_toast_stays_when_its_question_is_replaced(open_page):
     expect(pg.locator("#ask")).to_be_visible()  # the tap on the toast answered nothing
 
 
+def test_the_keyboard_goes_on_in_the_next_sheet(open_page, client):
+    """BUG-124: ⋮ → „Reste einplanen“ starts on the new sheet's heading; „Weiter“ keeps the focus in the cooking mode."""
+    rid = client.post("/api/recipes", json={"title": "Chili", "servings": 2, "ingredients": ings(("Tomaten", 400, "g", "Obst & Gemüse")),
+                                            "steps": ["Schneiden", "Kochen", "Essen"]}).json()["id"]
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": rid})
+    pg = open_page()
+    pg.click("nav >> text=Planer")
+    pg.locator("[aria-label='Chili ändern oder entfernen']").focus()
+    pg.keyboard.press("Enter")
+    expect(pg.locator("#dlg h3")).to_be_focused()
+    pg.locator("#dlg button", has_text="Reste einplanen").focus()
+    pg.keyboard.press("Enter")
+    expect(pg.locator("#dlg h3")).to_have_text("Reste einplanen")
+    expect(pg.locator("#dlg h3")).to_be_focused()
+    pg.keyboard.press("Escape")
+    pg.click("nav >> text=Sammlungen")
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card").click()
+    pg.locator("#dlg .cook-btn").focus()
+    pg.keyboard.press("Enter")
+    expect(pg.locator(".cook-step")).to_have_text("Schneiden")
+    pg.locator("#dlg button", has_text="Weiter").focus()
+    pg.keyboard.press("Enter")
+    expect(pg.locator(".cook-step")).to_have_text("Kochen")
+    expect(pg.locator("#dlg button", has_text="Weiter")).to_be_focused()
+    pg.keyboard.press("Enter")
+    expect(pg.locator(".cook-step")).to_have_text("Essen")
+    expect(pg.locator("#dlg h3")).to_be_focused()  # there is no „Weiter“ any more
+
+
+def test_the_focus_stays_in_a_sheet_that_is_replaced(open_page):
+    """BUG-124: another sheet starts on its heading, its [autofocus] field or (without both) its first button, also when a
+    disabled button lost the focus before; the same sheet drawn again gives it back to the control that had it. A
+    question on top keeps it, and nothing scrolls."""
+    pg = open_page()
+    got = pg.evaluate("""async () => {
+        const { ask, openDialog } = await import('./js/ui.js');
+        const d = document.querySelector('#dlg');
+        const at = () => { const a = document.activeElement; return a.dataset.act || a.id || a.localName; };
+        const sheet = (title, more = '') => openDialog(`<h3>${title}</h3><button data-act="less">Weniger</button><input id="field">
+            <button data-act="more">Mehr</button>${more}${'<p>Text</p>'.repeat(60)}`);
+        const got = {};
+        sheet('Eins');
+        got.opened = at();
+        d.querySelector('[data-act=more]').focus();
+        sheet('Zwei');
+        got.other = at();
+        d.querySelector('[data-act=more]').focus();
+        d.scrollTop = 200;
+        sheet('Zwei');
+        got.sameButton = [at(), d.scrollTop];
+        d.querySelector('#field').focus();
+        sheet('Zwei');
+        got.sameField = at();
+        sheet('Drei', '<input id="first" autofocus>');
+        got.autofocus = at();
+        d.querySelector('[data-act=more]').focus();
+        d.querySelector('[data-act=more]').disabled = true; // once()
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+        sheet('Vier');
+        got.disabled = at();
+        openDialog('<p>Eingeplant.</p><button data-act="ok">OK</button>');
+        got.noHeading = at();
+        ask('Sicher?');
+        const asked = document.activeElement;
+        sheet('Fünf');
+        got.question = document.activeElement === asked;
+        return got;
+    }""")
+    assert got == {"opened": "dlg-title", "other": "dlg-title", "sameButton": ["more", 200], "sameField": "field", "autofocus": "first",
+                   "disabled": "dlg-title", "noHeading": "ok", "question": True}
+
+
 @pytest.mark.parametrize("size", [(390, 820), (1280, 720), (390, 400), (320, 640)])
 def test_the_focused_field_is_never_behind_the_button_bar(open_page, client, size):
     """BUG-166: Tab through the product form, down and up again: what has the focus is in view, above the bar."""

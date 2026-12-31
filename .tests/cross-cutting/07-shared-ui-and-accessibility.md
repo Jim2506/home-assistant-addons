@@ -163,10 +163,12 @@
 **Steps:**
 1. Open several sheets (recipe editor, product form, backup dialog „Sichern und wiederherstellen“).
 2. Close with Escape.
+3. Open another sheet from within a sheet (Essensplaner: ⋮ of a meal → „Reste einplanen“) with the keyboard.
 **Expected:**
 - The reader announces the dialog by its heading (`aria-labelledby` → first heading); focus starts on the heading, or on an `[autofocus]` field where present.
 - Escape closes the sheet and removes its history entry.
-**Automated:** `meal_planner/tests/test_ui.py::test_a_dialog_is_named_after_its_heading_and_starts_there`
+- 3: the focus is on the new sheet's heading.
+**Automated:** `meal_planner/tests/test_ui.py::test_a_dialog_is_named_after_its_heading_and_starts_there`, `meal_planner/tests/test_ui.py::test_the_keyboard_goes_on_in_the_next_sheet`, `nutrition_tracker/tests/test_ui.py::test_the_focus_stays_in_a_sheet_that_is_replaced`
 
 ### X-UI-014 — Icon-only buttons have labels
 **Priority:** P2   **Type:** UX

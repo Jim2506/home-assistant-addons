@@ -82,6 +82,22 @@ function nameAfterHeading(d, id) {
   return h;
 }
 
+// The focus went with the old content (BUG-124). The same sheet drawn again (its title says so) gives it back to the
+// control that had it (e.g. "Weiter", a field being typed in); another sheet starts as a newly opened one. Without
+// scrolling: the sheet stays where it was, so a button tapped again is still under the finger.
+const titleOf = (d) => d.querySelector('h1, h2, h3')?.textContent;
+const controlName = (el) => el.id || (el.dataset.act && `${el.dataset.act} ${el.getAttribute('aria-label') || el.textContent.trim()}`);
+function refocus(d, heading, before) {
+  if (document.activeElement !== document.body) return; // it is in a question on top
+  const same = before.control && before.title === titleOf(d)
+    && [...d.querySelectorAll('[id], [data-act]')].find((el) => controlName(el) === before.control);
+  if (heading) heading.tabIndex = -1;
+  for (const el of [same, d.querySelector('[autofocus]'), heading, d.querySelector('button')]) {
+    el?.focus?.({ preventScroll: true });
+    if (el && document.activeElement === el) return;
+  }
+}
+
 // cls: a class for the dialog, e.g. 'cooking' for the full-screen cooking mode.
 let dlgLayer = null;
 export function openDialog(markup, { cls = '' } = {}) {
@@ -89,12 +105,13 @@ export function openDialog(markup, { cls = '' } = {}) {
   d.className = cls;
   const keepToast = toastShows();
   const redrawn = d.open;
+  const before = { title: titleOf(d), control: d.contains(document.activeElement) && controlName(document.activeElement) };
   d.innerHTML = String(markup);
   const heading = nameAfterHeading(d, 'dlg-title');
   if (!redrawn) d.showModal();
   watchSizes();
   if (keepToast) placeToast();
-  if (redrawn) return;
+  if (redrawn) return refocus(d, heading, before);
   if (heading && !d.querySelector('[autofocus]')) {
     heading.tabIndex = -1;
     heading.focus();
