@@ -5,6 +5,7 @@ import json
 import threading
 import time
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -164,11 +165,25 @@ class Counting(ha_states.Publisher):
     def __init__(self, fail=0, **kw):
         super().__init__(**kw)
         self.rounds, self.fail = 0, fail
+        self.checks, self.published_at = [], []  # when due() was asked; how many times that was at each publish
+
+    def due(self, published):
+        self.checks.append(time.monotonic())
+        return super().due(published)
 
     def publish(self):
+        self.published_at.append(len(self.checks))
         self.rounds += 1
         if self.rounds <= self.fail:
             raise RuntimeError("HA down")
+
+
+async def until(ready, real_sleep=asyncio.sleep):
+    """Waits for the publisher's next step however busy the machine is (BUG-112)."""
+    deadline = time.monotonic() + 20
+    while not ready():
+        assert time.monotonic() < deadline, "the publisher didn't get there"
+        await real_sleep(0.005)
 
 
 def test_publisher_is_due_first_after_the_interval_and_on_a_new_day():
@@ -186,36 +201,76 @@ def test_publisher_wakes_on_a_change_from_any_thread_and_retries_failures(caplog
         p = Counting(fail=1, interval_s=3600, check_s=0.1)
         p.settle_s = 0  # changes right after a publish: no settle time here
         task = asyncio.create_task(p.run())
-        await asyncio.sleep(0.05)
-        assert p.rounds == 1  # failed: tried again at the next check, not after the interval
-        await asyncio.sleep(0.1)
-        assert p.rounds == 2
-        await asyncio.sleep(0.12)
+        await until(lambda: p.rounds == 2)
+        assert p.published_at == [1, 2]  # failed: tried again at the next check, not after the interval
+        assert p.checks[1] - p.checks[0] > 0.05  # and not at once
+        await until(lambda: len(p.checks) >= 4)
         assert p.rounds == 2  # published: nothing due until a change
         thread = threading.Thread(target=p.changed)
         thread.start()
         thread.join()
-        await asyncio.sleep(0.05)
+        await until(lambda: p.rounds == 3)
+        checks = len(p.checks)
+        await until(lambda: len(p.checks) >= checks + 2)  # nothing more is due
         task.cancel()
         return p.rounds
     assert asyncio.run(scenario()) == 3
     assert "publishing sensors failed: HA down" in caplog.text
 
 
-def test_publisher_turns_a_burst_of_changes_into_one_more_publish():
+def test_publisher_keeps_a_change_that_comes_as_its_check_runs_out():
+    """BUG-215: the change and the end of the check wait together while the event loop is busy."""
+    def change_while_busy(p):
+        thread = threading.Thread(target=p.changed)
+        thread.start()
+        thread.join()
+        time.sleep(0.15)  # past the end of the check
+
     async def scenario():
-        p = Counting(interval_s=3600, check_s=10)
+        p = Counting(interval_s=3600, check_s=0.1)
+        p.settle_s = 0
+        task = asyncio.create_task(p.run())
+        await until(lambda: len(p.checks) >= 2)
+        await asyncio.sleep(0.03)  # it waits for a change now
+        change_while_busy(p)
+        checks = len(p.checks)
+        await until(lambda: p.rounds == 2 or len(p.checks) >= checks + 2)
+        task.cancel()
+        return p.rounds
+    assert asyncio.run(scenario()) == 2
+
+
+def test_publisher_turns_a_burst_of_changes_into_one_more_publish(monkeypatch):
+    """The publisher's clock moves and its settle time ends only when the test says so (BUG-112)."""
+    now, settling, settled = [100.0], [], asyncio.Event()
+
+    async def settle(seconds):
+        settling.append(round(seconds, 3))
+        await settled.wait()
+    monkeypatch.setattr(ha_states, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(asyncio, "sleep", settle)
+
+    async def scenario():
+        p = Counting(interval_s=3600, check_s=0.05)
         p.settle_s = 0.2
         task = asyncio.create_task(p.run())
-        await asyncio.sleep(0.3)
+        await until(lambda: len(p.checks) >= 2)
         assert p.rounds == 1  # at the start
-        for _ in range(10):  # ten taps in quick succession
+        now[0] += 0.3
+        p.changed()
+        await until(lambda: p.rounds == 2)
+        assert settling == []  # the first change after a quiet time publishes at once
+        for _ in range(9):  # nine more taps in quick succession
+            now[0] += 0.01
             p.changed()
-            await asyncio.sleep(0.01)
-        assert p.rounds == 2  # the first change after a quiet time publishes at once
-        await asyncio.sleep(0.25)
-        assert p.rounds == 3  # the other nine together, settle_s after the last publish
-        await asyncio.sleep(0.3)
+            await until(lambda: settling)
+        assert settling == [0.19] and p.rounds == 2
+        now[0] += 0.11
+        settled.set()
+        await until(lambda: p.rounds == 3)  # the nine together, settle_s after the last publish
+        checks = len(p.checks)
+        await until(lambda: len(p.checks) >= checks + 2)
         task.cancel()
         return p.rounds
     assert asyncio.run(scenario()) == 3
+    assert settling == [0.19]
