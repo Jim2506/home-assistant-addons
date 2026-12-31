@@ -874,9 +874,15 @@ def test_ingredient_suggestions(client, make_recipe):
 # --- Background import, duplicates, warnings (decision 0026) ----------------------
 
 def test_background_import_job(client, monkeypatch, claude_key):
-    monkeypatch.setattr(importer, "import_one", lambda *a, **k: {**FAKE_RECIPE, "warnings": ["Nur 2 Zutaten erkannt, bitte prüfen."]})
+    answered = threading.Event()
+
+    def import_one(*a, **k):
+        answered.wait(10)  # a quick import could be done before the answer reads the job (BUG-157)
+        return {**FAKE_RECIPE, "warnings": ["Nur 2 Zutaten erkannt, bitte prüfen."]}
+    monkeypatch.setattr(importer, "import_one", import_one)
     job = client.post("/api/imports", json={"url": "https://example.com/suppe", "collection": "Mittag"}).json()
     assert job["status"] == "running" and job["url"] == "https://example.com/suppe"
+    answered.set()
     state.import_jobs.join()
     [done] = [j for j in client.get("/api/imports").json() if j["id"] == job["id"]]
     assert (done["status"], done["title"], done["warnings"]) == ("done", "Suppe", ["Nur 2 Zutaten erkannt, bitte prüfen."])
