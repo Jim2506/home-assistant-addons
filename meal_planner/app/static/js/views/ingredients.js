@@ -176,7 +176,7 @@ function mergeDialog() {
       <input id="mt-new" placeholder="Neuer Name" value="${single ? chosen[0].name : ''}" ${single ? '' : html`hidden`}>
     </label>
     <p class="mut">Varianten wie „Schmelzkäse light“ → „Schmelzkäse“ bleiben als Hinweis („light“) an der Zutat erhalten.</p>
-    <p id="me" class="err"></p>
+    <p id="me" class="err" role="status"></p>
     <div class="actions">
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="mergeIngredients">${single ? 'Umbenennen' : 'Zusammenführen'}</button>
