@@ -1234,6 +1234,34 @@ def test_plus_on_a_product_without_kcal_opens_the_amount_form(page, local, offli
     assert sent == []
 
 
+@pytest.mark.parametrize("offline", [False, True])
+def test_plus_on_a_recipe_in_grams_without_weight_opens_the_amount_form(page, local, offline):
+    """BUG-102: „+“ sent the last amount in g although the recipe has no weight any more and is entered in portions;
+    the server refused it after the toast „Kakao eingetragen“."""
+    milk = seed_product(local, "Milch", kcal=64)
+    rid = local.post("/api/recipes", json={"name": "Kakao", "servings": 1, "items": [
+        {"product_id": milk["id"], "amount": 500, "unit": "ml"}]}).json()["id"]
+    seed_entry(local, None, recipe_id=rid, amount=200, unit="g", slot="morning")
+    assert local.put(f"/api/recipes/{rid}", json={"name": "Kakao", "servings": 1, "items": [
+        {"quick": {"name": "Kakao fertig", "kcal": 300}, "amount": 1}]}).is_success
+    page.reload()
+    page.get_by_role("button", name="Frühstück eintragen").click()
+    expect(page.get_by_role("button", name="Noch einmal eintragen")).to_have_count(1)
+    if offline:
+        go_offline(page)
+    sent = []
+    page.on("request", lambda r: sent.append(r.method) if "/api/entries/" in r.url else None)
+    page.get_by_role("button", name="Noch einmal eintragen").click()
+    # One portion, as when the recipe itself is tapped.
+    expect(page.locator("#fa")).to_have_value("1")
+    expect(page.locator("#fu option")).to_have_text(["Portion"])
+    expect(page.locator("#fs")).to_have_value("morning")
+    expect(page.locator(".row.entry")).to_have_count(1)
+    assert sent == []
+    page.get_by_role("button", name="Eintragen", exact=True).click()
+    expect(page.locator(".row.entry", has_text="1 × Portion")).to_contain_text("300 kcal")
+
+
 def test_an_old_copy_of_the_recent_items_without_others_still_shows(page, local):
     """Feature 0004 AC-6: a copy saved by the version before has no „others“: the meal's list and „Zuletzt
     gesucht“ show, without an error (the page fixture fails on one)."""

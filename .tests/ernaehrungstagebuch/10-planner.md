@@ -64,7 +64,7 @@
 **Steps:**
 1. `PUT api/entries/<new id>` with `planner_recipe_id` of Linsencurry, `unit` "g", amount 300.
 **Expected:**
-- 400 "Ein Rezept aus dem Essensplaner wird in Portionen eingetragen."
+- 400 "Für „Linsencurry“ ist kein Gewicht bekannt. Bitte in Portionen eintragen."
 **Automated:** `nutrition_tracker/tests/test_planner.py::test_an_essensplaner_recipe_only_by_portions`
 
 ### NT-PLAN-006 — Existing entries keep their values

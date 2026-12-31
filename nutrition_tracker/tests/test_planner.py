@@ -153,7 +153,7 @@ def test_an_essensplaner_recipe_only_by_portions(client, planner, unit, portion)
     """Review NT-6: its "100 g" are a portion, so 150 g would silently be 1.5 portions."""
     r = client.put(f"/api/entries/{new_id()}", json={"day": TODAY, "time": "19:00", "planner_recipe_id": 7, "amount": 150,
                                                      "unit": unit, "portion": portion})
-    assert r.status_code == 400 and r.json()["detail"] == "Ein Rezept aus dem Essensplaner wird in Portionen eingetragen."
+    assert r.status_code == 400 and r.json()["detail"] == "Für „Lasagne“ ist kein Gewicht bekannt. Bitte in Portionen eintragen."
 
 
 def test_an_essensplaner_recipe_deleted_meanwhile_is_saved_with_the_phones_values(client, planner, monkeypatch):

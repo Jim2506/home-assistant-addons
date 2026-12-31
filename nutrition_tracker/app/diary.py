@@ -105,7 +105,7 @@ def entry_values(b: EntryIn, me, old, planner=None):
     if basis.get("kcal") is None:
         raise HTTPException(400, f"Für „{name}“ sind keine kcal bekannt. Bitte im Produkt ergänzen.")
     if basis.get("per_portion") and b.unit != "portion":  # its "100 g" are a portion (review NT-6)
-        raise HTTPException(400, "Ein Rezept aus dem Essensplaner wird in Portionen eingetragen.")
+        raise HTTPException(400, f"Für „{name}“ ist kein Gewicht bekannt. Bitte in Portionen eintragen.")
     per_unit = products.unit_grams(basis, b.unit, b.portion)
     if not per_unit:
         raise HTTPException(400, "Für diese Einheit ist kein Gewicht bekannt.")

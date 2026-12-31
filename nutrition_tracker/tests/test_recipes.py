@@ -419,3 +419,12 @@ def test_a_recipe_item_without_product(client, shake):
         {"quick": {"name": "Olivenöl (1 EL)", "kcal": 90, "fat": 10}, "amount": 2}]}).json()
     assert only["per_portion"]["kcal"] == 90 and only["basis"]["per_portion"]  # no weight: entered in portions
     assert enter_recipe(client, only["id"], amount=1.5)["kcal"] == 135
+
+
+@pytest.mark.parametrize("unit", ["g", "ml", "piece"])
+def test_an_own_recipe_without_weight_only_by_portions(client, unit):
+    """BUG-102: the refusal named the Essensplaner, though it is an own recipe."""
+    r = client.post("/api/recipes", json={"name": "Kakao", "servings": 1, "items": [
+        {"quick": {"name": "Kakao fertig", "kcal": 300}, "amount": 1}]}).json()
+    a = client.put(f"/api/entries/{new_id()}", json={"day": DAY, "time": "08:00", "recipe_id": r["id"], "amount": 200, "unit": unit})
+    assert a.status_code == 400 and a.json()["detail"] == "Für „Kakao“ ist kein Gewicht bekannt. Bitte in Portionen eintragen."
