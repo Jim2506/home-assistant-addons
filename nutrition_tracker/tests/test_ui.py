@@ -3686,6 +3686,42 @@ def test_the_cursor_stays_in_a_sheet_that_is_drawn_again(page):
                    "shorter": [7, 7], "longerAfter": [3, 3], "longerBefore": [14, 14], "empty": [0, 0]}
 
 
+def test_the_focus_never_goes_to_another_control_of_the_same_name(page):
+    """BUG-124: only the control that surely is the one before gets the focus back. Rows are drawn with their index, so after
+    a removal another row's button can look the same: then the sheet's heading has it, and a second Enter does nothing."""
+    got = page.evaluate("""async () => {
+        const { openDialog } = await import('./js/ui.js');
+        const d = document.querySelector('#dlg');
+        const row = (label, args) => `<button data-act="remove" ${args} aria-label="${label} entfernen">x</button>`;
+        const byIndex = (names) => names.map((name, i) => row(name, `data-i="${i}"`)).join('');
+        const byId = (ids) => ids.map((id) => row('Eintrag', `data-id="${id}"`)).join('');
+        const fields = (n) => [...Array(n).keys()].map((i) => `<input id="pon-${i}">`).join('');
+        const redraw = (before, n, after) => {
+            openDialog(`<h3>Rezept</h3>${before}`);
+            d.querySelectorAll('button, input')[n].focus();
+            openDialog(`<h3>Rezept</h3>${after}`);
+            const at = document.activeElement;
+            return at.localName === 'h3' ? 'heading' : [...d.querySelectorAll('button, input')].indexOf(at);
+        };
+        return {
+            removedLast: redraw(byIndex(['Salz', 'Mehl', 'Salz']), 2, byIndex(['Salz', 'Mehl'])),
+            removedFirst: redraw(byIndex(['Salz', 'Mehl', 'Salz']), 0, byIndex(['Mehl', 'Salz'])),
+            removedBetween: redraw(byIndex(['Salz', 'Salz', 'Salz']), 1, byIndex(['Salz', 'Salz'])),
+            otherRowGone: redraw(byIndex(['Mehl', 'Salz']), 1, byIndex(['Salz'])),
+            gone: redraw(byId([1, 2, 3]), 2, byId([1, 2])),
+            goneNextOne: redraw(byId([1, 2, 3]), 0, byId([2, 3, 4])),
+            twins: redraw(row('Salz', '') + row('Salz', ''), 1, row('Salz', '') + row('Salz', '')),
+            fieldOfARow: redraw(fields(3), 1, fields(2)),
+            unchanged: redraw(byIndex(['Salz', 'Mehl', 'Salz']), 2, byIndex(['Salz', 'Mehl', 'Salz'])),
+            unchangedById: redraw(byId([1, 2, 3]), 1, byId([1, 2, 3])),
+            unchangedField: redraw(fields(3), 1, fields(3)),
+        };
+    }""")
+    assert got == {"removedLast": "heading", "removedFirst": "heading", "removedBetween": "heading", "otherRowGone": "heading",
+                   "gone": "heading", "goneNextOne": "heading", "twins": "heading", "fieldOfARow": "heading",
+                   "unchanged": 2, "unchangedById": 1, "unchangedField": 1}
+
+
 @pytest.mark.parametrize("size", [(390, 820), (1280, 720), (390, 400), (320, 640)])
 def test_the_focused_field_is_never_behind_the_button_bar(page, local, size):
     """BUG-166: Tab through the product form, down and up again: what has the focus is in view, above the bar."""

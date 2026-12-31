@@ -86,11 +86,26 @@ function nameAfterHeading(d, id) {
 // control that had it (e.g. "Weiter", a field being typed in); another sheet starts as a newly opened one. Without
 // scrolling: the sheet stays where it was, so a button tapped again is still under the finger. A field keeps its cursor.
 const titleOf = (d) => d.querySelector('h1, h2, h3')?.textContent;
-const controlName = (el) => el.id || (el.dataset.act && `${el.dataset.act} ${el.getAttribute('aria-label') || el.textContent.trim()}`);
+// Rows have controls of the same name, told apart by their arguments or the number in their id. That can be the row's index,
+// which is another row's after a removal, and a second Enter would remove that one too: so it only counts as the same control
+// if the sheet has the same ones of that name as before.
+const controlName = (el) => (el.id ? `#${el.id.replace(/\d+$/, '')}`
+  : el.dataset.act && `${el.dataset.act} ${el.getAttribute('aria-label') || el.textContent.trim()}`);
+const controlArgs = (el) => el.id || JSON.stringify(el.dataset);
+const namesakes = (d, name) => [...d.querySelectorAll('[id], [data-act]')].filter((el) => controlName(el) === name);
+function focusIn(d) {
+  const el = document.activeElement;
+  const name = d.contains(el) && controlName(el);
+  return { title: titleOf(d), name, arg: name && controlArgs(el), args: name ? namesakes(d, name).map(controlArgs) : [], cursor: cursorOf(el) };
+}
+function sameControl(d, { title, name, arg, args }) {
+  if (!name || title !== titleOf(d) || args.filter((a) => a === arg).length !== 1) return null;
+  const now = namesakes(d, name);
+  return String(now.map(controlArgs)) === String(args) ? now[args.indexOf(arg)] : null;
+}
 function refocus(d, heading, before) {
   if (document.activeElement !== document.body) return; // it is in a question on top
-  const same = before.control && before.title === titleOf(d)
-    && [...d.querySelectorAll('[id], [data-act]')].find((el) => controlName(el) === before.control);
+  const same = sameControl(d, before);
   if (heading) heading.tabIndex = -1;
   for (const el of [same, d.querySelector('[autofocus]'), heading, d.querySelector('button')]) {
     el?.focus?.({ preventScroll: true });
@@ -116,8 +131,7 @@ export function openDialog(markup, { cls = '' } = {}) {
   d.className = cls;
   const keepToast = toastShows();
   const redrawn = d.open;
-  const focused = document.activeElement;
-  const before = { title: titleOf(d), control: d.contains(focused) && controlName(focused), cursor: cursorOf(focused) };
+  const before = focusIn(d);
   d.innerHTML = String(markup);
   const heading = nameAfterHeading(d, 'dlg-title');
   if (!redrawn) d.showModal();

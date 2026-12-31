@@ -4035,6 +4035,78 @@ def test_typing_goes_on_while_the_ingredients_are_tidied(open_page, client, clau
     assert text.startswith("Kochen") and text.endswith(" servieren.")
 
 
+def test_the_focus_never_goes_to_another_control_of_the_same_name(open_page):
+    """BUG-124: only the control that surely is the one before gets the focus back. Rows are drawn with their index, so after
+    a removal another row's button can look the same: then the sheet's heading has it, and a second Enter does nothing."""
+    pg = open_page()
+    got = pg.evaluate("""async () => {
+        const { openDialog } = await import('./js/ui.js');
+        const d = document.querySelector('#dlg');
+        const row = (label, args) => `<button data-act="remove" ${args} aria-label="${label} entfernen">x</button>`;
+        const byIndex = (names) => names.map((name, i) => row(name, `data-i="${i}"`)).join('');
+        const byId = (ids) => ids.map((id) => row('Eintrag', `data-id="${id}"`)).join('');
+        const fields = (n) => [...Array(n).keys()].map((i) => `<input id="pon-${i}">`).join('');
+        const redraw = (before, n, after) => {
+            openDialog(`<h3>Rezept</h3>${before}`);
+            d.querySelectorAll('button, input')[n].focus();
+            openDialog(`<h3>Rezept</h3>${after}`);
+            const at = document.activeElement;
+            return at.localName === 'h3' ? 'heading' : [...d.querySelectorAll('button, input')].indexOf(at);
+        };
+        return {
+            removedLast: redraw(byIndex(['Salz', 'Mehl', 'Salz']), 2, byIndex(['Salz', 'Mehl'])),
+            removedFirst: redraw(byIndex(['Salz', 'Mehl', 'Salz']), 0, byIndex(['Mehl', 'Salz'])),
+            removedBetween: redraw(byIndex(['Salz', 'Salz', 'Salz']), 1, byIndex(['Salz', 'Salz'])),
+            otherRowGone: redraw(byIndex(['Mehl', 'Salz']), 1, byIndex(['Salz'])),
+            gone: redraw(byId([1, 2, 3]), 2, byId([1, 2])),
+            goneNextOne: redraw(byId([1, 2, 3]), 0, byId([2, 3, 4])),
+            twins: redraw(row('Salz', '') + row('Salz', ''), 1, row('Salz', '') + row('Salz', '')),
+            fieldOfARow: redraw(fields(3), 1, fields(2)),
+            unchanged: redraw(byIndex(['Salz', 'Mehl', 'Salz']), 2, byIndex(['Salz', 'Mehl', 'Salz'])),
+            unchangedById: redraw(byId([1, 2, 3]), 1, byId([1, 2, 3])),
+            unchangedField: redraw(fields(3), 1, fields(3)),
+        };
+    }""")
+    assert got == {"removedLast": "heading", "removedFirst": "heading", "removedBetween": "heading", "otherRowGone": "heading",
+                   "gone": "heading", "goneNextOne": "heading", "twins": "heading", "fieldOfARow": "heading",
+                   "unchanged": 2, "unchangedById": 1, "unchangedField": 1}
+
+
+def test_a_second_enter_removes_no_other_row(open_page, client):
+    """BUG-124: Enter on „Kein Duplikat“ of the last pair or on „Salz entfernen“ of the fourth row: the focus went to the first
+    one of that name, and a second Enter took that away too."""
+    for title in ("Linsensuppe", "Pfannkuchen", "Gulasch"):
+        seed_recipe(client, title)
+        seed_recipe(client, title + "!", ingredients=[{"name": f"{title}-Mix", "amount": 200, "unit": "g"}])
+    pg = open_page()
+    pg.click("[aria-label=Mehr]")
+    pg.click("#dlg .hint >> text=Ansehen")
+    pairs = pg.locator("dialog .dupe-pair")
+    expect(pairs).to_have_count(3)
+    kept = [pairs.nth(n).inner_text() for n in range(2)]
+    pairs.nth(2).locator("button", has_text="Kein Duplikat").focus()
+    pg.keyboard.press("Enter")
+    expect(pairs).to_have_count(2)
+    expect(pg.locator("#dlg h3")).to_be_focused()
+    pg.keyboard.press("Enter")
+    pg.wait_for_timeout(300)
+    assert [pairs.nth(n).inner_text() for n in range(pairs.count())] == kept
+    pg.keyboard.press("Escape")
+
+    seed_recipe(client, "Brot", ingredients=[{"name": n, "amount": a, "unit": "g"} for n, a in (("Salz", 1), ("Mehl", 2), ("Hefe", 3), ("Salz", 4))])
+    pg.reload()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    pg.locator(".card", has_text="Brot").click()
+    pg.click("dialog [aria-label=Bearbeiten]")
+    pg.locator("dialog [aria-label='Salz entfernen']").nth(1).focus()
+    pg.keyboard.press("Enter")
+    expect(pg.locator("dialog .row.ingredient")).to_have_count(3)
+    expect(pg.locator("#dlg h3")).to_be_focused()
+    pg.keyboard.press("Enter")
+    pg.wait_for_timeout(100)
+    assert pg.eval_on_selector_all("dialog .ingredient .in", "els => els.map((el) => el.value)") == ["Salz", "Mehl", "Hefe"]
+
+
 def test_the_keyboard_goes_on_in_the_next_sheet(open_page, client):
     """BUG-124: ⋮ → „Reste einplanen“ starts on the new sheet's heading; „Weiter“ keeps the focus in the cooking mode."""
     rid = client.post("/api/recipes", json={"title": "Chili", "servings": 2, "ingredients": ings(("Tomaten", 400, "g", "Obst & Gemüse")),
