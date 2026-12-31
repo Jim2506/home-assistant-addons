@@ -8,10 +8,9 @@
 import { api } from '../api.js';
 import { $, closeDialog, on, openDialog, registerView, render, toast } from '../core.js';
 import { html, nameKey } from '../format.js';
-import { trackerLinked } from '../eaten.js';
 import { icon } from '../icons.js';
 import { sheetWatch } from '../sheet.js';
-import { kcalText, productLabel, productListPage, productThumb, scanDialog, setProductHooks } from '../product-form.js';
+import { kcalText, productLabel, productListPage, productRequest, productThumb, scanDialog, setProductHooks } from '../product-form.js';
 
 let unlinked = { missing: [], loose: [] };
 let allUnlinked = false; // "Alle zeigen" in "Zutaten ohne Produkt"
@@ -25,7 +24,7 @@ setProductHooks({
   created: (product) => linkDialog(product), // a new product: for which ingredients?
   formExtras: (p) => ({
     note: p.ingredients?.length ? html`<p class="mut small-print">Verknüpft mit: ${p.ingredients.join(', ')}</p>` : '',
-    actions: html`<button class="btn secondary" data-act="linkProduct" data-id="${p.id}">${icon('link')}Zutaten verknüpfen</button>`,
+    actions: html`<button class="btn secondary" data-act="linkProduct" data-id="${p.id}" data-store="${p.store}">${icon('link')}Zutaten verknüpfen</button>`,
   }),
   deleteQuestion: (name) => `„${name}“ löschen? Verknüpfte Zutaten rechnen dann wieder mit allgemeinen Werten.`,
 });
@@ -33,13 +32,14 @@ setProductHooks({
 // --- Products page ------------------------------------------------------------------------------
 registerView('prod', async () => {
   target = null;
-  const [products, tracker, open] = await Promise.all([api('products'), trackerLinked(), api('ingredients/unlinked')]);
+  const [products, tracker, open] = await Promise.all([api('products'), api('tracker').catch(() => ({})), api('ingredients/unlinked')]);
   unlinked = open;
   // The general foods come from the Ernährungstagebuch (decision 0079); one linked to an ingredient counts as own.
   return productListPage({
     products,
     intro: 'Deine Produkte mit den Nährwerten von der Packung. Mit einer Zutat verknüpft, rechnen die Rezepte mit diesen Werten statt mit allgemeinen Schätzungen.',
-    top: tracker ? html`<p class="notice">${icon('nutrition')}<span>Die Produkte liegen im Ernährungstagebuch: Änderungen hier gelten auch dort, und dort gescannte Produkte stehen hier zur Auswahl.</span></p>` : '',
+    top: tracker.products_wait ? html`<p class="notice">${icon('nutrition')}<span>Das Ernährungstagebuch läuft nicht. Deine Produkte liegen dort: Hier siehst du sie auf dem Stand vom Umzug dorthin. Starte es, um Produkte hinzuzufügen oder zu ändern.</span></p>`
+      : tracker.linked ? html`<p class="notice">${icon('nutrition')}<span>Die Produkte liegen im Ernährungstagebuch: Änderungen hier gelten auch dort, und dort gescannte Produkte stehen hier zur Auswahl.</span></p>` : '',
     before: html`<div id="ul">${unlinkedRows()}</div>`,
     note: (p) => `${kcalText(p)} · ${p.ingredients.length ? `für ${p.ingredients.join(', ')}` : 'mit keiner Zutat verknüpft'}`,
     general: (p) => p.source === 'generic' && !p.ingredients.length,
@@ -65,17 +65,20 @@ on('allUnlinked', () => {
   allUnlinked = true;
   $('#ul').innerHTML = String(unlinkedRows());
 });
-on('unlinkedIngredient', (el) => ingredientProductDialog(el.dataset.name, null, async () => {
+on('unlinkedIngredient', (el) => ingredientProductDialog(el.dataset.name, async () => {
   closeDialog();
   await render();
 }));
 
 // --- Linking ------------------------------------------------------------------------------------
+// on = false: takes the link away. store: an id counts only where it came from (decision 0105).
+export const linkRequest = (name, product, on = true) => api('ingredients/product', 'PUT', { name, product_id: on ? product.id : null, store: product.store });
+
 async function linkTo(product, still = sheetWatch()) {
   const mine = target;
   const { name, after } = mine;
   const closed = !$('#dlg').open; // while the scanned product was looked up or saved
-  await api('ingredients/product', 'PUT', { name, product_id: product.id });
+  await linkRequest(name, product);
   targetDone(mine);
   await after(() => !closed && still()); // replaces the dialog content, so the snackbar comes after it
   toast(`„${name}“ rechnet jetzt mit ${product.brand ? `${product.brand} ` : ''}${product.name}.`);
@@ -109,7 +112,7 @@ async function linkDialog(product) {
     <div id="ll">${linkRows()}</div>
     <div class="actions sticky"><button class="btn" data-act="linksDone">Fertig</button></div>`);
 }
-on('linkProduct', async (el) => linkDialog(await api('products/' + el.dataset.id)));
+on('linkProduct', async (el) => linkDialog(await productRequest(el.dataset)));
 
 function linkRows() {
   const q = linkFilter.trim().toLowerCase();
@@ -124,8 +127,15 @@ on('filterLinks', (el) => {
 });
 on('toggleLink', async (el) => {
   const name = el.dataset.name;
-  await api('ingredients/product', 'PUT', { name, product_id: el.checked ? linking.product.id : null });
-  linking.linked[el.checked ? 'add' : 'delete'](name.toLowerCase());
+  const { product, linked } = linking;
+  const wanted = el.checked;
+  try {
+    await linkRequest(name, product, wanted);
+  } catch (e) {
+    el.checked = linked.has(name.toLowerCase()); // refused, e.g. while the Ernährungstagebuch is stopped (BUG-220)
+    throw e;
+  }
+  linked[wanted ? 'add' : 'delete'](name.toLowerCase());
 });
 on('linksDone', () => {
   closeDialog();
@@ -145,10 +155,12 @@ export function sameFood(ingredient, food) {
 }
 
 let choices = []; // the products the link dialog offers
-export async function ingredientProductDialog(name, current, after) {
+export async function ingredientProductDialog(name, after) {
   target = { name, after };
   const [all, open] = await Promise.all([api('products'), api('ingredients/unlinked')]);
-  choices = all.filter((p) => p.id !== current?.id);
+  const current = all.find((p) => p.ingredients.some((n) => nameKey(n) === nameKey(name))); // not the recipe's: it may be from before
+  target.current = current;
+  choices = all.filter((p) => p !== current);
   const loose = open.loose.some((n) => nameKey(n) === nameKey(name));
   const general = choices.filter((p) => p.source === 'generic' && sameFood(name, p.name));
   openDialog(html`
@@ -168,7 +180,7 @@ export async function ingredientProductDialog(name, current, after) {
     <div class="actions"><button class="btn secondary" data-act="backToRecipe">Zurück</button></div>`);
 }
 const choiceRow = (p) => html`
-  <button class="row product" data-act="pickProduct" data-id="${p.id}">${productThumb(p)}
+  <button class="row product" data-act="pickProduct" data-id="${p.id}" data-store="${p.store}">${productThumb(p)}
     <span>${productLabel(p)}<small class="note">${kcalText(p)}${p.source === 'generic' ? ' · allgemein' : ''}</small></span></button>`;
 // Without a filter the own products; typing finds the general foods too.
 function choiceRows(text) {
@@ -191,13 +203,13 @@ on('looseIngredient', async (el) => {
 on('scanForIngredient', () => scanDialog({ title: `Produkt für „${target.name}“`, onProduct: linkTo, onCancel: backToRecipe }));
 on('pickProduct', async (el) => {
   const still = sheetWatch();
-  return linkTo(await api('products/' + el.dataset.id), still);
+  return linkTo(await productRequest(el.dataset), still);
 });
 on('unlinkIngredient', async () => {
   const still = sheetWatch();
   const mine = target;
-  const { name, after } = mine;
-  await api('ingredients/product', 'PUT', { name, product_id: null });
+  const { name, after, current } = mine;
+  await linkRequest(name, current, false);
   targetDone(mine);
   return after(still);
 });

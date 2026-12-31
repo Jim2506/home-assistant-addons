@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open, parked by the user (2026-12-31) (seen in Node runs with the real `store.js`; confirmed in code)
+- **Status:** rare case, accepted by the user (2026-12-31); was: open, parked by the user (2026-12-31) (seen in Node runs with the real `store.js`; confirmed in code)
 - **Found:** 2026-12-30, during `/bugfix` (the verifier of BUG-105; the same before that fix)
 - **Test cases:** none yet
 

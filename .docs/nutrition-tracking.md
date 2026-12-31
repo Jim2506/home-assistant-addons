@@ -7,7 +7,7 @@ What the household wants for calories, macronutrients and body measurements once
 First round 2026-12-19, revised 2026-12-20 after looking at the FDDB app the household uses:
 
 - **A separate add-on**, "Ernährungstagebuch", in this repository ([0037](decisions/0037-nutrition-tracker-add-on.md)). It has its own sidebar entry, version and database. It must work **without the Essensplaner**; with it, the two are connected.
-- **The tracker owns the products** (option A): scanning, Open Food Facts, photo reading. When both add-ons are installed, the Essensplaner uses the tracker's products for ingredient links and recipe nutrition. Its own products (0.24.0) move over once. Without the tracker, the Essensplaner keeps its product page as it is.
+- **The tracker owns the products** (option A): scanning, Open Food Facts, photo reading. When both add-ons are installed, the Essensplaner uses the tracker's products for ingredient links and recipe nutrition. Its own products (0.24.0) move over once. Without the tracker, the Essensplaner keeps its product page as it is; while it is only stopped, products can be looked at but not changed ([0105](decisions/0105-products-need-the-tracker-after-the-move.md)).
 - **Per HA user, private:** everyone sees only their own diary, goals and measurements. Products are shared within the installation.
 - **Own recipes are private by default** and can be shared with other persons of the same installation (never beyond this Home Assistant).
 - **Offline:** entering food works without connection, with the data already on the phone; it syncs when the connection is back.

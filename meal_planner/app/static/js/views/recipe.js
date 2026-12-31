@@ -33,7 +33,7 @@ const ingredientList = (r, servings) => {
 on('ingredientProduct', (el) => {
   const { r, servings, planned } = shown;
   const i = r.ingredients[+el.dataset.index];
-  return ingredientProductDialog(i.name, i.product, async (still) => {
+  return ingredientProductDialog(i.name, async (still) => {
     await showRecipe(r.id, planned, servings, still);
     return refreshPage();
   });

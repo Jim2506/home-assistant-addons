@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (read in the code, not reproduced)
+- **Status:** rare case, accepted by the user (2026-12-31); was: open (read in the code, not reproduced)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-140)
 - **Test cases:** none yet
 

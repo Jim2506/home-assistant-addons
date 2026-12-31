@@ -3199,6 +3199,31 @@ def test_backup_and_restore(open_page, client, tmp_path):
     assert sorted(r["title"] for r in client.get("/api/recipes").json()) == ["Linsensuppe", "Linsensuppe (alt)"]
 
 
+def test_a_refused_backup_says_why_and_saves_no_file(open_page, client):
+    """BUG-152: „Datei sichern“ asks first: a refusal (the Ernährungstagebuch is stopped) is said in the dialog, and
+    the browser neither opens nor saves the error; the next try downloads the file."""
+    seed_recipe(client, "Linsensuppe")
+    pg = open_page()
+    downloads = []
+    pg.on("download", downloads.append)
+    more(pg, "Sichern und wiederherstellen")
+    held = hold(pg, "**/api/backup/check", "GET")
+    save = pg.locator("dialog a.btn", has_text="Datei sichern")
+    save.click()
+    request = arrived(pg, held)
+    expect(save).to_have_attribute("aria-busy", "true")
+    save.click()  # no second one meanwhile
+    request.fulfill(status=424, json={"detail": "Das Ernährungstagebuch läuft nicht."})
+    expect(pg.locator("#bm")).to_have_text("Das Ernährungstagebuch läuft nicht.")
+    expect(save).not_to_have_attribute("aria-busy", "true")
+    assert (downloads, held) == ([], [])
+    with pg.expect_download() as saved:
+        save.click()
+        arrived(pg, held).fallback()
+    assert re.fullmatch(r"essensplaner-\d{4}-\d\d-\d\d\.json", saved.value.suggested_filename)
+    expect(pg.locator("#bm")).to_have_text("")
+
+
 # --- Batch 2: meal slots, suggestions, notes, timers, photos, frequent items ---------------------
 
 def test_meal_slot_in_plan_form_and_menu(open_page, client):
@@ -4769,6 +4794,126 @@ def test_gegessen_in_the_planner_and_the_cooking_mode(open_page, client, monkeyp
     pg.click("dialog button >> text=Gegessen")
     expect(pg.locator("#toast")).to_contain_text("Lasagne: 1 Portion im Ernährungstagebuch")
     assert [e["plan_id"] for e in fake.eaten.values()] == [2, None]
+
+
+def test_products_wait_while_the_ernaehrungstagebuch_is_stopped(open_page, client, monkeypatch):
+    """BUG-220: after the move, a product added while it is stopped was gone once it ran again. The page says so on top,
+    a refused change says why where it was made, and nothing typed is lost."""
+    from test_tracker import EAN, FakeTracker
+    client.post("/api/products", json={"name": "Quark", "kcal": 67})
+    fake = FakeTracker()
+    monkeypatch.setattr(state, "tracker", fake)
+    seed_recipe(client, "Quarkspeise", ingredients=[{"name": "Quark", "amount": 500, "unit": "g"}])
+    client.get("/api/products")  # the move
+    fake.up = False
+    pg = open_page()
+    more(pg, "Produkte und Nährwerte")
+    expect(pg.locator("#app .notice")).to_contain_text("Das Ernährungstagebuch läuft nicht. Deine Produkte liegen dort")
+    expect(pg.locator("#pl .row")).to_contain_text("Quark")
+
+    pg.click("text=Produkt scannen")
+    pg.fill("#se", EAN)
+    pg.locator("#dlg").get_by_role("button", name="Suchen").click()
+    expect(pg.locator("#sm")).to_contain_text("starte es und versuche es dann noch einmal")
+    pg.click("#dlg >> text=Abbrechen")
+
+    pg.locator("#pl .row", has_text="Quark").click()  # looking at it works, linking doesn't
+    pg.click("#dlg >> text=Zutaten verknüpfen")
+    tick = pg.locator("#ll label", has_text="Quark").locator("input")
+    tick.click()
+    expect(pg.locator("#toast")).to_contain_text("starte es und versuche es dann noch einmal")
+    expect(tick).not_to_be_checked()
+    pg.click("#dlg >> text=Fertig")
+
+    pg.click("text=Von Hand")
+    pg.fill("#pn", "Skyr")
+    pg.fill("#pv-kcal", "63")
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#pm")).to_contain_text("starte es und versuche es dann noch einmal")
+    expect(pg.locator("#pn")).to_have_value("Skyr")
+    fake.up = True
+    pg.click("#dlg .actions >> text=Speichern")  # a new product: no id from before
+    expect(pg.locator("dialog h3")).to_have_text("Für welche Zutaten?")
+    pg.click("dialog >> text=Fertig")
+    expect(pg.locator("#app .notice")).to_contain_text("Die Produkte liegen im Ernährungstagebuch")
+    expect(pg.locator("#pl .row", has_text="Skyr")).to_have_count(1)
+    assert [p["name"] for p in fake.products.values()] == ["Quark", "Skyr"]
+
+
+def test_a_product_opened_while_the_ernaehrungstagebuch_was_stopped_is_not_saved_over_another(open_page, client, monkeypatch):
+    """The own Quark has the id of the Ernährungstagebuch's Apfel. Tried again once it runs, as the refusal says, the
+    old id is refused, what was typed stays, and the list behind it is the right one again."""
+    from test_tracker import FakeTracker
+    client.post("/api/products", json={"name": "Quark", "kcal": 60})
+    apple = {"id": 1, "name": "Apfel", "kcal": 58, "source": "manual", "image": None, "created": date.today().isoformat()}
+    fake = FakeTracker([dict(apple)])
+    monkeypatch.setattr(state, "tracker", fake)
+    seed_recipe(client, "Quarkspeise", ingredients=[{"name": "Quark", "amount": 500, "unit": "g"}])
+    client.get("/api/products")  # the move
+    pg = open_page()
+    moved = "Die Produkte kommen jetzt aus dem Ernährungstagebuch."
+
+    def said_moved():
+        expect(pg.locator("#toast")).to_contain_text(moved)
+        pg.evaluate("() => document.querySelector('#toast').hidePopover()")  # it covers what is tapped next
+
+    def open_while_stopped():
+        fake.up = False
+        more(pg, "Produkte und Nährwerte")
+        expect(pg.locator("#app .notice")).to_contain_text("läuft nicht")
+
+    quark = pg.locator("#pl .row", has_text="Quark")
+    open_while_stopped()
+    quark.click()
+    pg.fill("#pn", "Quark mager")
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#pm")).to_contain_text("starte es")
+    fake.up = True
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(pg.locator("#pm")).to_contain_text(moved)
+    expect(pg.locator("#pn")).to_have_value("Quark mager")
+    pg.click("#dlg [data-act=deleteProduct]")
+    pg.locator("dialog[open]").last.get_by_role("button", name="Löschen").click()
+    said_moved()
+    pg.click("#dlg >> text=Abbrechen")
+    expect(pg.locator("#app .notice")).to_contain_text("Die Produkte liegen im Ernährungstagebuch")  # loaded again
+    quark.click()  # now the one there
+    pg.fill("#pn", "Quark mager")
+    pg.click("#dlg .actions >> text=Speichern")
+    expect(quark).to_contain_text("Quark mager")
+    assert fake.products[1] == apple and len(fake.products) == 2
+
+    pg.click("[aria-label='Zurück']")
+    open_while_stopped()
+    fake.up = True
+    quark.click()  # only looking: not the Apfel either
+    said_moved()
+    expect(pg.locator("#dlg")).not_to_be_visible()
+
+    pg.click("[aria-label='Zurück']")
+    open_while_stopped()
+    quark.click()
+    pg.click("#dlg >> text=Zutaten verknüpfen")
+    tick = pg.locator("#ll label", has_text="Quark").locator("input")
+    expect(tick).to_be_visible()
+    fake.up = True
+    tick.click()
+    said_moved()
+    expect(tick).not_to_be_checked()
+    assert db.q("SELECT * FROM tracker_products") == [] and fake.products[1] == apple
+    pg.click("#dlg >> text=Fertig")
+
+    # From a recipe: the choices of the dialog are from the stopped one, too.
+    pg.click("[aria-label='Zurück']")
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    fake.up = False
+    pg.locator(".card", has_text="Quarkspeise").click()
+    pg.click("#dlg [data-act=ingredientProduct]")
+    expect(pg.locator("#dlg [data-act=pickProduct]")).to_have_count(1)
+    fake.up = True
+    pg.click("#dlg [data-act=pickProduct]")
+    said_moved()
+    assert db.q("SELECT * FROM tracker_products") == []
 
 
 def test_without_the_ernaehrungstagebuch_there_is_no_gegessen(open_page, client):

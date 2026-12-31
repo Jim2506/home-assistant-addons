@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** medium
-- **Status:** open (confirmed in code; needs a decision by the user)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-117, reading X-BAK-013)
 - **Test cases:** X-BAK-013 describes today's behaviour
 
@@ -22,6 +22,9 @@ The file is never silently incomplete.
 `export_data()` in `meal_planner/app/backup.py` takes `tracker_products_out() if in_tracker() else local_products_out()`. `in_tracker()` is false while the Ernährungstagebuch is stopped, and `settings.products_moved` isn't looked at. `move_products()` leaves the old rows in place.
 
 Within the first 60 s after stopping, the download already fails with 424 (X-BAK-013), and a restore is refused in the same state (BUG-030, decision [0091](../.docs/decisions/0091-restore-needs-the-tracker-after-the-move.md)).
+
+## Decision by the user (2026-12-31)
+"Refuse the backup": option 1. While the Ernährungstagebuch is installed but stopped (or can't be reached), „Datei sichern“ is refused with 424 and a German message, as the restore is. When the Ernährungstagebuch isn't installed at all, the backup still works with the Essensplaner's own products.
 
 ## Fix idea
 Options, a decision by the user, as `DOCS.md` says the Essensplaner uses its own products again while the Ernährungstagebuch is stopped:

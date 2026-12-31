@@ -1,4 +1,5 @@
-"""Products (decision 0034): the own ones, or the Ernährungstagebuch's once they live there (decision 0042)."""
+"""Products (decision 0034): the own ones, or the Ernährungstagebuch's once they live there (decision 0042). While it is
+stopped then, they can be looked at, and every change is refused (products_in_tracker, decision 0105)."""
 import os
 
 from fastapi import APIRouter, HTTPException, Request
@@ -10,7 +11,8 @@ from app.off import OFF_DEADLINE_S
 from app.product_data import ProductIn, jpeg_of, write_product
 from app.product_store import local_products, product_out
 from app.routes.imports import claude_action
-from app.tracker_bridge import in_tracker, tracker_json, tracker_product, tracker_product_list
+from app.tracker_bridge import (check_store, in_tracker, own_product_deleted, product_store, products_in_tracker, tracker_json,
+                                tracker_product, tracker_product_list)
 from app.names import name_key
 from app.recipes import ingredient_list
 
@@ -25,12 +27,11 @@ TRACKER_OFF_S = OFF_DEADLINE_S + 17
 def with_links(p, tracker):
     table = "tracker_products" if tracker else "ingredient_products"
     p["ingredients"] = [r["name"] for r in q(f"SELECT name FROM {table} WHERE product_id=? ORDER BY name", p["id"])]
+    p["store"] = product_store(tracker)
     return p
 
 
-def get_product(pid, request=None):
-    if in_tracker():
-        return with_links(tracker_product(tracker_json("GET", f"/api/link/products/{pid}", request)), True)
+def own_product(pid):
     rows = q("SELECT * FROM products WHERE id=?", pid)
     if not rows:
         raise HTTPException(404, "Produkt nicht gefunden")
@@ -43,10 +44,11 @@ def list_products(request: Request):
     once they live there)."""
     if not in_tracker():
         return local_products()
-    links = {}
+    links, store = {}, product_store(True)
     for row in q("SELECT name, product_id FROM tracker_products ORDER BY name"):
         links.setdefault(row["product_id"], []).append(row["name"])
-    return [{**p, "ingredients": links.get(p["id"], [])} for p in tracker_product_list(tracker_json("GET", "/api/link/products", request))]
+    return [{**p, "ingredients": links.get(p["id"], []), "store": store}
+            for p in tracker_product_list(tracker_json("GET", "/api/link/products", request))]
 
 
 @router.get("/api/products/lookup")
@@ -63,7 +65,8 @@ def lookup_product(ean: str, request: Request):
             found["product"] = with_links(tracker_product(found["product"]), True)
         return found
     if own := q("SELECT id FROM products WHERE ean=?", ean):
-        return {"product": get_product(own[0]["id"])}
+        return {"product": own_product(own[0]["id"])}
+    products_in_tracker()  # refuses a new product that couldn't be saved, before the search
     try:
         draft = products.lookup_off(ean)
     except products.Busy as e:
@@ -78,6 +81,7 @@ def lookup_product(ean: str, request: Request):
 @router.post("/api/products/read")
 def read_product_photos(b: ProductPhotosIn, request: Request):
     """Photos of the front and the nutrition table -> a draft (not saved); takes a few seconds."""
+    products_in_tracker()  # refused before the paid call if the product couldn't be saved
     claude_action(request)
     try:
         d = importer.read_product(b.images)
@@ -91,6 +95,7 @@ def read_product_photos(b: ProductPhotosIn, request: Request):
 @router.post("/api/products/barcode")
 def read_barcode_photo(b: BarcodePhotoIn, request: Request):
     """Digits of a barcode on a photo, for phones whose browser can't decode barcodes itself."""
+    products_in_tracker()  # as for the other photos
     claude_action(request)
     try:
         code = importer.read_barcode(b.image)
@@ -103,41 +108,47 @@ def read_barcode_photo(b: BarcodePhotoIn, request: Request):
 
 @router.post("/api/products")
 def create_product(b: ProductIn, request: Request):
-    if in_tracker():
+    if products_in_tracker():
         made = tracker_json("POST", "/api/link/products", request, json=b.model_dump(), timeout=TRACKER_OFF_S)
         state.tracker_products.changed()
         return with_links(tracker_product(made), True)
     data = jpeg_of(b)
     with tx(immediate=True) as c:  # the EAN is checked, then written: someone else may save it right now (BUG-092)
         pid = write_product(c, b, data)
-    return get_product(pid)
+    return own_product(pid)
 
 
 @router.get("/api/products/{pid}")
-def product(pid: int, request: Request):
-    return get_product(pid, request)
+def product(pid: int, request: Request, store: str | None = None):
+    """store, here and below: the product's, as the app got it with the id; 409 if the products are elsewhere now."""
+    check_store(store, tracker := in_tracker())
+    if tracker:
+        return with_links(tracker_product(tracker_json("GET", f"/api/link/products/{pid}", request)), True)
+    return own_product(pid)
 
 
 @router.put("/api/products/{pid}")
-def update_product(pid: int, b: ProductIn, request: Request):
-    if in_tracker():
+def update_product(pid: int, b: ProductIn, request: Request, store: str | None = None):
+    check_store(store, tracker := products_in_tracker())
+    if tracker:
         changed = tracker_json("PUT", f"/api/link/products/{pid}", request, json=b.model_dump(), timeout=TRACKER_OFF_S)
         state.tracker_products.changed()
         return with_links(tracker_product(changed), True)
-    get_product(pid)
+    own_product(pid)
     data = jpeg_of(b)
     with tx(immediate=True) as c:  # the EAN is checked, then written: someone else may save it right now (BUG-092)
         if not run(c, "SELECT 1 FROM products WHERE id=?", pid):  # deleted while the picture loaded (BUG-144)
             raise HTTPException(404, "Produkt nicht gefunden")
         write_product(c, b, data, pid)
-    return get_product(pid)
+    return own_product(pid)
 
 
 @router.delete("/api/products/{pid}")
-def delete_product(pid: int, request: Request):
+def delete_product(pid: int, request: Request, store: str | None = None):
     """Delete a product; ingredients linked to it go back to the generic values. In the Ernährungstagebuch
     it is deleted for everyone there too (diary entries keep their values)."""
-    if in_tracker():
+    check_store(store, tracker := products_in_tracker())
+    if tracker:
         tracker_json("DELETE", f"/api/link/products/{pid}", request)
         q("DELETE FROM tracker_products WHERE product_id=?", pid)
         state.tracker_products.changed()
@@ -146,6 +157,7 @@ def delete_product(pid: int, request: Request):
         if not c.execute("DELETE FROM products WHERE id=?", (pid,)).rowcount:
             raise HTTPException(404, "Produkt nicht gefunden")
         run(c, "DELETE FROM ingredient_products WHERE product_id=?", pid)
+        own_product_deleted(c, pid)
     try:
         os.remove(f"{config.THUMBS}/p{pid}.jpg")
     except OSError:
@@ -180,9 +192,10 @@ def mark_loose(b: LooseIn):
 def link_product(b: ProductLinkIn, request: Request):
     """The product the household uses for an ingredient name, in every recipe (case ignored); one with a
     product needs no "Kein Produkt nötig" any more (decision 0079)."""
+    check_store(b.store, tracker := products_in_tracker())
     if b.product_id is not None:
         q("DELETE FROM loose_ingredients WHERE key=?", name_key(b.name))
-    if in_tracker():
+    if tracker:
         if b.product_id is None:
             q("DELETE FROM tracker_products WHERE key=?", name_key(b.name))
         else:

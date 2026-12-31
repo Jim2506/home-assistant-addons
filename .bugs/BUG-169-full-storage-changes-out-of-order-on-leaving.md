@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (seen with a script in the browser; a known limit of the fix of BUG-130)
+- **Status:** rare case, accepted by the user (2026-12-31); was: open (seen with a script in the browser; a known limit of the fix of BUG-130)
 - **Found:** 2026-12-31, during `/bugfix` (the verifier of BUG-130)
 - **Test cases:** none yet
 

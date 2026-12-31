@@ -394,16 +394,34 @@ on('collectionMenu', (el) => {
 });
 // --- Backup: everything as one file (decisions 0029, 0065) ---------------------------------------
 const RESTORE_TIMEOUT_MS = 120000;
+const CHECK_TIMEOUT_MS = 30000; // the add-on may wait for the Supervisor and the Ernährungstagebuch
 const backupDialog = () => openDialog(html`
   <h3>Sichern und wiederherstellen</h3>
   <p>Alle Rezepte mit Fotos, Bewertungen und Notizen, dazu Plan, Einkaufsliste, Vorrat, Produkte und Nährwert-Schätzungen als eine Datei, z. B. zum Umzug oder als zusätzliche Sicherung. Home-Assistant-Backups enthalten das alles schon.</p>
   <p class="mut">Beim Wiederherstellen kommt nur dazu, was es noch nicht gibt; nichts wird überschrieben.</p>
   <div class="actions">
-    <a class="btn secondary" href="api/backup" download>${icon('download')}Datei sichern</a>
+    <a class="btn secondary" href="api/backup" download data-act="saveBackup">${icon('download')}Datei sichern</a>
     <label class="btn">${icon('upload')}Aus Datei wiederherstellen<input id="bf" type="file" accept="application/json,.json" data-change="restoreBackup" hidden></label>
   </div>
   <p id="bm" class="err" role="status"></p>
   <div class="actions"><button class="btn secondary" data-act="closeDialog">Schließen</button></div>`);
+
+// Asked first: for a refused download the browser would save or show an error of its own, without the message
+// (decision 0104). The download itself stays the browser's.
+on('saveBackup', (el, event) => {
+  event.preventDefault();
+  return once(el, async () => {
+    $('#bm').textContent = '';
+    try {
+      await api('backup/check', 'GET', undefined, { timeout: CHECK_TIMEOUT_MS });
+    } catch (e) {
+      if (e.offline) throw e;
+      if (el.isConnected) $('#bm').textContent = e.message;
+      return;
+    }
+    Object.assign(document.createElement('a'), { href: el.href, download: '' }).click();
+  });
+});
 
 on('restoreBackup', async (el) => {
   const file = el.files[0];

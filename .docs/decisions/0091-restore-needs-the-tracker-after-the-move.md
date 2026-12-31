@@ -1,6 +1,6 @@
 # 0091: After the move, a restore with products needs the Ernährungstagebuch
 
-- **Status:** accepted
+- **Status:** accepted; without the Ernährungstagebuch installed superseded by [0105](0105-products-need-the-tracker-after-the-move.md) (the products are restored here)
 - **Date:** 2026-12-23
 - **Context of:** [0042](0042-tracker-essensplaner-link.md) (products move to the Ernährungstagebuch), [0057](0057-data-at-the-boundaries.md) (backups follow the products, MP-3); BUG-030
 

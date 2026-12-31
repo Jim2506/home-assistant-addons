@@ -143,22 +143,31 @@
 2. On a clean pair of installs (both running, products page of the Essensplaner opened once) restore the Essensplaner file.
 3. On another such pair stop the tracker, wait 60 s and restore the file; then start the tracker and restore it again.
 4. On a clean install of the Essensplaner without the tracker restore the file; then install and start the tracker.
+5. On a pair whose products moved, uninstall the tracker, wait 60 s and restore the file.
 **Expected:**
 - 1: `products` holds the tracker's products with the Essensplaner's ingredient `links` and photos; general foods only when an ingredient is linked to one.
 - 2: the products land in the tracker (no EAN duplicates), links point to them.
 - 3: the dialog says „Das Ernährungstagebuch läuft nicht. Die Produkte des Backups gehören dorthin: starte es und spiele das Backup dann noch einmal ein.“ (API: 424) and nothing is restored, no recipes either. With the tracker running, the second try restores everything as in 2. (Within 60 s of stopping it the message is „Das Ernährungstagebuch ist gerade nicht erreichbar.“, with the same result. A file without products is restored either way.)
 - 4: the products never moved here, so they are restored into the Essensplaner and move to the tracker once it runs.
-**Automated:** `meal_planner/tests/test_tracker.py::test_backup_and_restore_after_the_move`, `meal_planner/tests/test_tracker.py::test_a_restore_the_tracker_refuses_changes_nothing`, `meal_planner/tests/test_tracker.py::test_a_restore_with_products_while_the_tracker_is_stopped_is_refused`, `meal_planner/tests/test_tracker.py::test_a_restore_before_the_move_keeps_the_products_here`
+- 5: as in 4 (BUG-219, decision 0105).
+**Automated:** `meal_planner/tests/test_tracker.py::test_backup_and_restore_after_the_move`, `meal_planner/tests/test_tracker.py::test_a_restore_the_tracker_refuses_changes_nothing`, `meal_planner/tests/test_tracker.py::test_a_restore_with_products_while_the_tracker_is_stopped_is_refused`, `meal_planner/tests/test_tracker.py::test_a_restore_before_the_move_keeps_the_products_here`, `meal_planner/tests/test_tracker.py::test_a_restore_without_the_tracker_installed_has_the_products_here`
 
-### X-BAK-013 — Tracker goes down during the Essensplaner download
+### X-BAK-013 — Essensplaner download while the tracker is stopped
 **Priority:** P3   **Type:** Negative
 **Applies to:** Essensplaner
 **Preconditions:** Products moved; tracker running.
 **Steps:**
 1. Stop the tracker and within 60 s tap „Datei sichern“.
+2. Wait ≥ 60 s and tap it again.
+3. Start the tracker and tap it again.
+4. Uninstall the tracker and tap it again (within the first 60 s a second try may be needed).
+5. On an installation whose products never moved, stop the tracker and tap it.
 **Expected:**
-- The download fails with „Das Ernährungstagebuch ist gerade nicht erreichbar.“ (424) instead of a file without products; after ≥ 60 s it succeeds with the Essensplaner's own products. Record what the browser shows for the failed `<a download>` (likely a JSON error file).
-**Automated:** none (manual only)
+- 1: „Das Ernährungstagebuch ist gerade nicht erreichbar.“ (424) in the dialog, or the message of step 2 if the add-on already knows; no file is saved and no error page opens.
+- 2: „Das Ernährungstagebuch läuft nicht oder ist nicht erreichbar. Die Produkte für die Sicherung liegen dort: starte es und sichere dann noch einmal.“ (424) in the dialog, no file (BUG-152, decision 0104).
+- 3: the file is saved, with the tracker's products.
+- 4 and 5: the file is saved, with the Essensplaner's own products.
+**Automated:** `meal_planner/tests/test_tracker.py::test_a_backup_while_the_tracker_is_stopped_is_refused`, `meal_planner/tests/test_tracker.py::test_a_backup_the_tracker_stops_answering_is_refused`, `meal_planner/tests/test_tracker.py::test_a_backup_without_the_tracker_installed_has_the_own_products`, `meal_planner/tests/test_tracker.py::test_a_backup_before_the_move_has_the_own_products`, `meal_planner/tests/test_ui.py::test_a_refused_backup_says_why_and_saves_no_file`
 
 ### X-BAK-014 — Restore while offline (tracker)
 **Priority:** P2   **Type:** Negative

@@ -2,8 +2,9 @@
 
 Once both add-ons are installed, the products live in the Ernährungstagebuch: the own ones move there
 once (with their links), the product endpoints pass on to it, and the links point to its ids
-(tracker_products). Reading photos stays here (the Essensplaner has the API key). Without it, or while
-it isn't installed, the own products are used as before.
+(tracker_products). Reading photos stays here (the Essensplaner has the API key). While it is stopped the own
+products can be looked at, but not changed (products_in_tracker); without it installed they are the ones in use,
+and move again if it comes back (decision 0105).
 """
 import base64
 import json
@@ -22,6 +23,8 @@ from app.product_data import PRODUCT_COLUMNS
 
 MOVE_BATCH = 20  # products per call (with their pictures)
 MOVE_RETRY = 600  # seconds after a failed move before it is tried again
+STOPPED = ("Das Ernährungstagebuch läuft nicht oder ist nicht erreichbar. Die Produkte liegen dort: starte es und versuche es "
+           "dann noch einmal.")
 
 
 def setting(key):
@@ -115,34 +118,141 @@ class TrackerProducts:
             self.version += 1
 
 
+def photo_of(p):
+    """base64 of an own product's picture, or None."""
+    path = f"{config.THUMBS}/p{p['id']}.jpg"
+    if not p["image"] or not os.path.isfile(path):
+        return None
+    with open(path, "rb") as f:
+        return base64.b64encode(f.read()).decode()
+
+
+def import_products(own):
+    """Sends own products to the Ernährungstagebuch → {own id: id there}. Same EAN (or name and brand) there means
+    the one there is used."""
+    ids = {}
+    for start in range(0, len(own), MOVE_BATCH):
+        body = [{**{k: p[k] for k in PRODUCT_COLUMNS}, "portions": json.loads(p["portions"] or "[]"),
+                 "source": p["source"] or "manual", "ref": p["id"], "photo": photo_of(p)} for p in own[start:start + MOVE_BATCH]]
+        r = state.tracker.call("POST", "/api/link/products/import", json={"products": body}, timeout=60)
+        r.raise_for_status()
+        ids |= {int(own_id): there for own_id, there in r.json()["ids"].items()}
+    return ids
+
+
+def update_there(p, was, there):
+    """Saves what was changed in an own product (was: before) in the same product of the Ernährungstagebuch, whose
+    other values stay → its id, or None if there is none (any more) or it can't have the new EAN."""
+    def same(x):
+        if was["ean"]:
+            return x["ean"] == was["ean"]
+        return not x["ean"] and all((x[k] or "").casefold() == (was[k] or "").casefold() for k in ("name", "brand"))
+
+    if not (found := next(filter(same, there), None)):
+        return None
+    body = {k: p[k] if p[k] != was.get(k, p[k]) else found[k] for k in (*PRODUCT_COLUMNS, "source")}
+    body["portions"] = json.loads(p["portions"] or "[]") if p["portions"] != was["portions"] else found["portions"]
+    if p["image"] != was["image"]:
+        body["photo"] = photo_of(p)
+    r = state.tracker.call("PUT", f"/api/link/products/{found['id']}", json=body, timeout=60)
+    if r.status_code in (404, 409):
+        return None
+    r.raise_for_status()
+    return found["id"]
+
+
+def move_changes(gone, own, links, there):
+    """The Ernährungstagebuch is back with its old data: only what was added or changed here since it was gone goes
+    there → ({own id: id there}, {ingredient key: its own link, None if it was removed})."""
+    changed = {key: links.get(key) for key in links.keys() | gone["links"].keys()
+               if (links[key]["product_id"] if key in links else None) != gone["links"].get(key)}
+    loose = {r["key"] for r in q("SELECT key FROM loose_ingredients")}
+    changed |= dict.fromkeys(loose - set(gone["loose"]) - links.keys())  # "Kein Produkt nötig" since
+    there = [p for p in map(checked_product, there) if p]
+    at = {p["id"] for p in there}
+    settled = loose | changed.keys() | {r["key"] for r in q("SELECT key, product_id FROM tracker_products") if r["product_id"] in at}
+    ids, add = {}, []
+    for p in own:
+        was = gone["products"].get(str(p["id"]))
+        if was is None:
+            add.append(p)
+        elif any(p[k] != v for k, v in was.items()):  # not a column an update of the add-on brought
+            if found := update_there(p, was, there):
+                ids[p["id"]] = found
+            else:  # deleted there: added again, with its ingredients that have nothing else there
+                add.append(p)
+                changed |= {key: link for key, link in links.items() if link["product_id"] == p["id"] and key not in settled}
+    chosen = {link["product_id"] for link in changed.values() if link}
+    add += [p for p in own if p["id"] in chosen and p["id"] not in ids and p not in add]
+    return ids | import_products(add), changed
+
+
 def move_products():
-    """Moves the own products to the Ernährungstagebuch, once: same EAN (or name and brand) there means the
-    one there is used. The links go along; the own products and their links stay as they were."""
+    """Moves the own products to the Ernährungstagebuch, once, with their links (import_products); here they stay as
+    they were. Again after it was uninstalled (own_products_again): a new one is empty and gets everything, and the
+    links to the old one's ids go. One with products from before that day has its old data (a backup of Home
+    Assistant): it gets only what was changed here since (move_changes)."""
     with state.move_lock:
         if setting("products_moved"):
             return
+        gone = json.loads(setting("tracker_gone") or "null")
         own = q("SELECT * FROM products ORDER BY id")
-        ids = {}
-        for start in range(0, len(own), MOVE_BATCH):
-            body = []
-            for p in own[start:start + MOVE_BATCH]:
-                path, photo = f"{config.THUMBS}/p{p['id']}.jpg", None
-                if p["image"] and os.path.isfile(path):
-                    with open(path, "rb") as f:
-                        photo = base64.b64encode(f.read()).decode()
-                body.append({**{k: p[k] for k in PRODUCT_COLUMNS}, "portions": json.loads(p["portions"] or "[]"),
-                             "source": p["source"] or "manual", "ref": p["id"], "photo": photo})
-            r = state.tracker.call("POST", "/api/link/products/import", json={"products": body}, timeout=60)
+        links = {row["key"]: row for row in q("SELECT * FROM ingredient_products")}
+        there = []
+        if gone:
+            r = state.tracker.call("GET", "/api/link/products")
             r.raise_for_status()
-            ids |= r.json()["ids"]
+            if not isinstance(there := r.json(), list):
+                raise ValueError("no list of products")
+        old_data = any(isinstance(p, dict) and isinstance(p.get("created"), str) and p["created"] < gone["day"] for p in there)
+        ids, links = move_changes(gone, own, links, there) if old_data else (import_products(own), links)
         with tx() as c:
-            for row in run(c, "SELECT * FROM ingredient_products"):
-                if str(row["product_id"]) in ids:
+            if gone and not old_data:
+                run(c, "DELETE FROM tracker_products")
+            for key, row in links.items():
+                if row is None:
+                    run(c, "DELETE FROM tracker_products WHERE key=?", key)
+                elif row["product_id"] in ids:
                     run(c, "INSERT OR REPLACE INTO tracker_products(key,name,product_id) VALUES(?,?,?)",
-                        row["key"], row["name"], ids[str(row["product_id"])])
+                        key, row["name"], ids[row["product_id"]])
+            run(c, "DELETE FROM settings WHERE key='tracker_gone'")
             run(c, "INSERT OR REPLACE INTO settings(key,value) VALUES('products_moved',?)", date.today().isoformat())
+            run(c, "INSERT INTO settings(key,value) VALUES('moves','1') ON CONFLICT(key) DO UPDATE SET value=value+1")
         state.tracker_products.changed()
-        logging.getLogger("meal_planner.link").info("%d products moved to the Ernährungstagebuch", len(own))
+        logging.getLogger("meal_planner.link").info("%d products moved to the Ernährungstagebuch", len(ids))
+
+
+def own_products_again():
+    """The Ernährungstagebuch is clearly not installed any more: the own products are the ones in use, and move
+    again if it comes back (decision 0105). tracker_gone keeps the day and the own products and links as they are
+    now, to tell then what was changed meanwhile."""
+    if not setting("products_moved"):
+        return
+    with tx(immediate=True) as c:
+        gone = {"day": date.today().isoformat(), "products": {p["id"]: p for p in run(c, "SELECT * FROM products")},
+                "links": {row["key"]: row["product_id"] for row in run(c, "SELECT * FROM ingredient_products")},
+                "loose": [row["key"] for row in run(c, "SELECT key FROM loose_ingredients")]}
+        run(c, "DELETE FROM settings WHERE key='products_moved'")
+        run(c, "INSERT OR REPLACE INTO settings(key,value) VALUES('tracker_gone',?)", json.dumps(gone, ensure_ascii=False))
+
+
+def own_product_deleted(c, pid):
+    """While the Ernährungstagebuch is gone: a new own product may get this id again, and is no change of the old one
+    then; its ingredients count as unlinked."""
+    if gone := json.loads(setting("tracker_gone") or "null"):
+        gone["products"].pop(str(pid), None)
+        gone["links"] = {key: 0 if linked == pid else linked for key, linked in gone["links"].items()}
+        run(c, "UPDATE settings SET value=? WHERE key='tracker_gone'", json.dumps(gone, ensure_ascii=False))
+
+
+def own_link_carried(c, old_key, new_key):
+    """While the Ernährungstagebuch is gone: an own link was copied to a renamed ingredient. Unless it was chosen
+    meanwhile, that is no change: the link there was copied too."""
+    if gone := json.loads(setting("tracker_gone") or "null"):
+        [link] = run(c, "SELECT product_id FROM ingredient_products WHERE key=?", old_key)
+        if gone["links"].get(old_key) == link["product_id"]:
+            gone["links"][new_key] = link["product_id"]
+            run(c, "UPDATE settings SET value=? WHERE key='tracker_gone'", json.dumps(gone, ensure_ascii=False))
 
 
 def in_tracker(move=True):
@@ -151,6 +261,8 @@ def in_tracker(move=True):
     pass move=False: the move uploads pictures and must not hold them up (review MP-5); it runs at startup
     (move_at_startup) and from the product endpoints."""
     if not state.tracker.available():
+        if move and state.tracker.not_installed:  # the last answer; the Supervisor isn't asked again
+            own_products_again()
         return False
     if setting("products_moved"):
         return True
@@ -165,6 +277,43 @@ def in_tracker(move=True):
         logging.getLogger("meal_planner.link").warning("moving the products to the Ernährungstagebuch failed: %s", e)
         state.move_failed["at"] = time.monotonic()
         return False
+
+
+def products_in_tracker(refusal=STOPPED):
+    """For what changes, backs up or restores products: True if they live in the Ernährungstagebuch, False if the own
+    ones are in use (before the move, or without it installed). 424 with this refusal if they live there but it is
+    stopped or can't be reached: the own ones are those of the day of the move, and no one reads them once it runs
+    again (decisions 0104, 0105)."""
+    if in_tracker():
+        return True
+    if not setting("products_moved"):
+        return False
+    if state.tracker.absent():
+        own_products_again()
+        return False
+    if in_tracker():  # started meanwhile: absent() asked the Supervisor again
+        return True
+    raise HTTPException(424, refusal)
+
+
+def product_store(tracker):
+    """Where a product with its id is from, as the app gets it and sends it back with the id: the same id is another
+    product in the Ernährungstagebuch, and in one installed later."""
+    return f"tracker{setting('moves') or ''}" if tracker else "own"
+
+
+def check_store(store, tracker):
+    """409 if the app's product is from elsewhere than the products in use now (decision 0105). None: an app from
+    before that, still kept on a phone."""
+    if store and store != product_store(tracker):
+        where = "aus dem Ernährungstagebuch" if tracker else "aus dem Essensplaner, weil das Ernährungstagebuch nicht läuft"
+        raise HTTPException(409, f"Die Produkte kommen jetzt {where}. Es wurde nichts geändert: öffne das Produkt bitte noch einmal.")
+
+
+def products_wait():
+    """Whether products can't be changed because the Ernährungstagebuch they live in is stopped, for a notice: from
+    the last answer, without asking the Supervisor."""
+    return not state.tracker.available() and not state.tracker.not_installed and bool(setting("products_moved"))
 
 
 def move_at_startup(delay=30):

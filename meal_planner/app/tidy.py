@@ -11,6 +11,7 @@ from app.db import q, run, tx
 from app.names import name_key
 from app.recipes import known_ingredient_names
 from app.shopping import rebuild_list
+from app.tracker_bridge import own_link_carried
 
 FIELDS = ("name", "note", "prep", "category")
 
@@ -65,6 +66,8 @@ def carry_over(c, rid, names, links=True):
             linked = run(c, f"SELECT product_id FROM {table} WHERE key=?", old_key)
             if linked and not run(c, f"SELECT 1 FROM {table} WHERE key=?", new_key):
                 run(c, f"INSERT INTO {table}(key,name,product_id) VALUES(?,?,?)", new_key, new, linked[0]["product_id"])
+                if table == "ingredient_products":
+                    own_link_carried(c, old_key, new_key)
         if run(c, "SELECT 1 FROM pantry WHERE key=?", old_key):
             run(c, "INSERT INTO pantry(key,name) VALUES(?,?) ON CONFLICT(key) DO NOTHING", new_key, new)
     if not names:

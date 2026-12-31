@@ -10,7 +10,7 @@ from app.db import q
 from app.models import EatenIn
 from app.plan import plan_rows
 from app.recipes import get_recipe
-from app.tracker_bridge import tracker_json
+from app.tracker_bridge import products_wait, tracker_json
 
 router = APIRouter()
 
@@ -25,8 +25,9 @@ def tracker_thumb(name: Annotated[str, Path(pattern=link.PICTURE_NAME)]):
 
 @router.get("/api/tracker")
 def tracker_status():
-    """linked: the Ernährungstagebuch is installed and running."""
-    return {"linked": state.tracker.available()}
+    """linked: the Ernährungstagebuch is installed and running. products_wait: it isn't running, and the products live
+    there, so they can't be changed (decision 0105)."""
+    return {"linked": state.tracker.available(), "products_wait": products_wait()}
 
 
 @router.get("/api/tracker/eaten")
