@@ -14,6 +14,8 @@ The server leaves the item alone when clearing, because it is no longer ticked. 
 2. B unticks it.
 3. Before A has fetched the list (up to 5 s, longer offline), A taps „Erledigte entfernen“, then „Rückgängig“.
 
+The same happens with „Rückgängig“ after „Von der Liste nehmen“: two recipes share a ticked item, one recipe is taken off, another phone unticks the item, then „Rückgängig“ ticks it again (`remove_list_recipe()` answers every ticked item).
+
 ## Expected
 „Mehl“ stays unticked.
 
@@ -21,4 +23,4 @@ The server leaves the item alone when clearing, because it is no longer ticked. 
 `restore_state()` in `meal_planner/app/shopping.py` sets `checked` and `cleared` of derived items without looking at whether they were cleared. Items added by hand are not affected: they are only added when missing.
 
 ## Fix idea
-When undoing a clearing, restore only derived rows with `cleared=1`. The undo of „Liste leeren“ and of removing a recipe needs today's behaviour, so the request has to say which one it is. API test. Release: Essensplaner patch.
+When undoing a clearing, restore only derived rows with `cleared=1`. For „Von der Liste nehmen“, answer only the items that are lost with the recipe and send them with `if_gone`, as `delete_entry()` in `plan.py` does since [BUG-171](BUG-171-undoing-meal-removal-loses-list-ticks.md). The undo of „Liste leeren“ needs today's behaviour, so the request has to say which one it is. API test. Release: Essensplaner patch.
