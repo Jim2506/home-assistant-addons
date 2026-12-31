@@ -112,6 +112,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-153](BUG-153-parked-barcode-lost-when-product-has-no-kcal.md) | Ernährungstagebuch | A barcode scanned offline is lost when its product has no kcal |
 | [BUG-154](BUG-154-own-recipe-without-weight-says-essensplaner.md) | Ernährungstagebuch | Changing an entry of an own recipe without weight says „Aus dem Essensplaner“ |
 | [BUG-155](BUG-155-flaky-test-change-only-one-tab-has.md) | Ernährungstagebuch (tests) | The UI test of a change only one tab has sometimes fails |
+| [BUG-156](BUG-156-weight-progress-rounded-differently-on-server.md) | Ernährungstagebuch | The weight progress can change by 1 % once a value is sent |
 
 ## Not a bug?
 
