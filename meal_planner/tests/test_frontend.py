@@ -50,6 +50,13 @@ def test_inputs_that_act_on_enter_label_the_key():
                 missing.append(f"{path.name}: {tag[:80]}")
     assert not missing, missing
 
+def test_every_error_line_is_announced():
+    """BUG-159: a line that shows a form's error is a status region, so screen readers read it out."""
+    silent = [f"{path.name}: {tag}" for path, text in SOURCES.items()
+              for tag in re.findall(r'<\w+ [^>]*class="err"[^>]*>', text) if 'role="status"' not in tag]
+    assert not silent, silent
+
+
 def test_no_inline_event_handlers():
     """ES modules have no globals; inline on...= handlers would silently fail."""
     for path, text in SOURCES.items():

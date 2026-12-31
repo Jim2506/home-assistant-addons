@@ -32,8 +32,6 @@ New bugs go into a severity table here (High, Medium, Low).
 
 | Bug | Add-on | Title |
 |---|---|---|
-| [BUG-105](BUG-105-full-phone-storage-loses-change.md) | Ernährungstagebuch | With the phone's storage full, a change is lost while the app says it was saved |
-| [BUG-130](BUG-130-full-phone-storage-loses-shopping-changes.md) | Essensplaner | With the phone's storage full, items added to the shopping list and ticks are lost |
 
 ### Medium
 
@@ -125,6 +123,15 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-164](BUG-164-import-picture-replaces-own-photo.md) | Essensplaner | An import's picture replaces an own photo saved while it was loading |
 | [BUG-166](BUG-166-focused-field-hidden-behind-sticky-bar.md) | both (shared) | In a sheet with a sticky button bar, the focused field can lie hidden behind the bar |
 | [BUG-168](BUG-168-undo-of-removal-drops-waiting-mark.md) | Essensplaner | After „Rückgängig“, a removed item that was still waiting for its category is never sorted in |
+| [BUG-169](BUG-169-full-storage-changes-out-of-order-on-leaving.md) | Essensplaner | With the phone's storage full, the last changes to the shopping list can end up wrong when the page is left |
+| [BUG-170](BUG-170-closed-recipe-reopens-after-short-load.md) | Essensplaner | A recipe sheet closed while the recipe is still loading opens again by itself |
+| [BUG-171](BUG-171-undoing-meal-removal-loses-list-ticks.md) | Essensplaner | Undoing the removal of a planned meal loses the ticks on the shopping list |
+| [BUG-172](BUG-172-cooking-mode-opens-after-recipe-was-closed.md) | Essensplaner | The Kochmodus opens by itself after the recipe was closed while it was loading |
+| [BUG-173](BUG-173-cooking-mode-cannot-be-left-without-connection.md) | Essensplaner | ✕ can't leave the Kochmodus without a connection or when the recipe was deleted |
+| [BUG-174](BUG-174-search-loses-focus-when-facts-arrive.md) | Essensplaner | The keyboard closes while typing when „Zeiten und Nährwerte ermitteln“ or a bulk run ends |
+| [BUG-175](BUG-175-undo-clearing-ticks-item-unticked-elsewhere.md) | Essensplaner | „Rückgängig“ after „Erledigte entfernen“ can tick a recipe's item again that another phone has just unticked |
+| [BUG-176](BUG-176-item-added-before-closing-sent-twice-full-storage.md) | Essensplaner | With the phone's storage full, an item added right before the app is closed can be added twice |
+| [BUG-177](BUG-177-refusal-covered-by-removal-toast.md) | Essensplaner | A refused change is covered by the toast of „Liste leeren“ or „Von der Liste nehmen“ |
 
 ## Not a bug?
 
@@ -222,3 +229,5 @@ Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-onl
 | [BUG-083](BUG-083-enter-again-deleted-portion-refused.md) | Ernährungstagebuch | „+“ on a recent item whose portion was deleted is refused and shows an entry with 0 kcal | unreleased |
 | [BUG-084](BUG-084-parallel-bls-pick-saved-twice.md) | Ernährungstagebuch | Two picks of the same BLS food at once save it twice | unreleased |
 | [BUG-085](BUG-085-product-import-races-with-save.md) | Ernährungstagebuch | Moving products over or restoring a backup can fail when the same product is saved at that moment | unreleased |
+| [BUG-105](BUG-105-full-phone-storage-loses-change.md) | Ernährungstagebuch | With the phone's storage full, a change is lost while the app says it was saved | unreleased |
+| [BUG-130](BUG-130-full-phone-storage-loses-shopping-changes.md) | Essensplaner | With the phone's storage full, items added to the shopping list and ticks are lost | unreleased |

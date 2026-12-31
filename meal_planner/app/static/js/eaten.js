@@ -6,14 +6,16 @@ import { $, closeDialog, on, once, openDialog, render, toast } from './core.js';
 import { decimal, html } from './format.js';
 import { icon } from './icons.js';
 
-let linked = null; // promise of { linked }, asked once per page load; again after a failed request (review FE-10)
+// Promise of whether it is there. Only a yes is kept until the page is loaded again: after a no (stopped,
+// updating; BUG-118) or a failed request (review FE-10) the next one asks again.
+let linked = null;
 
-export const trackerLinked = async () => {
-  linked ||= api('tracker').catch(() => {
-    linked = null;
-    return { linked: false };
+export const trackerLinked = () => {
+  linked ||= api('tracker').catch(() => ({ linked: false })).then((r) => {
+    if (!r.linked) linked = null;
+    return r.linked;
   });
-  return (await linked).linked;
+  return linked;
 };
 
 const undo = (id) => async () => {
