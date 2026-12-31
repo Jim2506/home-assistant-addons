@@ -23,3 +23,6 @@ Not found. Ruled out for the parked-barcode test: the Open Food Facts limit (the
 
 ## Fix idea
 When one fails again, keep the assertion and fix the race (app or test). If neither fails for a few weeks of runs, close as not reproduced. Release: none for test-only changes.
+
+## Seen since
+- 2026-12-31, Essensplaner: `test_a_removal_right_after_a_tick_can_be_undone[unlistRecipe-…]` failed once in a full run with three parts at the same time, then passed 12 of 12 repeats.
