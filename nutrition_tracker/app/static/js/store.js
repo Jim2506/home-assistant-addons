@@ -11,7 +11,8 @@
 // Everything is kept per HA user (the key has the person id), as a phone may be shared. Whose phone it is
 // the page asks Home Assistant first (review 2026-12-22 SEC-4): until a fresh profile named the person,
 // nothing is sent, and a copy is shown only when Home Assistant can't be asked. Each change carries its
-// owner, and the cached reads of another person are removed.
+// owner, and the cached reads of another person are removed. What was changed before the phone knew anyone goes to the
+// first person it gets to know (BUG-132).
 // With the storage full, a change comes before the copies, and what still doesn't fit is kept in this page (BUG-105).
 import { api, refused, RETRIES } from './api.js';
 import { addDays, iso, monday, newId, slotAt, today } from './format.js';
@@ -21,17 +22,18 @@ const KEEP_DAYS = 62; // days of entries kept on the phone (before today)
 const FRESH_MS = 1500; // a view waits this long for fresh data when it has a copy
 export const NUTRIENTS = ['kcal', 'protein', 'carbs', 'fat', 'saturated_fat', 'sugar', 'fiber', 'salt'];
 
-let person = localStorage.getItem(ROOT + 'person') || 'local';
-const key = (k) => `${ROOT}${person}.${k}`;
+const NOBODY = 'local'; // no person known on this phone yet; also the id of the person without ingress headers
+let person = localStorage.getItem(ROOT + 'person') || NOBODY;
+const key = (k, who = person) => `${ROOT}${who}.${k}`;
 
 // --- Storage ------------------------------------------------------------------------------------
 // It may be full (BUG-105): the browser gives about 5 MB per address, shared with Home Assistant's own pages and the
 // Essensplaner. What doesn't fit is kept in this page, so the app works on until it is closed.
 const memory = new Map(); // storage key -> JSON of a copy (cached reads, days) that is missing or older in the storage
 const unsaved = new Map(); // storage key -> { items, seen }: the items of a list (queue, parked) as only this page has them
-const get = (k, fallback) => {
+const get = (k, fallback, who = person) => {
   try {
-    return JSON.parse(memory.get(key(k)) ?? localStorage.getItem(key(k))) ?? fallback;
+    return JSON.parse(memory.get(key(k, who)) ?? localStorage.getItem(key(k, who))) ?? fallback;
   } catch {
     return fallback;
   }
@@ -79,13 +81,10 @@ const inBoth = (stored, own) => {
   return { ...stored, ...own, ...(tries && { tries }) }; // only a waiting change has an undo, and it is never taken back
 };
 // The times of a list. An item an older version stored has none: its place is right after the one before it.
-const timesOf = (list) => {
-  let last = 0;
-  return list.map((x) => (last = x.at || last + 1));
-};
-function kept(k) {
-  const stored = get(k, []);
-  const { items, seen } = unsaved.get(key(k)) || {};
+const timesOf = (list, last = 0) => list.map((x) => (last = x.at || last + 1));
+function kept(k, who = person) {
+  const stored = get(k, [], who);
+  const { items, seen } = unsaved.get(key(k, who)) || {};
   if (!items) return stored;
   const all = stored.map((x) => {
     const own = items.find((y) => sameOp(x, y));
@@ -204,7 +203,29 @@ function fromServer(p) {
 }
 
 const ownLists = ['queue', 'parked']; // a person's changes, kept until they open the app again
+// The changes earlier pages made while nobody was known on this phone (no owner) go to the person id, before their later
+// ones; what the local person owns stays. Their new place gets the room of the old one, and what doesn't fit there
+// stays stored where it is until the next start. Returns whether there were any.
+function takeOver(id) {
+  let taken = false;
+  if (id === NOBODY) return taken;
+  for (const k of ownLists) {
+    const from = key(k, NOBODY);
+    const items = kept(k, NOBODY).filter((x) => !x.owner && x.page !== PAGE);
+    if (!items.length) continue;
+    const mine = get(k, [], id);
+    const moving = items.map((x) => ({ ...x, owner: id, page: undefined })).filter((x) => !hasItem(mine, x));
+    const times = [...timesOf(moving), ...timesOf(mine, moving.length)];
+    const all = [...moving, ...mine].map((x, i) => [times[i], x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+    const before = localStorage.getItem(from);
+    if (!write(from, JSON.stringify(get(k, [], NOBODY).filter((x) => !hasItem(items, x))))) continue;
+    if (writeFirst(key(k, id), JSON.stringify(all))) taken = true;
+    else write(from, before);
+  }
+  return taken;
+}
 function become(id) {
+  const taken = takeOver(id);
   const mineHere = (k) => kept(k).filter((x) => x.page === PAGE);
   if (id !== person) {
     const moving = Object.fromEntries(ownLists.map((k) => [k, mineHere(k)]));
@@ -218,6 +239,7 @@ function become(id) {
   for (const k of ownLists) {
     if (mineHere(k).length) keep(k, kept(k).map((x) => (x.page === PAGE ? { ...x, owner: id, page: undefined } : x)));
   }
+  if (taken) updated();
 }
 // Removes what the phone keeps of other persons, except their changes not sent yet.
 function forgetOthers() {
