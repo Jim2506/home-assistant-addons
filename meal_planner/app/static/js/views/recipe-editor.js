@@ -99,7 +99,7 @@ function showEditor() {
     <input id="ecn" placeholder="Neue Sammlung (optional)" aria-label="Neue Sammlung" value="${d.newCollection}">
     <h4>Schlagwörter</h4>
     <div class="chips" id="etags">${tagChips()}</div>
-    <input id="etn" placeholder="Schlagwort hinzufügen" aria-label="Schlagwort hinzufügen" enterkeyhint="done" data-enter="addTag">
+    <input id="etn" placeholder="Schlagwort hinzufügen" aria-label="Schlagwort hinzufügen" enterkeyhint="done" data-enter="addTag" value="${d.newTag}">
     <h4>Saison</h4>
     <div class="chips" id="esea" role="group" aria-label="Saison">${SEASONS.map((s) => html`<label class="chip toggle">
       <input type="checkbox" value="${s}" ${d.seasons?.includes(s) ? html`checked` : ''}>${s}</label>`)}</div>
@@ -109,7 +109,7 @@ function showEditor() {
     <div id="ei">${ingredientRows()}</div>
     ${ingredientActions([['addIngredient', 'plus', 'Zutat'], ['scanIngredient', 'barcode', 'Scannen'],
       ...(d.id ? [['tidyIngredients', 'tidy', 'Aufräumen']] : [])])}
-    <p id="eth" class="mut small-print" aria-live="polite">${d.tidyNote}</p>
+    <p id="eth" class="mut small-print" aria-live="polite">${d.tidying ? TIDYING() : d.tidyNote}</p>
     <h4>Zubereitung</h4><textarea id="ez" rows="6" placeholder="Ein Schritt pro Zeile" data-input="refreshTags">${d.steps}</textarea>
     <h4>Zeiten und Nährwerte</h4>
     <p class="mut small-print">Nährwerte pro Portion; leer lassen, was unbekannt ist.</p>
@@ -122,6 +122,7 @@ function showEditor() {
       <button class="btn secondary" data-act="${d.id ? 'showRecipe' : 'closeDialog'}" data-id="${d.id || ''}">Abbrechen</button>
       <button class="btn" data-act="saveRecipe">Speichern</button>
     </div>`);
+  if (d.tidying) $('#dlg [data-act=tidyIngredients]').disabled = true;
 }
 
 // Everything typed so far into draft (before the editor is drawn again or saved).
@@ -131,6 +132,7 @@ function captureEditor() {
   d.servings = $('#es').value;
   d.collections = [...document.querySelectorAll('#ecs input:checked')].map((x) => x.value);
   d.newCollection = $('#ecn').value;
+  d.newTag = $('#etn').value;
   d.tags = [...document.querySelectorAll('#etags input:checked')].map((x) => x.value);
   const seasons = [...document.querySelectorAll('#esea input:checked')].map((x) => x.value);
   if (d.seasons != null || seasons.length) d.seasons = seasons; // untouched stays "not determined"
@@ -139,8 +141,9 @@ function captureEditor() {
   for (const id of ['eft', 'efc', 'efk', 'efp', 'efh', 'eff']) d.factsRaw[id] = $('#' + id).value;
   for (const row of document.querySelectorAll('#ei .row.ingredient')) {
     const i = d.ingredients[Number(row.dataset.i)];
-    Object.assign(i, { name: rowField(row, 'in'), amount: rowField(row, 'ia'), unit: rowField(row, 'iu') || null,
-      note: rowField(row, 'io') || null, prep: rowField(row, 'ip') || null, category: rowField(row, 'ic') || null,
+    const text = (cls) => row.querySelector('.' + cls).value; // as typed: the editor may be drawn again between two words
+    Object.assign(i, { name: text('in'), amount: rowField(row, 'ia'), unit: rowField(row, 'iu') || null,
+      note: text('io') || null, prep: text('ip') || null, category: rowField(row, 'ic') || null,
       open: row.querySelector('.ing-more').open });
   }
 }
@@ -156,7 +159,7 @@ async function editRecipe(id) {
   editFacts = v.facts || null;
   draft = {
     n: ++drafts, id, title: v.title, servings: v.servings, servings_guessed: v.servings_guessed, source_url: v.source_url || '',
-    allCollections: collections.map((c) => c.name), collections: recipeCollections(v).filter(Boolean), newCollection: '', mainBefore: v.collection,
+    allCollections: collections.map((c) => c.name), collections: recipeCollections(v).filter(Boolean), newCollection: '', newTag: '', mainBefore: v.collection,
     tags: [...v.tags], seasons: v.seasons, seasonsBefore: JSON.stringify(v.seasons), knownTags: [...new Set(all.flatMap((x) => x.tags))].sort((a, b) => a.localeCompare(b, 'de')),
     ingredients: (v.ingredients.length ? v.ingredients : [{}]).map((i) => ({ ...i, amount: i.amount == null ? '' : num(i.amount) })),
     steps: v.steps.join('\n'), photoSrc: v.thumbnail, photoChange: null, tidied: false, tidyNote: '',
@@ -207,7 +210,8 @@ on('scanIngredient', () => {
 
 on('addTag', () => {
   captureEditor();
-  const tag = $('#etn').value.trim();
+  const tag = draft.newTag.trim();
+  draft.newTag = '';
   if (tag && !draft.tags.some((t) => t.toLowerCase() === tag.toLowerCase())) draft.tags.push(tag);
   showEditor();
   $('#etn').focus();
@@ -215,26 +219,55 @@ on('addTag', () => {
 
 // Today's rules for the ingredients of an older recipe (decision 0068): the model's proposal fills the
 // rows; nothing is saved until "Speichern", which then keeps the links of renamed ingredients.
+// It takes a while: what is typed meanwhile stays, also an ingredient changed, added or removed (BUG-198).
+const typedIn = (i) => JSON.stringify([i.name, i.amount, i.unit, i.note, i.prep, i.category].map((v) => v || ''));
+const TIDIED = ['name', 'note', 'prep', 'category']; // what the server changes (tidy.py FIELDS)
+function takeTidied(d, sent, tidied) {
+  let changed = 0;
+  const kept = [];
+  sent.forEach(({ row, typed, ingredient }, n) => {
+    const at = d.ingredients.indexOf(row);
+    if (at < 0) return; // removed meanwhile
+    if (typedIn(row) !== typed) {
+      kept.push(row.name.trim() || ingredient.name);
+      return;
+    }
+    const i = tidied[n];
+    if (TIDIED.some((k) => (i[k] || '') !== (ingredient[k] || ''))) changed++;
+    d.ingredients[at] = { ...i, amount: i.amount == null ? '' : num(i.amount), open: row.open };
+  });
+  d.tidied = true;
+  d.tidyNote = [
+    changed && `${changed === 1 ? '1 Zutat' : `${changed} Zutaten`} geändert. Bitte prüfen und speichern.`,
+    !changed && !kept.length && 'Die Zutaten entsprechen schon den Regeln.',
+    kept.length && `Nicht aufgeräumt, weil inzwischen bearbeitet: ${kept.join(', ')}.`,
+  ].filter(Boolean).join(' ');
+}
+const TIDYING = () => html`${spinner()}Claude räumt die Zutaten auf …`;
 on('tidyIngredients', async (el) => {
   captureEditor();
-  const { ingredients, error } = readIngredients();
+  const { ingredients, rows, error } = readIngredients();
   if (error) return ($('#em').textContent = error);
   if (!ingredients.length) return ($('#em').textContent = 'Noch keine Zutaten zum Aufräumen.');
+  const [mine, still] = [draft, sheetWatch()]; // the editor closed or another sheet over it: that one stays
+  const sent = rows.map((row, n) => ({ row, typed: typedIn(row), ingredient: ingredients[n] }));
+  mine.tidying = true; // the editor may be drawn again meanwhile
   el.disabled = true;
-  $('#eth').innerHTML = String(html`${spinner()}Claude räumt die Zutaten auf …`);
+  $('#eth').innerHTML = String(TIDYING());
   try {
     const r = await api('recipes/tidy', 'POST', { ingredients }, { timeout: MODEL_MS });
-    draft.ingredients = r.ingredients.map((i) => ({ ...i, amount: i.amount == null ? '' : num(i.amount) }));
-    draft.tidied = true;
-    draft.tidyNote = r.changed ? `${r.changed === 1 ? '1 Zutat' : `${r.changed} Zutaten`} geändert. Bitte prüfen und speichern.`
-      : 'Die Zutaten entsprechen schon den Regeln.';
-    showEditor();
+    mine.tidying = false;
+    if (still()) captureEditor();
+    takeTidied(mine, sent, r.ingredients);
+    if (still()) showEditor();
   } catch (e) {
-    $('#eth').textContent = '';
-    if (e.offline) throw e;
+    mine.tidying = false;
+    if (still()) {
+      $('#eth').textContent = '';
+      $('#dlg [data-act=tidyIngredients]').disabled = false;
+    }
+    if (e.offline || !still()) throw e;
     $('#em').textContent = e.message;
-  } finally {
-    el.disabled = false;
   }
 });
 
@@ -295,20 +328,22 @@ function readFacts() {
     nutrition, nutrition_estimated: !!old.nutrition_estimated && same(nutrition, old.nutrition) };
 }
 
-// The ingredients of draft; { ingredients } or { error } (German). Category null: automatic (the server
+// The ingredients of draft; { ingredients, rows: the row of each } or { error } (German). Category null: automatic (the server
 // takes the name's category in the recipes or asks the model, decision 0076).
 function readIngredients() {
   const ingredients = [];
+  const rows = [];
   for (const i of draft.ingredients) {
     const name = (i.name || '').trim();
     const amount = parseAmount(String(i.amount ?? ''));
     if (!name && amount == null) continue; // empty row
     if (!name) return { error: 'Bei einer Zutat fehlt der Name.' };
     if (Number.isNaN(amount) || amount < 0) return { error: `Menge bei „${name}“ ist keine Zahl.` };
+    rows.push(i);
     ingredients.push({ name, amount, unit: i.unit || null, category: i.category || known.get(nameKey(name)) || null,
-      note: i.note || null, prep: i.prep || null });
+      note: i.note?.trim() || null, prep: i.prep?.trim() || null });
   }
-  return { ingredients };
+  return { ingredients, rows };
 }
 
 // The collections: the main one stays main while it is chosen, else the first chosen; a new name

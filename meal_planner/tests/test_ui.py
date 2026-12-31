@@ -3507,6 +3507,79 @@ def test_the_pages_with_a_filter_show_a_saved_recipe_while_someone_types(open_pa
     expect_still_typing(pg, field)
 
 
+def tidy_in_the_editor(open_page, client, monkeypatch):
+    """The editor of „Pesto“ with „Aufräumen“ on its way; every name gets „fein“ as its preparation."""
+    from app import importer
+    monkeypatch.setattr(importer, "tidy_ingredients", lambda ings, known=(): [{"name": i["name"], "prep": "fein"} for i in ings])
+    seed_recipe(client, "Pesto", ingredients=[{"name": n, "amount": 2, "unit": "Stk."} for n in ("Knoblauch", "Basilikum", "Käse")])
+    seed_recipe(client, "Salat")
+    pg = open_page()
+    pg.locator(".tile", has_text="Alle Rezepte").click()
+    open_editor(pg, "Pesto")
+    held = hold(pg, "**/api/recipes/tidy")
+    pg.click("#dlg >> text=Aufräumen")
+    return pg, arrived(pg, held)
+
+
+def test_what_is_typed_while_the_editor_tidies_stays(open_page, client, monkeypatch, claude_key):
+    """BUG-198: every field jumped back to what it was at the tap. An ingredient changed, added or removed meanwhile
+    stays so; the others are tidied."""
+    pg, request = tidy_in_the_editor(open_page, client, monkeypatch)
+    rows = pg.locator("#ei .row.ingredient")
+    rows.filter(has=pg.locator(".in[value=Basilikum]")).locator("[aria-label*=entfernen]").click()  # draws the editor again
+    expect(pg.locator("#eth")).to_contain_text("Claude räumt die Zutaten auf")
+    expect(pg.locator("[data-act=tidyIngredients]")).to_be_disabled()
+    rows.nth(1).locator(".ia").fill("5")
+    pg.click("[data-act=addIngredient]")
+    rows.nth(2).locator(".in").fill("Pinienkerne")
+    rows.nth(2).locator(".ing-more summary").click()
+    rows.nth(2).locator(".ip").fill("grob ")  # the next word is still to come
+    pg.fill("#ez", "Mixen")
+    pg.fill("#es", "4")
+    pg.fill("#etn", "schnel")
+    pg.fill("#et", "Pesto rosso")
+    request.continue_()
+    expect(pg.locator("#eth")).to_have_text("1 Zutat geändert. Bitte prüfen und speichern. Nicht aufgeräumt, weil inzwischen bearbeitet: Käse.")
+    expect(pg.locator("[data-act=tidyIngredients]")).to_be_enabled()
+    expect(pg.locator("#et")).to_have_value("Pesto rosso")
+    expect(pg.locator("#es")).to_have_value("4")
+    expect(pg.locator("#ez")).to_have_value("Mixen")
+    expect(pg.locator("#etn")).to_have_value("schnel")
+    assert [[rows.nth(n).locator(c).input_value() for c in (".in", ".ia", ".ip")] for n in range(rows.count())] == [
+        ["Knoblauch", "2", "fein"], ["Käse", "5", ""], ["Pinienkerne", "", "grob "]]
+    pg.click(SAVE)
+    expect(pg.locator("#dlg .hero")).to_be_visible()
+    assert client.get("/api/recipes/1").json()["ingredients"][2]["prep"] == "grob"
+
+
+@pytest.mark.parametrize("then", ["closed", "saved", "another editor"])
+@pytest.mark.parametrize("answer", ["tidied", "refused"])
+def test_an_editor_left_while_it_tidies_stays_left(open_page, client, monkeypatch, claude_key, then, answer):
+    """BUG-198: it opened again over whatever was shown."""
+    pg, request = tidy_in_the_editor(open_page, client, monkeypatch)
+    if then == "saved":
+        pg.click(SAVE)
+        expect(pg.locator("#dlg .hero")).to_be_visible()
+    else:
+        close_sheet(pg, "Escape")
+    if then == "another editor":
+        open_editor(pg, "Salat")
+        pg.fill("#et", "Gurkensalat")
+    if answer == "tidied":
+        answered(pg, request)
+    else:
+        request.fulfill(status=500, json={"detail": "Kaputt"})
+        expect(pg.locator("#toast")).to_have_text("Kaputt")
+    if then == "closed":
+        expect(pg.locator("#dlg")).to_be_hidden()
+    elif then == "saved":
+        expect(pg.locator("#dlg .hero")).to_be_visible()
+    else:
+        expect(pg.locator("#et")).to_have_value("Gurkensalat")
+        expect(pg.locator("#em")).to_be_empty()
+        expect(pg.locator("#ei .ip").first).to_have_value("")
+
+
 # --- Products (decision 0034) -----------------------------------------------------------
 
 EAN = "4006040000006"

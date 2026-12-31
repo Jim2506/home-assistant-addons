@@ -293,3 +293,14 @@
 **Expected:**
 - The keyboard stays open, the text and the cursor stay where they are; the list and the suggestions (step 2: „Zutaten ohne Produkt“ too) show the new names at once.
 **Automated:** `meal_planner/tests/test_ui.py::test_the_ingredient_filter_keeps_the_focus_when_the_tidying_ends`; `meal_planner/tests/test_ui.py::test_the_pages_with_a_filter_show_a_saved_recipe_while_someone_types`
+
+### MP-ING-025 — Go on typing while „Aufräumen“ runs in the editor
+**Priority:** P2   **Type:** Regression
+**Preconditions:** API key set; a recipe with four ingredients.
+**Steps:**
+1. Stift → „Aufräumen“; before the answer change the title, the portions and one amount, remove one ingredient and add another.
+2. Repeat, but close the editor before the answer, or open another recipe's editor.
+**Expected:**
+- Step 1: everything typed stays; the untouched ingredients are tidied, and the line under them names the changed one: „Nicht aufgeräumt, weil inzwischen bearbeitet: …“. „Aufräumen“ can't be tapped again while it runs.
+- Step 2: nothing opens; the other editor stays as it is.
+**Automated:** `meal_planner/tests/test_ui.py::test_what_is_typed_while_the_editor_tidies_stays`; `meal_planner/tests/test_ui.py::test_an_editor_left_while_it_tidies_stays_left`
