@@ -186,7 +186,7 @@ def link_product(b: ProductLinkIn, request: Request):
             tracker_json("GET", f"/api/link/products/{b.product_id}", request)  # 404 if it isn't there
             q("INSERT OR REPLACE INTO tracker_products(key,name,product_id) VALUES(?,?,?)", name_key(b.name), b.name, b.product_id)
         return {"name": b.name, "product_id": b.product_id}
-    with tx() as c:
+    with tx(immediate=True) as c:
         if b.product_id is None:
             run(c, "DELETE FROM ingredient_products WHERE key=?", name_key(b.name))
         else:

@@ -37,7 +37,7 @@ def add_list_recipe(b: ListRecipeIn):
 def add_list_range(b: RangeIn):
     """Put all plan entries in [start, end) on the list that aren't on it yet, without their
     pantry staples. Leftover entries are skipped: their cook day buys for them."""
-    with tx() as c:
+    with tx(immediate=True) as c:  # the same week twice at once: each entry once (BUG-143)
         ids = service.list_range(c, b.start, b.end)
     return {"added": len(ids), "ids": ids}
 
@@ -46,7 +46,7 @@ def add_list_range(b: RangeIn):
 def set_list_servings(lid: int, b: ListServingsIn):
     """Servings to buy and/or left-off ingredients for one recipe on the list; the plan entry
     keeps its own servings."""
-    with tx() as c:
+    with tx(immediate=True) as c:
         service.change_list_recipe(c, lid, b.servings, b.excluded)
     return {"ok": True}
 
@@ -69,7 +69,7 @@ def set_pantry(b: PantryIn):
 @router.delete("/api/shopping/recipes/{lid}")
 def del_list_recipe(lid: int):
     """Answers the removed recipe and the state of the derived items, for undo (restore)."""
-    with tx() as c:
+    with tx(immediate=True) as c:
         return {"ok": True, **service.remove_list_recipe(c, lid)}
 
 
@@ -114,7 +114,7 @@ def clear_checked():
 @router.delete("/api/shopping")
 def clear_list():
     """Empty the whole list: recipes and all items. Answers what was removed, for undo (restore)."""
-    with tx() as c:
+    with tx(immediate=True) as c:
         return {"ok": True, **service.clear_all(c)}
 
 

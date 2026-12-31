@@ -44,7 +44,7 @@ def create_recipe(b: RecipeIn, request: Request):
 @router.put("/api/recipes/{rid}")
 def update_recipe(rid: int, b: RecipeIn, request: Request):
     categories.fill(b.ingredients, person_of(request))
-    with tx() as c:
+    with tx(immediate=True) as c:
         old = run(c, "SELECT ingredients, also_in FROM recipes WHERE id=?", rid)
         main = ensure_collection(c, b.collection)
         cur = c.execute("UPDATE recipes SET title=?,servings=?,collection=?,source_url=?,ingredients=?,steps=?,servings_guessed=0 WHERE id=?",

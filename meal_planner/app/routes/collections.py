@@ -28,7 +28,7 @@ def create_collection(b: CollectionIn):
 @router.put("/api/collections/{cid}")
 def rename_collection(cid: int, b: CollectionIn):
     """Rename and move its recipes along; a case-only rename of the same collection is allowed."""
-    with tx() as c:
+    with tx(immediate=True) as c:  # the name is checked, then written (BUG-143)
         recipe_collections.rename(c, cid, b.name)
     return {"id": cid, "name": b.name}
 
@@ -37,7 +37,7 @@ def rename_collection(cid: int, b: CollectionIn):
 def delete_collection(cid: int):
     """Delete a collection. A recipe in other collections too stays there (the first of them becomes its own);
     a recipe only in this one moves to the default collection (decision 0071). moved: those."""
-    with tx() as c:
+    with tx(immediate=True) as c:
         return {"moved": recipe_collections.delete(c, cid)}
 
 
@@ -58,5 +58,5 @@ def ingredient_suggestions():
 @router.post("/api/ingredients/merge")
 def merge_ingredients(b: MergeIn):
     """Rename all given ingredients (case ignored) to target in every recipe (recipes.merge_ingredients)."""
-    with tx() as c:
+    with tx(immediate=True) as c:  # every recipe is read, then written back: none may be saved in between (BUG-143)
         return {"recipes": recipes.merge_ingredients(c, b.names, b.target)}
