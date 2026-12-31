@@ -2373,6 +2373,52 @@ def test_fill_the_week_and_swap_a_day(open_page, client):
     expect(pg.locator(".card.meal")).to_have_count(3)
 
 
+def test_a_toggle_chip_in_a_sheet_has_its_circle_beside_the_text(open_page, client):
+    """BUG-098: in a sheet the circle sat above the text (a sheet's label rule won over the chip's), 48 px high."""
+    for name in ("Mittag", "Abends"):
+        seed_recipe(client, f"Suppe {name}", collection=name)
+    client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, "Chili")})
+    pg = open_page()
+
+    def check(chips):
+        expect(pg.locator(f"{chips} label.chip.toggle").first).to_be_visible()
+        for chip in pg.locator(f"{chips} label.chip.toggle").all():
+            box, circle = chip.bounding_box(), chip.locator("input").bounding_box()
+            assert abs(box["y"] + box["height"] / 2 - circle["y"] - circle["height"] / 2) <= 1, (chips, box, circle)
+            assert box["height"] <= 34, (chips, box)
+    pg.click("nav >> text=Planer")
+    pg.click(".card.meal [data-act=mealMenu]")
+    check("#mz")  # „Liegt im Tiefkühler“
+    pg.click("#dlg >> text=Abbrechen")
+    pg.click("text=Woche füllen")
+    check("#fwc")
+    pg.click("#dlg >> text=Abbrechen")
+    pg.click("nav >> text=Sammlungen")
+    pg.click("[aria-label='Rezept hinzufügen']")
+    pg.click("dialog >> text=Manuell eingeben")
+    check("#ecs")
+    check("#esea")
+
+
+def test_a_long_word_in_a_sheets_title_breaks(open_page, client):
+    """BUG-196: it ran out of the sheet. An ordinary title that fits stays on one line."""
+    for title, meal in (("Donaudampfschifffahrtsgesellschaftskapitänskuchen", "Mittag"), ("Hähnchengeschnetzeltes", "Abend")):
+        client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, title), "meal": meal})
+    pg = open_page()
+    pg.set_viewport_size({"width": 320, "height": 820})
+    pg.click("nav >> text=Planer")
+    fits = """() => { const sheet = document.querySelector('#dlg'), h3 = sheet.querySelector('h3'), range = document.createRange();
+        range.selectNodeContents(h3);
+        return [range.getBoundingClientRect().right <= h3.getBoundingClientRect().right + 1, sheet.scrollWidth - sheet.clientWidth,
+          new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size]; }"""
+    for title, lines in (("Donaudampf", 2), ("Hähnchen", 1)):
+        pg.locator(".card.meal", has_text=title).locator("[data-act=mealMenu]").click()
+        expect(pg.locator("#dlg h3")).to_contain_text(title)
+        assert pg.evaluate(fits) == [True, 0, lines], title
+        pg.click("#dlg .actions >> text=Abbrechen")
+        expect(pg.locator("#dlg")).to_be_hidden()
+
+
 def test_a_double_tap_on_another_recipe_swaps_once(open_page, client):
     """BUG-110: a second tap on „Anderes Rezept“ while the first runs sends nothing, so no suggestion passes unseen."""
     seed_recipe(client, "Ratatouille", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse")))
@@ -4912,6 +4958,23 @@ def test_shopping_items_are_sorted_in_later_and_can_be_changed(open_page, client
     expect(potatoes.locator("input")).not_to_be_checked()
     expect(pg.locator("h4", has_text="Konserven & Vorräte")).to_be_visible()
     assert client.get(f"/api/recipes/{rid}").json()["ingredients"][0]["category"] == "Konserven & Vorräte"
+
+
+@pytest.mark.parametrize("width", [390, 320])
+def test_the_amount_of_a_shopping_item_can_be_read(open_page, client, width):
+    """BUG-165: the unit took the whole row, and the amount's field was 26 px wide, with nothing of it to see."""
+    rid = seed_recipe(client, "Brot", ingredients=[{"name": "Mehl", "amount": 1250.5, "unit": "g"}])
+    client.post("/api/shopping/recipes", json={"recipe_id": rid})
+    pg = open_page()
+    pg.set_viewport_size({"width": width, "height": 820})
+    pg.click("nav >> text=Einkaufsliste")
+    pg.locator("label.row", has_text="Mehl").locator("button.q").click()
+    amount, unit = pg.locator("#iq"), pg.locator("#iun")
+    expect(amount).to_have_value("1250,5")
+    a, u = amount.bounding_box(), unit.bounding_box()
+    assert abs(a["width"] - u["width"]) <= 1, (a, u)
+    assert abs(a["y"] - u["y"]) <= 1  # one row
+    assert amount.evaluate("el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth")  # all of the number is in view
 
 
 def test_js_the_general_food_of_an_ingredient(js):
