@@ -235,8 +235,8 @@ async function mealMenu(id) {
     ${recipe ? freezerPicker(p, recipe) : ''}
     ${p.recipe_id != null ? html`<button class="btn secondary block" data-act="planLeftovers" data-id="${p.id}">${icon('leftovers')}Reste einplanen</button>` : ''}
     ${recipe ? html`<button class="btn secondary block" data-act="swapMeal" data-id="${p.id}">${icon('shuffle')}Anderes Rezept</button>` : ''}
-    <p id="mme" class="err" role="status"></p>
     <div class="actions sticky">
+      <p class="err" id="mme" role="status"></p>
       <button class="btn danger" data-act="deletePlan" data-id="${p.id}">${icon('delete')}Entfernen</button>
       <button class="btn secondary" data-act="closeDialog">Abbrechen</button>
       <button class="btn" data-act="saveMeal" data-id="${p.id}">Speichern</button>
