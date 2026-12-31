@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (measured in a browser)
+- **Status:** rare case, accepted by the user (2026-12-31); was: open (measured in a browser)
 - **Found:** 2026-12-31, during `/bugfix` (the verifier of BUG-165)
 - **Test cases:** none yet
 

@@ -35,3 +35,6 @@ The move was remembered for good. Someone who used the own products after uninst
 - With its old data back, a changed product is found there by its EAN, or by name and brand as they were before the change. One without EAN that was also renamed there is added beside it. An added product with an EAN known there uses the one there, as in the first move.
 - An own product deleted while the Ernährungstagebuch wasn't installed stays in its old data (it belongs to everyone there); its ingredients are unlinked.
 - If all products of the old data were created on the day it was found uninstalled, it counts as new and empty.
+- Accepted by the user as rare cases (2026-12-31), both only when the Ernährungstagebuch was uninstalled and comes back with old data from a backup:
+  - An ingredient linked to a product that is newer than that backup keeps its link. The next new product there can get the same id, and the ingredient then counts with that one until it is linked again. If the backup is from before the first move, the own products don't move again either.
+  - If it refuses a changed product (e.g. one without kcal any more that a recipe there uses), the move fails and is tried again every 10 minutes; until then the Essensplaner uses its own products. The log says why.

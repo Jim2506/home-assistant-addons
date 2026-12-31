@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (reproduced through the API)
+- **Status:** rare case, accepted by the user (2026-12-31); was: open (reproduced through the API)
 - **Found:** 2026-12-31, while writing the tests of feature 0007 (feature-qa)
 - **Test cases:** none
 

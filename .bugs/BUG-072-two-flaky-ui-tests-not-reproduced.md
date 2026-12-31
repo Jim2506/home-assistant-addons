@@ -2,7 +2,7 @@
 
 - **Add-on:** both (tests)
 - **Severity:** low
-- **Status:** open (failures seen; not reproduced)
+- **Status:** rare case, accepted by the user (2026-12-31); was: open (failures seen; not reproduced)
 - **Found:** split from [BUG-055](BUG-055-three-flaky-ui-tests.md) on 2026-12-28; BUG-055's fix covered the other three tests
 - **Test cases:** NT-OFF (parked barcodes), MP-SHOP
 
