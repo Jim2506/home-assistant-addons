@@ -264,7 +264,7 @@
 - Notice „Die Produkte liegen im Ernährungstagebuch: Änderungen hier gelten auch dort, und dort gescannte Produkte stehen hier zur Auswahl.“; the 3 products moved once with their links.
 - Tracker-scanned products are listed; general foods are folded under „Allgemeine Lebensmittel“ („N Lebensmittel ohne Strichcode“) unless linked to an ingredient; a general food matching an ingredient name is offered under „Allgemeines Lebensmittel“ in the link dialog.
 - Deleting removes it in the tracker too (diary entries keep their values).
-- With the tracker stopped the Essensplaner uses its own products again.
+- With the tracker stopped the page shows the own products as of the move and a notice to start the tracker; changes are refused (X-LINK-013).
 **Automated:** partial: `meal_planner/tests/test_tracker.py::test_own_products_move_once_with_their_links`, `meal_planner/tests/test_tracker.py::test_products_are_kept_in_the_ernaehrungstagebuch`, `meal_planner/tests/test_tracker.py::test_recipe_nutrition_uses_the_products_there` (the real two-add-on setup: manual)
 
 ### MP-PROD-021 — Claude limits for photo reading

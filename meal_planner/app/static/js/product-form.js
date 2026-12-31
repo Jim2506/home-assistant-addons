@@ -50,10 +50,21 @@ let then = null;
 let cancel = null;
 let unknownOffline = null;
 
+// A request about a saved product. The Essensplaner's say which add-on they are from (store): an id counts only there,
+// so its server refuses one from before the products moved (409, decision 0105), and the page behind is loaded again.
+export const productRequest = async ({ id, store }, method = 'GET', body = undefined, options = {}) => {
+  try {
+    return await api(`products/${id}${store ? `?store=${store}` : ''}`, method, body, options);
+  } catch (e) {
+    if (store && e.status === 409) render();
+    throw e;
+  }
+};
+
 const back = () => (cancel ? cancel() : closeDialog());
 on('productCancel', () => { stopCamera(); return back(); });
 on('scanProduct', () => scanDialog());
-on('editProduct', async (el) => productForm(await api('products/' + el.dataset.id)));
+on('editProduct', async (el) => productForm(await productRequest(el.dataset)));
 on('newProduct', () => productForm({ name: '', source: 'manual' }));
 
 // --- Scanner ------------------------------------------------------------------------------------
@@ -269,7 +280,7 @@ let editing = null;
 export function productForm(p, { photo = null, onSaved = null, onCancel = null } = {}) {
   then = onSaved;
   cancel = onCancel;
-  editing = { id: p.id || null, image_url: p.image_url || null, source: p.source || 'manual', portions: p.portions || [], photo };
+  editing = { id: p.id || null, store: p.store, image_url: p.image_url || null, source: p.source || 'manual', portions: p.portions || [], photo };
   const img = photo ? `data:image/jpeg;base64,${photo}` : p.image || p.image_url;
   const field = (id, label, value, attrs = '') => html`<label>${label}<input id="${id}" value="${value ?? ''}" ${attrs}></label>`;
   const decimal = (id, label, value) => field(id, label, value == null ? '' : num(value), html`inputmode="decimal" autocomplete="off"`);
@@ -295,7 +306,7 @@ export function productForm(p, { photo = null, onSaved = null, onCancel = null }
     ${p.id && extras.actions ? html`<div class="row-actions">${extras.actions}</div>` : ''}
     <div class="actions sticky">
       <p class="err" id="pm" role="status"></p>
-      ${p.id ? html`<button class="btn danger" data-act="deleteProduct" data-id="${p.id}" data-name="${p.name}">${icon('delete')}Löschen</button>` : ''}
+      ${p.id ? html`<button class="btn danger" data-act="deleteProduct" data-id="${p.id}" data-store="${p.store || ''}" data-name="${p.name}">${icon('delete')}Löschen</button>` : ''}
       <button class="btn secondary" data-act="productCancel">Abbrechen</button>
       <button class="btn" data-act="saveProduct">${then && !p.id ? 'Speichern und weiter' : 'Speichern'}</button>
     </div>`);
@@ -356,7 +367,7 @@ on('saveProduct', (el) => once(el, async () => {
   if (error) return ($('#pm').textContent = error);
   let saved;
   try {
-    saved = await api(editing.id ? 'products/' + editing.id : 'products', editing.id ? 'PUT' : 'POST', body, { timeout: LOOKUP_MS });
+    saved = await (editing.id ? productRequest(editing, 'PUT', body, { timeout: LOOKUP_MS }) : api('products', 'POST', body, { timeout: LOOKUP_MS }));
   } catch (e) {
     if (e.offline) throw e; // once() enables it again: once back, Speichern works again (review FE-10)
     return ($('#pm').textContent = e.message);
@@ -371,7 +382,7 @@ on('saveProduct', (el) => once(el, async () => {
 
 on('deleteProduct', async (el) => {
   if (!(await ask(hooks.deleteQuestion(el.dataset.name), { ok: 'Löschen', danger: true }))) return;
-  await api('products/' + el.dataset.id, 'DELETE');
+  await productRequest(el.dataset, 'DELETE');
   closeDialog();
   toast('Produkt gelöscht');
   return render();
@@ -402,7 +413,7 @@ export function productListPage({ products, intro, top = '', before = '', note, 
 }
 
 const productRow = (p) => html`
-  <button class="row product" data-act="editProduct" data-id="${p.id}">
+  <button class="row product" data-act="editProduct" data-id="${p.id}" data-store="${p.store || ''}">
     ${productThumb(p)}
     <span>${productLabel(p)}<small class="note">${page.note(p)}</small></span>
   </button>`;

@@ -8,8 +8,8 @@ Manual and exploratory test cases for both add-ons. Written for Essensplaner 0.4
 |---|---|---|---|---|---|
 | [essensplaner/](essensplaner/) | Essensplaner (`meal_planner/`) | 10 | 248 | 68 | 24 |
 | [ernaehrungstagebuch/](ernaehrungstagebuch/) | Ernährungstagebuch (`nutrition_tracker/`) | 11 | 266 | 79 | 60 |
-| [cross-cutting/](cross-cutting/) | Both add-ons and the platform: installation, upgrade, security, the link between the add-ons, backup, KI-Nutzung, shared UI | 7 | 138 | 52 | 17 |
-| **Total** | | **28** | **652** | **199** | **101** |
+| [cross-cutting/](cross-cutting/) | Both add-ons and the platform: installation, upgrade, security, the link between the add-ons, backup, KI-Nutzung, shared UI | 7 | 139 | 52 | 17 |
+| **Total** | | **28** | **653** | **199** | **101** |
 
 "Not automated" counts the cases with `**Automated:** none`. `python tools/check_test_cases.py` compares these tables with the files, in CI too: run it after adding or changing cases and correct the numbers it names.
 
@@ -55,7 +55,7 @@ Many more cases are only partly automated (`partial:`), for example because an A
 | [01-installation-and-config.md](cross-cutting/01-installation-and-config.md) | X-INST | 24 |
 | [02-upgrade-and-migrations.md](cross-cutting/02-upgrade-and-migrations.md) | X-MIG | 16 |
 | [03-security.md](cross-cutting/03-security.md) | X-SEC | 20 |
-| [04-add-on-link.md](cross-cutting/04-add-on-link.md) | X-LINK | 20 |
+| [04-add-on-link.md](cross-cutting/04-add-on-link.md) | X-LINK | 21 |
 | [05-backup-and-restore.md](cross-cutting/05-backup-and-restore.md) | X-BAK | 18 |
 | [06-ai-usage.md](cross-cutting/06-ai-usage.md) | X-AI | 17 |
 | [07-shared-ui-and-accessibility.md](cross-cutting/07-shared-ui-and-accessibility.md) | X-UI | 23 |

@@ -143,12 +143,14 @@
 2. On a clean pair of installs (both running, products page of the Essensplaner opened once) restore the Essensplaner file.
 3. On another such pair stop the tracker, wait 60 s and restore the file; then start the tracker and restore it again.
 4. On a clean install of the Essensplaner without the tracker restore the file; then install and start the tracker.
+5. On a pair whose products moved, uninstall the tracker, wait 60 s and restore the file.
 **Expected:**
 - 1: `products` holds the tracker's products with the Essensplaner's ingredient `links` and photos; general foods only when an ingredient is linked to one.
 - 2: the products land in the tracker (no EAN duplicates), links point to them.
 - 3: the dialog says „Das Ernährungstagebuch läuft nicht. Die Produkte des Backups gehören dorthin: starte es und spiele das Backup dann noch einmal ein.“ (API: 424) and nothing is restored, no recipes either. With the tracker running, the second try restores everything as in 2. (Within 60 s of stopping it the message is „Das Ernährungstagebuch ist gerade nicht erreichbar.“, with the same result. A file without products is restored either way.)
 - 4: the products never moved here, so they are restored into the Essensplaner and move to the tracker once it runs.
-**Automated:** `meal_planner/tests/test_tracker.py::test_backup_and_restore_after_the_move`, `meal_planner/tests/test_tracker.py::test_a_restore_the_tracker_refuses_changes_nothing`, `meal_planner/tests/test_tracker.py::test_a_restore_with_products_while_the_tracker_is_stopped_is_refused`, `meal_planner/tests/test_tracker.py::test_a_restore_before_the_move_keeps_the_products_here`
+- 5: as in 4 (BUG-219, decision 0105).
+**Automated:** `meal_planner/tests/test_tracker.py::test_backup_and_restore_after_the_move`, `meal_planner/tests/test_tracker.py::test_a_restore_the_tracker_refuses_changes_nothing`, `meal_planner/tests/test_tracker.py::test_a_restore_with_products_while_the_tracker_is_stopped_is_refused`, `meal_planner/tests/test_tracker.py::test_a_restore_before_the_move_keeps_the_products_here`, `meal_planner/tests/test_tracker.py::test_a_restore_without_the_tracker_installed_has_the_products_here`
 
 ### X-BAK-013 — Essensplaner download while the tracker is stopped
 **Priority:** P3   **Type:** Negative

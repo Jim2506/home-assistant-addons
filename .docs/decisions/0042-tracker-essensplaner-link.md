@@ -1,6 +1,6 @@
 # 0042: Tracker phase 5: link with the Essensplaner
 
-- **Status:** accepted
+- **Status:** accepted; that the products are moved only once, also after a reinstallation, superseded by [0105](0105-products-need-the-tracker-after-the-move.md)
 - **Date:** 2026-12-20
 - **Context of:** [0034](0034-products-and-ingredient-nutrition.md) (the Essensplaner's products), [0037](0037-nutrition-tracker-add-on.md) (option A: the tracker owns the products), phase 5 of [nutrition-tracking.md](../nutrition-tracking.md)
 

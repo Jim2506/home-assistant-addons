@@ -108,6 +108,7 @@
   - [0102: A meal is moved by tapping the day, not in a long dropdown](decisions/0102-move-a-meal-by-tiles.md)
   - [0103: A queued shopping list change is applied once, however often it is sent](decisions/0103-shopping-changes-applied-once.md)
   - [0104: After the move, a backup needs the Ernährungstagebuch, unless it isn't installed](decisions/0104-backup-needs-the-tracker-after-the-move.md)
+  - [0105: After the move, products are changed only with the Ernährungstagebuch, unless it isn't installed](decisions/0105-products-need-the-tracker-after-the-move.md)
 
 ## Origin
 
