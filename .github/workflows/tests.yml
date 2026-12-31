@@ -25,6 +25,8 @@ jobs:
       - run: ruff check --output-format=github .
       # The shared files' copies in both add-ons match shared/ (decision 0087).
       - run: python tools/sync_shared.py --check
+      # The counts in .tests/README.md match the manual test cases (BUG-129).
+      - run: python tools/check_test_cases.py
 
   tests:
     name: ${{ matrix.addon }} pytest (offline)
