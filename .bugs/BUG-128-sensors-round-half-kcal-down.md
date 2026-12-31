@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (Ernährungstagebuch)
 - **Found:** 2026-12-30, by the verification of feature 0010 at commit `f3242f4` (read in the code, the rounding checked in Python)
 - **Test cases:** none yet
 

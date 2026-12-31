@@ -20,4 +20,4 @@ It is found.
 `meal_planner/app/static/js/views/import.js` skips the redraw while a field has the focus and never makes up for it.
 
 ## Fix idea
-Call `refreshCards()` of `views/collections.js` there ([BUG-174](BUG-174-search-loses-focus-when-facts-arrive.md)): it draws only the cards while someone types. UI test. Release: Essensplaner patch.
+Call `refreshPage()` of `core.js` there ([BUG-174](BUG-174-search-loses-focus-when-facts-arrive.md)): it draws only the cards while someone types. UI test. Release: Essensplaner patch.

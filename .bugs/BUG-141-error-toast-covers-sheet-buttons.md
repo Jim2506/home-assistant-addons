@@ -2,7 +2,7 @@
 
 - **Add-on:** both (shared; seen in the Essensplaner)
 - **Severity:** low
-- **Status:** open (confirmed in code and seen in a browser)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-31, during `/bugfix` (the verifier of BUG-097)
 - **Test cases:** none yet
 

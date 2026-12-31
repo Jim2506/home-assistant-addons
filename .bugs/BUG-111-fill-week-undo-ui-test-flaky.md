@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner (tests)
 - **Severity:** low
-- **Status:** open (seen once; cause likely, not proven)
+- **Status:** fixed (tests)
 - **Found:** 2026-12-30, while writing the tests of feature 0008; failed once in a full `-m ui` run while other suites were running, passed when rerun alone and on the base commit
 - **Test cases:** none yet
 

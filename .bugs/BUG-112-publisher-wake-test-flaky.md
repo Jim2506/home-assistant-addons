@@ -2,7 +2,7 @@
 
 - **Add-on:** both (shared test)
 - **Severity:** low
-- **Status:** open (failure seen; cause from reading the test)
+- **Status:** fixed (tests)
 - **Found:** 2026-12-30, during `/bugfix` (the fixer of BUG-075, 3 of 5 runs beside a UI suite)
 - **Test cases:** none yet
 

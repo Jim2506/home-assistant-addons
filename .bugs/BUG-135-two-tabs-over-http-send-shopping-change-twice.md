@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (seen in Node runs with the real `shopping-store.js`; confirmed in code, not tried in a browser)
+- **Status:** fixed, unreleased (Essensplaner)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-130; the same before that fix)
 - **Test cases:** none yet
 

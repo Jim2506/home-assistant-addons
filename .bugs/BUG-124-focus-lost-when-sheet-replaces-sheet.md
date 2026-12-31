@@ -2,7 +2,7 @@
 
 - **Add-on:** both (shared `js/ui.js`)
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-30, by the verification of feature 0009 at commit `9906bee` (reproduced in the browser for ⋮ → „Reste einplanen“)
 - **Test cases:** none yet
 

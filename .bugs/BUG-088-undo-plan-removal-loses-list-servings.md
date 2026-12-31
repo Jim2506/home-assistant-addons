@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (Essensplaner)
 - **Found:** 2026-12-30, during the analysis of feature 0009 at commit `4616df0` (read in the code, not reproduced in the app)
 - **Test cases:** none yet
 

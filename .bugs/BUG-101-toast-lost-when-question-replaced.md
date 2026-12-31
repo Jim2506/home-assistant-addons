@@ -2,7 +2,7 @@
 
 - **Add-on:** both (shared)
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-30, during `/bugfix` (the verifier of BUG-079, reproduced by calling the functions of ui.js; checked in the code by the session)
 - **Test cases:** none yet
 

@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-30, during `/bugfix` (the verifier of BUG-078, reproduced with a slow stub server and a locked database)
 - **Test cases:** none yet
 

@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner (tests)
 - **Severity:** low
-- **Status:** open (failure seen once; cause not proven)
+- **Status:** fixed (tests)
 - **Found:** 2026-12-30, during `/bugfix` (the fixer of BUG-082: failed once in a full `-m ui` run while other suites ran in parallel, then passed 12 of 12 alone)
 - **Test cases:** none yet
 

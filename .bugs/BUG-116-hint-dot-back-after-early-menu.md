@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (Essensplaner)
 - **Found:** 2026-12-30, during `/bugfix` (the fixer of BUG-069, shown for the times hint in a temporary browser test)
 - **Test cases:** none yet
 

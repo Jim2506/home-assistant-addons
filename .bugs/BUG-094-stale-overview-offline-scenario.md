@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch (test cases)
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed (docs)
 - **Found:** 2026-12-30, during the analysis of feature 0010 at commit `4616df0` (read in the code, not reproduced in the app)
 - **Test cases:** NT-OVW-025 (in .tests/ernaehrungstagebuch/07-overview.md)
 

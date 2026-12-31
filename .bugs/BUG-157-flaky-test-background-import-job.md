@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner (tests)
 - **Severity:** low
-- **Status:** open (confirmed in code; seen once in a full run)
+- **Status:** fixed (tests)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-150, in a full run beside the browser tests)
 - **Test cases:** none
 

@@ -2,7 +2,7 @@
 
 - **Add-on:** both (shared)
 - **Severity:** low
-- **Status:** open (confirmed in code and measured in a browser)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-31, during `/bugfix` (the verifier of BUG-158)
 - **Test cases:** none yet
 

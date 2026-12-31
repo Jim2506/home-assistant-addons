@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch (tests)
 - **Severity:** low
-- **Status:** open (seen once in a full run under load; cause not proven)
+- **Status:** fixed (tests)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-139)
 - **Test cases:** none
 

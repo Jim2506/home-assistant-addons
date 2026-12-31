@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner (seen there; `once()` is shared, the Ernährungstagebuch wasn't tried)
 - **Severity:** low
-- **Status:** open (confirmed in code and reproduced in a browser)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-31, during `/bugfix` (the verifier of BUG-097 and BUG-110; the same before those fixes)
 - **Test cases:** none yet
 

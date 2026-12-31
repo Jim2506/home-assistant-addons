@@ -2,7 +2,7 @@
 
 - **Add-on:** both (manual test cases)
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed (docs)
 - **Found:** 2026-12-30, during `/bugfix` (the fixer of BUG-076)
 - **Test cases:** none yet
 

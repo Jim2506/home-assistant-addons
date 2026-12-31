@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-30, during `/bugfix` (the verifier of BUG-071, reproduced in a browser before and after that fix)
 - **Test cases:** none yet
 

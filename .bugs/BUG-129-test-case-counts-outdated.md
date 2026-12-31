@@ -2,7 +2,7 @@
 
 - **Add-on:** both (test cases, not shipped)
 - **Severity:** low
-- **Status:** open (confirmed by counting)
+- **Status:** fixed (docs)
 - **Found:** 2026-12-30, by the verification of feature 0010 at commit `f3242f4`; already so at `4616df0`
 - **Test cases:** not applicable
 

@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (reproduced in a browser against the app's own server; not tried behind Home Assistant's ingress proxy)
+- **Status:** fixed, unreleased (Essensplaner)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer and the verifier of BUG-130; the same before that fix)
 - **Test cases:** none yet
 

@@ -2,7 +2,7 @@
 
 - **Add-on:** both (shared `js/format.js`; seen in the Ernährungstagebuch)
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-30, while writing the tests of feature 0010 (seen at 370,5 kcal; the arithmetic checked in Node for 370,3 too)
 - **Test cases:** none yet
 

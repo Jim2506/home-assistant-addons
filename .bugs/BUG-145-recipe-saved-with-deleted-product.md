@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch
 - **Severity:** low
-- **Status:** open (confirmed in code and reproduced)
+- **Status:** fixed, unreleased (Ernährungstagebuch)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-144)
 - **Test cases:** none yet
 

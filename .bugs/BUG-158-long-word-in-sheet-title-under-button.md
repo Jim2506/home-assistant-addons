@@ -2,7 +2,7 @@
 
 - **Add-on:** both (shared)
 - **Severity:** low
-- **Status:** open (seen in the Ernährungstagebuch at 320 px with a wide font; the header is shared)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-126)
 - **Test cases:** none yet
 

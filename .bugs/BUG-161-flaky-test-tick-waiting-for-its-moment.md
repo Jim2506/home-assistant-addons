@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner (tests)
 - **Severity:** low
-- **Status:** open (3 of 96 runs under load; cause not proven)
+- **Status:** fixed (tests)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-108)
 - **Test cases:** none
 

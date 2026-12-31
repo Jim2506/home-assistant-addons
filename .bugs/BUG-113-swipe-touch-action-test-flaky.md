@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch (tests)
 - **Severity:** low
-- **Status:** open (failure seen; cause not proven)
+- **Status:** fixed (tests)
 - **Found:** 2026-12-30, during `/bugfix` (the fixer of BUG-075, 1 full run and 1 of 6 runs with the unchanged `store.js`)
 - **Test cases:** none yet
 

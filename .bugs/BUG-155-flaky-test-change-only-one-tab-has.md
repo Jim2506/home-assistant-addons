@@ -2,7 +2,7 @@
 
 - **Add-on:** Ernährungstagebuch (tests)
 - **Severity:** low
-- **Status:** open (cause proven: a race in the test, the app is right)
+- **Status:** fixed (tests)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-096, in a full `-m ui` run and once alone)
 - **Test cases:** none
 

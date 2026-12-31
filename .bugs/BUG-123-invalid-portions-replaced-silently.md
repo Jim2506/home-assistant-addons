@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** low
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (Essensplaner)
 - **Found:** 2026-12-30, by the verification of feature 0009 at commit `9906bee` (reproduced in the browser)
 - **Test cases:** none yet
 
