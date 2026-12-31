@@ -63,11 +63,13 @@
 1. Untick all days and tap **Einplanen**.
 2. Switch to **Ohne Rezept**, tick a day, leave „Was gibt es?“ empty, tap **Einplanen**.
 3. Via API: `POST api/plan` with `{"day":"kein-datum","recipe_id":<id>}`, with `recipe_id: 999`, with `servings: 0`, with `servings: 101`, with 15 entries in `days`, with both `recipe_id` and `title`, and with neither.
+4. Back to **Rezept**: enter „2,5“, „abc“, „0“ and „101“ as **Portionen** and tap **Einplanen** each time; then clear the field and tap it again. The same in **Reste einplanen**.
 **Expected:**
 - 1: „Bitte mindestens einen Tag auswählen.“ under the form; nothing saved.
 - 2: „Bitte eintragen, was es gibt.“; nothing saved.
 - 3: invalid date / servings 0 / 101 / 15 days → 422 with a German validation message; unknown recipe → 404 „Rezept nicht gefunden“; both or neither of recipe and text → 400 „Rezept oder Text nötig“; empty `days` and no `day` → 400 „Mindestens einen Tag auswählen“.
-**Automated:** `meal_planner/tests/test_api.py::test_plan_validates_input`, `meal_planner/tests/test_api.py::test_plan_entry_needs_recipe_or_text`
+- 4: „Portionen: eine Zahl von 1 bis 100.“ in the sheet, which stays open; nothing saved. An empty field plans the recipe's servings.
+**Automated:** `meal_planner/tests/test_api.py::test_plan_validates_input`, `meal_planner/tests/test_api.py::test_plan_entry_needs_recipe_or_text`, `meal_planner/tests/test_ui.py::test_an_invalid_number_of_portions_is_refused_when_planning`, `meal_planner/tests/test_ui.py::test_an_invalid_number_of_portions_is_refused_for_leftovers`
 
 ### MP-PLAN-005 — Entry without recipe („Ohne Rezept“)
 **Priority:** P2   **Type:** Functional
@@ -101,7 +103,7 @@
 **Steps:**
 1. ⋮ → **An welchem Tag?**: tap the tile of Friday; **Portionen**: 6; **Speichern**.
 2. Open ⋮ again and check the days offered.
-3. Enter „abc“ or „0“ as Portionen and save; then „150“ and save.
+3. Enter „abc“, „0“, „2,5“ or „150“ as Portionen and save; then clear the field and save.
 4. In the Companion app on Android and on an iPhone: ⋮ → tap the date with the calendar icon beside the question, pick a day three weeks ahead; open it again and clear or cancel it; **Speichern**.
 5. The same in a desktop browser with the mouse: click on the date's text, not only on its icon.
 6. On a small phone with a recipe of 10 ingredients: scroll the dialog, with light and dark theme; open the keyboard in **Portionen**.
@@ -109,10 +111,10 @@
 - Entry is on Friday with „6 Portionen“; toast „„<Titel>“ verschoben auf Freitag, <Tag>. <Monat>“.
 - The shopping list keeps its own 4 servings for this recipe (planner and list servings are separate).
 - 14 day tiles in two rows, from the Monday of the shown week to the Sunday of the next; exactly one is chosen, today's says „Heute“. The chosen day stands beside the question („Fr., 1.1.“).
-- „abc“/„0“ are sent as `null`: the servings stay unchanged, no error. „150“ → server 422; a German error toast appears and nothing changes.
+- 3: „Portionen: eine Zahl von 1 bis 100.“ above the buttons; the dialog stays open and nothing changes. An empty field leaves the servings unchanged.
 - 4, 5: The device's date picker opens on the chosen day. The tiles change to the two weeks from the Monday of the picked day, with that day chosen; clearing or cancelling changes nothing. The entry moves to the picked day.
 - 6: **Entfernen**, **Abbrechen** and **Speichern** stay in view and cover no field for good; the chosen tile is readable in both themes.
-**Automated:** partial: `meal_planner/tests/test_api.py::test_move_plan_entry`, `meal_planner/tests/test_ui.py::test_move_a_meal_and_take_over_last_week`, `meal_planner/tests/test_ui.py::test_a_meal_moves_to_the_tapped_day`, `meal_planner/tests/test_ui.py::test_a_date_from_the_calendar`, `meal_planner/tests/test_ui.py::test_the_move_dialog_fits_a_small_phone` and the other feature-0008 tests there (invalid servings input: none; the native date picker, keyboard and themes: manual only)
+**Automated:** partial: `meal_planner/tests/test_api.py::test_move_plan_entry`, `meal_planner/tests/test_ui.py::test_move_a_meal_and_take_over_last_week`, `meal_planner/tests/test_ui.py::test_a_meal_moves_to_the_tapped_day`, `meal_planner/tests/test_ui.py::test_a_date_from_the_calendar`, `meal_planner/tests/test_ui.py::test_the_move_dialog_fits_a_small_phone` and the other feature-0008 tests there and `meal_planner/tests/test_ui.py::test_an_invalid_number_of_portions_is_refused_in_the_meal_menu` (the native date picker, keyboard and themes: manual only)
 
 ### MP-PLAN-008 — Remove an entry and undo
 **Priority:** P1   **Type:** Functional

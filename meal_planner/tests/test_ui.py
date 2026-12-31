@@ -4717,6 +4717,71 @@ def test_missing_portions_say_the_list_follows_a_cook_day_in_the_week_before(ope
     assert [r["servings"] for r in client.get("/api/shopping").json()["recipes"]] == ([6] if listed else [])
 
 
+def refuses_portions(pg, field, line, button):
+    """Each invalid number: the message shows, the sheet stays open with what was typed, and nothing is sent."""
+    sent = []
+    pg.on("request", lambda r: sent.append(r.method) if r.method != "GET" else None)
+    for value in ("2,5", "abc", "0", "-1", "101"):
+        pg.evaluate("(s) => { const p = document.querySelector(s); if (p) p.textContent = ''; }", line)
+        pg.fill(field, value)
+        pg.click(button)
+        expect(pg.locator("#dlg").get_by_text("Portionen: eine Zahl von 1 bis 100.")).to_be_visible()
+        expect(pg.locator(line)).to_have_text("Portionen: eine Zahl von 1 bis 100.")
+        expect(pg.locator(field)).to_have_value(value)
+        expect_idle(pg.locator(button))
+    assert sent == []
+
+
+@pytest.mark.parametrize(("typed", "saved"), [("3", 3), ("", 5)], ids=["corrected", "left empty"])
+def test_an_invalid_number_of_portions_is_refused_when_planning(open_page, client, typed, saved):
+    """BUG-123: „Einplanen“ planned the recipe's servings instead. Empty still means those; an entry without
+    recipe has no portions to refuse."""
+    seed_recipe(client, "Chili", servings=5)
+    pg = planner_on(open_page)
+    day_section(pg, WEDNESDAY).locator("[data-act=planDialog]").click()
+    refuses_portions(pg, "#ps", "#pe", "#dlg [data-act=savePlan]")
+    assert planned(client) == {}
+    pg.fill("#ps", typed)
+    pg.click("#dlg [data-act=savePlan]")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    assert [e["servings"] for e in planned(client).values()] == [saved]
+
+    day_section(pg, WEDNESDAY).locator("[data-act=planDialog]").click()
+    pg.fill("#ps", "abc")
+    pg.click("#dlg >> text=Ohne Rezept")
+    pg.fill("#pt", "Pizza")
+    pg.click("#dlg [data-act=savePlan]")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    assert [e["title"] for e in planned(client).values()] == ["Chili", "Pizza"]
+
+
+@pytest.mark.parametrize(("typed", "saved"), [("3", 3), ("", 5)], ids=["corrected", "left empty"])
+def test_an_invalid_number_of_portions_is_refused_for_leftovers(open_page, client, typed, saved):
+    """BUG-123: „Reste einplanen“ planned the recipe's servings instead. Empty still means those."""
+    cook = plan_meal(client, seed_recipe(client, "Chili", servings=5), WEDNESDAY, servings=4)
+    pg = planner_on(open_page)
+    open_leftovers(pg, WEDNESDAY)
+    refuses_portions(pg, "#ps", "#pe", "#dlg [data-act=saveLeftovers]")
+    assert list(planned(client)) == [cook]
+    pg.fill("#ps", typed)
+    save_leftovers(pg)
+    assert [e["servings"] for e in planned(client).values() if e["leftover_of"] == cook] == [saved]
+
+
+@pytest.mark.parametrize(("typed", "saved"), [("3", 3), ("", 4)], ids=["corrected", "left empty"])
+def test_an_invalid_number_of_portions_is_refused_in_the_meal_menu(open_page, client, typed, saved):
+    """BUG-123: „Speichern“ closed the dialog and kept the old number. Empty still changes nothing."""
+    pid = plan_meal(client, seed_recipe(client, "Chili", servings=5), WEDNESDAY, servings=4)
+    pg = planner_on(open_page)
+    day_section(pg, WEDNESDAY).locator("[data-act=mealMenu]").click()
+    refuses_portions(pg, "#mp", "#mme", "#dlg [data-act=saveMeal]")
+    assert planned(client)[pid]["servings"] == 4
+    pg.fill("#mp", typed)
+    pg.click("#dlg [data-act=saveMeal]")
+    expect(pg.locator("#dlg")).to_be_hidden()
+    assert planned(client)[pid]["servings"] == saved
+
+
 def shows_above_the_buttons(page, line, text):
     """The message is in view without scrolling, over the full width of the bar and above its buttons, and
     the empty line leaves no gap there (BUG-126)."""

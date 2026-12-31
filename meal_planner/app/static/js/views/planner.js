@@ -7,7 +7,7 @@ import { defaultServings, household, householdNow, portions } from '../household
 import { icon } from '../icons.js';
 import { checkDialog, fold } from './check.js';
 import { cookedText, ratingStars } from './collections.js';
-import { MEALS, dayTiles, leftoverForm, mealSelect, planForm } from '../plan-form.js';
+import { MEALS, dayTiles, leftoverForm, mealSelect, planForm, typedPortions } from '../plan-form.js';
 
 const dayName = (d) => d.toLocaleDateString('de-DE', { weekday: 'long' });
 const dayDate = (d) => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
@@ -294,11 +294,11 @@ on('fillWeek', async () => {
       <button class="btn" data-act="runFillWeek">Füllen</button></div>`);
 });
 on('runFillWeek', (el) => once(el, async () => {
-  const servings = $('#fwp').value.trim();
-  if (servings && !(+servings >= 1 && +servings <= 100 && Number.isInteger(+servings))) return ($('#fwe').textContent = 'Portionen: eine Zahl von 1 bis 100.');
+  const servings = typedPortions('#fwp', '#fwe');
+  if (servings === undefined) return undefined;
   const meal = $('#fwm').value || null;
   const { added, ids, empty, leftover_days: rest } = await api('plan/fill', 'POST', {
-    start: iso(state.week), meal, servings: servings ? +servings : null,
+    start: iso(state.week), meal, servings,
     collections: [...document.querySelectorAll('#fwc input:checked')].map((b) => b.value),
   });
   closeDialog();
@@ -318,9 +318,11 @@ on('saveMeal', async (el) => {
   const day = $('#md input:checked').value;
   const free = p.recipe_id == null;
   if (free && !$('#mt').value.trim()) return ($('#mme').textContent = 'Bitte eintragen, was es gibt.');
+  const servings = free ? null : typedPortions('#mp', '#mme'); // left empty: the number stays as it is
+  if (servings === undefined) return;
   const thaw = $('#mz') ? [...document.querySelectorAll('#mz input:checked')].map((b) => b.value) : undefined;
   const saved = await once(el, () => api('plan/' + p.id, 'PUT', free ? { day, title: $('#mt').value.trim(), meal: $('#mm').value }
-    : { day, servings: +$('#mp').value || null, meal: $('#mm').value, thaw }));
+    : { day, servings, meal: $('#mm').value, thaw }));
   if (!saved) return; // a second tap while the first was sent
   closeDialog();
   await render();
