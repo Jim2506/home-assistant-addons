@@ -101,6 +101,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-142](BUG-142-menu-row-text-jumps-while-busy.md) | both (shared) | The text of a menu row jumps to the left while it is busy |
 | [BUG-143](BUG-143-read-then-write-collisions.md) | Essensplaner | Changes that read first and then write can collide with another change at the same moment |
 | [BUG-144](BUG-144-product-change-while-deleted-500.md) | Ernährungstagebuch | Changing a product that someone deletes at the same moment ends in a server error |
+| [BUG-145](BUG-145-recipe-saved-with-deleted-product.md) | Ernährungstagebuch | A recipe saved while one of its products is deleted keeps pointing to the deleted product |
 
 ## Not a bug?
 
