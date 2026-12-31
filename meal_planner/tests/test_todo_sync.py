@@ -204,7 +204,10 @@ def test_full_rounds(client, make_recipe):
     sync.sync_once()
     assert ha.view()["Kaffee"] == (True, "Sonstiges")
 
-    client.delete("/api/shopping/checked")  # clear done items here: gone in HA too
+    client.post("/api/shopping/clear", json={"items": [{"name": "Kaffee"}]})  # clear a done item here: gone in HA too
+    sync.sync_once()
+    assert sorted(ha.view()) == ["Kartoffeln", "Milch", "Äpfel"]
+    client.delete("/api/shopping/checked")  # all done items, as an app of the version before does
     sync.sync_once()
     assert sorted(ha.view()) == ["Kartoffeln", "Milch"]
 

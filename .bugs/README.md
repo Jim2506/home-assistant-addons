@@ -46,6 +46,8 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-165](BUG-165-shopping-item-amount-field-too-narrow.md) | Essensplaner | The „Menge“ field in a shopping item's sheet is 26 px wide and shows nothing |
 | [BUG-160](BUG-160-sent-change-shown-undone-until-list-fetched.md) | Essensplaner | A shopping list change just sent is shown as undone until the list is fetched again |
 | [BUG-167](BUG-167-clear-checked-removes-others-ticks-without-undo.md) | Essensplaner | „Erledigte entfernen“ also removes what another phone has just ticked, without undo |
+| [BUG-193](BUG-193-list-does-not-follow-while-field-has-focus.md) | Essensplaner | After an item was added, the Einkaufsliste no longer follows the other phones |
+| [BUG-194](BUG-194-long-joined-notes-make-restore-fail.md) | Essensplaner | A backup can't be restored and „Liste leeren“ can't be undone when an item's joined notes are longer than 200 characters |
 
 ### Low
 
@@ -137,6 +139,19 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-180](BUG-180-double-tap-on-plan-skips-confirmation.md) | Essensplaner | A double tap on „Einplanen“ in a recipe jumps to the Planer, and the confirmation goes unseen |
 | [BUG-181](BUG-181-diary-asks-without-end-with-half-a-connection.md) | Ernährungstagebuch | The page redraws and asks again without end while one request loses its connection and another is answered |
 | [BUG-182](BUG-182-undo-only-in-page-test-misses-first-change.md) | Ernährungstagebuch (tests) | The UI test of an undo that only the page has sometimes misses the first change sent |
+| [BUG-183](BUG-183-recipe-kcal-per-portion-one-lower-than-editor.md) | Ernährungstagebuch | A recipe's kcal per portion can be 1 kcal lower than the recipe editor showed |
+| [BUG-184](BUG-184-ingredient-details-touch-their-frame.md) | Essensplaner | In the recipe editor, „Sorte, Zubereitung, Kategorie“ sticks to the edge of its frame |
+| [BUG-185](BUG-185-shopping-choice-of-old-recipe-after-swap.md) | Essensplaner | „Was brauchst du?“ opened while „Anderes Rezept“ runs keeps the old recipe's ingredients |
+| [BUG-186](BUG-186-freezer-marks-of-old-recipe-after-swap.md) | Essensplaner | „Speichern“ tapped while „Anderes Rezept“ is still on its way can store the old recipe's freezer marks |
+| [BUG-187](BUG-187-undo-loses-tick-of-umlaut-in-other-case.md) | Essensplaner | An undo doesn't bring back the tick of an item whose umlaut is spelled in another case |
+| [BUG-188](BUG-188-dialog-opens-after-recipe-was-closed.md) | Essensplaner | „Einkaufsliste“, an ingredient or the pencil opens its dialog although the recipe was closed meanwhile |
+| [BUG-189](BUG-189-imported-recipe-missing-while-searching.md) | Essensplaner | A recipe imported while someone types in the search doesn't appear until the page is drawn again |
+| [BUG-190](BUG-190-scanned-product-linked-after-closing.md) | both (shared) | A scanned product is used although the scan sheet was closed during the lookup |
+| [BUG-191](BUG-191-long-name-from-ha-list-blocks-clearing.md) | Essensplaner | An item with a name over 200 characters from the HA to-do list can't be ticked in the app and blocks „Erledigte entfernen“ |
+| [BUG-192](BUG-192-shopping-list-vanishes-behind-loading.md) | Essensplaner | On a slow connection the Einkaufsliste appears, vanishes behind „Lädt …“ and comes back |
+| [BUG-195](BUG-195-shared-recipe-entry-says-own-recipe.md) | Ernährungstagebuch | Changing an entry of a recipe shared by someone else says „Eigenes Rezept“ |
+| [BUG-196](BUG-196-long-word-runs-out-of-plain-sheet-title.md) | both (shared) | A long word in the title of a sheet without buttons beside it runs out of the sheet |
+| [BUG-197](BUG-197-quick-item-kcal-unreadable-at-320.md) | Ernährungstagebuch | At 320 px, the kcal of an ingredient „Ohne Produkt“ can't be read in the recipe editor |
 
 ## Not a bug?
 
