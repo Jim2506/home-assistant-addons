@@ -38,9 +38,6 @@ New bugs go into a severity table here (High, Medium, Low).
 
 | Bug | Add-on | Title |
 |---|---|---|
-| [BUG-152](BUG-152-backup-with-tracker-stopped-has-old-products.md) | Essensplaner | An Essensplaner backup made while the Ernährungstagebuch is stopped holds old products and doesn't say so |
-| [BUG-219](BUG-219-restore-impossible-after-tracker-uninstalled.md) | Essensplaner | After the Ernährungstagebuch is uninstalled for good, a backup with products can never be restored |
-| [BUG-220](BUG-220-products-added-while-tracker-stopped-vanish.md) | Essensplaner | Products added in the Essensplaner while the Ernährungstagebuch is stopped disappear once it runs again |
 
 ### Low
 
@@ -250,6 +247,7 @@ Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-onl
 | [BUG-149](BUG-149-mark-or-share-deleted-item-leaves-row.md) | Ernährungstagebuch | Marking or sharing something that is deleted at the same moment leaves a row pointing nowhere | unreleased |
 | [BUG-150](BUG-150-tenths-rounded-differently-on-server.md) | Ernährungstagebuch | A value at exactly x,x5 changes by up to 1 kcal once it is sent | unreleased |
 | [BUG-151](BUG-151-removing-photo-deletes-newer-one.md) | Essensplaner | Removing a recipe's photo while another device saves a new one deletes the new picture | unreleased |
+| [BUG-152](BUG-152-backup-with-tracker-stopped-has-old-products.md) | Essensplaner | An Essensplaner backup made while the Ernährungstagebuch is stopped holds old products and doesn't say so | unreleased |
 | [BUG-153](BUG-153-parked-barcode-lost-when-product-has-no-kcal.md) | Ernährungstagebuch | A barcode scanned offline is lost when its product has no kcal | unreleased |
 | [BUG-154](BUG-154-own-recipe-without-weight-says-essensplaner.md) | Ernährungstagebuch | Changing an entry of an own recipe without weight says „Aus dem Essensplaner“ | unreleased |
 | [BUG-155](BUG-155-flaky-test-change-only-one-tab-has.md) | Ernährungstagebuch (tests) | The UI test of a change only one tab has sometimes fails | (tests) |
@@ -284,3 +282,5 @@ Fixed with `/bugfix` on 2026-12-23: each with a test that failed first (docs-onl
 | [BUG-211](BUG-211-removed-ingredient-passes-its-product-to-the-next.md) | Essensplaner | After an ingredient is removed, the next one can take over its product and marks | unreleased |
 | [BUG-215](BUG-215-sensor-change-lost-at-end-of-check.md) | both (shared) | A change can be missing from the HA sensors for up to 10 minutes | unreleased |
 | [BUG-216](BUG-216-undo-of-removed-meal-plans-it-twice.md) | Essensplaner | „Rückgängig“ after removing a meal can plan it twice when the answer is slow | unreleased |
+| [BUG-219](BUG-219-restore-impossible-after-tracker-uninstalled.md) | Essensplaner | After the Ernährungstagebuch is uninstalled for good, a backup with products can never be restored | unreleased |
+| [BUG-220](BUG-220-products-added-while-tracker-stopped-vanish.md) | Essensplaner | Products added in the Essensplaner while the Ernährungstagebuch is stopped disappear once it runs again | unreleased |

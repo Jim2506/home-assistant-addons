@@ -2,7 +2,7 @@
 
 - **Add-on:** Essensplaner
 - **Severity:** medium
-- **Status:** open (confirmed in code)
+- **Status:** fixed, unreleased (both)
 - **Found:** 2026-12-31, during `/bugfix` (the fixer of BUG-117, reading X-BAK-013)
 - **Test cases:** X-BAK-013 describes today's behaviour
 
