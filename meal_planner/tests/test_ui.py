@@ -2218,6 +2218,25 @@ def test_a_toggle_chip_in_a_sheet_has_its_circle_beside_the_text(open_page, clie
     check("#esea")
 
 
+def test_a_long_word_in_a_sheets_title_breaks(open_page, client):
+    """BUG-196: it ran out of the sheet. An ordinary title that fits stays on one line."""
+    for title, meal in (("Donaudampfschifffahrtsgesellschaftskapitänskuchen", "Mittag"), ("Hähnchengeschnetzeltes", "Abend")):
+        client.post("/api/plan", json={"day": date.today().isoformat(), "recipe_id": seed_recipe(client, title), "meal": meal})
+    pg = open_page()
+    pg.set_viewport_size({"width": 320, "height": 820})
+    pg.click("nav >> text=Planer")
+    fits = """() => { const sheet = document.querySelector('#dlg'), h3 = sheet.querySelector('h3'), range = document.createRange();
+        range.selectNodeContents(h3);
+        return [range.getBoundingClientRect().right <= h3.getBoundingClientRect().right + 1, sheet.scrollWidth - sheet.clientWidth,
+          new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size]; }"""
+    for title, lines in (("Donaudampf", 2), ("Hähnchen", 1)):
+        pg.locator(".card.meal", has_text=title).locator("[data-act=mealMenu]").click()
+        expect(pg.locator("#dlg h3")).to_contain_text(title)
+        assert pg.evaluate(fits) == [True, 0, lines], title
+        pg.click("#dlg .actions >> text=Abbrechen")
+        expect(pg.locator("#dlg")).to_be_hidden()
+
+
 def test_a_double_tap_on_another_recipe_swaps_once(open_page, client):
     """BUG-110: a second tap on „Anderes Rezept“ while the first runs sends nothing, so no suggestion passes unseen."""
     seed_recipe(client, "Ratatouille", ingredients=ings(("Zucchini", 2, "Stk.", "Obst & Gemüse")))

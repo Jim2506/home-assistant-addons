@@ -252,6 +252,7 @@ dialog {
 }
 #ask { width: min(88vw, 360px); }
 dialog::backdrop { background: var(--scrim-color); }
+dialog h3 { overflow-wrap: break-word; } /* only a word longer than the line (BUG-158, BUG-196) */
 dialog h4 { margin: 20px 0 6px; }
 dialog ul, dialog ol { padding-left: 22px; margin: 0; }
 dialog p { margin: 8px 0; }
@@ -261,7 +262,7 @@ dialog p { margin: 8px 0; }
 :is(dialog, .form-page) label .hint { display: block; margin-top: -2px; color: var(--warning-text-color); font-size: 12px; }
 /* The top of a sheet (ui.js sheetHeader): picture or back, title, buttons, ✕ */
 .dlg-hd { display: flex; align-items: center; gap: 12px; }
-.dlg-hd h3 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.dlg-hd h3 { flex: 1; min-width: 0; margin: 0; }
 .dlg-hd > img, .dlg-hd > .ph { width: 48px; height: 48px; border-radius: 8px; object-fit: contain; flex: none; font-size: 20px; }
 .dlg-hd > img { background: var(--secondary-background-color); }
 /* On a phone, a picture and two or more buttons (the tracker's recipe) leave the title no room for an ordinary word: it

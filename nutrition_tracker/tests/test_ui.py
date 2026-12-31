@@ -170,6 +170,26 @@ def test_ordinary_words_in_a_recipes_title_stay_whole(page, local, width):
     assert found == {name: {"broken": [long] if name == long else [], "covered": False, "small": False, "buttons": 3} for name in found}
 
 
+def test_a_long_word_in_a_title_without_buttons_breaks(page, local):
+    """BUG-196: it ran out of the sheet. An ordinary title that fits stays on one line."""
+    for name in ("Donaudampfschifffahrtsgesellschaftskapitänskuchen", "Hähnchengeschnetzeltes"):
+        local.post("/api/recipes", json={"name": name, "servings": 1, "items": [{"quick": {"name": "x", "kcal": 100}, "amount": 1}]})
+    page.set_viewport_size({"width": 320, "height": 820})
+    page.get_by_role("button", name="Rezepte").click()
+    fits = """() => { const sheet = document.querySelector('#dlg'), h3 = sheet.querySelector('h3'), range = document.createRange();
+        range.selectNodeContents(h3);
+        return [range.getBoundingClientRect().right <= h3.getBoundingClientRect().right + 1, sheet.scrollWidth - sheet.clientWidth,
+          new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size]; }"""
+    for name, lines in (("Donaudampf", 2), ("Hähnchen", 1)):
+        page.locator("#rl .row", has_text=name).click()
+        page.get_by_role("button", name="Zutaten einzeln eintragen").click()
+        expect(page.locator("#dlg > h3")).to_contain_text(name)
+        assert page.evaluate(fits) == [True, 0, lines], name
+        page.locator("#dlg .actions").get_by_role("button", name="Abbrechen").click()
+        page.locator("#dlg .actions").get_by_role("button", name="Schließen").click()
+        expect(page.locator("#dlg")).to_be_hidden()
+
+
 def test_a_product_without_kcal_is_not_entered_until_completed(page, local):
     """BUG-020: the amount form says the kcal are missing and sends nothing; „Produkt bearbeiten“ completes it."""
     seed_product(local, "Brot", kcal=None, protein=None, carbs=None, fat=None)
