@@ -135,6 +135,7 @@ New bugs go into a severity table here (High, Medium, Low).
 | [BUG-178](BUG-178-status-line-sending-while-barcode-waits-for-person.md) | Ernährungstagebuch | „1 Änderung wird übertragen …“ stays as long as a barcode waits for a tap |
 | [BUG-179](BUG-179-sheet-from-scrolled-sheet-starts-scrolled.md) | both (shared) | A sheet opened from a scrolled sheet starts scrolled, with its title out of view |
 | [BUG-180](BUG-180-double-tap-on-plan-skips-confirmation.md) | Essensplaner | A double tap on „Einplanen“ in a recipe jumps to the Planer, and the confirmation goes unseen |
+| [BUG-181](BUG-181-diary-asks-without-end-with-half-a-connection.md) | Ernährungstagebuch | The page redraws and asks again without end while one request loses its connection and another is answered |
 
 ## Not a bug?
 
